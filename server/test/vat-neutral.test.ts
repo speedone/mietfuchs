@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
+import { SUGGESTION_BASIS_MIXED } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import { neutralProjection, neutralStocks, OVERVIEW_VAT_COLUMNS, readNeutralFixture, stripVatPaths, withoutVatColumns } from '../testing/vatNeutral.ts'
 
@@ -31,7 +32,39 @@ function rename1097(value: unknown): unknown {
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rename1097(v)]))
   return value
 }
-const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => rename1097(renameInLetters(readNeutralFixture(stock))) as ReturnType<typeof readNeutralFixture>
+// #1456: Der Vorschlag nach § 560 rechnet Heizkosten aus einer eigenen Heizperiode nach den Tagen darin hoch. Das trifft hier
+// genau einen Mieter: tax/seed-4, t-u0 im Jahr 2024, Einzug 15.01.2024, Heizperiode 01.10.2023 bis 30.09.2024. 1.677,41 € kalte Kosten
+// für 352 von 366 Tagen und 933,78 € Gas für 260 von 366 Tagen: (1.744,13 + 1.314,47) / 12 = 254,88 → 255 € statt 226 €.
+// Ersetzt wird nur, was dieser Vorschlag ist, und nur, wo der alte Wert steht.
+const RIGHT_1456: [string, unknown, unknown][] = [
+  ...['settlement', 'exportJson', 'stand'].map((x): [string, unknown, unknown] => [`${x}/statements/0/suggestedMonthlyCents`, 22600, 25500]),
+  ...['settlement', 'stand'].map((x): [string, unknown, unknown] => [`${x}/statements/0/suggestionScaling`, 'days', 'mixed']),
+  ['letters/t-u0/adjustment/newCents', 22600, 25500],
+  ['letters/t-u0/values/VorauszahlungNeu', '226,00\u00a0€', '255,00\u00a0€'],
+  ['letters/t-u0/values/Grundlage', 'Ihr Anteil für 352 Tage, auf ein volles Jahr hochgerechnet, davon ein Zwölftel, gerundet', SUGGESTION_BASIS_MIXED],
+]
+function correct1456(stock: string, fixture: unknown): unknown {
+  if (stock !== 'tax/seed-4') return fixture
+  const root: unknown = Reflect.get(Reflect.get(fixture as object, 'periods') as object, '2024-01')
+  for (const [path, was, is] of RIGHT_1456) {
+    const steps = path.split('/')
+    const last = steps.pop() ?? ''
+    const holder = steps.reduce<unknown>((o, k) => Reflect.get(o as object, k), root) as object
+    assert.equal(Reflect.get(holder, last), was, path)
+    Reflect.set(holder, last, is)
+  }
+  const texts = Reflect.get(Reflect.get(Reflect.get(root as object, 'letters') as object, 't-u0') as object, 'texts') as Record<string, string>
+  for (const k of ['adjustCustom', 'adjustSuggestion']) {
+    const [before, after, ...rest] = (texts[k] ?? '').split('auf 226,00\u00a0€ angepasst')
+    assert.ok(before !== undefined && after !== undefined && rest.length === 0, k)
+    texts[k] = `${before}auf 255,00\u00a0€ angepasst${after.replace('Ihr Anteil für 352 Tage, auf ein volles Jahr hochgerechnet, davon ein Zwölftel, gerundet', SUGGESTION_BASIS_MIXED)}`
+  }
+  const csv = Reflect.get(root as object, 'overviewCsv') as { open: string }
+  assert.equal(csv.open.split(';230,10;226,00;-4,10;').length, 2)
+  csv.open = csv.open.replace(';230,10;226,00;-4,10;', ';230,10;255,00;24,90;')
+  return fixture
+}
+const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => correct1456(stock, rename1097(renameInLetters(readNeutralFixture(stock)))) as ReturnType<typeof readNeutralFixture>
 
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
 

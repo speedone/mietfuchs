@@ -461,8 +461,8 @@ Gradtage des Orts in `degree_day_values`. CO₂-Merkmale an der Anlage (`non_res
 
 ## Eigene Heizkostenabrechnung (`method = 'self'`)
 
-Die reine Rechnung in [server/src/heating.ts](../server/src/heating.ts): Nutzer je Wohnung
-(Mietverhältnisse, Leerstand, Eigennutzung), die Ablesung je Grenze (die beim Mieterwechsel erfasste
+Die reine Rechnung in [server/src/heating.ts](../server/src/heating.ts): Nutzer je Wohnung (`usersOf`, die Halter der
+Belegung aus kernel/occupancy.ts: Mietverhältnisse, Leerstand, Eigennutzung, außerhalb), die Ablesung je Grenze (die beim Mieterwechsel erfasste
 fest, `readings.interim_for`, sonst die nächste in der Zelle; zwei Werte am selben Tag sind ein
 Befund; der eingefrorene Endstand der Vorperiode ist der Anfangsstand; **keine Rückrechnung, keine
 Interpolation**), § 9b Abs. 3 als Gruppe über Grenzen ohne Ablesung, daraus **ein Gewicht je Nutzer
@@ -470,6 +470,29 @@ und Ziel** (`weightsOf`). calc.ts verteilt Positionen mit `key = 'heatingSystem'
 Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
 ([server/testing/selfHeating.ts](../server/testing/selfHeating.ts)).
 
+- **Wer Nutzer ist, sagt die Belegung** (#1425): Ein Mietverhältnis ist es nur in seinen Kostentagen (erster vermieteter
+  Abschnitt seiner Zeit), wie bei den übrigen Kosten. Läuft es in eine Zeit der Eigennutzung oder außerhalb der
+  Abrechnungseinheit hinein, gehören diese Tage dem Vermieter, und der Wechsel der Nutzung ist ein Nutzerwechsel nach § 9b.
+  Vorher blieb es bis zu seinem Ende Nutzer, und der Mieter trug die Heizkosten der Eigennutzung mit.
+- **Der Verbrauch einer Wohnung zählt gegenüber den anderen genau einmal** (#1426): Die Heizperiode der Wohnung wird an jedem
+  Beginn und Ende eines Nutzers in Stücke geteilt (`slicesOf`), und gezählt wird je Stück, nicht je Nutzer. Ohne
+  Überschneidung ist jedes Stück ein Nutzer. Überschneiden sich zwei Mietverhältnisse, trägt jedes seine Tage voll (#204), der
+  Überhang steht negativ beim Vermieter, und die Nachbarn zahlen, was sie ohne den Eingabefehler zahlten. Das gilt nicht
+  uneingeschränkt bei einer Schätzung nach § 9a: Sie ersetzt nur den nicht erfassten Teil, und welcher das ist, hängt an den
+  Grenzen, also auch am falschen Datum. Fehlt an einem
+  Wechsel die Ablesung, reicht die Gruppe nach § 9b Abs. 3 über die gemeinsame Zeit hinweg.
+  **Ein Wechsel ist, wo ein Nutzer auszieht und am nächsten Tag einer beginnt** (`isChange`), auch wenn daneben ein weiteres
+  Mietverhältnis läuft oder zwei zugleich enden und die Eigennutzung beginnt; dort fragt der Plan wie sonst. Beginnt oder endet
+  nur die Überschneidung (`overlapEdge`), fehlt ohne oder mit naher Ablesung nichts: Erst das berichtigte Datum sagt, wann der
+  Wechsel war. Eine ferne Ablesung sperrt aber auch dort als `farInterim` (#1444), bis das Datum berichtigt oder gewählt ist.
+  **In einer geschätzten Wohnung fragt der Plan nur, wenn die Antwort etwas ändert** (`usableAt`): Die Ablesung begrenzt einen Messwert, den ein
+  Nutzer behält, bis zur nächsten Grenze mit Stand, nicht nur bis zur Nachbargrenze. Ist alles abgelesen, ersetzt die
+  Schätzung jeden Messwert, und es gibt nichts zu fragen. **Sperre und Knopf gehören zusammen**: Die Karte zeigt ihn an
+  `readingChoice` (client/src/heatingSelfView.ts), also braucht jede solche Grenze `far` und den Status `'off'`, oder `'missing'`, wenn dort der Stand des anderen Topfs fehlt (#1479); geprüft in
+  readingChoice.server.test.ts und invariant-ablesungsfrage.test.ts. Die
+  Sperre trifft wie an jedem Wechsel auch die Nachbarn, deren Anteil (ohne Schätzung) gar nicht von der Antwort abhängt; das ist
+  vertretbar, weil sie sich mit einer Angabe löst und die Abrechnung wegen `tenancy.overlap` ohnehin nicht fertig ist. Ein Mietverhältnis mit Auszug vor dem Einzug (nur älterer Bestand) hat keinen Tag und ist kein Nutzer; das
+  meldet `tenancy.end-before-start`. Invariante gegen eine Rechnung Tag für Tag: invariant-heizplan-verbrauch.test.ts.
 - **Teil und Ziel** an der Position (`heatingPart`, `heatingTarget`); bei verbundenem Warmwasser
   teilt α die Ziele „beides“. Der Anteil nach Verbrauch gilt aus der Heizperiode oder der vorigen
   (`consumptionSharesOf`); § 7 Abs. 1 Satz 2 ist `hkv.consumption-share-forced`; mehr als 70 % nur
@@ -530,7 +553,10 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
 - **Nicht verteilbar** (fehlender Stand, Zähler nur noch beim Ablesedienst, Anteil, α; eine Wohnung ohne Gerät seit #690 nicht mehr) heißt Fehler an der Anlage und alle
   Positionen beim Vermieter. Hinweise zu Ablesungen rechnen nach dem CO₂-Block (ihre Kürzungen stehen
   auf den gedruckten Zeilen); fehlende Zwischenablesungen beantwortet der Vermieter in
-  `interim_reading_gaps` („Ablesung verwenden“ / „Nach § 9b Abs. 3“, `usableAt`). Ein Wechsel nur zwischen Rollen des
+  `interim_reading_gaps` („Ablesung verwenden“ / „Nach § 9b Abs. 3“, `usableAt`). Gefragt wird je Topf: Fehlt am selben Wechsel der Stand des anderen
+  Topfs, sperrt eine ferne Ablesung ebenso, und „nicht möglich“ oder „nicht durchgeführt“ heißt dann auch für sie § 9b Abs. 3
+  (`declined`, #1479); eine nahe gilt weiter. Bei einer Vereinbarung nach Wohnfläche (§ 2) gibt es keine Frage. Ebenso zählt in einem Topf, der nach § 9a Abs. 2 nur
+  nach Fläche geht, keine ferne Ablesung (`overThreshold`, steht vor den Wohnungen fest, #1484), und kein fehlender Stand oder Zähler sperrt ihn (`uncaptured`, #1492); der andere Topf fragt und sperrt weiter. Ein Wechsel nur zwischen Rollen des
   Vermieters (Leerstand, Eigennutzung, außerhalb, #259) ist keine Grenze, an der abgelesen werden muss (`tenantChange`
   in heating.ts): kein Befund, keine Frage, kein Eintrag im Ausweis. Ohne Ablesung teilt § 9b Abs. 3 wie bisher, eine nahe
   Ablesung gilt, und eine ferne gilt **von selbst als nicht hinreichend genau** (`landlordFar`, Festlegung): geteilt wird

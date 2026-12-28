@@ -5,13 +5,14 @@
 // neu, #1339), sondern dass der Zweig wirklich läuft und jede Position aufgeht. Mehr Startwerte mit INV_TO.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rentLedger, rentSlicesOf, taxReportFor } from '../src/calc.ts'
+import { computeSettlement, rentLedger, rentSlicesOf, stockCarrySelfCents, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
-import { calendarYearPeriod } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
+import { splitUsers, verifiedUsers } from '../testing/heatingUsers.ts'
 import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
-import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { absorbedStock, closedFuelStock, commercialStock, halfSplitStock, heatingPeriodStock, heatingUserStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, USER_CASE_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -47,6 +48,29 @@ test('Eigene Heizkostenabrechnung: jede Art der Anlage wird nach der Heizkostenv
   }
   for (const kind of SELF_HEATING_KINDS) assert.ok((reached.get(kind) ?? 0) > 0, `${kind} kommt nicht vor: ${JSON.stringify([...reached])}`)
   assert.ok(Object.values(seen).every((n) => n > 0), `Mieterwechsel mit und ohne Zwischenablesung, Leerstand, Eigennutzung, Pauschale: ${JSON.stringify(seen)}`)
+})
+
+// Das Maß ist nicht der Kern von heute, sondern Version 0.29.0 am zerlegten Bestand (heatingUsers.ts): dort überschneidet sich
+// nichts, und jeder vermietete Teil ist ein eigenes Mietverhältnis.
+test('Eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung: jeder Mieter trägt die Summe seiner vermieteten Stücke', () => {
+  const reached = new Map<string, number>()
+  let [compared, zero, asked] = [0, 0, 0]
+  for (let seed = 1; seed <= SEEDS * 2; seed++) {
+    const { source, kind, year } = heatingUserStock(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed} (${kind})`)
+    const [{ settlement, traces, snapshot } = assert.fail('keine Abrechnung')] = all
+    const split = splitUsers(snapshot) ?? assert.fail(`Startwert ${seed} (${kind}): Der Bestand hat die Lage nicht`)
+    reached.set(kind, (reached.get(kind) ?? 0) + 1)
+    if (settlement.landlord.rows.some((r) => r.shareCents === 0 && (r.landlordParts ?? []).length > 1)) zero++
+    // Fragt Mietfuchs nach einer Ablesung, ist nichts verteilt.
+    if ((settlement.undistributed ?? []).length > 0) { asked++; continue }
+    assert.notEqual(verifiedUsers(snapshot, [], traces), null, `Startwert ${seed} (${kind}): Ein Anteil ist nicht die Summe der Stücke`)
+    compared++
+    assert.ok(Object.values(split.lage).some(Boolean))
+  }
+  for (const kind of USER_CASE_KINDS) assert.ok((reached.get(kind) ?? 0) > 0, `${kind} kommt nicht vor`)
+  assert.ok(compared > SEEDS && zero > 0, `verglichen ${compared}, Zeile über 0 € ${zero}, nachgefragt ${asked}`)
 })
 
 test('Hälftige Teilung nach § 5a CO2KostAufG: Die Entlastung steht in den Abrechnungen der Mieter', () => {
@@ -377,8 +401,21 @@ test('Vorauszahlungen im Saldo einer Abrechnung: Eine späte Zahlung tilgt sie, 
   assert.ok(reached > SEEDS / 2 && splitMonth > 0, `erreicht in ${reached} Beständen, davon endet die Zahlung in ${splitMonth} bei der Vorauszahlung`)
 })
 
+test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände haben am Übertrag einen Eigenanteil, der nach dem Abschluss heute anders ausfiele', () => {
+  let differs = 0
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { source, year } = closedFuelStock(seed)
+    const frozen = source.closedSettlements[0]?.selfUseByItem ?? assert.fail('kein Stand')
+    const period = periodOfKey(CALENDAR_RULES, periodKey(`${year}-01`)) ?? assert.fail('kein Zeitraum')
+    const kept = Object.entries(frozen as Record<string, { selfCents: number }>).reduce((a, [id, x]) => a + (id.startsWith('stock:') ? x.selfCents : 0), 0)
+    if (kept !== 0 && kept !== stockCarrySelfCents(computeSettlement(snapshotFor(source, TAX_STOCK_PROPERTY, period), {}))) differs++
+    assert.equal(taxReportFor(source, TAX_STOCK_PROPERTY, year).expenses.stockCarrySelfCents ?? 0, kept, `Startwert ${seed}`)
+  }
+  assert.ok(differs > SEEDS / 2, `${differs} von ${SEEDS}`)
+})
+
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, vatStock, perUnitStock, installmentStock, absorbedStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, heatingUserStock, vatStock, perUnitStock, installmentStock, absorbedStock, closedFuelStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

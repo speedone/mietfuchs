@@ -54,6 +54,18 @@ test('K3: andere Hinweise bleiben in „Hinweise der Berechnung“, auch neben v
   expect(row.level).toBe('gelb')
 })
 
+// Ein Mietverhältnis in einer durchgehend selbstgenutzten Wohnung bekommt keine Abrechnung. Das Cockpit nennt es, ohne
+// Vorauszahlung (Warnung) wie mit (Fehler); beheben lässt es sich über den Nutzungswechsel.
+test('Mietverhältnis in einer selbstgenutzten Wohnung steht im Cockpit, mit und ohne Vorauszahlung', () => {
+  for (const [code, level, title, color] of [
+    ['usage.tenancy-self-use', 'warning', 'Mietverhältnis in einer selbstgenutzten Einheit', 'gelb'],
+    ['usage.tenancy-conflict', 'error', 'Mietverhältnis in einer Zeit ohne Vermietung', 'rot'],
+  ] as const) {
+    const row = checklist([{ code, level, title, text: 'Bäckerei Korn (Laden): …', subject: { kind: 'tenancy', id: 't1' } }]).find((c) => c.title === 'Hinweise der Berechnung') ?? assert.fail('Zeile fehlt')
+    expect([row.level, row.lines, row.tab]).toEqual([color, [title], 'abrechnung'])
+  }
+})
+
 // Geldprüfung S1-6a, K3: Ausgeblendet wird nach Mietverhältnis, nicht nach Text. Ein beendetes und ein laufendes
 // Mietverhältnis mit gleichem Namen und Betrag haben denselben Text; die Zeile zum Umstieg nennt nur das laufende, der
 // Hinweis des beendeten bleibt unter „Hinweise der Berechnung“.

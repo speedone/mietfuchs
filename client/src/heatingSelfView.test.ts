@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundaryLight, boundaryText, ESTIMATE_NEEDS_DEVICES, unconnectedWaterLine, estimateIdleText, missingDevicesLines, distributionLines, estimateLines, gapConsequence, heatUnitOf, insulationAsked, percentOf, potLines, READING_RESULT_HINT, readingResult, shareEditable, unsureShareHint, userLine } from './heatingSelfView'
+import { boundaryLight, boundaryLightIn, readingCounts, boundaryText, ESTIMATE_NEEDS_DEVICES, unconnectedWaterLine, overlapLine, estimateIdleText, missingDevicesLines, distributionLines, estimateLines, gapConsequence, heatUnitOf, insulationAsked, percentOf, potLines, READING_RESULT_HINT, readingResult, shareEditable, unsureShareHint, userLine } from './heatingSelfView'
 import { fmtEuro } from './api'
 import type { HeatingDistribution, SelfBoundaryView, SelfHeatingStatement, SelfPotView, SelfUnitView } from './types'
 
@@ -25,6 +25,9 @@ describe('Ampel der Ablesungen (Heizung PR 10, Entwurf 3.5)', () => {
     expect(boundaryText(b({ status: 'off', offDays: 3 }), 'C')).toBe('C, Mieterwechsel zum 30.09.2025: abgelesen 3 Tage daneben')
     expect(boundaryText(b({ status: 'off', offDays: 36, far: true }), 'C')).toBe('C, Mieterwechsel zum 30.09.2025: abgelesen 36 Tage daneben, über einen Wintermonat; bitte wählen')
     expect(boundaryText(b({ status: 'off', offDays: 36, far: true, gap: 'imprecise' }), 'C')).toBe('C, Mieterwechsel zum 30.09.2025: abgelesen 36 Tage daneben, über einen Wintermonat (geteilt nach § 9b Abs. 3)')
+    // #1444: Am Rand einer Überschneidung wechselt niemand.
+    expect(boundaryText(b({ status: 'off', offDays: 41, far: true, overlapEdge: 'end' }), 'A')).toBe('A, Ende der Überschneidung am 30.09.2025: abgelesen 41 Tage daneben, über einen Wintermonat; bitte wählen')
+    expect(boundaryText(b({ date: '2025-09-14', status: 'off', offDays: 57, far: true, overlapEdge: 'start' }), 'A')).toBe('A, letzter Tag vor der Überschneidung am 14.09.2025: abgelesen 57 Tage daneben, über einen Wintermonat; bitte wählen')
     expect(boundaryText(b({ status: 'missing', kind: 'end', date: '2025-12-31' }), 'B')).toBe('B, Ende der Heizperiode am 31.12.2025: keine Ablesung')
   })
   // Systemprüfung: Heizkostenverteiler gewählt, kein Gerät angelegt. Nichts abzulesen ist nicht „abgelesen“.
@@ -554,5 +557,44 @@ describe('#690: Warmwasser ohne angeschlossene Wohnung im Block', () => {
     expect(unconnectedWaterLine({ unconnectedWaterCents: 104215 })).toBe(`Vermieter, Warmwasser ohne angeschlossene Wohnung: ${fmtEuro(104215)} (kein Mieter hat einen Anschluss an das Warmwasser)`)
     expect(unconnectedWaterLine({})).toBeNull()
     expect(unconnectedWaterLine({ unconnectedWaterCents: 0 })).toBeNull()
+  })
+})
+
+// #1445: Der doppelt berechnete Teil einer Überschneidung ist eine eigene Zeile; die Eigennutzung daneben bleibt ungekürzt.
+describe('#1445: Überschneidende Mietverhältnisse im Block', () => {
+  it('eine Zeile mit dem Betrag und was zu tun ist, sonst keine', () => {
+    expect(overlapLine({ overlapCents: -25042 })).toBe(`Vermieter, doppelt berechnet durch überschneidende Mietverhältnisse: ${fmtEuro(-25042)} (entfällt, sobald Einzug und Auszug stimmen)`)
+    expect(overlapLine({})).toBeNull()
+    expect(overlapLine({ overlapCents: 0 })).toBeNull()
+  })
+})
+
+describe('Stände in einem Topf, der nur nach Fläche geht (#1492)', () => {
+  const end = b({ kind: 'end', date: '2025-12-31', status: 'missing' })
+  const reading = (pot: 'heating' | 'water') => ({ meterId: pot, meterName: pot, pot, boundary: '2025-12-31', date: null, value: null })
+  const at = (readings: ReturnType<typeof reading>[], estimates: { unitId: string; part: string; stale?: boolean }[]) =>
+    ({ pots: [{ pot: 'heating' }, { pot: 'water', overThreshold: true }], units: [{ unitId: 'u', readings }], estimates }) as unknown as SelfHeatingStatement
+  it('ein geschätzter Topf der Wohnung verlangt keinen Stand, eine veraltete Schätzung schon', () => {
+    const both = [reading('heating'), reading('water')]
+    expect(readingCounts(at(both, []), 'u', end)).toBe(true)
+    expect(readingCounts(at(both, [{ unitId: 'u', part: 'heat' }]), 'u', end)).toBe(false)
+    expect(readingCounts(at(both, [{ unitId: 'u', part: 'heat', stale: true }]), 'u', end)).toBe(true)
+    expect(readingCounts(at(both, [{ unitId: 'v', part: 'heat' }]), 'u', end)).toBe(true)
+    // Ältere Abrechnungen nennen den Zähler nicht.
+    expect(readingCounts(at([], []), 'u', end)).toBe(true)
+  })
+  it('gefragt ist nur der Stand an dieser Grenze', () => {
+    const other = { ...reading('heating'), boundary: '2024-12-31' }
+    expect(readingCounts(at([other, reading('water')], []), 'u', end)).toBe(false)
+  })
+  it('die Karte „Schätzung“ sagt nicht, es fehle kein Wert', () => {
+    const self = at([reading('water')], [])
+    const withEnd = { ...self, units: self.units.map((u) => ({ ...u, boundaries: [end] })) }
+    expect(estimateIdleText(withEnd)).toBe('Es fehlt kein Wert, der für die Verteilung zählt.')
+    expect(estimateIdleText({ ...withEnd, units: withEnd.units.map((u) => ({ ...u, boundaries: [{ ...end, status: 'read' as const }] })) })).toBe('Für keine Wohnung fehlt ein Wert.')
+  })
+  it('ein fehlendes Gerät bleibt rot', () => {
+    expect(boundaryLightIn(at([reading('water')], []), 'u', end)).toBe('green')
+    expect(boundaryLightIn(at([reading('water')], []), 'u', { ...end, noDevicePots: ['heating'] })).toBe('red')
   })
 })

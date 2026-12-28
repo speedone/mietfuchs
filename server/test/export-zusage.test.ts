@@ -144,11 +144,14 @@ test('JSON-Export der Abrechnung: Fall C1 mit Umsatzsteuer wie in der eingecheck
 // `invoice` je Mieter, `inputVatCents` je Zeile); geändert ist nur `version`, gebrochen nichts. Was die Fassung bricht,
 // ist die Beziehung `balanceCents = prepaymentCents − totalShareCents` bei einem Mieter mit Umsatzsteuer
 // (vat-exporte.test.ts), nicht die Form.
+// Ein Betrag ist in Fassung 2 berichtigt (#1464), Fassung 1 bleibt, wie sie war: der Vorschlag für Mieter C2 (Einzug 01.10.2025).
+// Heizung 655,10 - 56,26 € auf 360 ‰ der Gradtage, Warmwasser 95,65 - 7,91 € auf 92 von 365 Tagen: im Jahr 1.663,44 + 348,10 €,
+// ein Zwölftel 167,63 €, also 168 € statt 227 €.
 test('JSON-Export der Abrechnung: Fassung 2 ergänzt Fassung 1 nur', () => {
   const read = (v: number): unknown => JSON.parse(fs.readFileSync(path.join(DIR, `abrechnung-v${v}.json`), 'utf8'))
   const diff = formDiff(read(1), read(2))
   assert.deepEqual(diff.broken, [])
-  assert.deepEqual(diff.changed, ['.version: 1 wurde 2'])
+  assert.deepEqual(diff.changed, ['.version: 1 wurde 2', '.statements[3].suggestedMonthlyCents: 22700 wurde 16800'])
   const added = new Set(diff.added.map((a) => a.replace(/\[\d+\]/g, '[]')))
   assert.deepEqual([...added].sort(), ['.landlord.rows[].inputVatCents', '.statements[].charge', '.statements[].invoice', '.statements[].rows[].inputVatCents'])
 })

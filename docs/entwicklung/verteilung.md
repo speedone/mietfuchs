@@ -152,12 +152,10 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Bezug des Hinweises ist das, was sein erster Rat nennt (Einheit oder Mietverhältnis). Durchgehend außerhalb der Abrechnungseinheit kann gewollt sein und gibt nur die
   Auskunft `usage.tenancy-outside`; bei Pauschale und Inklusivmiete schweigen beide. Eine CO₂-Erstattung lässt sich dort nicht
   verrechnen (eigener Satz in db/co2Refunds.ts). Der Vorschlag nach § 560 rechnet
-  bei einem Widerspruch je Zeile hoch: die Zeilen der eigenen Heizkostenabrechnung (Schlüssel `heatingSystem` samt
-  Abzugszeilen ihres Topfs, `wholeTime`) auf die Tage des Mietverhältnisses, denn dort bleibt es Nutzer für seine ganze
-  Zeit, die übrigen auf die Tage mit Kosten (`costDays`); sonst halbierte bzw. verdoppelte er sich bei einem Wechsel zur
-  Jahresmitte. Ohne Widerspruch rechnet er unverändert über die Summe. Der Rest des Hauptzählers
+  bei einem Widerspruch auf die Tage mit Kosten hoch (`costDays`), seit #1425 auch die Zeilen der eigenen
+  Heizkostenabrechnung; sonst halbierte er sich bei einem Wechsel zur Jahresmitte. Ohne Widerspruch rechnet er unverändert über die Summe. Der Rest des Hauptzählers
   ist je Tag Eigenanteil, an dem alle Einheiten ohne Zähler selbstgenutzt sind (`daysAllSelf`, Auslegung). „Selbst bewohnt“ (§ 2 HeizkostenV, § 5d) nur an jedem Tag (`dwellerUnits`). In der eigenen
-  Heizkostenabrechnung teilt `usersOf` an den Grenzen der Staffel (§ 9b). Bei „nur Heizung“ nach Gradtagen werden
+  Heizkostenabrechnung sind die Halter der Belegung die Nutzer (`usersOf`, § 9b, #1425). Bei „nur Heizung“ nach Gradtagen werden
   Eigenanteil und außerhalb nach demselben Maß gewichtet (`itemSelfShare`). Die Steuer rechnet tagesgenau über
   `taxUsage`, und zwar über den **ganzen Zeitraum des Teils**, nicht nur seinen Schnitt mit dem Steuerjahr (Fläche ×
   Tage der Eigennutzung, Kopf der Anlage V, Ausgleich beim Betriebsstrom, verbilligte Vermietung in cheapRent.ts). Hinweis
@@ -255,7 +253,11 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Wohnung ohne die doppelten Tage **eines** der beiden weniger trüge, beide Lesarten, Kosten und
   Gutschriften getrennt, je Position zur Seite „zu viel“ geklemmt. Beim Personenschlüssel wird neu
   geteilt. Der Server lehnt nicht ab, Validator, Umstieg und Backup rücken nichts gerade; die
-  Stammdaten fragen beim Speichern nach.
+  Stammdaten fragen beim Speichern nach. In der eigenen Heizkostenabrechnung gilt dasselbe, und der Verbrauch der Wohnung
+  zählt gegenüber den Nachbarn einmal (#1426, docs/heizung.md);
+  der Mehrbetrag ist dort, was der Heizplan beiden für die gemeinsamen Tage zurechnet (`sharedWeightsOf`, #1435). Hebt der Überhang den übrigen Anteil des Vermieters genau auf, bleibt dessen Zeile
+  über 0 € mit ihren Teilen stehen (#1436), denn die Anlage V liest den Eigenanteil aus ihr. Ein Auszug vor dem Einzug aus einem älteren Bestand ist kein
+  Halter und wird mit `tenancy.end-before-start` (`error`) gemeldet.
 
 ## Mietmodell und Staffeln
 

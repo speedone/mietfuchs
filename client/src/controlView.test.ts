@@ -1,7 +1,9 @@
 // Die Kontrollansicht der Abrechnung (#321): reine Anzeige aus der vorhandenen Abrechnung.
 import { expect, test } from 'vitest'
 import type { LandlordPart, Settlement, SettlementRow, Statement } from './types'
+import { fmtEuro } from './api'
 import { controlView } from './controlView'
+import { landlordReasonText } from './landlordReasons'
 
 const row = (id: string, share: number, extra: Partial<SettlementRow> = {}): SettlementRow => ({
   costItemId: id, category: 'Grundsteuer', description: `Position ${id}`, totalCents: 1000, keyLabel: 'Wohnfläche', shareCents: share, ...extra,
@@ -161,4 +163,13 @@ test('Durchsicht M1: Kontrollansicht ohne Spalten der Vorsteuer bei „enthalten
   expect(v.vat[0]?.columns).toBe(false)
   expect(v.vat[0]?.summary[0]).toEqual({ label: 'Summe Ihrer Kosten (brutto)', cents: 20000, strong: true, costs: true })
   expect(v.vat[0]?.notes).toEqual([])
+})
+
+test('#1436: Heben sich die Teile des Vermieters auf, stehen beide Beträge da, und die Summe geht auf', () => {
+  const zero = landlordRow('k1', [{ reason: 'selfUse', cents: 200 }, { reason: 'vacancy', cents: -200 }])
+  const view = controlView(settle([statement('a', 'Anna', [row('k1', 800)]), statement('b', 'Ben', [row('k1', 200)])], [zero]))
+  expect(view.landlordColumns.map((c) => c.label)).toEqual(['Eigennutzung', 'Leerstand'])
+  expect(view.items[0]).toMatchObject({ landlordCents: [200, -200], sumCents: 1000, differenceCents: 0 })
+  expect([view.legacy, view.hasDifference]).toEqual([false, false])
+  expect(landlordReasonText(zero)).toBe(`Eigennutzung ${fmtEuro(200)} · Leerstand ${fmtEuro(-200)}`)
 })

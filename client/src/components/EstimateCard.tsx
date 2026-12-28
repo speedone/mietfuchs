@@ -9,7 +9,7 @@ import { hkvEstimateThreshold } from '../../../shared/law/heizkostenv.ts'
 import { valueAt } from '../../../shared/law/register.ts'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import Drawer from './Drawer'
-import { estimateIdleText } from '../heatingSelfView'
+import { estimateDuty, estimateIdleText, estimateNeeded, faultyDeviceOptions } from '../heatingSelfView'
 import { useSaving } from '../useSaving'
 import { useOptionalProperty, withProperty } from '../property'
 
@@ -87,8 +87,8 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
   }
 
   // Durchsicht Runde 2, N-I1: eine veraltete Schätzung steht immer sichtbar da, auch neben vollständiger Ablesung.
-  const needs = options.filter((o) => o.why !== null || o.estimated || existingOf(o)?.stale === true)
-  const others = options.filter((o) => !needs.includes(o))
+  const needs = options.filter((o) => estimateNeeded(self, o))
+  const others = faultyDeviceOptions(self)
   const pot = open ? potOf(open) : undefined
   const proposal = open && form ? open.proposals.find((p) => p.method === form.method) : undefined
   // Durchsicht von #242, R-M3: die Einheit des Felds; Heizkostenverteiler in bewerteten Einheiten.
@@ -106,7 +106,7 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
       {/* Durchsicht von #242: R-I1 (Wortlaut des § 9a Abs. 1), R-M11 (eine Pflicht), G-M6 (die ganze Heizperiode). */}
       <p className="muted no-print">
         Kann der Verbrauch einer Wohnung nicht ordnungsgemäß erfasst werden, weil das Gerät ausgefallen ist, falsch anzeigt oder ein anderer zwingender Grund vorliegt,
-        ist er nach § 9a HeizkostenV zu ermitteln; ohne Schätzung verteilt Mietfuchs die Anlage nicht. Liegt eine Ablesung einige Tage neben dem Stichtag, gilt sie, wie sie ist.
+        ist er nach § 9a HeizkostenV zu ermitteln; {estimateDuty(self)}. Liegt eine Ablesung einige Tage neben dem Stichtag, gilt sie, wie sie ist.
         Der geschätzte Verbrauch gilt für die ganze Heizperiode der Wohnung, auch für Zeiten, die abgelesen sind; nur wer bis zu einem Mieterwechsel gültig abgelesen ist, behält seinen Wert.
       </p>
       {needs.length === 0 && <p>{estimateIdleText(self)}</p>}

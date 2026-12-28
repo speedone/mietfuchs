@@ -33,8 +33,8 @@ export function taxLines(source: TaxSource, propertyId: string, years: readonly 
   return { lines, beside }
 }
 
-// Je Position, was die Abrechnungen des Objekts (und getrennte Heizkostenabrechnungen) an Mieter und Vermieter verteilen
-// oder als nicht verteilt ausweisen.
+// Je Position, was die Abrechnungen des Objekts (und getrennte Heizkostenabrechnungen) an Mieter und Vermieter verteilen. Was ein
+// Fehler nicht verteilt, steht beim Vermieter; `undistributed` nennt dieselben Beträge noch einmal und zählt hier nicht.
 export function entriesOf(source: TaxSource, propertyId: string, years: { from: number; to: number }, asOf: string): Map<string, number> {
   const rules: PeriodRules = source.properties?.find((p) => p.id === propertyId)?.periodRules ?? CALENDAR_RULES
   const out = new Map<string, number>()
@@ -42,7 +42,6 @@ export function entriesOf(source: TaxSource, propertyId: string, years: { from: 
   const run = (snapshot: Parameters<typeof computeSettlement>[0]): void => {
     const s = computeSettlement(snapshot, { asOf })
     for (const r of [...s.statements.flatMap((st) => st.rows), ...s.landlord.rows]) add(r.costItemId, r.shareCents)
-    for (const u of s.undistributed ?? []) add(u.costItemId, u.cents)
   }
   for (const period of periodsBetween(rules, `${years.from}-01-01`, `${years.to}-12-31`)) run(snapshotFor(source, propertyId, period))
   for (const plant of source.heatingPlants ?? []) {

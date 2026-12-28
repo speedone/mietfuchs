@@ -3,6 +3,9 @@ import * as calc from '../src/calc.ts'
 import * as snapshot from '../src/snapshot.ts'
 import * as frozenStand from '../src/frozenStand.ts'
 import type { BillingPeriod } from '../../shared/types.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
+import { selfTenancy, selfUnit } from './selfHeating.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from './taxStock.ts'
 import { caseCOption } from './vatCases.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
@@ -36,6 +39,152 @@ export function baseCompareStock(seed: number): CompareStock {
   // Je acht Startwerte abwechselnd mit und ohne Abschlüsse, damit jede der acht Dateien der CI beides bekommt.
   if (Math.floor(seed / 8) % 2 === 0) stock = withClosedPeriods(stock, base.periods.slice(0, 2), rnd)
   return stock
+}
+
+// Eine Wohnung im Kalenderjahr, die Heizung mit eigener Heizperiode ab Mai, 1.460 € Heizung und 365 € Grundsteuer im Jahr: der Einzug
+// und der Wechsel der Heizperiode sagen, welche Lage beim Vorschlag nach § 560 entsteht (#1465, #1466).
+export function heatingPeriodStock(start: string, periodChanges: string[]): CompareStock {
+  const item = (id: string, key: string, amountCents: number, over: Loose): Loose =>
+    ({ id, propertyId: 'objekt-1', period: periodKey(key), category: HEATING_CATEGORY, description: id, amountCents, key: 'area', heatingPlantId: 'hp', heatingPart: 'fuel', ...over })
+  return {
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }],
+    units: [selfUnit('a', 60)], tenancies: [{ ...selfTenancy('N', 'a', start, null), prepayments: [{ from: start.slice(0, 7), monthlyCents: 15000 }] }],
+    costItems: [
+      item('heizung', '2024-05', 146000, { serviceFrom: '2024-05-01', serviceTo: '2025-04-30', taxYear: 2025 }),
+      ...(periodChanges.length > 0 ? [item('heizung-rest', '2025-05', 68000, { serviceFrom: '2025-05-01', serviceTo: '2025-12-31' })] : []),
+      item('grundsteuer', '2025-01', 36500, { category: 'Grundsteuer', heatingPlantId: undefined, heatingPart: undefined }),
+    ],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [{
+      id: 'hp', propertyId: 'objekt-1', name: '', method: 'manual', source: 'building', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null,
+      units: null, periodStartMonth: 5, periodChanges, separateSpans: [], separateSettlement: false, changeSplit: 'time', hotWater: 'none',
+    }],
+  } as unknown as CompareStock
+}
+
+// Kesseltausch am 01.07.2025: alte Anlage mit der Heizperiode Mai bis April, die neue im Kalenderjahr (#1481).
+export function plantSwapStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
+  const [old] = stock.heatingPlants
+  const [heating] = stock.costItems
+  return { ...stock, heatingPlants: [{ ...old, endsOn: '2025-06-30' }, { ...old, id: 'hp2', periodStartMonth: null, endsOn: null, replacesPlantId: 'hp' }],
+    costItems: [...stock.costItems, { ...heating, id: 'heizung-neu', description: 'heizung-neu', period: periodKey('2025-01'), amountCents: 61000, heatingPlantId: 'hp2', serviceFrom: '2025-07-01', serviceTo: '2025-12-31' }] } as unknown as CompareStock
+}
+// Kesseltausch am 01.07.2025, beide Anlagen im Kalenderjahr, und nur die alte hat Kosten (#1485).
+export function plantEndStock(): CompareStock {
+  const stock = plantSwapStock() as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null })),
+    costItems: stock.costItems.filter((c) => c.id !== 'heizung-neu').map((c) => (c.id === 'heizung' ? { ...c, period: periodKey('2025-01'), amountCents: 85100, serviceFrom: '2025-01-01', serviceTo: '2025-06-30' } : c)) } as unknown as CompareStock
+}
+// Umgekehrt: Nur die neue hat Kosten (#1491).
+export function plantStartStock(): CompareStock {
+  const stock = plantSwapStock() as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null })), costItems: stock.costItems.filter((c) => c.id !== 'heizung') } as unknown as CompareStock
+}
+// Zwei gleiche Wohnungen, die Heizung nach Wärmezählern, und Wohnung b hat keinen: Wohnung a trägt alles (#1491).
+export function unreadMeterStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'units' | 'tenancies' | 'heatingPlants' | 'costItems', Loose[]>
+  return { ...stock, units: [...stock.units, selfUnit('b', 60)], tenancies: [...stock.tenancies, { ...stock.tenancies[0], id: 'M', unitId: 'b', tenantName: 'M' }],
+    heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null })), meters: [{ id: 'w', propertyId: 'objekt-1', name: 'W', unitId: 'a', type: 'waerme', unit: 'kWh' }],
+    readings: [['2024-12-31', 0], ['2025-12-31', 5000]].map(([date, value]) => ({ id: String(date), meterId: 'w', date, value })),
+    costItems: stock.costItems.map((c) => (c.id === 'heizung' ? { ...c, period: periodKey('2025-01'), taxYear: undefined, serviceFrom: undefined, serviceTo: undefined, amountCents: 292000, key: 'meter', meterType: 'waerme' } : c)),
+  } as unknown as CompareStock
+}
+// Heizperiode Mai bis Dezember 2025 als Rumpf, Heizöl mit Anfangsbestand 950 € und Endbestand 380 € (#1478).
+export function shortStockCase(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', ['2026-01']) as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
+  return { ...stock, costItems: stock.costItems.filter((c) => c.id !== 'heizung'), heatingPlants: stock.heatingPlants.map((p) => ({ ...p, energy: 'oil' })), heatingPeriodRows: [{
+    plantId: 'hp', period: periodKey('2025-05'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 1000, openingCostCents: 95000, openingEmissionsKg: 2676, openingCo2Cents: 0,
+    openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 400, closingMeasuredOn: '2025-12-31',
+  }] } as unknown as CompareStock
+}
+// Heizkosten nach Einzelbeträgen, die zusammen über der Rechnung liegen: Sie werden nicht verteilt (#1480).
+export function undistributedHeatingStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & { costItems: Loose[] }
+  return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'heizung' ? { ...c, key: 'amounts', tenancyAmounts: { N: 150000 } } : c)) } as unknown as CompareStock
+}
+
+// Eine Heizanlage, aber zu ihr sind keine Heizkosten erfasst (#1480).
+export function unbilledHeatingStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & { costItems: Loose[] }
+  return { ...stock, costItems: stock.costItems.filter((c) => c.id !== 'heizung') } as unknown as CompareStock
+}
+
+// Eigene Heizkostenabrechnung, Wohnung c geschätzt (§ 9a HeizkostenV), Auszug am 30.09., abgelesen erst am 10.11. (#1444).
+// `endRead`: auch zum Jahresende abgelesen, dann ersetzt die Schätzung jede Ablesung. `three`: ein dritter Mieter ab Juni dazwischen.
+export function estimatedChangeCase(seed: number, endRead: boolean, three: boolean): CompareCase {
+  const made = branchCase('eigene Heizkostenabrechnung', seed)
+  const stock = structuredClone(made.stock) as unknown as Loose & { units: Loose[]; tenancies: Loose[]; readings: Loose[]; meters: Loose[]; heatingPeriodRows: Loose[]; heatingPlants: Loose[] }
+  const year = made.options.year ?? 2025
+  const c1 = stock.tenancies.find((t) => t.id === 'C1')
+  const c2 = stock.tenancies.find((t) => t.id === 'C2')
+  if (!c1 || !c2) throw new Error('Der Ausgangsbestand hat in Wohnung c keinen Mieterwechsel')
+  // Wohnung c bleibt unter 25 % der Fläche: Darüber ginge alles nach Fläche, und keine Ablesung zählte (#1484).
+  for (const u of stock.units) if (u.id === 'a') u.areaM2 = 400
+  Object.assign(c1, { end: `${year}-09-30` })
+  Object.assign(c2, { start: `${year}-10-01` })
+  if (three) {
+    stock.tenancies.push({ ...c1, id: 'C0', tenantName: 'Mieter C0', end: `${year}-05-31` })
+    Object.assign(c1, { start: `${year}-06-01` })
+  }
+  const meters = stock.meters.filter((m) => m.unitId === 'c')
+  stock.readings = [...stock.readings.filter((r) => !meters.some((m) => m.id === r.meterId)), ...meters.flatMap((m) => {
+    const scale = m.type === 'waerme' ? 1 : 0.005
+    return ([[`${year - 1}-12-31`, 0], [`${year}-11-10`, 7000], ...(endRead ? [[`${year}-12-31`, 9000]] : [])] as [string, number][]).map(([date, value]) => ({ id: `${String(m.id)}@${date}`, meterId: m.id, date, value: value * scale }))
+  })]
+  const plantId = stock.heatingPlants.find((p) => !Array.isArray(p.units) || (p.units as Loose[]).some((u) => u.unitId === 'c'))?.id
+  return { ...made, label: 'geschätzte Wohnung mit Mieterwechsel', stock: { ...stock, heatingEstimates: meters.map((m) => ({
+    id: `schaetzung-${String(m.id)}`, plantId, period: periodKey(`${year}-01`), unitId: 'c', part: m.type === 'waerme' ? 'heat' : 'water', value: m.type === 'waerme' ? 9000 : 45, method: 'buildingAverage',
+    reason: 'defekt', confirmed: true, cause: 'deviceFailure', capture: 'heatMeter', valueUnit: m.type === 'waerme' ? 'kWh' : 'm³',
+  })) } as unknown as CompareStock }
+}
+
+// Dieselbe Wohnung ohne Schätzung, alles abgelesen: Zum Auszug am 30.09. fehlt der Stand des Warmwassers, die Wärme wurde am
+// 10.11. abgelesen (#1479). `status`: die Antwort zur fehlenden Zwischenablesung.
+export function otherPotMissingCase(seed: number, status: string | null): CompareCase {
+  const made = estimatedChangeCase(seed, true, false)
+  const stock = made.stock as unknown as Loose & { meters: Loose[]; readings: Loose[] }
+  const year = made.options.year ?? 2025
+  const water = new Set(stock.meters.filter((m) => m.unitId === 'c' && m.type === 'warmwasser').map((m) => m.id))
+  return { ...made, label: 'ferne Ablesung, der andere Topf ohne Stand', stock: {
+    ...stock, heatingEstimates: [], readings: stock.readings.filter((r) => !(water.has(r.meterId) && r.date === `${year}-11-10`)),
+    interimGaps: status === null ? [] : [{ unitId: 'c', date: `${year}-09-30`, status, reason: '' }],
+  } as unknown as CompareStock }
+}
+
+// Zweifamilienhaus, der Vermieter wohnt in Wohnung a, vereinbart ist die Verteilung nach Wohnfläche (§ 2 HeizkostenV); in Wohnung c
+// liegt eine Ablesung weit neben dem Mieterwechsel (#1444).
+export function agreedAreaCase(seed: number): CompareCase {
+  const made = estimatedChangeCase(seed, true, false)
+  const stock = made.stock as unknown as Loose & Record<'units' | 'tenancies' | 'meters' | 'heatingPeriodRows', Loose[]>
+  return { ...made, label: 'Verteilung nach Wohnfläche vereinbart', stock: {
+    ...stock, heatingEstimates: [], tenancies: stock.tenancies.filter((t) => t.unitId === 'c'), meters: stock.meters.filter((m) => m.unitId !== 'b'),
+    units: stock.units.filter((u) => u.id !== 'b').map((u) => (u.id === 'a' ? { ...u, participates: false, selfUsed: true, selfPersons: 1 } : u)),
+    heatingPeriodRows: stock.heatingPeriodRows.map((r) => ({ ...r, agreedOtherwise: 'area' })),
+  } as unknown as CompareStock }
+}
+
+// Alles abgelesen, aber Wohnung a hat mehr als 25 % der Fläche und kein Gerät: Verteilt wird nach § 9a Abs. 2 HeizkostenV nur nach
+// Fläche. In Wohnung c liegt eine Ablesung weit neben dem Mieterwechsel (#1484). `status`: die Antwort dazu.
+export function overThresholdCase(seed: number, status: string | null): CompareCase {
+  const made = estimatedChangeCase(seed, true, false)
+  const stock = made.stock as unknown as Loose & Record<'units' | 'meters' | 'readings', Loose[]>
+  const gone = new Set(stock.meters.filter((m) => m.unitId === 'a' && (m.type === 'waerme' || m.type === 'warmwasser')).map((m) => m.id))
+  return { ...made, label: 'nur nach Fläche verteilt, ferne Ablesung', stock: {
+    ...stock, heatingEstimates: [],
+    meters: stock.meters.filter((m) => !gone.has(m.id)), readings: stock.readings.filter((r) => !gone.has(r.meterId)),
+    interimGaps: status === null ? [] : [{ unitId: 'c', date: `${made.options.year ?? 2025}-09-30`, status, reason: '' }],
+  } as unknown as CompareStock }
+}
+
+// Dieselbe Lage, und in Wohnung b fehlt der Stand der Wärme zum Jahresende (#1492).
+export function missingReadingCase(seed: number): CompareCase {
+  const made = overThresholdCase(seed, 'imprecise')
+  const stock = made.stock as unknown as Loose & Record<'meters' | 'readings', Loose[]>
+  const heat = new Set(stock.meters.filter((m) => m.unitId === 'b' && m.type === 'waerme').map((m) => m.id))
+  return { ...made, label: 'nur nach Fläche verteilt, ein Stand fehlt', stock: {
+    ...stock, readings: stock.readings.filter((r) => !(heat.has(r.meterId) && r.date === `${made.options.year ?? 2025}-12-31`)),
+  } as unknown as CompareStock }
 }
 
 // Der Bestand des Laufs: der Grundbestand, bei einem Teil der Startwerte mit einer der Lagen, an denen sich seit 0.29.0
@@ -334,5 +483,11 @@ export function compareCases(seed: number): CompareCase[] {
   // Dazu derselbe Bestand richtig eingetragen und der Wiedereinbau des alten Geräts: Beide rechnete 0.29.0 richtig.
   if (runsBranch(SAME_DAY_ORDERED_LABEL, seed)) cases.push(sameDayOrderedCase(seed))
   if (runsBranch(SAME_DAY_BACK_LABEL, seed)) cases.push(sameDayBackCase(seed))
+  // Ferne Ablesung, während der andere Topf ohne Stand ist (#1479) oder nur nach Fläche verteilt wird (#1484), im Wechsel ohne und mit
+  // Antwort. Ihre Einträge der Liste rechnen nur an einem ganzen Bestand nach, nicht an einem mitgeschriebenen Aufruf.
+  for (const make of [otherPotMissingCase, overThresholdCase]) {
+    const made = make(seed, Math.floor(seed / 8) % 2 === 0 ? null : 'imprecise')
+    if (runsBranch(made.label, seed)) cases.push(made)
+  }
   return cases
 }

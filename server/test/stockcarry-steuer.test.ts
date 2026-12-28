@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { computeSettlement, taxReportFor } from '../src/calc.ts'
+import { computeSettlement, taxReport, taxReportFor } from '../src/calc.ts'
 import { createDelivery } from '../src/db/fuel.ts'
 import { saveStock } from '../src/db/fuelStock.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
@@ -19,7 +19,7 @@ import { heatingPlants, properties } from '../src/db/schema.ts'
 import { frozenSettlementOf, snapshotFor } from '../src/snapshot.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import type { PeriodRules, TaxReport } from '../../shared/types.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
@@ -32,7 +32,9 @@ type Rhythm = 'kalender' | 'mai' | 'wegB' | 'wegD'
 // `unmarked`: Teil der Heizkosten leer, nur mit der Lieferung verknüpft (so speichert es das Formular, FuelCard.tsx).
 // `credit`: eine Gutschrift auf den Brennstoff ohne eigene Lieferung.
 type Delivery = { id: string; period: 1 | 2; date: string; liters: number; cents: number; taxYear: number; unmarked?: true; credit?: true }
-type Options = { selfTenancy?: boolean; archive?: boolean }
+// `direct`: ohne Teile, unmittelbar aus dem Schnappschuss des Kalenderjahres.
+// `closed`: der erste Zeitraum abgeschlossen; danach wird die selbstgenutzte Einheit auf 200 m² geändert.
+type Options = { selfTenancy?: boolean; archive?: boolean; closed?: boolean; direct?: boolean }
 
 const D1: Delivery = { id: 'd1', period: 1, date: '2024-10-01', liters: 2000, cents: 200000, taxYear: 2024 }
 const D2: Delivery = { id: 'd2', period: 2, date: '2025-10-01', liters: 1000, cents: 110000, taxYear: 2025 }
@@ -92,8 +94,14 @@ async function measure(rhythm: Rhythm, deliveries: Delivery[], options: Options 
       const archiv: unknown = JSON.parse(JSON.stringify(frozen, (key, value: unknown) => (key === 'landlordParts' ? undefined : value)))
       source.closedSettlements.push({ ...frozenSettlementOf(archiv), id: 'abschluss', propertyId: 'objekt-1', period: p.key, closedAt: '2025-06-30', sentAt: null, settlement: archiv })
     }
+    if (options.closed) {
+      const p = periodOfKey(rhythm === 'mai' ? MAI : CALENDAR_RULES, periodKey(k(1))) ?? assert.fail(`kein Zeitraum ${k(1)}`)
+      const archiv: unknown = JSON.parse(JSON.stringify(computeSettlement(snapshotFor(source, 'objekt-1', p), {})))
+      source.closedSettlements.push({ ...frozenSettlementOf(archiv), id: 'abschluss', propertyId: 'objekt-1', period: p.key, closedAt: '2025-06-30', sentAt: null, settlement: archiv })
+      Object.assign(source.units.find((u) => u.id === 's') ?? assert.fail('Einheit fehlt'), { areaM2: 200 })
+    }
     const years: Record<number, TaxReport> = {}
-    for (const y of YEARS) years[y] = taxReportFor(source, 'objekt-1', y)
+    for (const y of YEARS) years[y] = options.direct ? taxReport(snapshotFor(source, 'objekt-1', calendarYearPeriod(y))) : taxReportFor(source, 'objekt-1', y)
     return years
   } finally {
     opened.close()
@@ -149,6 +157,19 @@ test('Hinweis „abgeschlossene Abrechnung weicht ab“ (Archivstück von vor #1
   assert.deepEqual(fixed(kal), FIXED_ARCHIVE.kalender)
   assert.deepEqual(fixed(mai), FIXED_ARCHIVE.mai)
 })
+
+test('#1446: Bei abgeschlossener Abrechnung kommt der Übertrag im Hinweis aus ihrem Stand, wie der private Teil daneben', async () => {
+  // Abgeschlossen mit 100 von 200 m²: Übertrag 2024 −250 €, privat 1.000 von 2.000 €. Danach wird die eigene Einheit auf 200 m²
+  // geändert (2/3); die Rechnung von heute ergäbe −333,33 €. Der offene Zeitraum 2025 rechnet mit heute: 950 € × 2/3 = 633,33 €.
+  for (const rhythm of ['kalender', 'mai'] as const) {
+    const r = await measure(rhythm, SCENARIOS.A ?? [], { closed: true })
+    assert.deepEqual(carry(r), [0, -25000, 63333, 0, 0], rhythm)
+    assert.equal(r[2024]?.expenses.privateCents, 100000, rhythm)
+  }
+  // Ohne Teile gerechnet gilt dasselbe.
+  assert.deepEqual(carry(await measure('kalender', SCENARIOS.A ?? [], { closed: true, direct: true })), [0, -25000, 63333, 0, 0])
+})
+
 // Gemessen vor der Behebung des Übertrags (Stand 690fa87, gleich origin/main bis auf die Hinweise): brutto/privat/
 // abziehbar/Vorauszahlungen der Abrechnung/Teile je Jahr 2023 bis 2027.
 const FIXED: Record<Rhythm, Partial<Record<string, string[]>>> = {

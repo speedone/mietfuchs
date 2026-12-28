@@ -5,10 +5,15 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement } from '../src/calc.ts'
+import { computeSettlement, taxReport } from '../src/calc.ts'
 import { NOTICE_KINDS } from '../src/kernel/notices.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
+import { settlementExportCsv, settlementExportJson } from '../src/settlementExport.ts'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
+import { costsOf } from '../src/costPerArea.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
 
 const tenancy = (over: Pick<SnapshotTenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'> & { persons?: number } & Partial<SnapshotTenancy>): SnapshotTenancy => ({
   persons: over.persons ?? 1, personHistory: [{ from: over.start, persons: over.persons ?? 1 }],
@@ -241,4 +246,104 @@ test('Einzelbeträge: der Messdienst teilt selbst auf, nichts doppelt', () => {
   const heiz: SnapshotCostItem = { id: 'h', period: calendarPeriod(2025), category: 'Heizung und Warmwasser', description: 'Heizung', amountCents: 100000, key: 'amounts', tenancyAmounts: { x: 30000, y: 20000, z: 50000 } }
   const n = overlapNotices(settle([xaver, yvonne, zora], [heiz]))[0]
   assert.match(n?.text ?? '', /Die Mieter dieser Wohnung tragen dadurch 2025 nicht zu viel\./)
+})
+
+// Hebt der Überhang den übrigen Anteil des Vermieters genau auf (#1436). Yvonne steht 73 Tage doppelt (20.10. bis 31.12.).
+const whole = { ...xaver, end: null }
+const late = { ...yvonne, start: '2025-10-20', persons: 2, personHistory: [{ from: '2025-10-20', persons: 2 }] }
+const zeroCase = (over: Partial<SnapshotSource>) => {
+  const snap = snapshotOf({ ...source([whole, late]), ...over }, 2025)
+  const s = computeSettlement(snap)
+  const tax = taxReport(snap)
+  return { snap, s, row: s.landlord.rows[0], share: (id: string) => s.statements.find((st) => st.tenancyId === id)?.rows[0]?.shareCents, tax: { self: tax.expenses.privateCents, total: tax.expenses.totalCents, deductible: tax.expenses.deductibleCents } }
+}
+
+test('#1436: Hebt sich der Vermieteranteil genau auf, bleibt die Zeile mit ihrem Eigenanteil, und die Anlage V zieht ihn ab (Fläche)', () => {
+  // A 50 m², selbst genutzt B 10 m², 1.200 €: A 1.000 €, B 200 €. Xaver 1.000 €, Yvonne 1.000 × 73/365 = 200 €; der Überhang
+  // von 200 € hebt den Eigenanteil auf. Privat bleiben 200 €, abziehbar sind 1.000 € und nicht 1.200 €.
+  const { snap, s, row, share, tax } = zeroCase({ units: [{ id: 'A', name: 'Wohnung A', areaM2: 50, participates: true }, { id: 'B', name: 'Wohnung B', areaM2: 10, participates: false, selfUsed: true, selfPersons: 2 }] })
+  assert.deepEqual([share('x'), share('y'), s.landlord.totalCents], [100000, 20000, 0])
+  assert.deepEqual([row?.shareCents, row?.totalCents, row?.landlordParts], [0, 120000, [{ reason: 'selfUse', cents: 20000 }, { reason: 'vacancy', cents: -20000 }]])
+  assert.deepEqual(tax, { self: 20000, total: 120000, deductible: 100000 })
+  // Schon abgeschlossen ohne diese Zeile: Die Übersicht rechnet weiter mit dem Stand, meldet aber die Abweichung.
+  const closed = taxReport({ ...snap, closedSettlement: { prepaymentCents: 0, prepaymentOverridden: false, selfUsedShareCents: 20000, selfUseByItem: {}, itemTotals: { gs: 120000 } } })
+  assert.deepEqual([closed.expenses.privateCents, closed.closedSelfUseDiffers], [0, true])
+  // Die Zeile über 0,00 € in den Auswertungen und im Export: keine Summe ändert sich.
+  const totals = settlementTotals(s)
+  assert.deepEqual([totals.totalCents, totals.tenantsCents, totals.landlordCents], [120000, 120000, 0])
+  assert.deepEqual(costsOf(s).categories, [{ category: 'Grundsteuer', group: 'operating', cents: 120000 }])
+  const exportable = { ...s, closed: null }
+  assert.deepEqual(settlementExportJson(exportable, { id: 'p', name: 'Haus' }).landlord.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents]), [['gs', 120000, 0]])
+  assert.equal(settlementExportCsv(exportable).split('\n').filter((l) => l.includes('Grundsteuer 2025')).length, 2)
+})
+
+test('#1436: ebenso bei der Direktzuordnung einer Wohnung, die einen Teil des Jahres selbst genutzt ist', () => {
+  // 365 € für A, selbst genutzt bis 14.03. (73 Tage) = 73 €, Xaver ab 15.03. 292 €, Yvonne 73 €.
+  const item: SnapshotCostItem = { id: 'd', period: calendarPeriod(2025), category: 'Schornsteinreinigung', description: 'Kehren', amountCents: 36500, key: 'direct', directUnitId: 'A' }
+  const { row, share, tax } = zeroCase({
+    units: [{ id: 'A', name: 'Wohnung A', areaM2: 50, participates: false, selfUsed: true, usageChanges: [{ from: '2025-03-15', usage: 'vermietet' }] }],
+    tenancies: [{ ...whole, start: '2025-03-15' }, late], costItems: [item],
+  })
+  assert.deepEqual([share('x'), share('y'), row?.shareCents], [29200, 7300, 0])
+  assert.deepEqual(row?.landlordParts, [{ reason: 'selfUse', cents: 7300 }, { reason: 'vacancy', cents: -7300 }])
+  assert.deepEqual(tax, { self: 7300, total: 36500, deductible: 29200 })
+})
+
+test('#1436: ebenso neben einem Mieter mit Pauschale: Die Zeile nennt beide Teile', () => {
+  // B 10 m² mit Pauschale: 200 €, die der Vermieter trägt; der Überhang in A ist wie oben 200 €.
+  const { s } = zeroCase({
+    units: [{ id: 'A', name: 'Wohnung A', areaM2: 50, participates: true }, { id: 'B', name: 'Wohnung B', areaM2: 10, participates: true }],
+    tenancies: [whole, late, { ...whole, id: 'p', unitId: 'B', tenantName: 'Paul', costModel: 'flatRate' }],
+  })
+  assert.deepEqual(s.landlord.rows.map((r) => [r.shareCents, r.landlordParts]), [[0, [{ reason: 'flatRate', cents: 20000 }, { reason: 'vacancy', cents: -20000 }]]])
+})
+
+test('#1436: Beim Personenschlüssel gibt es keinen Überhang; ohne jeden Teil beim Vermieter entfällt die Zeile weiter', () => {
+  const muell: SnapshotCostItem = { id: 'm', period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', amountCents: 80300, key: 'persons' }
+  // Personentage 2 × 365, 2 × 73 und 2 × 365: Die doppelten Tage stehen auch in der Verteilbasis.
+  const own = zeroCase({ costItems: [muell], units: [{ id: 'A', name: 'Wohnung A', areaM2: 50, participates: true }, { id: 'B', name: 'Wohnung B', areaM2: 10, participates: false, selfUsed: true, selfPersons: 2 }] })
+  assert.deepEqual([own.share('x'), own.share('y'), own.row?.landlordParts, own.tax.self], [36500, 7300, [{ reason: 'selfUse', cents: 36500 }], 36500])
+  assert.deepEqual(settle([whole, zora]).landlord.rows, [])
+  assert.deepEqual(settle([whole, zora], [{ ...grundsteuer, amountCents: 0 }]).landlord.rows, [])
+})
+
+// „Nur Heizung“ mit freiem Schlüssel teilt die Abrechnung beim Mieterwechsel nach Gradtagen (§ 9b Abs. 2 HeizkostenV).
+test('#1443: Der Hinweis nennt bei Teilung nach Gradtagen den Überhang der Abrechnung', () => {
+  // Zwei Wohnungen je 50 m², 4.000 €, A1 bis 31.03. und A2 ab 01.03.: Der März hat 130 von 1.000 ‰. Auf Wohnung A entfallen nach
+  // Fläche, Einheiten und vereinbarten Anteilen (1:1) 2.000 €, also 260,00 € zu viel, direkt zugeordnet 4.000 €, also 520,00 €.
+  // Nach Tagen (31 von 365) sind es 169,86 € und 339,73 €.
+  const run = (key: 'area' | 'units' | 'custom' | 'direct', changeSplit: 'degreeDays' | 'time') => computeSettlement(selfSnapshot({
+    plant: { method: 'manual', changeSplit, hotWater: 'none' }, units: [selfUnit('a', 50), selfUnit('b', 50)], meters: [], readings: [], deliveries: [],
+    tenancies: [selfTenancy('A1', 'a', '2020-01-01', '2025-03-31'), selfTenancy('A2', 'a', '2025-03-01', null), selfTenancy('B', 'b', '2020-01-01', null)],
+    costItems: [{ id: 'k', propertyId: 'objekt-1', period: calendarPeriod(2025), category: HEATING_CATEGORY, description: 'Heizung', amountCents: 400000, key, heatingPlantId: 'hp', heatingTarget: 'heating',
+      ...(key === 'direct' ? { directUnitId: 'a' } : key === 'custom' ? { customShares: { a: 50, b: 50 } } : {}) }],
+  }))
+  for (const key of ['area', 'units', 'custom', 'direct'] as const) {
+    for (const [split, half, text] of [['degreeDays', 26000, key === 'direct' ? '520,00' : '260,00'], ['time', 16986, key === 'direct' ? '339,73' : '169,86']] as const) {
+      const s = run(key, split)
+      const over = -(s.landlord.rows[0]?.landlordParts ?? []).reduce((a, p) => a + p.cents, 0)
+      assert.ok(Math.abs(over - (key === 'direct' ? 2 * half : half)) <= 1, `${key}, ${split}: Überhang ${over}`)
+      assert.ok(s.notices.find((n) => n.code === 'tenancy.overlap')?.text.includes(`zusammen ${text} € mehr`), `${key}, ${split}: ${s.notices.find((n) => n.code === 'tenancy.overlap')?.text}`)
+    }
+  }
+})
+
+// Mit Nutzungswechsel trägt ein Mietverhältnis nur in seinen Kostentagen: Nenner und Zähler sind dieselben Tage wie im Anteil.
+test('#1443: Der Hinweis stimmt auch, wenn die Wohnung im Zeitraum in Eigennutzung geht', () => {
+  // A1 bis 31.03., A2 ab 01.03., Eigennutzung ab 01.06.: A2 trägt 92 Tage. Grundsteuer 3.650 €, die Hälfte je Wohnung, 5 € je Tag:
+  // der März 155,00 €. Heizung 4.000 € nach Gradtagen: 2.000 € × 130 ‰ = 260,00 €. Vorher bei A2 46,60 € und 95,59 €.
+  const run = (heating: boolean, from: string, key: 'area' | 'units' | 'custom' | 'direct') => computeSettlement(selfSnapshot({
+    plant: { method: 'manual', changeSplit: 'degreeDays', hotWater: 'none' }, units: [selfUnit('a', 50, { usageChanges: [{ from, usage: 'eigen' }] }), selfUnit('b', 50)], meters: [], readings: [], deliveries: [],
+    tenancies: [selfTenancy('A1', 'a', '2020-01-01', '2025-03-31'), selfTenancy('A2', 'a', '2025-03-01', null), selfTenancy('B', 'b', '2020-01-01', null)],
+    costItems: [{ id: 'k', propertyId: 'objekt-1', period: calendarPeriod(2025), category: heating ? HEATING_CATEGORY : 'Grundsteuer', description: 'K', amountCents: heating ? 400000 : 365000, key,
+      ...(heating ? { heatingPlantId: 'hp', heatingTarget: 'heating' as const } : {}), ...(key === 'direct' ? { directUnitId: 'a' } : key === 'custom' ? { customShares: { a: 50, b: 50 } } : {}) }],
+  }))
+  const named = (s: ReturnType<typeof run>) => [...(s.notices.find((n) => n.code === 'tenancy.overlap')?.text ?? '').matchAll(/([\d.]+,\d\d)\s€/g)].map((m) => m[1])
+  for (const key of ['area', 'units', 'custom', 'direct'] as const) {
+    const [cold, heat] = key === 'direct' ? ['310,00', '520,00'] : ['155,00', '260,00']
+    assert.deepEqual([...new Set(named(run(false, '2025-06-01', key)))], [cold], `${key}, kalt`)
+    assert.deepEqual([...new Set(named(run(true, '2025-06-01', key)))], [heat], `${key}, Heizung`)
+  }
+  // Eigennutzung schon ab 16.03.: Doppelt getragen sind nur der 1. bis 15. März, 75,00 €.
+  assert.deepEqual([...new Set(named(run(false, '2025-03-16', 'area')))], ['75,00'])
 })

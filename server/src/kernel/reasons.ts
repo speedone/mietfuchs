@@ -4,7 +4,7 @@
 // | Halter | Träger |
 // | --- | --- |
 // | Mietverhältnis, bekommt eine Abrechnung, Position vereinbart, Modell Abrechnung | der Mieter |
-// | Mietverhältnis ohne Abrechnung: ohne Kostentage, vom Schlüssel trotzdem getroffen (Direktzuordnung an eine Einheit außerhalb, Nutzer im Heizplan) | Vermieter, `outsideUnit` |
+// | Mietverhältnis ohne Abrechnung: ohne Kostentage, vom Schlüssel trotzdem getroffen (Direktzuordnung an eine Einheit außerhalb) | Vermieter, `outsideUnit` |
 // | Mietverhältnis, Position nicht vereinbart (auch: Hauswart erledigt sie selbst) | Vermieter, `notAgreed` |
 // | Mietverhältnis mit Pauschale oder Inklusivmiete | Vermieter, `flatRate` oder `inclusive` |
 // | Eigennutzung | Vermieter, `selfUse` (privat, nicht abziehbar) |

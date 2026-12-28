@@ -95,6 +95,40 @@ test('Einzug im Rumpf: mit Leistungszeitraum nach den Tagen des Mieters, ohne nu
   assert.equal(ohne.basis, SUGGESTION_BASIS_MIXED)
 })
 
+test('Rumpf mit Nutzungswechsel: hochgerechnet auf die Tage, an denen der Mieter Kosten trägt, auch der Teil der Heizung', () => {
+  // Vermietet nur bis 28.02. (59 von 120 Tagen), das Mietverhältnis läuft weiter. Je 177,54 € über den Rumpf: Anteil je 87,29 €,
+  // × 120/59 = 177,54 €. Hausmeister × 365/120 = 540,02 €, Brennstoff nach Gradtagen (Januar bis April 530 ‰) 334,98 €;
+  // zusammen 875,00 € / 12 = 72,92 → 73 €, davon Heizung 27,92 → 28 €. Nach den 120 Tagen des Mieters wären es 36 und 14 €.
+  const service = { serviceFrom: '2026-01-01', serviceTo: '2026-04-30' }
+  const s = settle(haus(RUMPF, {
+    units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 70, participates: true, usageChanges: [{ from: '2026-03-01', usage: 'eigen' }] }],
+    tenancies: [{ ...mieter('A', 'u1', '2020-01-01'), heatingPrepayments: [{ from: '2020-01', monthlyCents: 3000 }] }],
+    costItems: [position('Hausmeister', '2026-01', 17754, service), position('Gas', '2026-01', 17754, { ...service, category: HEATING_CATEGORY, heatingPart: 'fuel' })],
+  } as Partial<Source>), RUMPF, '2026-01')
+  const st = s.statements[0] ?? assert.fail('keine Abrechnung')
+  assert.deepEqual([st.totalShareCents, st.suggestedMonthlyCents, st.suggestedHeatingMonthlyCents, st.suggestionScaling], [17458, 7300, 2800, 'mixed'])
+})
+
+test('#1456: Rumpf mit eigener Heizperiode: die Heizzeile nach den Tagen in der Heizperiode, die übrigen nach denen im Rumpf', () => {
+  // Heizperiode 01.03.2025 bis 28.02.2026 (365 Tage), 1.460 € = 4 € je Tag; Hausmeister 177,54 € über die 120 Tage des Rumpfs.
+  // Einzug 01.02.2026: 28 Tage Heizperiode = 112 € → 1.460 € im Jahr; 89 Tage Rumpf = 131,68 € → 540,02 €. Zusammen 2.000,02 € / 12 =
+  // 166,67 → 167 €, Heizung 121,67 → 122 €.
+  const run = (start: string, items: string[]) => settle(haus(RUMPF, {
+    tenancies: [{ ...mieter('A', 'u1', start), heatingPrepayments: [{ from: '2026-02', monthlyCents: 3000 }] }],
+    heatingPlants: [{ id: 'hp1', propertyId: 'objekt-1', name: '', method: 'service', source: 'building', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null, periodStartMonth: 3, periodChanges: [], separateSpans: [], separateSettlement: false, changeSplit: 'time' }],
+    costItems: [
+      position('Hausmeister', '2026-01', 17754, { serviceFrom: '2026-01-01', serviceTo: '2026-04-30' }),
+      position('Gas', '2025-03', 146000, { category: HEATING_CATEGORY, heatingPlantId: 'hp1', heatingPart: 'fuel', taxYear: 2026 }),
+    ].filter((x) => items.includes(x.id)),
+  } as Partial<Source>), RUMPF, '2026-01')
+  const s = run('2026-02-01', ['Hausmeister', 'Gas'])
+  const st = s.statements[0] ?? assert.fail('keine Abrechnung')
+  assert.deepEqual([st.rows.map((r) => r.shareCents), st.suggestedMonthlyCents, st.suggestedHeatingMonthlyCents, st.suggestionScaling], [[13168, 11200], 16700, 12200, 'mixed'])
+  // Einzug am ersten Tag des Rumpfs, nur Heizkosten: 59 Tage der Heizperiode = 236 €, der Vorschlag 122 € ist hochgerechnet.
+  const only = run('2026-01-01', ['Gas']).statements[0] ?? assert.fail('keine Abrechnung')
+  assert.deepEqual([only.totalShareCents, only.suggestedMonthlyCents, only.suggestionScaling], [23600, 12200, 'mixed'])
+})
+
 test('Volles Jahr und Einzug im Jahr: wortgleich wie bisher, auch im Schaltjahr', () => {
   const jahr = (year: number, start: string) => satz(settle(haus(CALENDAR_RULES, { tenancies: [mieter('A', 'u1', start)], costItems: [position('Hausmeister', `${year}-01`, 60000)] }), CALENDAR_RULES, `${year}-01`))
   assert.deepEqual(jahr(2025, '2020-01-01'), { cents: 5000, basis: 'ein Zwölftel Ihrer Jahreskosten, gerundet', text: jahr(2025, '2020-01-01').text })

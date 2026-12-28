@@ -749,7 +749,7 @@
  },
  {
   "code": "prepayment.no-suggestion",
-  "text": "Für die Abrechnung 2025 schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode 01.05.–31.12.2025 ist ein Rumpf, und keine Position der Heizkosten ist als Brennstoff gekennzeichnet. Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch."
+  "text": "Für M und N schlägt Mietfuchs in der Abrechnung 2025 keine neue Vorauszahlung vor: Für „gas“ fehlt der abgelesene Verbrauch (OG). Ein Vorschlag daraus wäre zu hoch oder zu niedrig, auch für die übrigen Wohnungen. Tragen Sie auf der Seite Zähler die Stände am Anfang und am Ende ein, auch wenn nichts verbraucht ist; danach steht der Vorschlag wieder da. Wurde der Zähler getauscht, führen Sie beide Geräte als einen Zähler und kreuzen bei der Ablesung am Tag des Tauschs „Zählerwechsel“ an, oder lassen Sie die Ablesungen des neuen Zählers erst am Einbautag beginnen. Hat eine Wohnung keinen Anschluss, entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart."
  },
  {
   "code": "prepayment.partial-month",
@@ -758,6 +758,10 @@
  {
   "code": "property.kind-mismatch",
   "text": "Das Objekt ist als Zweifamilienhaus eingetragen, nach den angelegten Wohnungen gilt die Ausnahme des § 2 HeizkostenV aber nicht: Dafür darf das Gebäude höchstens zwei Wohnungen haben, von denen Sie eine selbst bewohnen. Mietfuchs richtet sich nach den Wohnungen; die Heizkostenverordnung gilt hier ohne diese Ausnahme. Prüfen Sie die Art des Objekts in den Stammdaten oder ob Ihre eigene Wohnung als „Eigennutzung“ angelegt ist."
+ },
+ {
+  "code": "tenancy.end-before-start",
+  "text": "Mieter A (A): Der Auszug (01.03.2025) liegt vor dem Einzug (01.06.2025). Dieses Mietverhältnis zählt deshalb für keinen Tag und trägt keine Kosten; ohne ein anderes Mietverhältnis steht die Wohnung als leer in der Abrechnung, und Sie tragen ihren Anteil. Bitte berichtigen Sie Einzug oder Auszug in den Stammdaten."
  },
  {
   "code": "tenancy.overlap",
@@ -794,6 +798,10 @@
  {
   "code": "usage.tenancy-self-use",
   "text": "Erika Muster (EG links): Das Mietverhältnis läuft im Zeitraum 2025, die Einheit ist aber als selbstgenutzt eingetragen. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung. Rechnen Sie mit dem Mieter keine Betriebskosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis bei „Betriebskosten“ und bei „Heizung und Warmwasser“ „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“. Ist die Einheit vermietet und rechnen Sie ab, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem 01.10.2025 vermietet ist. Nach Ablauf der Abrechnungsfrist können Sie eine Nachzahlung meist nicht mehr verlangen (§ 556 Abs. 3 BGB)."
+ },
+ {
+  "code": "usage.tenancy-self-use",
+  "text": "Erika Muster (EG links): Das Mietverhältnis läuft im Zeitraum 2025, die Einheit ist aber als selbstgenutzt eingetragen. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung. Rechnen Sie mit dem Mieter keine Betriebskosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis bei „Betriebskosten“ und bei „Heizung und Warmwasser“ „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“. Ist die Einheit vermietet und rechnen Sie ab, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem 01.01.2020 vermietet ist und ab dem 01.07.2025 wieder selbstgenutzt. Nach Ablauf der Abrechnungsfrist können Sie eine Nachzahlung meist nicht mehr verlangen (§ 556 Abs. 3 BGB)."
  },
  {
   "code": "usage.tenancy-outside",

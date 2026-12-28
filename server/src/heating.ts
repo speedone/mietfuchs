@@ -3,9 +3,8 @@
 // Heizung und Warmwasser, und eine Position mit Betrag A bekommt in calc.ts die Rohwerte A · g_r(Ziel),
 // verteilt mit `distributeCents` (#202).
 //
-// **Nutzer.** Je Wohnung die Mieter der Heizperiode und dazwischen die Zeiten ohne Mietverhältnis:
-// Leerstand, bei einer selbstgenutzten Wohnung die Eigennutzung, bei einer Wohnung außerhalb der
-// Abrechnungseinheit „außerhalb“. Der Vermieter ist Nutzer der leeren Räume, sein Eintritt ist ein
+// **Nutzer.** Je Wohnung die Halter der Belegung (kernel/occupancy.ts): die Mieter in den Tagen, für die sie Kosten
+// tragen, sonst nach der Nutzung der Wohnung Leerstand, Eigennutzung oder „außerhalb“ der Abrechnungseinheit. Der Vermieter ist Nutzer der leeren Räume, sein Eintritt ist ein
 // Nutzerwechsel (§ 9b Abs. 1, §§ 6, 7 Abs. 1 Satz 5 HeizkostenV; Entwurf 3.5).
 //
 // **Ablesung an einer Grenze** (Entwurf 3.5, Abweichung 9 des Plans). Grenzen sind das Ende des Tages
@@ -21,6 +20,8 @@
 // **§ 9b.** Verbrauch nach der Zwischenablesung; übrige Wärmekosten nach Gradtagen oder Tagen
 // (`change_split`), übrige Warmwasserkosten nach Tagen (Abs. 2). Fehlt die Ablesung an einer Grenze
 // zwischen zwei Nutzern, bilden sie eine Gruppe, deren gesamte Kosten so geteilt werden (Abs. 3).
+// Der Verbrauch einer Wohnung zählt gegenüber den anderen genau einmal, auch wenn sich zwei Mietverhältnisse
+// überschneiden (#1426); in der Wohnung trägt dann jedes seine Tage voll (#204).
 // Fehlt sie zu Beginn oder Ende der Heizperiode, ist das ein Fall des § 9a (PR 13); bis dahin ein
 // Fehler, und die Anlage wird nicht verteilt (Abweichung 5).
 //
@@ -32,6 +33,9 @@ import { generatorEnergy } from '../../shared/heatDelivery.ts'
 import type { ReadingOffWarning } from '../../shared/law/practice.ts'
 import { law, type LawLog } from '../../shared/law/register.ts'
 import type { Span } from '../../shared/time/span.ts'
+import type { UsageSpan } from '../../shared/unitUsage.ts'
+import { compareText } from './apportion.ts'
+import { occupancyOf } from './kernel/occupancy.ts'
 import { shiftMonths } from '../../shared/time/month.ts'
 import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { dhwInputOf, dhwShareOf, type DhwContext, type DhwProblem } from './dhw.ts'
@@ -47,7 +51,7 @@ export type SelfUnit = {
   // #322: der umbaute Raum in m³ aus der Zuordnung zur Anlage; nur gelesen, wenn die Grundkosten der Heizung danach gehen.
   volumeM3?: number | null
   // Nutzungswechsel (#259): die Abschnitte gleicher Nutzung (shared/unitUsage.ts). Fehlt es, gilt `role` immer.
-  usageSpans?: (from: string, to: string) => readonly { from: string; to: string; usage: UnitUsage }[]
+  usageSpans?: (from: string, to: string) => readonly UsageSpan[]
   // Kein Anschluss an das Warmwasser (`Unit.noConnection` mit 'warmwasser', etwa ein Durchlauferhitzer; Integrations-
   // durchsicht zu #690): Die Wohnung nimmt am Topf Warmwasser nicht teil, weder mit Fläche noch mit Geräten. Ohne Anschluss
   // an die Wärme hängt sie gar nicht an der Anlage (`servesUnit`).
@@ -117,7 +121,11 @@ export type SelfUser = {
 export type SelfUserPot = { base: number; consumption: number; value: number | null; group: boolean; estimated?: boolean; substituted?: boolean }
 export type SelfUserPlan = SelfUser & { pots: Record<SelfPot, SelfUserPot> }
 // `missingMeters`: die Zähler aus `readingDates` ohne Stand an der Grenze (Befund M7 aus #341).
-export type SelfBoundary = { date: string; kind: 'start' | 'end' | 'change'; readingDates: (string | null)[]; missingMeters: { name: string; number?: string }[]; gap: InterimGapStatus | null; far: boolean }
+export type SelfBoundary = { date: string; kind: 'start' | 'end' | 'change'; readingDates: (string | null)[]; missingMeters: { name: string; number?: string }[]; gap: InterimGapStatus | null; far: boolean; estimatedOffDays?: number; overlapEdge?: OverlapEdge }
+// `estimatedOffDays`: Tage daneben, wenn die Ablesung von einem Gerät einer geschätzten Wohnung stammt; `readingDates` kennt nur
+// Geräte ohne Schätzung (#1444).
+// Ob an einer Grenze eine Überschneidung zweier Mietverhältnisse beginnt (am Tag danach) oder endet (an ihr).
+export type OverlapEdge = 'start' | 'end'
 export type SelfUnitPlan = {
   unit: SelfUnit
   heatArea: number
@@ -139,19 +147,28 @@ export type SelfUnitPlan = {
   sameDayCovered: Record<SelfPot, string[]>
   // Die Schätzung ersetzt ein gemessenes Teilstück eines Nutzers (Durchsicht von #242 Runde 2, N-I2).
   replacesMeasured: Record<SelfPot, boolean>
+  // Nur bei einer Überschneidung (#1435): die Stücke der Heizperiode, die mehr als ein Nutzer trägt, mit dem, was jeder
+  // von ihnen dafür trägt.
+  shared?: SelfShared[]
+  // Ebenso nur dann: der geschätzte oder nach dem Durchschnitt ersetzte Verbrauch der Wohnung, einmal gezählt (die Summe über
+  // die Nutzer zählte die gemeinsamen Tage doppelt).
+  filled?: Record<SelfPot, number>
 }
+export type SelfShared = { from: string; to: string; userKeys: string[]; pots: Record<SelfPot, SelfUserPot> }
 export type SelfProblem =
   | { kind: 'noArea'; pot: SelfPot }
   // #322: Grundkosten nach umbautem Raum bzw. beheizter Fläche, aber an diesen Wohnungen mit Fläche steht kein Wert (eine
   // später angelegte Wohnung, ein Archiv; das Speichern lehnt es ab).
   | { kind: 'noBasisValue'; basis: 'volume' | 'heatedArea'; unitNames: string[] }
   | { kind: 'missing'; pot: SelfPot; unitId: string; unitName: string; boundary: string | null; reason: 'noMeter' | 'noReading' | 'replacement' | 'negative' | 'sameDay'; meterName: string | null }
-  // Zwischenablesung ab der Warngrenze ohne Wahl des Vermieters (§ 9b Abs. 3 Alt. 2, Abweichung 22).
-  | { kind: 'farInterim'; unitId: string; unitName: string; boundary: string; readingDate: string; days: number }
+  // Zwischenablesung ab der Warngrenze ohne Wahl des Vermieters (§ 9b Abs. 3 Alt. 2, Abweichung 22). `without` (#1479): Töpfe
+  // derselben Wohnung, in denen an diesem Wechsel ein Stand fehlt.
+  | { kind: 'farInterim'; unitId: string; unitName: string; boundary: string; readingDate: string; days: number; without?: SelfPot[]; overlap?: OverlapEdge }
+// `readElsewhere` (#1479): Nur in `pots` fehlt der Stand, und über die ferne Ablesung des anderen Topfs ist entschieden.
 export type SelfFinding =
   | { kind: 'datesDiffer'; boundary: string; readingDate: string; unitName: string; days: number; permille: number; far: boolean }
-  | { kind: 'interimOff'; unitId: string; unitName: string; boundary: string; readingDate: string; days: number; permille: number; far: boolean }
-  | { kind: 'noInterim'; unitId: string; unitName: string; boundary: string; pots: SelfPot[]; status: InterimGapStatus | null; reason: string; tenancyIds: string[] }
+  | { kind: 'interimOff'; unitId: string; unitName: string; boundary: string; readingDate: string; days: number; permille: number; far: boolean; overlap?: OverlapEdge }
+  | { kind: 'noInterim'; unitId: string; unitName: string; boundary: string; pots: SelfPot[]; status: InterimGapStatus | null; reason: string; tenancyIds: string[]; readElsewhere?: true; overlap?: OverlapEdge }
 export type SelfPlan = {
   pots: SelfPot[]
   units: SelfUnitPlan[]
@@ -172,8 +189,7 @@ export type SelfWeights = { heating: number; water: number; both: number }
 
 export const POT_METER: Record<SelfPot, MeterType> = { heating: 'waerme', water: 'warmwasser' }
 
-// Tage von `from` bis `to`, beide eingeschlossen. Ohne Untergrenze wie bisher: Ein falsch erfasstes Mietverhältnis (Ende vor
-// Beginn) hat hier weniger als einen Tag, und das steht so im Plan.
+// Tage von `from` bis `to`, beide eingeschlossen.
 const spanDays = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 const maxText = (a: string, b: string): string => (a > b ? a : b)
 const minText = (a: string, b: string): string => (a < b ? a : b)
@@ -183,36 +199,42 @@ const degreeDays = (from: string, to: string, table: DegreeDayTable): number => 
 
 const GAP_LABEL: Record<Exclude<SelfRole, 'tenancy'>, string> = { vacancy: 'Leerstand', self: 'Eigennutzung', outside: 'außerhalb der Abrechnungseinheit' }
 
-// Die Nutzer einer Wohnung in der Heizperiode, nach Beginn. Überschneiden sich zwei Mietverhältnisse
-// (#204), behält jedes seine Tage; eine Lücke gibt es dann nicht, und die Zeile des Vermieters wird in
-// calc.ts negativ, wie bei jeder Überschneidung.
+const ROLE_OF: Record<UnitUsage, Exclude<SelfRole, 'tenancy'>> = { vermietet: 'vacancy', eigen: 'self', ausgenommen: 'outside' }
+
+// Die Nutzer einer Wohnung in der Heizperiode, nach Beginn: **die Halter der Belegung** (kernel/occupancy.ts, #1425), dieselbe
+// Regel wie bei den übrigen Kosten. Ein Mietverhältnis ist Nutzer nur in seinen Kostentagen; jeder andere Tag gehört nach
+// der Nutzung der Wohnung dem Leerstand, der Eigennutzung oder steht außerhalb, auch wenn ein Mietverhältnis daneben
+// eingetragen ist. Wechselt die Nutzung (#259), ist jeder Abschnitt ein eigener Nutzer (§ 9b HeizkostenV: der Eintritt des
+// Vermieters als Nutzer ist ein Nutzerwechsel). Ein Mietverhältnis mit Ende vor dem Beginn hat keinen Tag und ist kein
+// Nutzer (#1426). Überschneiden sich zwei Mietverhältnisse (#204), behält jedes seine Tage; die Zeile des Vermieters wird
+// in calc.ts negativ, wie bei jeder Überschneidung.
 export function usersOf(unit: SelfUnit, tenancies: readonly SelfTenancy[], h: { from: string; to: string }): SelfUser[] {
-  const gapRole: Exclude<SelfRole, 'tenancy'> = unit.role === 'self' ? 'self' : unit.role === 'outside' ? 'outside' : 'vacancy'
-  const own = tenancies
-    .filter((t) => t.unitId === unit.id && t.start <= h.to && (t.end === null || t.end >= h.from))
-    .slice()
-    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1))
-  const users: SelfUser[] = []
-  const push = (role: Exclude<SelfRole, 'tenancy'>, from: string, to: string) => {
-    users.push({ key: `${role}:${unit.id}:${from}`, role, tenancyId: null, unitId: unit.id, label: GAP_LABEL[role], from, to, days: spanDays(from, to), degreeDayPermille: 0 })
-  }
-  // Eine Lücke ohne Mietverhältnis; wechselt darin die Nutzung (#259), ist jeder Abschnitt ein eigener Nutzer
-  // (§ 9b HeizkostenV: der Eintritt des Vermieters als Nutzer ist ein Nutzerwechsel).
-  const ROLE_OF: Record<UnitUsage, Exclude<SelfRole, 'tenancy'>> = { vermietet: 'vacancy', eigen: 'self', ausgenommen: 'outside' }
-  const gap = (from: string, to: string) => {
-    if (!unit.usageSpans) return push(gapRole, from, to)
-    for (const sp of unit.usageSpans(from, to)) push(ROLE_OF[sp.usage], sp.from, sp.to)
-  }
-  let cursor = h.from
-  for (const t of own) {
-    const from = maxText(t.start, h.from)
-    const to = minText(t.end ?? h.to, h.to)
-    if (from > cursor) gap(cursor, dayBefore(from))
-    users.push({ key: t.id, role: 'tenancy', tenancyId: t.id, unitId: unit.id, label: t.tenantName, from, to, days: spanDays(from, to), degreeDayPermille: 0 })
-    cursor = maxText(cursor, dayAfter(to))
-  }
-  if (cursor <= h.to) gap(cursor, h.to)
-  return users
+  const usage: readonly UsageSpan[] = unit.usageSpans?.(h.from, h.to) ?? [{ ...h, days: spanDays(h.from, h.to), usage: unit.role === 'self' ? 'eigen' : unit.role === 'outside' ? 'ausgenommen' : 'vermietet' }]
+  const held = occupancyOf({ period: h, units: [], tenancies: tenancies.filter((t) => t.unitId === unit.id) }, new Map([[unit.id, usage]])).byUnit.get(unit.id)
+  if (!held) return []
+  const tenants = held.stays
+    .flatMap((s) => (s.cost ? [{ t: s.tenancy, span: s.cost }] : []))
+    .sort((a, b) => compareText(a.span.from, b.span.from) || compareText(a.t.start, b.t.start) || compareText(a.t.id, b.t.id))
+    .map(({ t, span }): SelfUser => ({ key: t.id, role: 'tenancy', tenancyId: t.id, unitId: unit.id, label: t.tenantName, from: span.from, to: span.to, days: spanDays(span.from, span.to), degreeDayPermille: 0 }))
+  const others = ([['vermietet', held.vacant], ['eigen', held.self], ['ausgenommen', held.outside]] as const).flatMap(([kind, spans]) => spans.map(({ from, to }): SelfUser => {
+    const role = ROLE_OF[kind]
+    return { key: `${role}:${unit.id}:${from}`, role, tenancyId: null, unitId: unit.id, label: GAP_LABEL[role], from, to, days: spanDays(from, to), degreeDayPermille: 0 }
+  }))
+  // Zwei Nutzer mit demselben Beginn gibt es nur bei einer Überschneidung; die Sortierung ist stabil und behält deren Folge.
+  return [...tenants, ...others].sort((a, b) => compareText(a.from, b.from))
+}
+
+// Die Heizperiode einer Wohnung, geteilt an jedem Beginn und Ende eines Nutzers. Ohne Überschneidung ist jedes Stück genau
+// ein Nutzer; die gemeinsamen Tage zweier Mietverhältnisse sind ein Stück mit beiden. **Der Verbrauch der Wohnung wird je
+// Stück gezählt, nie je Nutzer** (#1426): Sonst zählte die gemeinsame Zeit doppelt oder, ohne Ablesung an ihren Grenzen,
+// gar nicht, und die Nachbarn trügen zu wenig oder den Verbrauch dieser Wohnung mit.
+type Slice<U extends SelfUser> = { from: string; to: string; days: number; degreeDayPermille: number; users: U[] }
+function slicesOf<U extends SelfUser>(users: readonly U[], table: DegreeDayTable): Slice<U>[] {
+  const starts = [...new Set(users.flatMap((u) => [u.from, dayAfter(u.to)]))].sort(compareText)
+  return starts.slice(0, -1).map((from, i) => {
+    const to = dayBefore(starts[i + 1] ?? from)
+    return { from, to, days: spanDays(from, to), degreeDayPermille: degreeDays(from, to, table), users: users.filter((u) => u.from <= from && u.to >= to) }
+  })
 }
 
 // ---------- Ablesungen ----------
@@ -330,9 +352,9 @@ export function planSelf(input: SelfInput): SelfPlan {
   const findings: SelfFinding[] = []
   const hDays = spanDays(h.from, h.to)
   const hDegree = degreeDays(h.from, h.to, table)
-  const heatSplit = (u: SelfUser): number => (input.changeSplit === 'degreeDays' ? u.degreeDayPermille : u.days)
+  const heatSplit = (u: { days: number; degreeDayPermille: number }): number => (input.changeSplit === 'degreeDays' ? u.degreeDayPermille : u.days)
   const heatSplitTotal = input.changeSplit === 'degreeDays' ? hDegree : hDays
-  const splitOf = (pot: SelfPot, u: SelfUser): number => (pot === 'heating' ? heatSplit(u) : u.days)
+  const splitOf = (pot: SelfPot, u: { days: number; degreeDayPermille: number }): number => (pot === 'heating' ? heatSplit(u) : u.days)
   const splitTotal = (pot: SelfPot): number => (pot === 'heating' ? heatSplitTotal : hDays)
   // Der Maßstab der Grundkosten der Heizung (§ 7 Abs. 1 Satz 5): Wohnfläche, beheizte Fläche oder umbauter Raum (#322).
   // Fehlt einer Wohnung mit Fläche der Wert, wird nicht verteilt (`noBasisValue`); ersetzt wird er nicht, auch nicht durch
@@ -384,11 +406,33 @@ export function planSelf(input: SelfInput): SelfPlan {
     else if (!(totals[p].area > 0) && !(p === 'heating' && noValue.length > 0)) problems.push({ kind: 'noArea', pot: p })
   }
 
+  // § 9a Abs. 2 (Heizung PR 13): Überschreitet die geschätzte Fläche die Grenze der für die Verteilung
+  // maßgeblichen Fläche dieses Topfs, wird er ausschließlich nach Fläche verteilt. „Überschreitet“:
+  // streng größer, verglichen über Produkte, nie über einen gerundeten Anteil. Betroffen ist die Fläche
+  // der Wohnung, auch wenn nur ein Teil der Heizperiode geschätzt ist (Festlegung, Abweichung 2 des Plans).
+  // Steht vor den Wohnungen fest, denn sie fragen nach keiner Ablesung eines solchen Topfs (#1484).
+  const unequippedIn = (p: SelfPot, u: SelfUnit): boolean => metersOf(u.id, p).length === 0 && estimateOf(u.id, p) === undefined && potHasMeters[p] && areaOf(p, u) > 0
+  for (const p of pots) {
+    totals[p].estimatedArea = input.units.filter((u) => estimateOf(u.id, p) !== undefined).reduce((a, u) => a + areaOf(p, u), 0)
+    // #690: die Fläche der Wohnungen ohne Gerät zählt mit (ihr Verbrauch ist ebenso nicht erfasst); beim Ablesedienst
+    // bleibt ein fehlender Wert ein Fehler.
+    totals[p].unequippedArea = input.capture === 'serviceValues' ? 0 : input.units.filter((u) => unequippedIn(p, u)).reduce((a, u) => a + areaOf(p, u), 0)
+    const affected = totals[p].estimatedArea + totals[p].unequippedArea
+    if (affected > 0) {
+      const limit = input.estimateThreshold?.()
+      totals[p].overThreshold = limit !== undefined && affected * 100 > totals[p].area * limit
+    }
+  }
+
   const units: SelfUnitPlan[] = input.units.map((unit) => {
     const users: SelfUserPlan[] = usersOf(unit, input.tenancies, h).map((u) => ({
       ...u,
       degreeDayPermille: degreeDays(u.from, u.to, table),
       pots: { heating: emptyPot(), water: emptyPot() },
+    }))
+    const slices = slicesOf(users, table)
+    const shared = slices.filter((x) => x.users.length > 1).map((slice) => ({
+      slice, from: slice.from, to: slice.to, days: slice.days, degreeDayPermille: slice.degreeDayPermille, userKeys: slice.users.map((u) => u.key), pots: { heating: emptyPot(), water: emptyPot() },
     }))
     const boundarySet = new Set<string>([startBoundary, h.to])
     for (const u of users) {
@@ -424,53 +468,107 @@ export function planSelf(input: SelfInput): SelfPlan {
     const consumption: Record<SelfPot, number> = { heating: 0, water: 0 }
     const measured: SelfUnitPlan['measured'] = []
     const answerAt = (b: string): InterimGapStatus | null => input.gaps.find((x) => x.unitId === unit.id && x.date === b)?.status ?? null
-    const isChange = (b: string): boolean => users.some((u, i) => i < users.length - 1 && u.to === b && users[i + 1]?.from === dayAfter(b))
+    // Ein Wechsel ist, wo ein Nutzer auszieht und am nächsten Tag einer beginnt. Ein weiteres Mietverhältnis daneben ändert
+    // daran nichts (#1426): Vorher zählte nur der nächste in der Liste, und ein kurzes innerhalb des Vormieters verdeckte den
+    // Wechsel danach samt der Rückfrage zu einer fernen Ablesung.
+    const isChange = (b: string): boolean => users.some((u) => u.to === b) && users.some((u) => u.from === dayAfter(b))
     // Integrationsdurchsicht 0.13.0, S2: Ein Wechsel nur zwischen Rollen des Vermieters (Leerstand, Eigennutzung,
     // außerhalb) betrifft keinen Mieter; § 9b Abs. 1 verlangt dort keine Zwischenablesung, und es gibt weder Befund noch
     // Frage. Ohne Ablesung wird dort wie bisher nach § 9b Abs. 3 geteilt, mit einer nahen Ablesung nach ihr, und eine
     // ferne gilt von selbst als nicht hinreichend genau (S-2 unten, `landlordFar`); das alles verschiebt nur Geld
     // zwischen den Zeilen des Vermieters.
     const tenantChange = (b: string): boolean => isChange(b) && users.some((u) => (u.to === b || u.from === dayAfter(b)) && u.tenancyId !== null)
+    // Beginn oder Ende einer Überschneidung zweier Mietverhältnisse, an dem niemand zugleich aus- und einzieht (#1444). Ohne
+    // oder mit naher Ablesung gibt es dort keinen Befund: Welches Datum falsch ist, sagt erst der Vermieter
+    // (`tenancy.overlap`). Eine ferne Ablesung verwendet der Plan aber nicht still, sondern fragt wie an jedem Wechsel.
+    const overlapEdge = (b: string): OverlapEdge | null => {
+      const now = slices.find((x) => x.to === b)?.users.length ?? 0
+      const next = slices.find((x) => x.from === dayAfter(b))?.users.length ?? 0
+      return isChange(b) || now === 0 || next === 0 || Math.max(now, next) < 2 ? null : next > now ? 'start' : 'end'
+    }
+    const farEdge = (b: string): boolean => overlapEdge(b) !== null && (offAt.get(b)?.far ?? false)
     // Wie weit die Ablesungen einer Grenze daneben liegen (die fernste über alle Zähler).
     const offAt = new Map<string, { date: string; days: number; permille: number; far: boolean }>()
     // Durchsicht von #242, G-I2: Die Geräte einer geschätzten Wohnung zählen hier mit, wenn ihre Ablesung an der
-    // Grenze einen behaltenen Messwert begrenzt (Stand an der Grenze und an einer Nachbargrenze): Behält der Vormieter
+    // Grenze einen behaltenen Messwert begrenzt: Behält der Vormieter
     // seinen Wert bis zu einer Ablesung Wochen nach dem Wechsel, entscheidet der Vermieter wie ohne Schätzung, ob sie
     // gilt oder nach § 9b Abs. 3 geteilt wird. Ohne solchen Stand sagte ein Hinweis zum ausgefallenen Gerät nichts.
-    const allAt = (p: SelfPot, b: string | undefined): boolean => b !== undefined && metersOf(unit.id, p).every((m) => (readingAt.get(m.id)?.get(b) ?? null) !== null)
+    // #1444: Der Messwert reicht bis zur nächsten Grenze mit Stand, nicht nur bis zur Nachbargrenze; sonst gälte die ferne
+    // Ablesung still, sobald ein dritter Nutzer dazwischen steht. Und ist alles abgelesen, ersetzt die Schätzung jeden
+    // Messwert: Beide Antworten ergäben dasselbe, also keine Frage. Gerechnet wird, als gälte die Ablesung an `b`.
+    const allAt = (p: SelfPot, b: string): boolean => metersOf(unit.id, p).every((m) => (readingAt.get(m.id)?.get(b) ?? null) !== null)
+    const ownFar = (p: SelfPot, b: string): boolean => metersOf(unit.id, p).some((m) => {
+      const d = readingAt.get(m.id)?.get(b)?.date ?? b
+      return d !== b && readingOff(b, d, table, input.offRule()).far
+    })
+    // Fehlt am Wechsel der Stand eines anderen Topfs, heißt „nicht möglich“ oder „nicht durchgeführt“: keine Zwischenablesung an
+    // diesem Wechsel. Eine Ablesung weit daneben gilt dann nicht (§ 9b Abs. 3), nur mit „Ablesung verwenden“ (#1479).
+    const lacking = (b: string): SelfPot[] => pots.filter((p) => liveMetersOf(unit.id, p).some((m) => (readingAt.get(m.id)?.get(b) ?? null) === null))
+    const declined = (p: SelfPot, b: string): boolean => {
+      const answer = answerAt(b)
+      return (answer === 'missed' || answer === 'impossible') && tenantChange(b) && lacking(b).length > 0 && ownFar(p, b)
+    }
     const usableAt = (p: SelfPot, b: string): boolean => {
       if (estimateOf(unit.id, p) === undefined) return true
-      const i = boundaries.indexOf(b)
-      return metersOf(unit.id, p).length > 0 && allAt(p, b) && (allAt(p, boundaries[i - 1]) || allAt(p, boundaries[i + 1]))
+      const meters = metersOf(unit.id, p)
+      if (meters.length === 0 || !allAt(p, b)) return false
+      const counts = (x: string): boolean => x === b || x === startBoundary || x === h.to ||
+        (allAt(p, x) && answerAt(x) !== 'imprecise' && !declined(p, x) && !(isChange(x) && !tenantChange(x) && ownFar(p, x)))
+      const cuts = boundaries.filter(counts)
+      const kept = cuts.slice(1).map((to, i) => {
+        const from = cuts[i] ?? to
+        return { from, to, measured: meters.every((m) => {
+          const start = readingAt.get(m.id)?.get(from) ?? null
+          const end = readingAt.get(m.id)?.get(to) ?? null
+          return start !== null && end !== null && !('problem' in measuredBetween(sortedOf.get(m.id) ?? [], start, end))
+        }) }
+      })
+      return kept.some((x) => !x.measured) && kept.some((x) => x.measured && (x.from === b || x.to === b))
     }
     for (const b of boundaries) {
-      const dates = pots.flatMap((p) => (usableAt(p, b) ? metersOf(unit.id, p) : [])).map((m) => readingAt.get(m.id)?.get(b)?.date ?? null)
-      if (dates.length === 0 || dates.some((d) => d === null)) continue
-      const farthest = (dates as string[]).filter((d) => d !== b).reduce<string | null>((a, d) => (a === null || Math.abs(dayNumber(d) - dayNumber(b)) > Math.abs(dayNumber(a) - dayNumber(b)) ? d : a), null)
+      // Je Topf, dessen Geräte alle abgelesen sind: Fehlt nur der Stand des Warmwassers, begrenzt die Ablesung der Heizung
+      // ihren Verbrauch trotzdem (#1479). Fehlt ein Stand im Topf, teilt § 9b Abs. 3 ihn ohnehin.
+      // Geht ein Topf nach § 9a Abs. 2 nur nach Fläche, zählt seine ferne Ablesung nicht: keine Frage und kein Hinweis (#1484).
+      const dates = pots.flatMap((p) => (usableAt(p, b) && allAt(p, b) && !(totals[p].overThreshold && ownFar(p, b)) ? metersOf(unit.id, p) : [])).flatMap((m) => readingAt.get(m.id)?.get(b)?.date ?? [])
+      const farthest = dates.filter((d) => d !== b).reduce<string | null>((a, d) => (a === null || Math.abs(dayNumber(d) - dayNumber(b)) > Math.abs(dayNumber(a) - dayNumber(b)) ? d : a), null)
       if (farthest !== null) offAt.set(b, { date: farthest, ...readingOff(b, farthest, table, input.offRule()) })
     }
+    const overlapOf = (b: string): { overlap?: OverlapEdge } => {
+      const edge = overlapEdge(b)
+      return edge === null ? {} : { overlap: edge }
+    }
     // Ab der Warngrenze neben einem Wechsel wählt der Vermieter (§ 9b Abs. 3 Alt. 2, Abweichung 22).
-    for (const b of boundaries.filter(tenantChange)) {
+    for (const b of boundaries.filter((x) => tenantChange(x) || farEdge(x))) {
       const off = offAt.get(b)
       const answer = answerAt(b)
-      if (off?.far && answer !== 'imprecise' && answer !== 'useReading') {
-        problems.push({ kind: 'farInterim', unitId: unit.id, unitName: unit.name, boundary: b, readingDate: off.date, days: off.days })
+      const without = lacking(b)
+      const settled = answer === 'imprecise' || answer === 'useReading' || (without.length > 0 && tenantChange(b) && (answer === 'missed' || answer === 'impossible'))
+      if (off?.far && !settled) {
+        problems.push({ kind: 'farInterim', unitId: unit.id, unitName: unit.name, boundary: b, readingDate: off.date, days: off.days, ...(without.length > 0 ? { without } : {}), ...overlapOf(b) })
       }
     }
 
     // Grundkosten: Fläche der Wohnung im Topf mal Anteil an Gradtagen bzw. Tagen der Heizperiode.
     for (const p of pots) {
-      for (const u of users) u.pots[p].base = (totals[p].area > 0 ? areaOf(p, unit) / totals[p].area : 0) * (splitOf(p, u) / splitTotal(p))
+      for (const u of [...users, ...shared]) u.pots[p].base = (totals[p].area > 0 ? areaOf(p, unit) / totals[p].area : 0) * (splitOf(p, u) / splitTotal(p))
     }
 
+    const filled: Record<SelfPot, number> = { heating: 0, water: 0 }
     const estimateComplete: Record<SelfPot, boolean> = { heating: false, water: false }
     const replacesMeasured: Record<SelfPot, boolean> = { heating: false, water: false }
+    // Was zum Verbrauch der Wohnung fehlt, sperrt die Verteilung, außer der Topf geht nach § 9a Abs. 2 nur nach Fläche (#1492).
+    // Erfasst ist der Verbrauch auch dann nicht: Er taugt nicht als Maß für eine Schätzung.
+    const uncaptured = new Set<SelfPot>()
+    const lacks = (p: SelfPot, what: Pick<Extract<SelfProblem, { kind: 'missing' }>, 'boundary' | 'reason' | 'meterName'>): void => {
+      uncaptured.add(p)
+      if (!totals[p].overThreshold) problems.push({ kind: 'missing', pot: p, unitId: unit.id, unitName: unit.name, ...what })
+    }
     for (const p of pots) {
       const meters = metersOf(unit.id, p)
       const estimated = estimateOf(unit.id, p)
       if (meters.length === 0 && estimated === undefined) {
-        if (potHasMeters[p] && areaOf(p, unit) > 0) {
-          if (input.capture === 'serviceValues') problems.push({ kind: 'missing', pot: p, unitId: unit.id, unitName: unit.name, boundary: null, reason: 'noMeter', meterName: null })
+        if (unequippedIn(p, unit)) {
+          if (input.capture === 'serviceValues') lacks(p, { boundary: null, reason: 'noMeter', meterName: null })
           else totals[p].unequipped.push(unit.id)
         }
         continue
@@ -479,32 +577,33 @@ export function planSelf(input: SelfInput): SelfPlan {
       // zwischen Rollen des Vermieters gilt eine ferne Ablesung von selbst so (Durchsicht von PR #426, S-2; Festlegung):
       // Kein Mieter ist betroffen, es gibt keine Frage, und eine dort gespeicherte Antwort wird nicht mehr gebraucht.
       const landlordFar = (b: string): boolean => isChange(b) && !tenantChange(b) && (offAt.get(b)?.far ?? false)
-      const has = (b: string): boolean => answerAt(b) !== 'imprecise' && !landlordFar(b) && meters.every((m) => (readingAt.get(m.id)?.get(b) ?? null) !== null)
+      const has = (b: string): boolean => answerAt(b) !== 'imprecise' && !declined(p, b) && !landlordFar(b) && meters.every((m) => (readingAt.get(m.id)?.get(b) ?? null) !== null)
       // Ohne Schätzung fehlt ein Stand zu Beginn oder Ende (ein Fall des § 9a); mit Schätzung deckt sie ihn.
       if (estimated === undefined) {
         for (const b of [startBoundary, h.to]) {
           for (const m of meters) {
-            if ((readingAt.get(m.id)?.get(b) ?? null) === null) problems.push({ kind: 'missing', pot: p, unitId: unit.id, unitName: unit.name, boundary: b, reason: 'noReading', meterName: m.name })
+            if ((readingAt.get(m.id)?.get(b) ?? null) === null) lacks(p, { boundary: b, reason: 'noReading', meterName: m.name })
           }
         }
       }
-      // Gruppen: Nutzer, zwischen denen die Ablesung fehlt (§ 9b Abs. 3).
-      const groups: SelfUserPlan[][] = []
-      users.forEach((u, i) => {
-        const prev = users[i - 1]
-        const clean = prev !== undefined && prev.to === dayBefore(u.from)
+      // Gruppen: aufeinander folgende Stücke, zwischen denen die Ablesung fehlt (§ 9b Abs. 3).
+      const groups: Slice<SelfUserPlan>[][] = []
+      slices.forEach((x, i) => {
+        const prev = slices[i - 1]
         const last = groups[groups.length - 1]
-        if (prev && clean && !has(prev.to) && last) last.push(u)
-        else groups.push([u])
+        if (prev && !has(prev.to) && last) last.push(x)
+        else groups.push([x])
       })
+      const usersIn = (g: readonly Slice<SelfUserPlan>[]): SelfUserPlan[] => users.filter((u) => g.some((x) => x.users.includes(u)))
       // Verbrauch einer Gruppe zwischen ihren äußeren Grenzen, mit den Differenzen je Gerät vor dem Faktor;
-      // `null`, wenn er nicht erfasst ist.
-      const measuredOf = (g: readonly SelfUserPlan[]): { v: number; raws: [string, number][] } | null => {
+      // `null`, wenn er nicht erfasst ist. Zwischen zwei Gruppen haben alle Geräte einen Stand; fehlt einer, dann zu Beginn
+      // oder Ende der Heizperiode, und das ist oben gemeldet.
+      const measuredOf = (g: readonly Slice<SelfUserPlan>[]): { v: number; raws: [string, number][] } | null => {
         const first = g[0]
-        const lastUser = g[g.length - 1]
-        if (!first || !lastUser || meters.length === 0) return null
+        const lastSlice = g[g.length - 1]
+        if (!first || !lastSlice || meters.length === 0) return null
         const from = dayBefore(first.from)
-        const to = lastUser.to
+        const to = lastSlice.to
         let v = 0
         let ok = true
         const raws: [string, number][] = []
@@ -513,13 +612,12 @@ export function planSelf(input: SelfInput): SelfPlan {
           const b = readingAt.get(m.id)?.get(to) ?? null
           if (a === null || b === null) {
             ok = false
-            if (estimated === undefined && from !== startBoundary && to !== h.to) problems.push({ kind: 'missing', pot: p, unitId: unit.id, unitName: unit.name, boundary: a === null ? from : to, reason: 'noReading', meterName: m.name })
             continue
           }
           const result = measuredBetween(sortedOf.get(m.id) ?? [], a, b)
           if ('problem' in result) {
             ok = false
-            if (estimated === undefined) problems.push({ kind: 'missing', pot: p, unitId: unit.id, unitName: unit.name, boundary: to, reason: result.problem, meterName: m.name })
+            if (estimated === undefined) lacks(p, { boundary: to, reason: result.problem, meterName: m.name })
             continue
           }
           // Heizung PR 12: jede Differenz mit dem Faktor ihres Geräts.
@@ -529,21 +627,27 @@ export function planSelf(input: SelfInput): SelfPlan {
         }
         return ok ? { v, raws } : null
       }
-      // Ein Verbrauch für eine Gruppe: allein ganz, sonst nach Gradtagen bzw. Tagen geteilt (§ 9b Abs. 3).
-      const assign = (g: readonly SelfUserPlan[], v: number, fromEstimate: boolean): void => {
-        const splitSum = g.reduce((a, u) => a + splitOf(p, u), 0)
-        for (const u of g) {
-          u.pots[p].value = g.length === 1 ? v : splitSum > 0 ? (v * splitOf(p, u)) / splitSum : 0
-          u.pots[p].group = g.length > 1
-          if (fromEstimate) u.pots[p].estimated = true
+      // Ein Verbrauch für eine Gruppe: ein Stück ganz, sonst nach Gradtagen bzw. Tagen geteilt (§ 9b Abs. 3). Jeder Nutzer
+      // bekommt den Teil für seine Tage voll, auch wenn ein zweiter sie ebenso trägt (#204): Zusammen haben sie dann mehr
+      // als `v`, gezählt wird in `consumption` aber nur `v`.
+      const assign = (g: readonly Slice<SelfUserPlan>[], v: number, fromEstimate: boolean): void => {
+        const splitSum = g.reduce((a, x) => a + splitOf(p, x), 0)
+        for (const u of usersIn(g)) {
+          const own = g.filter((x) => x.users.includes(u))
+          const part = own.length === g.length ? v : splitSum > 0 ? (v * own.reduce((a, x) => a + splitOf(p, x), 0)) / splitSum : 0
+          const pot = u.pots[p]
+          pot.value = pot.value === null ? part : pot.value + part
+          if (own.length < g.length) pot.group = true
+          if (fromEstimate) pot.estimated = true
         }
+        for (const x of shared) if (g.includes(x.slice)) x.pots[p].value = splitSum > 0 ? (v * splitOf(p, x)) / splitSum : 0
       }
       // Ein abgelesener Verbrauch: zugeteilt und je Gerät für den Ausweis festgehalten.
-      const keep = (g: readonly SelfUserPlan[], m: { v: number; raws: [string, number][] }): void => {
+      const keep = (g: readonly Slice<SelfUserPlan>[], m: { v: number; raws: [string, number][] }): void => {
         const first = g[0]
-        const lastUser = g[g.length - 1]
-        if (!first || !lastUser) return
-        for (const [id, raw] of m.raws) measured.push({ meterId: id, pot: p, raw, userKeys: g.map((u) => u.key), from: first.from, to: lastUser.to })
+        const lastSlice = g[g.length - 1]
+        if (!first || !lastSlice) return
+        for (const [id, raw] of m.raws) measured.push({ meterId: id, pot: p, raw, userKeys: usersIn(g).map((u) => u.key), from: first.from, to: lastSlice.to })
         consumption[p] += m.v
         assign(g, m.v, false)
       }
@@ -561,47 +665,62 @@ export function planSelf(input: SelfInput): SelfPlan {
       const complete = results.length > 0 && results.every((x) => x.m !== null)
       estimateComplete[p] = complete
       if (!complete) for (const { g, m } of results) if (m !== null) keep(g, m)
-      const takers = complete ? users : results.filter((x) => x.m === null).flatMap((x) => x.g)
+      const open = complete ? slices : results.filter((x) => x.m === null).flatMap((x) => x.g)
       // Durchsicht von #242 Runde 2, N-I2: Ersetzt die Schätzung bei einem Nutzer ein gemessenes Teilstück (zwei Stände
       // desselben Geräts mit Abstand in seinem Zeitraum)? Ein bloßer Anfangsstand ist kein abgelesener Zeitraum.
-      replacesMeasured[p] = !complete && takers.some((u) => meters.some((m) => new Set((sortedOf.get(m.id) ?? [])
-        .map((r) => r.date).filter((d) => d >= dayBefore(u.from) && d <= u.to)).size >= 2))
-      const splitAll = users.reduce((a, u) => a + splitOf(p, u), 0)
-      const part = splitAll > 0 ? (estimated * takers.reduce((a, u) => a + splitOf(p, u), 0)) / splitAll : 0
+      replacesMeasured[p] = !complete && open.some((x) => meters.some((m) => new Set((sortedOf.get(m.id) ?? [])
+        .map((r) => r.date).filter((d) => d >= dayBefore(x.from) && d <= x.to)).size >= 2))
+      const splitAll = slices.reduce((a, x) => a + splitOf(p, x), 0)
+      const part = splitAll > 0 ? (estimated * open.reduce((a, x) => a + splitOf(p, x), 0)) / splitAll : 0
       consumption[p] += part
-      assign(takers, part, true)
+      filled[p] = part
+      assign(open, part, true)
     }
 
     // Die Grenzen der Wohnung mit ihren Ablesungen (Ausweis, Ampel, Hinweise).
     const bounds: SelfBoundary[] = boundaries
-      .filter((b) => b === startBoundary || b === h.to || tenantChange(b))
+      .filter((b) => b === startBoundary || b === h.to || tenantChange(b) || farEdge(b))
       .map((b) => {
         const live = pots.flatMap((p) => liveMetersOf(unit.id, p))
         const all = live.map((m) => readingAt.get(m.id)?.get(b)?.date ?? null)
         const missingMeters = live.filter((_, i) => all[i] === null).map((m) => (m.number ? { name: m.name, number: m.number } : { name: m.name }))
         const kind = b === startBoundary ? 'start' : b === h.to ? 'end' : 'change'
         const gap = kind === 'change' ? answerAt(b) : null
-        return { date: b, kind, readingDates: all, missingMeters, gap, far: offAt.get(b)?.far ?? false }
+        const edge = kind === 'change' ? overlapEdge(b) : null
+        const off = offAt.get(b)
+        return { date: b, kind, readingDates: all, missingMeters, gap, far: off?.far ?? false, ...(kind === 'change' && off && !all.includes(off.date) ? { estimatedOffDays: off.days } : {}), ...(edge !== null ? { overlapEdge: edge } : {}) }
       })
     // Hinweise an den Wechseln: Ablesung daneben, oder keine (dann mit der Antwort des Vermieters).
     for (const bd of bounds.filter((x) => x.kind === 'change')) {
       const answer = input.gaps.find((x) => x.unitId === unit.id && x.date === bd.date)
       const imprecise = answer?.status === 'imprecise'
-      const missingPots = imprecise
-        ? pots.filter((p) => liveMetersOf(unit.id, p).length > 0)
-        : pots.filter((p) => liveMetersOf(unit.id, p).length > 0 && liveMetersOf(unit.id, p).some((m) => (readingAt.get(m.id)?.get(bd.date) ?? null) === null))
-      if (missingPots.length > 0) {
-        const around = users.filter((u) => u.to === bd.date || u.from === dayAfter(bd.date))
-        // „Ablesung verwenden“ passt nicht zu einer fehlenden Ablesung und zählt dann nicht als Antwort.
-        const status = answer && answer.status !== 'useReading' ? answer.status : null
+      const lack = lacking(bd.date)
+      const off = offAt.get(bd.date)
+      const offFinding = (): void => {
+        if (off) findings.push({ kind: 'interimOff', unitId: unit.id, unitName: unit.name, boundary: bd.date, readingDate: off.date, days: off.days, permille: off.permille, far: off.far, ...overlapOf(bd.date) })
+      }
+      const missingPots = imprecise ? pots.filter((p) => liveMetersOf(unit.id, p).length > 0 || usableAt(p, bd.date)) : pots.filter((p) => lack.includes(p) || declined(p, bd.date))
+      const around = users.filter((u) => u.to === bd.date || u.from === dayAfter(bd.date))
+      const noInterim = (missing: SelfPot[], status: InterimGapStatus | null, readElsewhere: boolean): void => {
         findings.push({
-          kind: 'noInterim', unitId: unit.id, unitName: unit.name, boundary: bd.date, pots: missingPots,
-          status, reason: answer?.reason ?? '', tenancyIds: around.flatMap((u) => (u.tenancyId ? [u.tenancyId] : [])),
+          kind: 'noInterim', unitId: unit.id, unitName: unit.name, boundary: bd.date, pots: missing,
+          status, reason: answer?.reason ?? '', tenancyIds: around.flatMap((u) => (u.tenancyId ? [u.tenancyId] : [])), ...(readElsewhere ? { readElsewhere: true as const } : {}), ...overlapOf(bd.date),
         })
+      }
+      // #1479: Die eine Antwort gilt der fernen Ablesung; der Stand des anderen Topfs fehlt trotzdem. Am Rand einer Überschneidung
+      // war keine Ablesung Pflicht.
+      const farBeside = off?.far === true && lack.length > 0
+      if (farBeside && (answer?.status === 'useReading' || imprecise) && tenantChange(bd.date)) noInterim(lack, null, true)
+      if (farBeside && answer?.status === 'useReading') {
+        offFinding()
         continue
       }
-      const off = offAt.get(bd.date)
-      if (off) findings.push({ kind: 'interimOff', unitId: unit.id, unitName: unit.name, boundary: bd.date, readingDate: off.date, days: off.days, permille: off.permille, far: off.far })
+      if (missingPots.length > 0) {
+        // „Ablesung verwenden“ passt nicht zu einer fehlenden Ablesung und zählt dann nicht als Antwort.
+        if (tenantChange(bd.date) || imprecise) noInterim(missingPots, answer && answer.status !== 'useReading' ? answer.status : null, false)
+        continue
+      }
+      offFinding()
     }
 
     const readings: SelfReadingView[] = pots.flatMap((p) => metersOf(unit.id, p).flatMap((m) => bounds.map((bd) => {
@@ -612,9 +731,9 @@ export function planSelf(input: SelfInput): SelfPlan {
     const estimatedPots = { heating: estimateOf(unit.id, 'heating') !== undefined, water: estimateOf(unit.id, 'water') !== undefined }
     const captured = Object.fromEntries((['heating', 'water'] as const).map((p) => [p,
       pots.includes(p) && !estimatedPots[p] && metersOf(unit.id, p).length > 0 &&
-      !problems.some((x) => x.kind === 'missing' && x.unitId === unit.id && x.pot === p),
+      !uncaptured.has(p) && !problems.some((x) => x.kind === 'missing' && x.unitId === unit.id && x.pot === p),
     ])) as Record<SelfPot, boolean>
-    return { unit, heatArea: heatAreaOf(unit), users, boundaries: bounds, readings, consumption, measured, estimated: estimatedPots, captured, estimateComplete, sameDayCovered, replacesMeasured }
+    return { unit, heatArea: heatAreaOf(unit), users, boundaries: bounds, readings, consumption, measured, estimated: estimatedPots, captured, estimateComplete, sameDayCovered, replacesMeasured, ...(shared.length > 0 ? { shared: shared.map(({ from, to, userKeys, pots: sharedPots }) => ({ from, to, userKeys, pots: sharedPots })), filled } : {}) }
   })
 
   // #690: Der Verbrauch einer Wohnung ohne Gerät ist der Durchschnitt je m² der Wohnungen, deren Verbrauch ohne
@@ -635,14 +754,20 @@ export function planSelf(input: SelfInput): SelfPlan {
     totals[p].substitutePerM2 = sumArea > 0 && sumUse > 0 ? sumUse / sumArea : null
     const perM2 = totals[p].substitutePerM2
     for (const u of units.filter((x) => totals[p].unequipped.includes(x.unit.id))) {
-      totals[p].unequippedArea += areaOf(p, u.unit)
       if (perM2 === null) continue
       const v = perM2 * areaOf(p, u.unit)
-      const splitSum = u.users.reduce((a, x) => a + splitOf(p, x), 0)
+      // Über die Stücke, nicht die Nutzer: Bei einer Überschneidung trägt jeder seine Tage voll (#1426).
+      const slices = slicesOf(u.users, table)
+      const splitSum = slices.reduce((a, x) => a + splitOf(p, x), 0)
+      for (const x of u.shared ?? []) {
+        const slice = slices.find((y) => y.from === x.from)
+        x.pots[p].value = slice && splitSum > 0 ? (v * splitOf(p, slice)) / splitSum : 0
+      }
       for (const user of u.users) {
         user.pots[p].value = splitSum > 0 ? (v * splitOf(p, user)) / splitSum : 0
         user.pots[p].substituted = true
       }
+      if (u.filled) u.filled[p] = v
       u.consumption[p] += v
     }
   }
@@ -652,19 +777,8 @@ export function planSelf(input: SelfInput): SelfPlan {
     totals[p].consumption = units.reduce((a, u) => a + u.consumption[p], 0)
     totals[p].devices = potHasMeters[p]
     totals[p].measured = potHasMeters[p] && totals[p].consumption > 0 && (totals[p].unequipped.length === 0 || totals[p].substitutePerM2 !== null)
-    // § 9a Abs. 2 (Heizung PR 13): Überschreitet die geschätzte Fläche die Grenze der für die Verteilung
-    // maßgeblichen Fläche dieses Topfs, wird er ausschließlich nach Fläche verteilt. „Überschreitet“:
-    // streng größer, verglichen über Produkte, nie über einen gerundeten Anteil. Betroffen ist die Fläche
-    // der Wohnung, auch wenn nur ein Teil der Heizperiode geschätzt ist (Festlegung, Abweichung 2 des Plans).
-    totals[p].estimatedArea = units.filter((u) => u.estimated[p]).reduce((a, u) => a + areaOf(p, u.unit), 0)
-    // #690: die Fläche der Wohnungen ohne Gerät zählt mit (ihr Verbrauch ist ebenso nicht erfasst).
-    const affected = totals[p].estimatedArea + totals[p].unequippedArea
-    if (affected > 0) {
-      const limit = input.estimateThreshold?.()
-      totals[p].overThreshold = limit !== undefined && affected * 100 > totals[p].area * limit
-    }
     for (const u of units) {
-      for (const user of u.users) {
+      for (const user of [...u.users, ...(u.shared ?? [])]) {
         const v = user.pots[p].value
         user.pots[p].consumption = totals[p].measured && v !== null ? v / totals[p].consumption : 0
       }
@@ -695,22 +809,42 @@ export function planSelf(input: SelfInput): SelfPlan {
 // Grundanteil (`heating.no-consumption`); bei `overThreshold` ebenso nur der Grundanteil (§ 9a Abs. 2,
 // Heizung PR 13). g_r(both) = (1 − α) · g_r(heating) + α · g_r(water).
 // `shares` in Prozent, `alpha` als Bruchteil (`null`: keine verbundene Warmwasserbereitung).
-export function weightsOf(plan: SelfPlan, shares: { heating: number; water: number }, alpha: number | null): Map<string, SelfWeights> {
-  const out = new Map<string, SelfWeights>()
-  for (const u of plan.units) {
-    for (const user of u.users) {
-      const g = (p: SelfPot): number => {
-        if (!plan.pots.includes(p)) return 0
-        // Nicht erfasst oder nach § 9a Abs. 2 nur nach Fläche (Heizung PR 13): kein Anteil nach Verbrauch.
-        const share = plan.totals[p].measured && !plan.totals[p].overThreshold ? shares[p] / 100 : 0
-        return (1 - share) * user.pots[p].base + share * user.pots[p].consumption
-      }
-      const heating = g('heating')
-      const water = g('water')
-      out.set(user.key, { heating, water, both: alpha === null ? heating : (1 - alpha) * heating + alpha * water })
-    }
+function weightOf(plan: SelfPlan, shares: { heating: number; water: number }, alpha: number | null, user: { pots: Record<SelfPot, SelfUserPot> }): SelfWeights {
+  const g = (p: SelfPot): number => {
+    if (!plan.pots.includes(p)) return 0
+    // Nicht erfasst oder nach § 9a Abs. 2 nur nach Fläche (Heizung PR 13): kein Anteil nach Verbrauch.
+    const share = plan.totals[p].measured && !plan.totals[p].overThreshold ? shares[p] / 100 : 0
+    return (1 - share) * user.pots[p].base + share * user.pots[p].consumption
   }
-  return out
+  const heating = g('heating')
+  const water = g('water')
+  return { heating, water, both: alpha === null ? heating : (1 - alpha) * heating + alpha * water }
+}
+// Wie oft das Gewicht eines Nutzers in die ganze Heizperiode passt, für den Vorschlag nach § 560 (#1456 ff.): je Topf der Teil nach
+// Grundkosten und der nach Verbrauch mit dem Kehrwert seines Maßes. Grundkosten teilen nach Gradtagen oder Tagen (`changeSplit`),
+// Warmwasser nach Tagen; ein für den Nutzer abgelesener Verbrauch der Heizung fällt mit der Kälte an, also nach Gradtagen, und
+// ein geteilter, geschätzter oder ersetzter folgt der Teilung. `measured`: Es zählt ein abgelesener Heizverbrauch mit.
+export function yearScaleOf(plan: SelfPlan, shares: { heating: number; water: number }, alpha: number | null, target: keyof SelfWeights, user: SelfUserPlan, by: { days: number; degrees: number; changeSplit: 'degreeDays' | 'time' }): { scale: number; degrees: boolean; measured: boolean } {
+  const own = weightOf(plan, shares, alpha, user)[target]
+  const { heating, water } = user.pots
+  const read = !heating.group && heating.estimated !== true && heating.substituted !== true
+  const split = by.changeSplit === 'degreeDays' ? by.degrees : by.days
+  const year = weightOf(plan, shares, alpha, { pots: {
+    heating: { ...heating, base: heating.base * split, consumption: heating.consumption * (read ? by.degrees : split) },
+    water: { ...water, base: water.base * by.days, consumption: water.consumption * by.days },
+  } })[target]
+  const measured = target !== 'water' && read && plan.totals.heating.measured && !plan.totals.heating.overThreshold && shares.heating > 0
+  return { scale: own > 0 ? year / own : target === 'water' ? by.days : split, degrees: target !== 'water' && (by.changeSplit === 'degreeDays' || measured), measured }
+}
+export function weightsOf(plan: SelfPlan, shares: { heating: number; water: number }, alpha: number | null): Map<string, SelfWeights> {
+  return new Map(plan.units.flatMap((u) => u.users.map((user): [string, SelfWeights] => [user.key, weightOf(plan, shares, alpha, user)])))
+}
+// Was zwei Nutzer derselben Wohnung für ihre gemeinsamen Tage je tragen (#1435): Genau so viel tragen die Mieter bei einer
+// Überschneidung zusammen zu viel, denn der Verbrauch der Wohnung zählt gegenüber den anderen nur einmal (#1426).
+export function sharedWeightsOf(plan: SelfPlan, shares: { heating: number; water: number }, alpha: number | null, first: string, second: string): SelfWeights {
+  return plan.units.flatMap((u) => u.shared ?? []).filter((x) => x.userKeys.includes(first) && x.userKeys.includes(second))
+    .map((x) => weightOf(plan, shares, alpha, x))
+    .reduce((a, w) => ({ heating: a.heating + w.heating, water: a.water + w.water, both: a.both + w.both }), { heating: 0, water: 0, both: 0 })
 }
 
 // ---------- Schätzung nach § 9a: Vorschläge (Heizung PR 13, Entwurf 8.7) ----------

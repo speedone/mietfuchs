@@ -428,6 +428,56 @@ export function overlapMeterStock(seed: number): { source: BranchStock, year: nu
   }
 }
 
+// ---------- Eigene Heizkostenabrechnung: Mietverhältnisse neben der Nutzung der Wohnung (#1425), überschneidend (#1426, #1436) ----------
+
+export const USER_CASE_KINDS = ['Überschneidung', 'läuft in die Eigennutzung', 'läuft nach außerhalb', 'Überschneidung und Eigennutzung', 'Auszug vor dem Einzug', 'Vermieteranteil hebt sich auf'] as const
+export type UserCaseKind = typeof USER_CASE_KINDS[number]
+
+// Der Bestand von `selfHeatingStock`, in dessen Wohnung c die Mietverhältnisse nicht zur Zeitachse passen. Die Zähler, die
+// Ablesungen und die Beträge bleiben: Ob am Wechsel abgelesen ist, würfelt der Ausgangsbestand. Bei jedem dritten Bestand ist
+// verbilligt vermietet (Quote und Kürzung in der Anlage V hängen dann an den Umlagen).
+export function heatingUserStock(seed: number): { source: BranchStock, kind: UserCaseKind, year: number } {
+  const { source, year } = selfHeatingStock(seed)
+  const { int, chance } = dice(seed, 1425)
+  const kind = USER_CASE_KINDS[Math.floor(seed / 8) % USER_CASE_KINDS.length] as UserCaseKind
+  const [c1, c2] = ['C1', 'C2'].map((id) => source.tenancies.find((t) => t.id === id))
+  const unit = source.units.find((u) => u.id === 'c')
+  if (!c1 || !c2 || !unit || c1.end === null) throw new Error('Der Ausgangsbestand hat in Wohnung c keinen Mieterwechsel')
+  const moved = c1.end
+  const last = `${year}-12-31`
+  if (kind === 'Überschneidung' || kind === 'Überschneidung und Eigennutzung') {
+    // Ein Tag, einige Wochen, oder der Nachmieter liegt ganz in der Zeit des Vormieters.
+    const until = addDays(c2.start, chance(1 / 3) ? 0 : int(1, 60))
+    c1.end = until < last ? until : last
+    if (chance(1 / 5)) { c1.end = null; c2.end = addDays(c2.start, 20) < last ? addDays(c2.start, 20) : last }
+    if (chance(1 / 5)) c2.heatingModel = 'flatRate'
+  }
+  if (kind === 'Überschneidung und Eigennutzung') unit.usageChanges = [{ from: addDays(c2.start, 5) < last ? addDays(c2.start, 5) : last, usage: 'eigen' }]
+  if (kind === 'läuft in die Eigennutzung' || kind === 'läuft nach außerhalb') {
+    // Der Vormieter ist bis zum Ende eingetragen, die Wohnung aber ab dem Wechsel nicht mehr vermietet; bei jedem vierten Bestand
+    // die ganze Zeit nicht.
+    source.tenancies = source.tenancies.filter((t) => t !== c2)
+    const usage = kind === 'läuft nach außerhalb' ? 'ausgenommen' as const : 'eigen' as const
+    if (chance(1 / 4)) Object.assign(unit, usage === 'eigen' ? { participates: false, selfUsed: true, selfPersons: 1 } : { participates: false })
+    else { unit.usageChanges = [{ from: addDays(moved, 1), usage }]; if (usage === 'eigen') unit.selfPersons = 1 }
+    c1.end = chance(0.5) ? null : last
+  }
+  if (kind === 'Auszug vor dem Einzug') c2.end = addDays(c2.start, -int(1, 30))
+  if (kind === 'Vermieteranteil hebt sich auf') {
+    // Zwei Mieter stehen das ganze Jahr in Wohnung a, daneben eine gleich große selbst genutzte: Der Überhang ist genau so hoch
+    // wie der Eigenanteil, an der Grundsteuer nach Fläche bleiben beim Vermieter 0,00 €.
+    const [a, b] = ['a', 'b'].map((id) => source.units.find((u) => u.id === id))
+    if (!a || !b) throw new Error('Der Ausgangsbestand hat keine Wohnungen a und b')
+    source.tenancies = [...source.tenancies.filter((t) => t.unitId !== 'b'), selfTenancy('A2', 'a', '2020-01-01', null)]
+    c2.start = addDays(moved, 1)
+    Object.assign(b, { areaM2: a.areaM2, participates: false, selfUsed: true, selfPersons: 1 })
+    // Die Zeile hängt nicht an der Heizung (#1436): bei jedem zweiten Bestand ohne ihre Positionen.
+    if (seed % 2 === 0) source.costItems = source.costItems.filter((x) => x.key !== 'heatingSystem')
+  }
+  if (seed % 3 === 0) for (const u of source.units) u.localRents = [{ from: '2020-01', monthlyCents: 5_000_000, source: 'Mietspiegel', sourceDate: '2024-01-01' }]
+  return { source, kind, year }
+}
+
 // ---------- Personenschlüssel: Tage, an denen keine Einheit Personen trägt (#1421), Zimmer ohne Personenzahl (#1416) ----------
 
 // Eine Wohnung, die im Lauf des Jahres aus der Abrechnungseinheit geht, mit Positionen nach Personen (auch nur für sie, auch
@@ -814,6 +864,41 @@ export function absorbedStock(seed: number): { source: BranchStock, year: number
   return { source: { ...open, payments: [...payments, ...late], closedSettlements } as BranchStock, year }
 }
 
+// ---------- Abgeschlossene Abrechnung mit Brennstoffvorrat, danach geändert ----------
+
+// Heizöl mit Anfangs- und Endbestand in einem Haus mit einer vermieteten und einer selbst genutzten Wohnung. Die Abrechnung wird
+// abgeschlossen, danach ändert sich die Fläche der eigenen Wohnung: Die Anlage V bleibt beim abgeschlossenen Eigenanteil, auch im
+// Hinweis zum Übertrag aus dem Vorrat (#1446).
+export function closedFuelStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance } = dice(seed, 1446)
+  const year = 2024 + (seed % 4)
+  const key = periodKey(`${year}-01`)
+  const opening = int(500, 2000)
+  const liters = int(1000, 3000)
+  const own = { ...selfUnit('s', int(40, 90)), participates: false, selfUsed: true, selfPersons: 1 }
+  const open: BranchStock = {
+    properties: [property()], units: [selfUnit('w0', int(40, 110)), own], tenancies: [selfTenancy('t0', 'w0', '2020-01-01', null)], meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [selfPlant('oel', year, { energy: 'oil', method: 'manual', capture: null, selfSpans: [] })],
+    heatingPeriodRows: [selfRow({
+      heatConsumptionPct: null, waterConsumptionPct: null, dhwMethod: null, stockUnit: 'l', openingQuantity: opening, openingCostCents: opening * int(80, 110), openingEmissionsKg: opening * 2.676, openingCo2Cents: 0,
+      openingInvoicedBefore2023: true, openingAlreadySettled: false, closingQuantity: int(200, 1800), closingMeasuredOn: `${year}-12-31`,
+    }, year, 'oel')],
+    fuelDeliveries: [selfDelivery({ id: 'd', plantId: 'oel', label: 'Heizöl', invoiceDate: `${year}-10-05`, deliveredAt: `${year}-10-01`, invoiceFrom: null, invoiceTo: null, quantity: liters, quantityUnit: 'l', energyKwh: null, emissionsKg: liters * 2.676, co2CostCents: 0 }, year)],
+    costItems: [
+      { id: 'oel-r', propertyId: P, period: key, category: HEATING_CATEGORY, description: 'Heizöl', amountCents: liters * int(90, 120), key: 'area', heatingPlantId: 'oel', heatingPart: 'fuel', fuelDeliveryId: 'd' },
+      { id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' },
+    ],
+  }
+  const period = periodsBetween(CALENDAR_RULES, `${year}-01-01`, `${year}-01-01`)[0]
+  if (!period) throw new Error('kein Zeitraum')
+  const settled = computeSettlement(snapshotFor(open, P, period), { asOf: BRANCH_STOCK_TODAY })
+  const stored: unknown = JSON.parse(JSON.stringify(stampFrozen({ ...settled, letters: {} }, '0.29.0')))
+  const closedSettlements = [{ id: `abschluss-${key}`, propertyId: P, period: key, closedAt: `${year + 1}-03-01T10:00:00.000Z`, sentAt: chance(0.5) ? `${year + 1}-03-05` : null, ...frozenSettlementOf(stored), settlement: stored }]
+  // Manchmal ändert sich nach dem Abschluss nichts.
+  const units = chance(0.2) ? open.units : open.units.map((u) => (u.id === 's' ? { ...u, areaM2: u.areaM2 + int(5, 60) } : u))
+  return { source: { ...open, units, closedSettlements } as BranchStock, year }
+}
+
 // Jeder Erzeuger dieser Datei unter einem Namen, für den Vergleich alt gegen neu und die Messung der Abdeckung.
 export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchStock, year?: number }> = {
   'eigene Heizkostenabrechnung': selfHeatingStock,
@@ -824,8 +909,10 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis': ownershipEdgeStock,
   'Hauptzähler mit überschneidenden Mietverhältnissen': overlapMeterStock,
   'Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl': personGapStock,
+  'eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung': heatingUserStock,
   'Umsatzsteuer auf die Miete': vatStock,
   'Etagenheizungen auf Vertrag des Vermieters': perUnitStock,
   'Ratenvereinbarung über einen Mietrückstand': installmentStock,
   'Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung': absorbedStock,
+  'abgeschlossene Abrechnung mit Brennstoffvorrat': closedFuelStock,
 }

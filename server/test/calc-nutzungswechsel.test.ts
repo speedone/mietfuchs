@@ -389,6 +389,41 @@ test('#1287: ein Mietverhältnis in einer durchgehend selbstgenutzten Wohnung fe
   assert.deepEqual([shareOf(s, 't-a'), s.selfUsedShareCents, parts(s)], [shareOf(without, 't-a'), without.selfUsedShareCents, parts(without)])
 })
 
+// Der Vermieter hat die Wohnung nach dem Auszug auf „selbstgenutzt“ gestellt, ohne Nutzungswechsel: Der Mieter wohnte dort bis
+// Ende Juni. Zwei Wechsel sind einzutragen; mit dem ersten allein wäre das zweite Halbjahr Leerstand statt Eigennutzung, und
+// die Anlage V zöge es ab.
+test('Rat bei Eigennutzung ohne Nutzungswechsel: Endet das Mietverhältnis, nennt er auch den Tag, ab dem die Wohnung wieder selbstgenutzt ist', () => {
+  const past = { start: '2020-01-01', end: '2025-06-30', prepayments: [{ from: '2020-01', monthlyCents: 10000 }] }
+  const todoOf = (s: ComputedSettlement, code: string): string => s.notices.find((x) => x.code === code)?.todo ?? assert.fail('Hinweis fehlt')
+  const s = steady(eigen, past)
+  assert.match(todoOf(s, 'usage.tenancy-conflict'), /unter „Nutzungswechsel“ ein, dass sie ab dem 01\.01\.2020 vermietet ist und ab dem 01\.07\.2025 wieder selbstgenutzt\./)
+  assert.match(todoOf(steady(eigen, { ...past, prepayments: [] }), 'usage.tenancy-self-use'), /ab dem 01\.07\.2025 wieder selbstgenutzt\./)
+  assert.match(todoOf(steady(outside, past), 'usage.tenancy-outside'), /ab dem 01\.07\.2025 wieder nicht beteiligt\./)
+  // Befolgt: Der Mieter hat seine Abrechnung über 181 Tage, der Rest bleibt Eigennutzung, und nichts steht leer.
+  const rented = { from: '2020-01-01', usage: 'vermietet' as const }
+  const done = steady({ ...eigen, usageChanges: [rented, { from: '2025-07-01', usage: 'eigen' }] }, past)
+  assert.deepEqual([done.statements.find((st) => st.tenancyId === 't-b')?.days, done.selfUsedShareCents > 0, parts(done).vacancy], [181, true, undefined])
+  assert.deepEqual(usageCodes(done), ['usage.changed'])
+  const half = steady({ ...eigen, usageChanges: [rented] }, past)
+  assert.deepEqual([half.selfUsedShareCents, (parts(half).vacancy ?? 0) > 0], [0, true])
+  // Ein früherer Mieter, der vorher auszog, ist kein Nachmieter.
+  const before = settle(source({
+    units: [unit('a'), unit('b', eigen)], costItems: [item({ key: 'area' })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-c', 'b', '2020-01-01', '2024-06-30'), { ...tenancy('t-b', 'b', '2024-08-01', '2025-08-31'), prepayments: [{ from: '2024-08', monthlyCents: 10000 }] }],
+  }))
+  assert.match(todoOf(before, 'usage.tenancy-conflict'), /ab dem 01\.08\.2024 vermietet ist und ab dem 01\.09\.2025 wieder selbstgenutzt\./)
+  // Ein Eintrag am Einzugstag, der nichts ändert (weiter selbstgenutzt), ist kein Wechsel zurück.
+  assert.match(todoOf(steady({ ...eigen, usageChanges: [{ from: '2020-01-01', usage: 'eigen' }] }, past), 'usage.tenancy-conflict'), /ab dem 01\.07\.2025 wieder selbstgenutzt\./)
+  // Ohne Auszug, mit einem Nachmieter ab dem nächsten Tag oder einem schon eingetragenen späteren Wechsel bleibt es beim ersten Satz.
+  assert.doesNotMatch(todoOf(steady(eigen), 'usage.tenancy-conflict'), /wieder/)
+  assert.doesNotMatch(todoOf(steady({ ...eigen, usageChanges: [{ from: '2026-01-01', usage: 'eigen' }] }, { end: '2025-12-31' }), 'usage.tenancy-conflict'), /wieder/)
+  const next = settle(source({
+    units: [unit('a'), unit('b', eigen)], costItems: [item({ key: 'area' })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b', '2020-01-01', '2025-06-30'), tenancy('t-c', 'b', '2025-07-01')],
+  }))
+  assert.doesNotMatch(next.notices.filter((x) => x.code.startsWith('usage.tenancy-')).map((x) => x.text).join(' '), /wieder/)
+})
+
 test('#1287: ohne Vorauszahlung nur eine Warnung, und der Rat für Angehörige und Untermieter hilft', () => {
   const s = steady(eigen, { prepayments: [] })
   assert.deepEqual(usageCodes(s), ['usage.tenancy-self-use'])
@@ -402,6 +437,18 @@ test('#1287: ohne Vorauszahlung nur eine Warnung, und der Rat für Angehörige u
   // Befolgt: kein Hinweis mehr, auch kein anderer
   const before = codes(steady(eigen, { unitId: 'weg' }))
   for (const m of ['flatRate', 'inclusive'] as const) assert.deepEqual(codes(steady(eigen, { prepayments: [], costModel: m, heatingModel: m })), before)
+})
+
+test('#1425: Bei Eigennutzung sagt der Hinweis, dass die Kosten privat sind und die Anlage V nicht mindern; außerhalb und im Leerstand nicht', () => {
+  const privat = /Kosten der Eigennutzung gelten als privat und mindern die Anlage V nicht, auch bei Pauschale oder Inklusivmiete; das ändert erst ein Nutzungswechsel zu „vermietet“\./
+  const textOf = (s: ComputedSettlement, code: string): string => s.notices.find((x) => x.code === code)?.text ?? assert.fail(`${code} fehlt`)
+  assert.match(textOf(steady(eigen), 'usage.tenancy-conflict'), privat)
+  assert.match(textOf(steady(eigen, { prepayments: [] }), 'usage.tenancy-self-use'), privat)
+  assert.doesNotMatch(textOf(steady(outside), 'usage.tenancy-outside'), privat)
+  // Mit Wechsel im Zeitraum: nur, wenn das Mietverhältnis in die Eigennutzung läuft.
+  assert.match(textOf(steady({ usageChanges: [{ from: '2025-12-01', usage: 'eigen' }] }), 'usage.tenancy-conflict'), privat)
+  assert.doesNotMatch(textOf(steady({ usageChanges: [{ from: '2025-12-01', usage: 'ausgenommen' }] }), 'usage.tenancy-conflict'), privat)
+  assert.doesNotMatch(textOf(steady({ ...eigen, usageChanges: [{ from: '2025-02-01', usage: 'ausgenommen' }] }), 'usage.tenancy-conflict'), privat)
 })
 
 test('#1287: die Warnung nennt die Abrechnungsfrist, bei Gewerbe nicht', () => {
@@ -528,25 +575,40 @@ test('K2: der Vorschlag nach § 560 rechnet bei einem Widerspruch auf die Tage, 
   }
 })
 
-// Durchsicht von PR #426, S-1: In der eigenen Heizkostenabrechnung bleibt der Mieter im Widerspruch Nutzer für seine
-// ganze Zeit (S3 von #259), seine Heizzeilen decken also alle seine Tage. Hochgerechnet wird je Zeile: Heizzeilen nach
-// Heizkostenverordnung auf die Tage des Mietverhältnisses, nur die übrigen Kostenzeilen auf die Tage mit Kosten.
-test('S-1: der Vorschlag nach § 560 rechnet die Heizzeilen der eigenen Heizkostenabrechnung auf die ganze Zeit des Mieters', () => {
+// Seit #1425 ist der Mieter in der eigenen Heizkostenabrechnung Nutzer nur in den Tagen, für die er Kosten trägt. Vorher trug
+// er dort seine ganze Zeit (S3 von #259), und seine Heizzeilen rechneten auf sie hoch (Durchsicht von PR #426, S-1).
+// Seit #1464 nach dem Maß der Teilung: Heizung nach Gradtagen, Warmwasser und kalte Kosten nach Tagen.
+test('S-1: der Vorschlag nach § 560 rechnet auch die Heizzeilen der eigenen Heizkostenabrechnung auf die Zeit mit Kosten hoch', () => {
+  // Januar bis Juni: 170 + 150 + 130 + 80 + 40 + 30 Tage zu 40/92 = 583,0435 ‰ der Gradtage, 181 von 365 Tagen.
+  const [byDegrees, byDays] = [1000 / (570 + 30 * 40 / 92), 365 / 181]
+  const heatYear = (x: ReturnType<typeof computeSettlement>): number => {
+    const user = (x.heating ?? []).flatMap((h) => h.self?.units ?? []).flatMap((u) => u.users).find((u) => u.tenancyId === 'C') ?? assert.fail('C ist kein Nutzer')
+    return ((user.heatingCents ?? 0) - (user.heatingCo2Cents ?? 0)) * byDegrees + ((user.waterCents ?? 0) - (user.waterCo2Cents ?? 0)) * byDays
+  }
+  const euros = (year: number): number => Math.round(year / 12 / 100) * 100
   const units = [selfUnit('a', 60), selfUnit('b', 80), selfUnit('c', 60, { usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })]
   const tenancies = [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null), selfTenancy('C', 'c', '2020-01-01', null)]
   const s = computeSettlement(selfSnapshot({ units, tenancies }))
   const st = s.statements.find((x) => x.tenancyId === 'C') ?? assert.fail('C fehlt')
   assert.ok(codes(s).includes('usage.tenancy-conflict'))
   assert.ok(st.rows.length > 0 && st.rows.every((r) => r.costItemId.startsWith('co2:') || r.costItemId.startsWith('gmodg:') || ['gas', 'strom', 'wartung', 'imm', 'wz', 'wwz'].includes(r.costItemId)), 'nur Heizzeilen erwartet')
-  // Nur Heizzeilen über die ganze Zeit: ein Zwölftel davon, auf volle Euro.
-  assert.equal(st.suggestedMonthlyCents, Math.round(st.totalShareCents / 12 / 100) * 100)
-  // Mit einer kalten Position nach Fläche (nur bis 30.06. getragen) rechnet nur sie auf die 181 Tage hoch.
+  // Die Heizzeilen decken die Zeit bis zum 30.06.: auf das Jahr hochgerechnet, ein Zwölftel, auf volle Euro.
+  assert.equal(st.suggestedMonthlyCents, euros(heatYear(s)))
+  // Eine kalte Position nach Fläche rechnet daneben nach Tagen hoch.
   const cold: CostItem = { id: 'muell', propertyId: 'objekt-1', period: periodKey('2025-01'), category: 'Müllabfuhr', description: 'Müll', amountCents: 200000, key: 'area' }
   const mit = computeSettlement(selfSnapshot({ units, tenancies, costItems: [...selfSnapshot({ units, tenancies }).costItems.map((c): CostItem => ({ ...c, propertyId: 'objekt-1' })), cold] }))
   const c2 = mit.statements.find((x) => x.tenancyId === 'C') ?? assert.fail('C fehlt')
-  const coldShare = c2.rows.filter((r) => r.costItemId === 'muell').reduce((a, r) => a + r.shareCents, 0)
-  const heat = c2.rows.filter((r) => r.costItemId !== 'muell').reduce((a, r) => a + r.shareCents, 0)
-  assert.equal(c2.suggestedMonthlyCents, Math.round((heat + coldShare * 365 / 181) / 12 / 100) * 100)
+  assert.ok(c2.rows.some((r) => r.costItemId === 'muell'))
+  const muell = c2.rows.find((r) => r.costItemId === 'muell')?.shareCents ?? assert.fail('Müll fehlt')
+  assert.equal(c2.suggestedMonthlyCents, euros(heatYear(mit) + muell * byDays))
+  // Mit eigener Heizvorauszahlung nennt er auch deren Teil, und der Satz im Anschreiben behauptet nicht, von den 365 Tagen
+  // des Mietverhältnisses sei nichts hochgerechnet.
+  const two = computeSettlement(selfSnapshot({ units, tenancies: tenancies.map((t) => (t.id === 'C' ? { ...t, heatingPrepayments: [{ from: '2020-01', monthlyCents: 5000 }] } : t)), costItems: [...selfSnapshot({ units, tenancies }).costItems.map((c): CostItem => ({ ...c, propertyId: 'objekt-1' })), cold] }))
+  const c3 = two.statements.find((x) => x.tenancyId === 'C') ?? assert.fail('C fehlt')
+  const heat = c3.rows.filter((r) => r.costItemId !== 'muell').reduce((a, r) => a + r.shareCents, 0)
+  assert.ok(heat > 0)
+  assert.equal(c3.suggestedHeatingMonthlyCents, euros(heatYear(two)))
+  assert.equal(c3.suggestionScaling, 'mixed')
 })
 
 // Integrationsdurchsicht 0.13.0 (#417 × #259): Wohnung A, Mieter A1 bis 31.05., A2 ab 01.09.; dazwischen eine Zeit des

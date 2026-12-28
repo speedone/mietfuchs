@@ -97,8 +97,8 @@ außerhalb). Eine Einheit gehört zur Verteilbasis, wenn sie an einem Tag vermie
   (`outerChanges`). Damit gelten Zwischenablesung (§ 9b Abs. 1), Gradtage bzw. Zeitanteil (Abs. 2) und
   die Gruppe nach Abs. 3 auch für den Eintritt des Vermieters als Nutzer. Ein Mietverhältnis ganz in
   einer Zeit ohne Vermietung hat keine Abrechnung; sein Gewicht geht nach der Nutzung seiner Tage an
-  `selfUse` bzw. `outsideUnit` (Durchsicht S3). Eines mit vermieteten Tagen bleibt Nutzer, solange es
-  läuft (siehe Bewusst offen), und der Hinweis sagt es dann.
+  `selfUse` bzw. `outsideUnit` (Durchsicht S3). Seit #1425 ist auch eines mit vermieteten Tagen nur in seinen
+  Kostentagen Nutzer.
 - **Ja/Nein-Fragen** (Durchsicht S4): „selbst bewohnt“ für § 2 HeizkostenV und § 5d Abs. 3
   CO2KostAufG nur, wenn die Einheit an **jedem** Tag selbstgenutzt ist (`dwellerUnits`; in
   `agreeableFor` je Heizperiode `flagsWithin`). Die Ausnahmen greifen damit nur, wenn ihre Voraussetzung
@@ -152,10 +152,6 @@ Cockpit, die Zuordnung der Messdienstzeilen und die Frage nach der Eigennutzung 
 
 ## 5. Bewusst offen
 
-- **Mietverhältnis mit vermieteten Tagen in der eigenen Heizkostenabrechnung**: Es bleibt über seine
-  ganze Laufzeit Nutzer, auch in einer Zeit der Eigennutzung. Nutzer, Zwischenablesungen und Gruppen
-  nach § 9b Abs. 3 hängen an ganzen Mietverhältnissen, auch über die Nachbarperioden (`outerChanges`);
-  ein Beschneiden müsste das alles mitziehen. Die Summen stimmen, der Hinweis sagt es.
 - **Eigenbeträge laut Messdienst** (Schlüssel `amounts`, CO₂-Abzug `co2Units`): Sie sind Beträge, die der
   Messdienst je Nutzer schon aufgeteilt hat; Mietfuchs teilt sie nicht nach Tagen. Eine Einheit, die im
   Zeitraum selbstgenutzt ist, zählt mit ihrem Eigenbetrag als Eigenanteil.

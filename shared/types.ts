@@ -5544,7 +5544,11 @@ export type SelfBoundaryView = {
   kind: 'start' | 'end' | 'change'
   status: 'read' | 'off' | 'missing'
   offDays: number
-  // ab der Warngrenze neben dem Wechsel (`practice.reading-off-warning`); dann wählt der Vermieter
+  // Kein Mieterwechsel, sondern der Rand einer Überschneidung (#1444): Sie beginnt am Tag nach `date` oder endet an ihm.
+  // Fehlt in älteren Abrechnungen.
+  overlapEdge?: 'start' | 'end'
+  // ab der Warngrenze neben dem Wechsel (`practice.reading-off-warning`); dann wählt der Vermieter, auch wenn `status`
+  // 'missing' ist, weil am selben Wechsel der Stand des anderen Topfs fehlt (#1479)
   far: boolean
   gap: InterimGapStatus | null
   // Der Grund, wenn die Zwischenablesung nicht möglich war (Durchsicht von #239, I3).
@@ -5605,6 +5609,9 @@ export type SelfHeatingStatement = {
   // #690 (Nachprüfung S1): Hat keine versorgte Wohnung einen Anschluss an das Warmwasser, die Summe der Teile Warmwasser,
   // die beim Vermieter stehen (Grund `noWaterConnection`); eine eigene Zeile neben den Nutzern. Fehlt sonst.
   unconnectedWaterCents?: number
+  // #1445: Überschneiden sich zwei Mietverhältnisse, tragen beide ihren Anteil voll; der doppelt berechnete Teil, der mit Minus
+  // im Anteil des Vermieters steht, eine eigene Zeile neben den Nutzern. Fehlt sonst und in älteren Abrechnungen.
+  overlapCents?: number
   // Die Erfassung der Heizperiode (Durchsicht von #242 Runde 3, N2-M1); fehlt in älteren Abrechnungen.
   capture?: CaptureMethod
   heatPump: 'applies' | 'notYet' | 'missing' | null

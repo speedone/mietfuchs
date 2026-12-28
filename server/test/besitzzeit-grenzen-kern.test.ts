@@ -316,13 +316,12 @@ test('Rendite: Ein Mietverhältnis, das das Jahr nur mit einem Tag berührt, zä
   assert.deepEqual(owned.map((y) => [y.year, y.rentCents]), [[2025, 1000], [2026, 372000]])
 })
 
-// ---------- Eigene Heizkostenabrechnung: Mietverhältnis ganz in einer Zeit ohne Vermietung (calc.ts `boundsOf`) ----------
+// ---------- Eigene Heizkostenabrechnung: Mietverhältnis ganz in einer Zeit ohne Vermietung (heating.ts `usersOf`) ----------
 
-test('Heizkosten: Ein Mietverhältnis ganz in einer Zeit ohne Vermietung teilt seinen Anteil nach seinen eigenen Tagen je Nutzung', () => {
+test('Heizkosten: Ein Mietverhältnis ganz in einer Zeit ohne Vermietung ist kein Nutzer, seine Tage gehören zur Nutzung der Einheit (#1425)', () => {
   // Beispiel A der Heizung, Wohnung c: bis 30.09. vermietet (C1), ab 01.10. außerhalb der Abrechnungseinheit, ab 01.12.
-  // selbstgenutzt. C2 ist erst ab dem 16.10. eingetragen und hat keine Abrechnung: 77 Tage, davon 46 außerhalb (16.10. bis 30.11.)
-  // und 31 selbstgenutzt (Dezember). Sein Anteil geht zu 31/77 in den Eigenanteil, der Rest nach außerhalb, zusammen mit dem
-  // Anteil der 15 Tage davor. Gemessen ab Beginn der Nutzung statt ab seinem Einzug (61 statt 46 Tage) wären es 31/92.
+  // selbstgenutzt. C2 ist erst ab dem 16.10. eingetragen und hat keine Abrechnung. Oktober und November stehen außerhalb,
+  // der Dezember ist Eigenanteil, genau wie ohne C2. Vorher teilte der Anteil von C2 sich nach Tagen (46 zu 31).
   const units = [selfUnit('a', 60), selfUnit('b', 80), selfUnit('c', 60, { selfPersons: 1, usageChanges: [{ from: '2025-10-01', usage: 'ausgenommen' }, { from: '2025-12-01', usage: 'eigen' }] })]
   const tenancies = [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null), selfTenancy('C1', 'c', '2020-01-01', '2025-09-30'), selfTenancy('C2', 'c', '2025-10-16', null)]
   const s = computeSettlement(selfSnapshot({ units, tenancies }))
@@ -330,7 +329,10 @@ test('Heizkosten: Ein Mietverhältnis ganz in einer Zeit ohne Vermietung teilt s
   const centsOf = (key: string): number => { const u = users.find((x) => x.key === key) ?? assert.fail(`Nutzer ${key} fehlt`); return u.heatingCents + u.waterCents }
   const part = (reason: string): number => s.landlord.rows.reduce((a, r) => a + (r.landlordParts ?? []).reduce((b, p) => b + (p.reason === reason ? p.cents : 0), 0), 0)
   assert.equal(s.statements.some((st) => st.tenancyId === 'C2'), false)
+  assert.equal(users.some((x) => x.key === 'C2'), false)
   // Je Position auf ganze Cent geteilt, sechs Positionen: höchstens drei Cent Abstand.
-  near(part('selfUse'), centsOf('C2') * 31 / 77, 3, 'Eigenanteil')
-  near(part('outsideUnit'), centsOf('outside:c:2025-10-01') + centsOf('C2') * 46 / 77, 3, 'außerhalb')
+  near(part('selfUse'), centsOf('self:c:2025-12-01'), 3, 'Eigenanteil')
+  near(part('outsideUnit'), centsOf('outside:c:2025-10-01'), 3, 'außerhalb')
+  const without = computeSettlement(selfSnapshot({ units, tenancies: tenancies.filter((t) => t.id !== 'C2') }))
+  assert.deepEqual(s.landlord.rows.map((r) => r.landlordParts), without.landlord.rows.map((r) => r.landlordParts))
 })

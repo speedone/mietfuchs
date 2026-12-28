@@ -153,6 +153,16 @@ describe('„Was fehlt noch“ bei eigener Abrechnung', () => {
     expect(lightOf(steps, 'info')).toBe('yellow')
     expect(todoSummary(steps, 0)).toBe('3 von 5 Punkten sind offen.')
   })
+  it('#1492: ein Stand, der nur in einem Topf nach Fläche fehlt, macht die Zeile nicht rot; am Mieterwechsel und ohne Gerät schon', () => {
+    const reading = { meterId: 'm', meterName: 'Wärme', pot: 'heating' as const, boundary: '2025-12-31', date: null, value: null }
+    const at = (over: Partial<SelfBoundaryView>, overThreshold = true) => {
+      const s = self([boundary(), boundary({ date: '2025-12-31', kind: 'end', status: 'missing', ...over })])
+      const statement = { ...s, pots: s.pots.map((p) => ({ ...p, overThreshold })), units: s.units.map((u) => ({ ...u, readings: [reading] })) }
+      return selfTodos({ view: view(), statement: { self: statement }, notices: [], deliveries: 0, co2: false }).find((x) => x.id === 'readings')
+    }
+    expect(at({})).toMatchObject({ light: 'green', detail: 'Es fehlt keine Ablesung, die für die Verteilung zählt.' })
+    for (const x of [at({}, false), at({ kind: 'change' }), at({ noDevicePots: ['water'] })]) expect(x?.light).toBe('red')
+  })
   it('daneben abgelesen ist gelb, kein Gerät angelegt rot', () => {
     const off = selfTodos({ view: view(), statement: { self: self([boundary({ status: 'off', offDays: 3 })]) }, notices: [], deliveries: 0, co2: false })
     expect(lightOf(off, 'readings')).toBe('yellow')

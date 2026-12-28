@@ -10,7 +10,7 @@ import type { HeatingInfoStatement, HeatingPeriodView, HeatingPlant, HeatingStat
 import { lineRoot, servesUnit } from '../../shared/heatingPeriod.ts'
 import { andList } from '../../shared/wording.ts'
 import { todoRuleOf, type TodoStepId } from '../../shared/heatingTodo.ts'
-import { boundaryLight, missingDevicesLines, type Light } from './heatingSelfView'
+import { boundaryLightIn, readingCounts, missingDevicesLines, type Light } from './heatingSelfView'
 import { plantOfSubject } from './notices'
 
 // Die Lage einer Anlage, nach der sich die Seite richtet (#690, Grundlage für #719): Messdienst, eigene Abrechnung,
@@ -289,9 +289,10 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
     // Durchsicht S2: Ablesungen führen zur Seite „Zähler“, Werte des Ablesedienstes zu ihrer Karte hier.
     const toMeters = byService ? { card: 'Werte des Ablesedienstes' } : { page: 'zaehler' as const }
     if (self) {
-      const lights = self.units.flatMap((u) => u.boundaries.map(boundaryLight))
+      const lights = self.units.flatMap((u) => u.boundaries.map((b) => boundaryLightIn(self, u.unitId, b)))
       const red = lights.filter((l) => l === 'red').length
       const yellow = lights.filter((l) => l === 'yellow').length
+      const none = self.units.every((u) => u.boundaries.every((b) => readingCounts(self, u.unitId, b))) ? 'Keine Ablesung fehlt.' : 'Es fehlt keine Ablesung, die für die Verteilung zählt.'
       const noDevice = missingDevicesLines(self)
       const lacksDevice = noDevice.length > 0 || self.units.some((u) => u.boundaries.some((b) => (b.noDevicePots ?? []).length > 0))
       steps.push(row(lacksDevice
@@ -304,8 +305,8 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
         : red > 0
           ? { id: 'readings', light: 'red', title, ...toMeters, detail: `${red} von ${lights.length} Ablesungen ${red === 1 ? 'fehlt oder braucht' : 'fehlen oder brauchen'} Ihre Antwort; welche, steht unten in der Karte „Ablesungen“.` }
           : yellow > 0
-            ? { id: 'readings', light: 'yellow', title, ...toMeters, detail: `Keine Ablesung fehlt. ${yellow === 1 ? 'Eine sollten' : `${yellow} sollten`} Sie ansehen (neben dem Stichtag abgelesen oder Zwischenablesung nicht möglich); sie stehen unten in der Karte „Ablesungen“.` }
-            : { id: 'readings', light: 'green', title, ...toMeters, detail: 'Keine Ablesung fehlt.' }))
+            ? { id: 'readings', light: 'yellow', title, ...toMeters, detail: `${none} ${yellow === 1 ? 'Eine sollten' : `${yellow} sollten`} Sie ansehen (neben dem Stichtag abgelesen oder Zwischenablesung nicht möglich); sie stehen unten in der Karte „Ablesungen“.` }
+            : { id: 'readings', light: 'green', title, ...toMeters, detail: none }))
     } else {
       const incomplete = i.notices.find((n) => n.code === 'heating.self-incomplete')
       steps.push(row(incomplete
