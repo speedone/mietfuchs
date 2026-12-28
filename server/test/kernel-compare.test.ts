@@ -9,12 +9,16 @@ import { test } from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import assert from 'node:assert/strict'
 import {
-  ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
+  ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { agreedAreaCase, baseCompareStock, EMPTY_STOCK, estimatedChangeCase, hangs029, orderedOf, otherPotMissingCase, overThresholdCase, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
+import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
+import type { ComputedSettlement } from '../src/calc.ts'
+import type { Snapshot } from '../src/snapshot.ts'
+import type { Tenancy, Unit } from '../../shared/types.ts'
 import { withoutFunctions } from '../testing/kernelChild.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 
@@ -490,6 +494,150 @@ const meterStock = (o: { x?: Loose, tenancies: [string, string, string | null][]
 const METER_ENTRY = 'zaehler-lueckenlos-bei-ueberschneidung'
 const against029 = (stock: CompareStock, options: CompareOptions = {}) => compareStock(KERNELS.kern029, 'kern029', stock, { asOf: '2028-06-30', ...options })
 
+test('Eigene Heizkostenabrechnung (#1425): gedeckt ist nur, was 0.29.0 mit berichtigtem Auszug ausgibt; ein Cent daneben und eine Überschneidung sind es nicht', () => {
+  const units = [selfUnit('a', 70, { usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] }), selfUnit('b', 70)]
+  const stock = (tenancies: Tenancy[], unitA: Partial<Unit> = {}): Snapshot => selfSnapshot({
+    units: units.map((u) => (u.id === 'a' ? { ...u, ...unitA } : u)), tenancies: [...tenancies, selfTenancy('B', 'b', '2020-01-01', null)],
+  })
+  const judged = (snapshot: Snapshot, change: (now: Outputs) => void = () => {}): number => {
+    const fresh = () => ({ mod: 'calc.ts', fn: 'computeSettlement', args: [structuredClone(snapshot)] })
+    const nowOutputs = structuredClone(callOutputs(CURRENT_KERNEL, fresh, 'fall', COMPARE_TODAY, { strict: true }))
+    change(nowOutputs)
+    const c = compareCall(KERNELS.kern029, 'kern029', fresh, 'fall', { nowOutputs })
+    assert.ok(c.differences.length > 0, 'keine Abweichung gegen 0.29.0')
+    return c.unexplained.length
+  }
+  const running = stock([selfTenancy('A', 'a', '2020-01-01', null)])
+  assert.equal(judged(running), 0)
+  const row = (now: Outputs, tenancy: string, field: string, by: number): void => {
+    const [, settlement] = Object.entries(now).find(([key]) => key.startsWith('abrechnung/')) ?? assert.fail('keine Abrechnung')
+    const st = (settlement as ComputedSettlement).statements.find((x) => x.tenancyId === tenancy) ?? assert.fail(tenancy)
+    const target = (field === 'shareCents' ? st.rows[0] : st) as unknown as Record<string, number>
+    target[field] = (target[field] ?? 0) + by
+  }
+  for (const [tenancy, field, by] of [['A', 'shareCents', 1], ['A', 'balanceCents', 1], ['A', 'suggestedMonthlyCents', 100], ['B', 'totalShareCents', -1]] as const) {
+    assert.ok(judged(running, (now) => row(now, tenancy, field, by)) > 0, `${tenancy} ${field}`)
+  }
+  // Eine Überschneidung ohne Tag außerhalb der Vermietung ist nicht diese Lage: Sie deckt der Eintrag zu #1426, ein Cent daneben nicht.
+  const overlap = stock([selfTenancy('A1', 'a', '2020-01-01', '2025-03-31'), selfTenancy('A2', 'a', '2025-03-31', null)], { usageChanges: [] })
+  assert.equal(judged(overlap), 0)
+  for (const [tenancy, field] of [['A1', 'shareCents'], ['A2', 'balanceCents'], ['B', 'totalShareCents']] as const) {
+    assert.ok(judged(overlap, (now) => row(now, tenancy, field, 1)) > 0, `Überschneidung, ${tenancy} ${field}`)
+  }
+})
+
+test('Überschneidung in der eigenen Heizkostenabrechnung (#1426) und Zeile über 0 € (#1436): falsche Werte in Rohwerten, Abrechnung, Export, Probelauf und Anlage V sind nicht gedeckt', () => {
+  const overlap = allowed('heizung-ueberschneidung')
+  // Zwei Mieter tauschen 100 Cent: Die Summe der Position stimmt, der Anteil nicht.
+  mustNotCover(overlap.id, overlap.example(), (now) => {
+    for (const [key, list] of Object.entries(now)) {
+      if (!key.startsWith('rohwerte/')) continue
+      const lines = records(list).filter((t) => t.costItemId === 'gas-hp').flatMap((t) => records(t.lines)).filter((l) => l.landlord === false)
+      const [a, b] = lines
+      if (!a || !b) continue
+      for (const field of ['exact', 'cents']) { a[field] = numberOf(a, field) + 100; b[field] = numberOf(b, field) - 100 }
+      return `${key}: 100 Cent von einem Mieter zum anderen`
+    }
+    return null
+  })
+  for (const kind of ['abrechnung', 'export'] as const) {
+    mustNotCover(overlap.id, overlap.example(), (now) => firstOf(now, kind, (value, key) => {
+      const inside = kind === 'export' ? value.json : value
+      const st = records(isRecord(inside) ? inside.statements : [])[0]
+      if (!st) return undefined
+      st.balanceCents = numberOf(st, 'balanceCents') + 1
+      return `${key}: ein Cent im Saldo`
+    }) ?? null)
+  }
+  // Der Verbrauch eines Mieters im Block der Heizung.
+  mustNotCover(overlap.id, overlap.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const self = records(value.heating).map((h) => h.self).find(isRecord)
+    const user = records(self?.units).flatMap((u) => records(u.users)).find((u) => u.role === 'tenancy')
+    if (!user) return undefined
+    user.heatingConsumption = numberOf(user, 'heatingConsumption') + 1
+    return `${key}: eine Einheit mehr Verbrauch`
+  }) ?? null)
+  mustNotCover(overlap.id, overlap.example(), (now) => firstOf(now, 'probelauf', (value, key) => {
+    const tenant = records(value.tenants)[0]
+    if (!tenant) return undefined
+    tenant.balanceCents = numberOf(tenant, 'balanceCents') + 1
+    return `${key}: ein Cent im Probelauf`
+  }) ?? null)
+  const zero = allowed('vermieterzeile-ueber-null')
+  // Anlage V: 100 Cent mehr privat, 100 weniger abziehbar an einer Position, die Summe stimmt.
+  for (const entry of [overlap, zero]) mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'steuer', (value, key) => {
+    const row = records(isRecord(value.expenses) ? value.expenses.items : []).find((x) => x.allocation === 'settlement' && numberOf(x, 'deductibleCents') >= 100)
+    if (!row || !isRecord(value.expenses)) return undefined
+    for (const o of [row, value.expenses]) { o.privateCents = numberOf(o, 'privateCents') + 100; o.deductibleCents = numberOf(o, 'deductibleCents') - 100 }
+    return `${key}: 100 Cent von abziehbar nach privat an ${String(row.costItemId)}`
+  }) ?? null)
+  // Die Zeile über 0 € mit einem Cent darin.
+  mustNotCover(zero.id, zero.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const row = records(isRecord(value.landlord) ? value.landlord.rows : []).find((r) => r.shareCents === 0 && records(r.landlordParts).length > 1)
+    if (!row) return undefined
+    row.shareCents = 1
+    return `${key}: ein Cent in der Zeile über 0 €`
+  }) ?? null)
+})
+
+test('Ferne Ablesung in einer geschätzten Wohnung (#1444): entsperrt und neu gefragt ist gedeckt, ein Cent daneben nicht', () => {
+  // Der falsche Wert steht an einer Stelle, die ohnehin abweicht: einmal im Anteil eines Nutzers, einmal in der Summe des Vermieters.
+  for (const [endRead, three, locked] of [[true, false, false], [false, true, true]] as const) {
+    const { stock, options } = estimatedChangeCase(1, endRead, three)
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+    const now = currentOutputs(stock, options)
+    const heatOk = (side: Record<string, unknown>): unknown => ((side['abrechnung/objekt-1/2024-01'] as { heating: { self: { ok: boolean } }[] }).heating[0]?.self.ok)
+    assert.deepEqual([heatOk(old), heatOk(now)], [locked, !locked])
+    assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained.map((d) => d.path), [])
+    const broken = structuredClone(now)
+    const { heating, landlord } = broken['abrechnung/objekt-1/2024-01'] as { heating: { self: { units: { users: { heatingCents: number }[] }[] } }[]; landlord: { totalCents: number } }
+    if (locked) landlord.totalCents += 1
+    else (heating[0]?.self.units[0]?.users[0] ?? assert.fail()).heatingCents += 1
+    const field = locked ? 'landlord.totalCents' : 'heating[0].self.units[0].users[0].heatingCents'
+    assert.equal(judge('kern029', stock, old, broken, asOf).unexplained[0]?.path, `abrechnung/objekt-1/2024-01.${field}`)
+  }
+})
+
+test('Ferne Ablesung neben einem fehlenden Stand (#1479): gefragt oder nach § 9b Abs. 3 geteilt ist gedeckt, ein Cent daneben nicht', () => {
+  for (const status of [null, 'missed', 'impossible', 'imprecise', 'useReading']) {
+    const { stock, options } = otherPotMissingCase(1, status)
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+    const now = currentOutputs(stock, options)
+    const heatOk = (side: Record<string, unknown>): unknown => ((side['abrechnung/objekt-1/2024-01'] as { heating: { self: { ok: boolean } }[] }).heating[0]?.self.ok)
+    assert.deepEqual([heatOk(old), heatOk(now)], [true, status !== null], String(status))
+    assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained.map((d) => d.path), [], String(status))
+    const broken = structuredClone(now)
+    const { landlord } = broken['abrechnung/objekt-1/2024-01'] as { landlord: { totalCents: number } }
+    landlord.totalCents += 1
+    assert.equal(judge('kern029', stock, old, broken, asOf).unexplained[0]?.path, 'abrechnung/objekt-1/2024-01.landlord.totalCents', String(status))
+  }
+})
+
+test('Nur nach Fläche verteilt nach § 9a Abs. 2 (#1484): Die Frage entfällt, die Beträge sind die von 0.29.0 nach einer Antwort, ein Cent daneben nicht', () => {
+  for (const status of [null, 'imprecise', 'useReading']) {
+    const { stock, options } = overThresholdCase(1, status)
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+    const now = currentOutputs(stock, options)
+    const heatOk = (side: Record<string, unknown>): unknown => ((side['abrechnung/objekt-1/2024-01'] as { heating: { self: { ok: boolean } }[] }).heating[0]?.self.ok)
+    assert.deepEqual([heatOk(old), heatOk(now)], [status !== null, true], String(status))
+    assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained.map((d) => d.path), [], String(status))
+    const broken = structuredClone(now)
+    const { landlord } = broken['abrechnung/objekt-1/2024-01'] as { landlord: { totalCents: number } }
+    landlord.totalCents += 1
+    assert.equal(judge('kern029', stock, old, broken, asOf).unexplained[0]?.path, 'abrechnung/objekt-1/2024-01.landlord.totalCents', String(status))
+  }
+})
+
+test('Verteilung nach Wohnfläche vereinbart (#1444): Nur die Frage und ihr Hinweis entfallen, kein Betrag ändert sich', () => {
+  const { stock, options } = agreedAreaCase(1)
+  const c = compareStock(KERNELS.kern029, 'kern029', stock, options)
+  assert.deepEqual(c.unexplained.map((d) => d.path), [])
+  assert.ok((c.used.get('ablesungsfrage-flaeche') ?? 0) >= 2, JSON.stringify([...c.used]))
+})
+
 test('Hauptzähler (#1408): gedeckt im Abrechnungszeitraum des Falls, auch wenn er nicht das Kalenderjahr ist', () => {
   const covered = (name: string, stock: CompareStock, options: CompareOptions = {}): void => {
     const c = against029(stock, options)
@@ -608,4 +756,100 @@ test('Fehlt im Kern von heute eine Funktion, die der Vergleich liest, scheitert 
   // Einem Stand darf sie fehlen; die Ausgabe heißt dann „nicht vergleichbar“ und zählt nicht als gleich.
   const c = compareStock(renamed, 'kern029', baseCompareStock(1), { rotate: 1 })
   assert.ok(c.notComparable.some((k) => k.startsWith('steuer/')))
+})
+
+test('Hinweise zum Vorschlag: Fehlt der Grund, passt er nicht oder nennt er jemanden, den es nicht gibt, ist er nicht gedeckt', () => {
+  type Note = { code: string; text: string }
+  type Shown = { notices: Note[]; statements: { suggestedMonthlyCents: number }[] }
+  const [none, without] = ['prepayment.no-suggestion', 'prepayment.without-heating']
+  const forged = (id: string, code: string, change: (side: Shown, note: Note) => void): number => {
+    const stock = allowed(id).example()
+    const options = allowed(id).exampleOptions?.() ?? {}
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+    const now = currentOutputs(stock, options)
+    assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained, [], id)
+    const broken = structuredClone(now)
+    const side = Object.entries(broken).filter(([key]) => key.startsWith('abrechnung/')).map(([, x]) => x as Shown).find((x) => code === '' || x.notices.some((n) => n.code === code)) ?? assert.fail(id)
+    change(side, side.notices.find((n) => n.code === code) ?? { code, text: '' })
+    return judge('kern029', stock, old, broken, asOf).unexplained.length
+  }
+  for (const id of ['vorschlag-ohne-heizung', 'vorschlag-nicht-verteilt', 'vorschlag-anlage-endet', 'vorschlag-heizkosten-unvollstaendig']) {
+    assert.ok(forged(id, none, (side) => { side.notices = side.notices.filter((n) => n.code !== none) }) > 0, `${id}: Hinweis fehlt`)
+    assert.ok(forged(id, none, (_side, note) => { note.text = note.text.replace(/vor: .*/, 'vor: Die Heizungsanlage ist blau.') }) > 0, `${id}: falscher Grund`)
+    assert.ok(forged(id, none, (_side, note) => { note.text = note.text.replace(/^Für (.+?) schlägt/, 'Für $1 und Niemand schlägt') }) > 0, `${id}: ein Name zu viel`)
+  }
+  for (const [name, from, to] of [['falscher Name', /von (.+?) enthält/, 'von Niemand enthält'], ['ein Name zu viel', /von (.+?) enthält/, 'von $1 und Niemand enthält'], ['anderer Text', /enthält keine Heizkosten.*/, 'enthält keine Heizkosten, zahlen Sie 100 €.']] as const) {
+    assert.ok(forged('vorschlag-keine-heizkosten-erfasst', without, (_side, note) => { note.text = note.text.replace(from, to) }) > 0, name)
+  }
+  // Der Rumpf mit Vorrat stimmt auf den Euro.
+  for (const cents of [100, -100]) assert.ok(forged('vorschlag-rumpf-vorrat', '', (side) => { for (const st of side.statements) if (st.suggestedMonthlyCents > 0) st.suggestedMonthlyCents += cents }) > 0, `${cents} Cent`)
+})
+
+// Wohnung a mit einem Zähler, Wohnung b mit zwei, die am 30.06. einander ablösen; ihr Mieter ist am 01.04. eingezogen.
+const swapStock = (type: string, spans: { old: [string, number][]; next: [string, number][] }): CompareStock => {
+  const stock = allowed('vorschlag-heizkosten-unvollstaendig').example()
+  const meter = stock.meters?.find((m) => m.unitId === 'a') ?? assert.fail('Zähler')
+  const [first, reading] = [stock.tenancies?.find((t) => t.unitId === 'b') ?? assert.fail('Mieter'), stock.readings?.[0] ?? assert.fail('Stand')]
+  const read = (meterId: string, rows: [string, number][]) => rows.map(([date, value]) => ({ ...reading, id: `${meterId}${date}`, meterId, date, value }))
+  return { ...stock,
+    meters: [{ ...meter, type }, { ...meter, id: 'alt', unitId: 'b', type }, { ...meter, id: 'neu', unitId: 'b', type }],
+    readings: [...read(meter.id, [['2024-12-31', 0], ['2025-12-31', 5000]]), ...read('alt', spans.old), ...read('neu', spans.next)],
+    costItems: stock.costItems?.map((c) => (c.key === 'meter' ? { ...c, meterType: type } : c)),
+    tenancies: [...(stock.tenancies ?? []).filter((t) => t !== first), { ...first, id: 'V', tenantName: 'V', end: '2025-03-31' }, { ...first, start: '2025-04-01', personHistory: [{ from: '2025-04-01', persons: 1 }] }],
+  } as unknown as CompareStock
+}
+const first1491 = (stock: CompareStock): string => stock.tenancies?.find((t) => t.unitId === 'b' && t.start === '2025-04-01')?.id ?? assert.fail('Mieter')
+test('Zählertausch als weiterer Zähler: Der Vorschlag ist erklärt, auch wo er entfällt, und ein verfälschter Betrag fällt auf (#1491)', () => {
+  type Shown = { statements: { tenancyId: string; suggestedMonthlyCents: number }[] }
+  const heat: [string, number][] = [['2025-06-30', 0], ['2025-12-31', 2085]]
+  for (const [name, stock, given] of [
+    ['Tausch am 30.06.', swapStock('waerme', { old: [['2024-12-31', 0], ['2025-06-30', 2915]], next: heat }), true],
+    ['Überlappung', swapStock('waerme', { old: [['2024-12-31', 0], ['2025-07-05', 2915]], next: heat }), true],
+    ['Überlappung vor dem Einzug', swapStock('waerme', { old: [['2024-12-31', 0], ['2025-03-25', 2125]], next: [['2025-03-16', 0], ['2025-12-31', 2875]] }), true],
+    ['beide ab demselben Tag', swapStock('waerme', { old: [['2024-12-31', 0], ['2025-01-06', 165]], next: [['2024-12-31', 0], ['2025-12-31', 4835]] }), false],
+    ['Warmwasser mit Überlappung', swapStock('warmwasser', { old: [['2024-12-31', 0], ['2025-03-25', 1151]], next: [['2025-03-16', 0], ['2025-12-31', 3849]] }), true],
+  ] as const) {
+    const old = outputsOf(KERNELS.kern029, stock, COMPARE_TODAY)
+    const now = currentOutputs(stock)
+    assert.deepEqual(judge('kern029', stock, old, now, COMPARE_TODAY).unexplained.map((d) => `${d.path}: ${d.old} -> ${d.now}`), [], name)
+    const shown = Object.entries(now).filter(([key]) => /^abrechnung\/[^/]+\/2025-01$/.test(key)).flatMap(([key, x]) => (x as Shown).statements.map((st, i) => ({ key, i, st }))).filter(({ st }) => st.tenancyId === first1491(stock))
+    assert.ok(shown.length > 0 && shown.every(({ st }) => st.suggestedMonthlyCents > 0 === given), `${name}: ${shown.map(({ key, st }) => `${key} ${st.suggestedMonthlyCents}`)}`)
+    if (!given) continue
+    // Wo sich zwei überlappen, deckt die Liste beides, die gemeinsamen Tage einmal und zweimal gezählt.
+    for (const cents of name === 'Tausch am 30.06.' ? [-1000, -500, 500, 1000, 5000] : [-1500, 1500, 5000]) {
+      const broken = structuredClone(now)
+      for (const { key, i } of shown) { const st = (broken[key] as Shown).statements[i] ?? assert.fail(name); st.suggestedMonthlyCents += cents }
+      assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${name}: um ${cents} Cent verfälscht und trotzdem gedeckt`)
+    }
+  }
+})
+
+test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426, #1436, #1456 und #1464 bis #1466, #1477, #1478, #1480, #1481, #1484, #1485, #1491, #1492 geht ungeprüft durch', () => {
+  // Jedes abweichende Zahlenfeld einmal je Form des Pfads um 5 € (Prozent: 5) verfälscht, alles andere bleibt richtig.
+  for (const id of ['heizung-ueberschneidung', 'vermieterzeile-ueber-null', 'vorschlag-eigene-heizperiode', 'vorschlag-gradtage', 'vorschlag-zwei-heizperioden', 'vorschlag-ohne-heizung', 'vorschlag-brennstoffvorrat', 'vorschlag-rumpf-vorrat', 'vorschlag-kesseltausch', 'vorschlag-anlage-endet', 'vorschlag-nicht-verteilt', 'ablesungsfrage-anderer-topf', 'ablesungsfrage-nur-flaeche', 'fehlende-staende-nur-flaeche']) {
+    const stock = allowed(id).example()
+    const options = allowed(id).exampleOptions?.() ?? {}
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+    const now = currentOutputs(stock, options)
+    const base = judge('kern029', stock, old, now, asOf)
+    assert.deepEqual(base.unexplained.slice(0, 3), [], id)
+    const seen = new Set<string>()
+    const missed: string[] = []
+    for (const d of base.differences) {
+      const shape = d.path.replace(/^([^/]+)\/[^.]*/, '$1').replace(/\[\d+\]/g, '[]')
+      if (typeof d.now !== 'number' || d.at === undefined || d.path.includes('{') || d.path.endsWith('.length') || seen.has(shape)) continue
+      seen.add(shape)
+      const steps = [...d.path.slice(d.at.length).matchAll(/\.([^.[]+)|\[(\d+)\]/g)].map((m) => m[1] ?? Number(m[2]))
+      const last = steps.pop() ?? assert.fail(d.path)
+      const broken = structuredClone(now)
+      const holder = steps.reduce<unknown>((o, k) => (isRecord(o) || Array.isArray(o) ? (o as Loose)[k] : undefined), broken[d.at])
+      if (!isRecord(holder) && !Array.isArray(holder)) assert.fail(`${d.path}: Stelle nicht gefunden`)
+      ;(holder as Loose)[last] = d.now + (shape.endsWith('Percent') ? 5 : 500)
+      if (judge('kern029', stock, old, broken, asOf).unexplained.length === 0) missed.push(d.path)
+    }
+    assert.ok(seen.size > 1, `${id}: ${seen.size} Felder verfälscht`)
+    assert.deepEqual(missed, [], `${id}: verfälscht und trotzdem gedeckt`)
+  }
 })

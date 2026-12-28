@@ -1,9 +1,15 @@
 {
  "Aufrufe": {
   "alle": {
-   "anlage-v-besitzzeit": 59,
+   "ablesungsfrage-flaeche": 2,
+   "ablesungsfrage-schaetzung": 8,
+   "anlage-v-besitzzeit": 135,
+   "fehlende-staende-nur-flaeche": 9,
    "guthaben-nach-auszug": 1,
    "heizinfo-nur-abgerechnete": 55,
+   "heizung-nur-vermietete-zeit": 170,
+   "heizung-ueberschneidung": 609,
+   "hinweis-auszug-vor-einzug": 3,
    "hinweis-datum-im-bestand": 2,
    "hinweis-heizposition-ohne-anlage": 1,
    "hinweis-monatliche-information": 10,
@@ -11,9 +17,21 @@
    "hinweis-zimmer-ohne-personenzahl": 1,
    "kaltmiete-fehlt": 18,
    "leeres-zimmer-leerstand": 35,
-   "mietverhaeltnis-ohne-abrechnung": 31,
+   "mietverhaeltnis-ohne-abrechnung": 40,
+   "personen-tage-ohne-einheit": 44,
    "rest-nach-den-zaehlern": 68,
-   "rueckstand-evtl-mehr": 7
+   "rueckstand-evtl-mehr": 7,
+   "vorschlag-anlage-endet": 19,
+   "vorschlag-eigene-heizperiode": 14,
+   "vorschlag-gradtage": 184,
+   "vorschlag-gradtage-grundlage": 7,
+   "vorschlag-heizkosten-unvollstaendig": 39,
+   "vorschlag-keine-heizkosten-erfasst": 4,
+   "vorschlag-kesseltausch": 6,
+   "vorschlag-nicht-verteilt": 27,
+   "vorschlag-ohne-heizung": 3,
+   "vorschlag-rumpf-vorrat": 1,
+   "vorschlag-zwei-heizperioden": 1
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {
@@ -86,7 +104,8 @@
   },
   "3": {},
   "4": {
-   "anlage-v-besitzzeit": 137
+   "anlage-v-besitzzeit": 137,
+   "vorschlag-brennstoffvorrat": 2
   },
   "5": {
    "anlage-v-besitzzeit": 112,
@@ -95,8 +114,12 @@
   "6": {
    "anlage-v-besitzzeit": 51
   },
-  "7": {},
-  "8": {}
+  "7": {
+   "vorschlag-keine-heizkosten-erfasst": 1
+  },
+  "8": {
+   "vorschlag-keine-heizkosten-erfasst": 1
+  }
  },
  "Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl": {
   "1": {
@@ -148,41 +171,57 @@
  "Verteilung": {
   "1": {
    "leerstand-statt-rest-des-hauptzaehlers": 12,
-   "personentage-vor-einzug": 1341,
+   "personentage-vor-einzug": 1343,
+   "vorschlag-gradtage": 147,
+   "vorschlag-nicht-verteilt": 7,
    "zwei-tarife-verbrauch": 17
   },
   "2": {
    "leerstand-statt-rest-des-hauptzaehlers": 6,
    "personentage-vor-einzug": 1620,
+   "vorschlag-gradtage": 133,
+   "vorschlag-nicht-verteilt": 7,
    "zwei-tarife-verbrauch": 19
   },
   "3": {
    "leerstand-statt-rest-des-hauptzaehlers": 4,
-   "personentage-vor-einzug": 1526,
+   "personentage-vor-einzug": 1530,
+   "vorschlag-gradtage": 107,
+   "vorschlag-nicht-verteilt": 8,
    "zwei-tarife-verbrauch": 17
   },
   "4": {
    "leerstand-statt-rest-des-hauptzaehlers": 4,
-   "personentage-vor-einzug": 1604,
+   "personentage-vor-einzug": 1610,
+   "vorschlag-gradtage": 83,
+   "vorschlag-nicht-verteilt": 7,
    "zwei-tarife-verbrauch": 19
   },
   "5": {
-   "personentage-vor-einzug": 1361,
+   "personentage-vor-einzug": 1365,
+   "vorschlag-gradtage": 59,
+   "vorschlag-nicht-verteilt": 4,
    "zwei-tarife-verbrauch": 19
   },
   "6": {
    "leerstand-statt-rest-des-hauptzaehlers": 16,
-   "personentage-vor-einzug": 731,
+   "personentage-vor-einzug": 729,
+   "vorschlag-gradtage": 40,
+   "vorschlag-nicht-verteilt": 4,
    "zwei-tarife-verbrauch": 23
   },
   "7": {
    "leerstand-statt-rest-des-hauptzaehlers": 4,
-   "personentage-vor-einzug": 835,
+   "personentage-vor-einzug": 843,
+   "vorschlag-gradtage": 90,
+   "vorschlag-nicht-verteilt": 16,
    "zwei-tarife-verbrauch": 12
   },
   "8": {
-   "personentage-vor-einzug": 1196,
-   "rest-nach-den-zaehlern": 110,
+   "personentage-vor-einzug": 1202,
+   "rest-nach-den-zaehlern": 112,
+   "vorschlag-gradtage": 80,
+   "vorschlag-nicht-verteilt": 2,
    "zwei-tarife-verbrauch": 17
   }
  },
@@ -253,13 +292,16 @@
    "anlage-v-besitzzeit": 62,
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
-   "rueckstand-evtl-mehr": 8
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-brennstoffvorrat": 1,
+   "vorschlag-eigene-heizperiode": 4
   },
   "2": {
    "abrechnung-bleibt-bezahlt": 7,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 24,
-   "rueckstand-evtl-mehr": 10
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-nicht-verteilt": 4
   },
   "3": {
    "anlage-v-besitzzeit": 81,
@@ -270,7 +312,8 @@
   "4": {
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
-   "rueckstand-evtl-mehr": 9
+   "rueckstand-evtl-mehr": 9,
+   "vorschlag-brennstoffvorrat": 2
   },
   "5": {
    "anlage-v-besitzzeit": 32,
@@ -283,19 +326,25 @@
    "anlage-v-besitzzeit": 36,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
-   "rueckstand-evtl-mehr": 7
+   "rueckstand-evtl-mehr": 7,
+   "vorschlag-brennstoffvorrat": 4
   },
   "7": {
    "anlage-v-besitzzeit": 9,
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
-   "rueckstand-evtl-mehr": 8
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-keine-heizkosten-erfasst": 2,
+   "vorschlag-nicht-verteilt": 4,
+   "vorschlag-ohne-heizung": 4
   },
   "8": {
    "abrechnung-bleibt-bezahlt": 14,
    "guthaben-nach-auszug": 1,
    "kaltmiete-fehlt": 18,
-   "rueckstand-evtl-mehr": 9
+   "rueckstand-evtl-mehr": 9,
+   "vorschlag-brennstoffvorrat": 1,
+   "vorschlag-keine-heizkosten-erfasst": 2
   }
  },
  "Zählerwechsel am selben Tag": {
@@ -313,12 +362,15 @@
    "zaehlerwechsel-selber-tag": 476
   },
   "5": {
-   "zaehlerwechsel-selber-tag": 317
+   "vorschlag-brennstoffvorrat": 4,
+   "zaehlerwechsel-selber-tag": 315
   },
   "6": {
+   "vorschlag-brennstoffvorrat": 2,
    "zaehlerwechsel-selber-tag": 138
   },
   "7": {
+   "vorschlag-eigene-heizperiode": 3,
    "zaehlerwechsel-selber-tag": 166
   },
   "8": {
@@ -329,9 +381,12 @@
  "Zählerwechsel am selben Tag, altes Gerät zurück": {
   "1": {},
   "2": {
-   "guthaben-nach-auszug": 1
+   "guthaben-nach-auszug": 1,
+   "vorschlag-brennstoffvorrat": 4
   },
-  "3": {},
+  "3": {
+   "vorschlag-nicht-verteilt": 4
+  },
   "4": {
    "guthaben-nach-auszug": 1
   },
@@ -354,34 +409,186 @@
   },
   "8": {}
  },
- "abweichende Heizperiode": {
-  "1": {},
-  "2": {},
-  "3": {},
-  "4": {},
-  "5": {},
-  "6": {},
-  "7": {},
-  "8": {}
- },
- "eigene Heizkostenabrechnung": {
-  "1": {},
+ "abgeschlossene Abrechnung mit Brennstoffvorrat": {
+  "1": {
+   "rueckstand-evtl-mehr": 5,
+   "vorrat-hinweis-abgeschlossen": 4
+  },
   "2": {
-   "heizinfo-nur-abgerechnete": 76
+   "rueckstand-evtl-mehr": 5,
+   "vorrat-hinweis-abgeschlossen": 5
   },
   "3": {
-   "heizinfo-nur-abgerechnete": 136
+   "rueckstand-evtl-mehr": 5,
+   "vorrat-hinweis-abgeschlossen": 4
   },
   "4": {
-   "heizinfo-nur-abgerechnete": 176
+   "rueckstand-evtl-mehr": 5,
+   "vorrat-hinweis-abgeschlossen": 5
+  },
+  "5": {
+   "rueckstand-evtl-mehr": 4,
+   "vorrat-hinweis-abgeschlossen": 3
+  },
+  "6": {
+   "rueckstand-evtl-mehr": 4,
+   "vorrat-hinweis-abgeschlossen": 3
+  },
+  "7": {
+   "rueckstand-evtl-mehr": 4,
+   "vorrat-hinweis-abgeschlossen": 4
+  },
+  "8": {
+   "rueckstand-evtl-mehr": 5,
+   "vorrat-hinweis-abgeschlossen": 4
+  }
+ },
+ "abweichende Heizperiode": {
+  "1": {
+   "vorschlag-brennstoffvorrat": 1
+  },
+  "2": {
+   "vorschlag-brennstoffvorrat": 6
+  },
+  "3": {
+   "vorschlag-eigene-heizperiode": 4
+  },
+  "4": {
+   "vorschlag-brennstoffvorrat": 2
   },
   "5": {},
-  "6": {
-   "heizinfo-nur-abgerechnete": 48
+  "6": {},
+  "7": {
+   "vorschlag-keine-heizkosten-erfasst": 1
   },
-  "7": {},
   "8": {
-   "heizinfo-nur-abgerechnete": 96
+   "vorschlag-keine-heizkosten-erfasst": 1
+  }
+ },
+ "eigene Heizkostenabrechnung": {
+  "1": {
+   "vorschlag-gradtage": 42
+  },
+  "2": {
+   "heizinfo-nur-abgerechnete": 76,
+   "vorschlag-gradtage": 32
+  },
+  "3": {
+   "heizinfo-nur-abgerechnete": 136,
+   "vorschlag-gradtage": 34
+  },
+  "4": {
+   "heizinfo-nur-abgerechnete": 176,
+   "vorschlag-gradtage": 31
+  },
+  "5": {
+   "vorschlag-gradtage": 44
+  },
+  "6": {
+   "heizinfo-nur-abgerechnete": 48,
+   "vorschlag-gradtage": 45
+  },
+  "7": {
+   "vorschlag-gradtage": 37
+  },
+  "8": {
+   "heizinfo-nur-abgerechnete": 96,
+   "vorschlag-gradtage": 33
+  }
+ },
+ "eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung": {
+  "1": {
+   "heizinfo-nur-abgerechnete": 60,
+   "heizung-nur-vermietete-zeit": 56,
+   "heizung-ueberschneidung": 895,
+   "hinweis-auszug-vor-einzug": 4,
+   "mietverhaeltnis-ohne-abrechnung": 2
+  },
+  "2": {
+   "heizinfo-nur-abgerechnete": 44,
+   "heizung-nur-vermietete-zeit": 496,
+   "heizung-ueberschneidung": 1398,
+   "mietverhaeltnis-ohne-abrechnung": 12,
+   "rueckstand-evtl-mehr": 1,
+   "vermieterzeile-ueber-null": 18,
+   "vorschlag-keine-heizkosten-erfasst": 1
+  },
+  "3": {
+   "heizinfo-nur-abgerechnete": 4,
+   "heizung-nur-vermietete-zeit": 692,
+   "heizung-ueberschneidung": 2165,
+   "hinweis-auszug-vor-einzug": 3
+  },
+  "4": {
+   "heizung-nur-vermietete-zeit": 988,
+   "heizung-ueberschneidung": 656,
+   "rueckstand-evtl-mehr": 1,
+   "vorschlag-keine-heizkosten-erfasst": 1
+  },
+  "5": {
+   "heizinfo-nur-abgerechnete": 54,
+   "heizung-nur-vermietete-zeit": 235,
+   "heizung-ueberschneidung": 2702,
+   "hinweis-auszug-vor-einzug": 2,
+   "vorschlag-nicht-verteilt": 1
+  },
+  "6": {
+   "heizung-nur-vermietete-zeit": 543,
+   "heizung-ueberschneidung": 899,
+   "rueckstand-evtl-mehr": 2,
+   "vermieterzeile-ueber-null": 12,
+   "vorschlag-keine-heizkosten-erfasst": 2
+  },
+  "7": {
+   "heizinfo-nur-abgerechnete": 4,
+   "heizung-nur-vermietete-zeit": 554,
+   "heizung-ueberschneidung": 2319,
+   "hinweis-auszug-vor-einzug": 4
+  },
+  "8": {
+   "heizinfo-nur-abgerechnete": 4,
+   "heizung-nur-vermietete-zeit": 898,
+   "heizung-ueberschneidung": 1246,
+   "rueckstand-evtl-mehr": 2,
+   "vorschlag-keine-heizkosten-erfasst": 2
+  }
+ },
+ "ferne Ablesung, der andere Topf ohne Stand": {
+  "1": {
+   "ablesungsfrage-anderer-topf": 2980,
+   "vorschlag-nicht-verteilt": 13
+  },
+  "2": {
+   "ablesungsfrage-anderer-topf": 36,
+   "heizinfo-nur-abgerechnete": 76,
+   "vorschlag-gradtage": 32
+  },
+  "3": {
+   "ablesungsfrage-anderer-topf": 1578,
+   "vorschlag-nicht-verteilt": 23
+  },
+  "4": {
+   "ablesungsfrage-anderer-topf": 42,
+   "heizinfo-nur-abgerechnete": 176,
+   "vorschlag-gradtage": 31
+  },
+  "5": {
+   "ablesungsfrage-anderer-topf": 3259,
+   "vorschlag-nicht-verteilt": 10
+  },
+  "6": {
+   "ablesungsfrage-anderer-topf": 44,
+   "heizinfo-nur-abgerechnete": 48,
+   "vorschlag-gradtage": 45
+  },
+  "7": {
+   "ablesungsfrage-anderer-topf": 2556,
+   "vorschlag-nicht-verteilt": 17
+  },
+  "8": {
+   "ablesungsfrage-anderer-topf": 46,
+   "heizinfo-nur-abgerechnete": 96,
+   "vorschlag-gradtage": 33
   }
  },
  "hälftige Teilung nach § 5a CO2KostAufG": {
@@ -393,5 +600,36 @@
   "6": {},
   "7": {},
   "8": {}
+ },
+ "nur nach Fläche verteilt, ferne Ablesung": {
+  "1": {
+   "ablesungsfrage-nur-flaeche": 2593
+  },
+  "2": {
+   "ablesungsfrage-nur-flaeche": 37,
+   "vorschlag-gradtage": 18
+  },
+  "3": {
+   "ablesungsfrage-nur-flaeche": 3649
+  },
+  "4": {
+   "ablesungsfrage-nur-flaeche": 38,
+   "vorschlag-gradtage": 24
+  },
+  "5": {
+   "ablesungsfrage-nur-flaeche": 3446
+  },
+  "6": {
+   "ablesungsfrage-nur-flaeche": 44,
+   "vorschlag-gradtage": 6,
+   "vorschlag-nicht-verteilt": 1
+  },
+  "7": {
+   "ablesungsfrage-nur-flaeche": 3521
+  },
+  "8": {
+   "ablesungsfrage-nur-flaeche": 32,
+   "vorschlag-gradtage": 6
+  }
  }
 }

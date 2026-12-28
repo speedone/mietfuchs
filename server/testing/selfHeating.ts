@@ -15,13 +15,16 @@ import type {
 } from '../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
-import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
+import { heatingSnapshotFor, snapshotFor, type Snapshot } from '../src/snapshot.ts'
 
 export const SELF_ITEMS = ['gas', 'strom', 'wartung', 'imm', 'wz', 'wwz'] as const
 
 export type SelfSnapshotOptions = {
   // Das Kalenderjahr der Heizperiode; alle Daten verschieben sich mit. Vorgabe 2025.
   year?: number
+  // Eine Heizperiode, die in einem anderen Monat beginnt, getrennt abgerechnet (`heatingSnapshotFor`): Ablesungen, Mietverhältnisse
+  // und Positionen gibt der Test dann selbst an, die Zeile der Heizperiode bekommt ihren Schlüssel.
+  startMonth?: number
   plant?: Partial<HeatingPlant>
   // Felder der Zeile dieser Heizperiode (Vorgabe: 70/70 %, Dämmung „trifft nicht zu“, gemessen).
   row?: Partial<HeatingPeriodData>
@@ -119,8 +122,9 @@ export function selfReadings(year = 2025): Reading[] {
 
 export function selfSnapshot(o: SelfSnapshotOptions = {}): Snapshot {
   const year = o.year ?? 2025
-  const key = periodKey(`${year}-01`)
-  const period = periodOfKey(CALENDAR_RULES, key)
+  const startMonth = o.startMonth ?? 1
+  const key = periodKey(`${year}-${String(startMonth).padStart(2, '0')}`)
+  const period = periodOfKey({ ...CALENDAR_RULES, startMonth }, key)
   if (!period) throw new Error(`Den Zeitraum ${key} gibt es im Kalenderjahr nicht.`)
   const start = `${year - 1}-12-31`
   const change = `${year}-09-30`
@@ -146,8 +150,8 @@ export function selfSnapshot(o: SelfSnapshotOptions = {}): Snapshot {
     item('wz', 'Miete Wärmezähler', 12000, 'metering', 'heating'),
     item('wwz', 'Miete Warmwasserzähler', 6000, 'metering', 'water'),
   ]
-  const plant: HeatingPlant = { ...plantOf(year), ...o.plant }
-  const rows: HeatingPeriodData[] = [selfRow(o.row, year), ...(o.rows ?? [])]
+  const plant: HeatingPlant = { ...plantOf(year), ...(startMonth === 1 ? {} : { periodStartMonth: startMonth }), ...o.plant }
+  const rows: HeatingPeriodData[] = [{ ...selfRow(o.row, year), period: key }, ...(o.rows ?? [])]
   const deliveries = o.deliveries ?? [selfDelivery({}, year)]
   const source: Parameters<typeof snapshotFor>[0] = {
     units, tenancies, costItems, meters, readings, payments: [], closedSettlements: [],
@@ -156,5 +160,8 @@ export function selfSnapshot(o: SelfSnapshotOptions = {}): Snapshot {
     ...(o.estimates ? { heatingEstimates: o.estimates } : {}),
     ...(o.monthlyInfoRows ? { monthlyInfoRows: o.monthlyInfoRows } : {}),
   }
-  return snapshotFor(source, P, period)
+  if (startMonth === 1) return snapshotFor(source, P, period)
+  const heating = heatingSnapshotFor(source, P, 'hp', period)
+  if (!heating) throw new Error('Die Anlage hp fehlt im Bestand.')
+  return heating
 }

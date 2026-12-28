@@ -14,8 +14,9 @@ import type { PrintOutput } from '../printJob'
 import PrintButtons, { usePrintInPage } from './PrintButtons'
 import Term from './Term'
 import {
-  boundaryLight, boundaryText, distributionLines, missingDevicesLines, gapConsequence, unconnectedWaterLine, INSULATION_OPTIONS, INSULATION_QUESTION, insulationAsked, insulationExplained,
+  boundaryLightIn, NOT_COUNTED, readingCounts, boundaryText, distributionLines, missingDevicesLines, gapConsequence, unconnectedWaterLine, overlapLine, INSULATION_OPTIONS, INSULATION_QUESTION, insulationAsked, insulationExplained,
   heatUnitOf, percentOf, potLines, READING_RESULT_HINT, readingResult, shareEditable, unsureShareHint, userLine, type Light,
+  gapAnswerable, readingChoice,
 } from '../heatingSelfView'
 import { forcedShare, shareBounds } from '../heatingSelfForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
@@ -186,21 +187,21 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
           {missingDevicesLines(self).map((line) => <div key={line} className="warn">{line}</div>)}
           <div>
             {self.units.flatMap((u) => u.boundaries.map((b) => {
-              const light = boundaryLight(b)
+              const light = boundaryLightIn(self, u.unitId, b)
               const key = `${u.unitId}@${b.date}`
               return (
                 <div key={key} className={`check-row ${light === 'green' ? '' : AMPEL[light]}`}>
                   <span className={`ampel ${AMPEL[light]}`} />
                   <div className="grow">
-                    {boundaryText(b, u.unitName, self.capture)}
-                    {b.status === 'off' && b.kind === 'change' && b.far && (
+                    {boundaryText(b, u.unitName, self.capture)}{readingCounts(self, u.unitId, b) ? '' : NOT_COUNTED}
+                    {readingChoice(b) && (
                       <div className="row no-print">
                         <button className="btn ghost" onClick={() => answer(u.unitId, b.date, 'useReading')}>Ablesung verwenden</button>
                         <button className="btn ghost" onClick={() => answer(u.unitId, b.date, 'imprecise')}>Nach § 9b Abs. 3</button>
-                        {b.gap !== null && <button className="btn ghost" onClick={() => answer(u.unitId, b.date, null)}>Antwort zurücknehmen</button>}
+                        {b.gap !== null && !gapAnswerable(b) && <button className="btn ghost" onClick={() => answer(u.unitId, b.date, null)}>Antwort zurücknehmen</button>}
                       </div>
                     )}
-                    {b.status === 'missing' && b.kind === 'change' && (
+                    {gapAnswerable(b) && (
                       <div className="no-print">
                         <p className="muted">{gapConsequence('impossible')}</p>
                         <p className="muted">{gapConsequence('missed')}</p>
@@ -226,6 +227,7 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
           {self.pots.flatMap(potLines).map((l) => <p key={l}>{l}</p>)}
           {self.units.flatMap((u) => u.users).map((u) => <p key={u.key}>{userLine(u, self)}</p>)}
           {unconnectedWaterLine(self) && <p>{unconnectedWaterLine(self)}</p>}
+          {overlapLine(self) && <p>{overlapLine(self)}</p>}
           <HcaBlock self={self} unitName={(id) => self.units.find((u) => u.unitId === id)?.unitName ?? id} />
         </Card>
       )}

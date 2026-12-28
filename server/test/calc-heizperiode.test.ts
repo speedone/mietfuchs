@@ -323,3 +323,40 @@ test('Abdeckung V21: § 560-Vorschlag im Übergangsjahr zu Weg d ohne die Heizko
   const ohne = haus({ ...src, heatingPlants: [anlage()] })
   assert.equal(st(settle(ohne, '2025-01'), 'A').suggestedMonthlyCents, 10500)
 })
+
+test('#1456: Vorschlag nach § 560 bei Einzug im Jahr: Die Heizzeile zählt nach den Tagen in ihrer Heizperiode', () => {
+  // Heizperiode 01.07.2024 bis 30.06.2025 (365 Tage), Heizkosten 1.460 € = 4 € je Tag; Grundsteuer 2025 365 € = 1 € je Tag.
+  // Einzug 01.03.2025: 122 Tage der Heizperiode = 488 €, 306 Tage des Jahres = 306 €. Aufs Jahr 1.460 + 365 = 1.825 €,
+  // ein Zwölftel 152,08 € → 152 €, davon Heizung 1.460 / 12 = 121,67 → 122 €. Vorher (488 + 306) × 365/306 / 12 = 78,92 → 79 €.
+  const plant = { ...anlage({ periodStartMonth: 7 }), changeSplit: 'time' }
+  const costItems = [heizung('gas', '2024-07', 146000, { heatingPart: 'fuel', taxYear: 2025 }), position('grundsteuer', '2025-01', 36500)]
+  const staffel = [{ from: '2025-03', monthlyCents: 15000 }]
+  const src = (tenancies: ReturnType<typeof mieter>[], over: Partial<Source> = {}) => settle(haus({ tenancies, costItems, heatingPlants: [plant], ...over } as Partial<Source>), '2025-01')
+  const n = st(src([mieter('N', '2025-03-01', null, staffel, { heatingPrepayments: [{ from: '2025-03', monthlyCents: 5000 }] })]), 'N')
+  assert.deepEqual(n.rows.map((r) => [r.costItemId, r.shareCents]), [['grundsteuer', 30600], ['gas', 48800]])
+  assert.deepEqual([n.suggestedMonthlyCents, n.suggestedHeatingMonthlyCents, n.suggestionScaling], [15200, 12200, 'mixed'])
+  // Einzug 01.01.2025: das ganze Jahr, aber nur 181 Tage der Heizperiode (724 €). Vorher 724 + 365 = 1.089 € → 91 €.
+  const j = st(src([mieter('N', '2025-01-01', null, staffel)]), 'N')
+  assert.deepEqual([j.totalShareCents, j.suggestedMonthlyCents, j.suggestionScaling], [108900, 15200, 'mixed'])
+  // Von Anfang an da: 1.825 € wie bisher; Einzug nach der Heizperiode (01.08.2025): keine Heizzeile, also kein Vorschlag (#1466).
+  const a = st(src([mieter('N', '2020-01-01', null, staffel)]), 'N')
+  assert.deepEqual([a.totalShareCents, a.suggestedMonthlyCents, a.suggestionScaling], [182500, 15200, 'none'])
+  const s = st(src([mieter('N', '2025-08-01', null, staffel)]), 'N')
+  assert.deepEqual([s.rows.map((r) => r.costItemId), s.suggestedMonthlyCents, s.suggestionScaling], [['grundsteuer'], 0, undefined])
+  // Nutzungswechsel (#259): Der Mieter steht schon seit 2020 da, vermietet ist erst ab 01.03.2025. Es zählen die Tage, an denen
+  // er Kosten trägt, wie beim Einzug an diesem Tag.
+  const w = st(src([mieter('N', '2020-01-01', null, staffel)], { units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: false, selfUsed: true, usageChanges: [{ from: '2025-03-01', usage: 'vermietet' }] }] } as Partial<Source>), 'N')
+  assert.deepEqual([w.totalShareCents, w.suggestedMonthlyCents], [79400, 15200])
+})
+
+test('#1426: Auszug vor dem Einzug steht einmal da, auch wenn Abrechnung und Heizperiode ihn beide betreffen oder nur die Heizperiode', () => {
+  // Heizperiode Juli 2024 bis Juni 2025 in der Abrechnung 2025.
+  const count = (moveIn: string, moveOut: string) => settle(haus({
+    heatingPlants: [anlage({ periodStartMonth: 7 })],
+    tenancies: [mieter('A', '2024-10-01', null, []), mieter('X', moveIn, moveOut, [])],
+    costItems: [heizung('gas', '2024-07', 100000), position('grundsteuer', '2025-01', 60000)],
+  }), '2025-01').notices.filter((n) => n.code === 'tenancy.end-before-start').length
+  assert.equal(count('2025-03-01', '2025-02-01'), 1)
+  // Beide Tage liegen 2024: Die Abrechnung 2025 ist belegt, in der Heizperiode fehlt bis zum 30.09.2024 jemand.
+  assert.equal(count('2024-12-01', '2024-09-01'), 1)
+})

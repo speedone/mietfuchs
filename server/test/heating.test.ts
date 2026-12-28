@@ -514,6 +514,9 @@ test('HKV im Grenzmodell: Differenz mal Faktor des Geräts; Zwischenablesung je 
     { meterId: 'c1', pot: 'heating', raw: 300, userKeys: ['C1'], from: '2025-01-01', to: '2025-09-30' },
     { meterId: 'c1', pot: 'heating', raw: 200, userKeys: ['C2'], from: '2025-10-01', to: '2025-12-31' },
   ])
+  // Ohne Zwischenablesung steht die Menge bei allen Nutzern der Gruppe, auch dem, der erst später dazukam (§ 9b Abs. 3).
+  const group = planSelf(input({ hotWater: 'none', capture: 'hca', meters: HKV, readings: HKV_READINGS.filter((x) => !(x.meterId === 'c1' && x.date === '2025-09-30')) }))
+  assert.deepEqual(group.units.find((u) => u.unit.id === 'c')?.measured, [{ meterId: 'c1', pot: 'heating', raw: 500, userKeys: ['C1', 'C2'], from: '2025-01-01', to: '2025-12-31' }])
   // Ohne Gerät des richtigen Typs fehlt der Wert.
   const ohne = planSelf(input({ hotWater: 'none', capture: 'hca', meters: HKV.filter((m) => m.unitId !== 'b'), readings: HKV_READINGS }))
   // #690: kein Fehler mehr; B trägt den Durchschnitt je m² der abgelesenen Wohnungen.

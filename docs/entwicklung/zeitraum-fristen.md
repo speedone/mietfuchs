@@ -95,7 +95,32 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
 - **Vorschlag nach § 560 im Rumpf** ([prepaymentSuggestion.ts](../../server/src/prepaymentSuggestion.ts)): Jahresfaktor
   je Position, kalt nach Tagen ihres Leistungszeitraums (ohne einen: Jahresbetrag und
   `prepayment.annual-assumed`), Brennstoff nach Gradtagen (`hkv.degree-days`), fehlt der Faktor,
-  kein Vorschlag. **Der Satz im Anschreiben folgt der Rechnung** (#691): calc.ts trägt an der Mieterabrechnung
+  kein Vorschlag. Übertragszeilen (Vorrat, Rechnung über die Grenze) gehören zum Brennstoff: Rechnungen und Übertrag zusammen durch die
+  Gradtage der Tage, für die sie hier gelten (`Carried`, #1478). Bis 40 ‰, so viel wie Juni bis August, gibt es keinen Vorschlag
+  (Festlegung). **Hochgerechnet wird mit dem Kehrwert des Maßes, nach dem die Zeile geteilt ist** (`yearScaleFor`, #1464):
+  nach Gradtagen geteilte Heizkosten nach Gradtagen, Verbrauch nach Zähler nach den Gradtagen der Tage zwischen den Ständen, aus
+  denen er kommt (`meterScale`: mit Zwischenablesung die des Mieters, ohne sie der Durchschnitt des Zeitraums, also seine Tage),
+  alles andere (auch Warmwasser und Heizkosten mit `changeSplit: 'time'`) nach Tagen. **Näherung**: Der Betrag eines Messdienstes für
+  Heizung und Warmwasser zusammen zählt ganz nach Gradtagen, denn den Teil des Warmwassers kennt Mietfuchs nicht. Gezählt wird
+  jeweils nach seinen Kostentagen, bei einer eigenen Heizperiode denen darin (#1456); in der eigenen
+  Heizkostenabrechnung je Teil (`yearScaleOf` in heating.ts). Trägt der Mieter weniger als 10 ‰ der Gradtage
+  (abgelesen oder Betrag des Messdienstes: 100 ‰), explodierte der Kehrwert, und es gibt keinen Vorschlag (Festlegung). Enden zwei
+  Heizperioden einer Anlage im Zeitraum, zählt nur die mit mehr Gradtagen des Mieters, nicht der Mittelwert: Sonst
+  ginge eine Wartung nur in einer davon halb ein (#1465). Eine Anlage und ihre Nachfolger sind dabei eine Heizung (`heatingLines`, #1481);
+  rechnen sie in verschiedenen Zeiträumen ab, gelten die Kosten nur für die Tage, an denen sie heizen (`partlyActive`). **Nach einem
+  Tausch gibt es einen Betrag nur, wo ein einziger Schritt aufs Jahr führt**: Die Folge heizt den Zeitraum ganz, oder der Mieter
+  trug ihn ganz. Sonst nicht: Der Teil des Mieters und der Teil der Anlage überlagern sich je Schlüssel anders, und beide
+  Faktoren nacheinander ergaben das Doppelte. Endet eine Anlage im Zeitraum und fehlen für die Zeit danach Heizkosten (Nachfolger im selben
+  Zeitraum ohne Kosten, oder keiner), gibt es auch dann keinen Betrag, statt zu schätzen (`uncoveredFrom`, #1485); ebenso umgekehrt, wenn nur die neue Kosten hat (#1491). Eine Wartung zählt nicht als solche Kosten. Trug er in keiner Heizperiode Kosten, gibt es keinen
+  Vorschlag (#1466), außer er nimmt an der Heizung nicht teil (`sharesHeating`). Ebenso, wenn eine Heizposition nicht
+  verteilt ist (auch, wenn die Einrichtung niemanden nennt oder für ihn der Betrag des Messdienstes, der
+  Zähler oder ein Stand fehlt, `unread`; fehlen sie einer anderen beteiligten Wohnung, tragen alle deren Verbrauch mit, also keiner, `unreadUnits`, #1491.
+  Höchstens 40 ‰ der Heizzeit dürfen am Rand fehlen, beim Warmwasser der Tage, und wo die Position beides enthält, von beidem. Welcher Zähler einen anderen ablöst, sagen für Hochrechnung und Vollständigkeit die Stränge (`kernel/strands.ts`): Der neue beginnt höchstens 14 Tage neben der letzten Ablesung des alten; überlappen sich beide, zählt jeder Tag in der Hochrechnung einmal, bei der Heizung nach Gradtagen, beim Warmwasser nach Tagen. Endeten mehrere Zähler am selben Tag, geht es nach dem Rang im Verbrauch je Gradtag (Warmwasser: je Tag), in gleicher Einheit: der kleinste neue zum kleinsten alten. Nicht mit zählen ein Zähler, dessen erster Stand am Ende des Zeitraums oder danach liegt, einer, der vor dem Zeitraum endete und nach dessen Ende ein anderer begann (gleich wie viele Tage danach, jeder neue ersetzt einen), und einer, dessen letzter Stand eine Zeitraumlänge oder länger zurückliegt. Liefen die übrigen schon neben ihm, ist es eine Lücke, ebenso ein Zähler ohne jeden Stand. **Grenze:** Zwei echte Stränge, von denen einer endet und der andere bis zu 14 Tage daneben beginnt, sehen in den Daten aus wie ein Tausch und gelten als einer; der vergessene Stand fällt dann nicht auf. Ebenso, wenn einer im Vorjahr zuletzt abgelesen wurde und der andere erst danach beginnt, auch Monate später: Das gilt als Tausch im Vorjahr (vergessen seit dem 30.06., der andere ab dem 31.12.: 193 und 112 € statt je 152 €). Beginnen dagegen beide am selben Tag und ist einer nur wenige Tage abgelesen, kann es ein früher Tausch oder ein vergessener Endstand sein; dann gibt es keinen Vorschlag, und der Hinweis nennt den Weg für den Tausch. Ein Stellplatz oder Lager ohne Zähler zählt nicht mit, und ein durchgehend abgelesener Hauptzähler deckt eine ganz ungemessene Wohnung) oder im Zeitraum keine Heizperiode
+  endet (#1480). Ein abgelesener Verbrauch von 0 und 0 € vom Messdienst sind eine Angabe: Aus genug Heizzeit belegen sie 0 €
+  (`nothingUsed`). **Ob es einen Vorschlag gibt, entscheidet für die Heizung nur `heatVerdict`**, je Mieter mit genau einem Grund (fehlt
+  eine Angabe, die der Vermieter nachtragen kann, steht sie vor dem Tausch; reicht die Heizzeit nicht, gilt die Lage des Zeitraums mit der meisten); die
+  Tabelle der Lagen steht in calc-vorschlag-heizmass.test.ts. Den Grund nennt `prepayment.no-suggestion`, einmal für alle, die er
+  trifft. Sind gar keine Heizkosten erfasst, bleibt der Vorschlag mit `prepayment.without-heating`. **Der Satz im Anschreiben folgt der Rechnung** (#691): calc.ts trägt an der Mieterabrechnung
   `suggestionScaling` ein (`none` nichts hochgerechnet, `days` alles im Maß „ein Jahr durch die Tage des Mieters“,
   `mixed` Positionen in verschiedenem Maß: Rumpf mit und ohne Leistungszeitraum, Heizperiode als Rumpf,
   Nutzungswechsel), aus denselben Faktoren wie der Vorschlag; `suggestionBasis` (shared/letter.ts) wählt danach den

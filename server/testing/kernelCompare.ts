@@ -390,7 +390,10 @@ export function stockOfCall(call: KernelCall, id: string): { stock: CompareStock
   const ownership = isPlain(first.ownership) ? first.ownership : {}
   const property = { id, kind: 'mfh', cableBuiltBeforeDec2021: null, ...(isPlain(first.property) ? first.property : {}), periodRules: first.objectRules, ...ownership }
   const scoped = (list: unknown): Loose[] => (Array.isArray(list) ? list.map((x) => ({ ...(x as Loose), propertyId: id })) : [])
-  const stock = { ...first, properties: [property], units: scoped(first.units), costItems: scoped(first.costItems), meters: scoped(first.meters), heatingPlants: scoped(first.heatingPlants), closedSettlements: [] } as unknown as CompareStock
+  // Die Heizpositionen einer eigenen Heizperiode führt der Schnappschuss je Anlage, der Bestand bei den übrigen. Ohne sie rechnete die
+  // Liste den Vorschlag nach § 560 ohne Heizung nach.
+  const ownPeriods = Array.isArray(first.heatingParts) ? (first.heatingParts as unknown[]).filter(isPlain) : []
+  const stock = { ...first, properties: [property], units: scoped(first.units), costItems: [...scoped(first.costItems), ...ownPeriods.flatMap((x) => scoped(x.items))], meters: scoped(first.meters), heatingPlants: scoped(first.heatingPlants), closedSettlements: [] } as unknown as CompareStock
   return { stock, snapshot: snap }
 }
 

@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import SelfHeatingCards from './SelfHeatingCards'
+import { boundaryLight, boundaryText, readingChoice } from '../heatingSelfView'
 import { OpenFormScope, hasOpenForm } from '../testing/openForm'
 import type { HeatingDistribution, HeatingPeriodView, HeatingPlant, SelfHeatingStatement } from '../types'
 
@@ -200,4 +201,50 @@ test('K5: Nicht möglich ohne Eingabe ist kein offenes Formular; Abbrechen schli
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Grund)' }))
   await waitFor(() => expect(screen.getAllByText(/Der Grund ist zu lang\./)).toHaveLength(1))
   vi.unstubAllGlobals()
+})
+
+test('#1444: Die Knöpfe zur Ablesung stehen genau dort, wo der Vermieter wählen muss, und senden die Antwort', async () => {
+  const sent: { url: string; body: unknown }[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    sent.push({ url: String(url), body: JSON.parse(String(init?.body)) })
+    return new Response('{}', { status: 200 })
+  })
+  for (const kind of ['start', 'end', 'change'] as const) for (const status of ['read', 'off', 'missing'] as const) for (const far of [true, false]) {
+    const b = { date: '2025-09-30', kind, status, offDays: status === 'off' ? 41 : 0, far, gap: null }
+    const onChanged = vi.fn()
+    render(<SelfHeatingCards plant={{ id: 'hp', method: 'self', energy: 'districtHeating', hotWater: 'none' } as HeatingPlant} view={{ period: '2025-01', label: '2025', distribution: null } as HeatingPeriodView} self={statement([{ ...unit('a', 'A', 0), boundaries: [b] }])} onChanged={onChanged} />)
+    for (const [name, answer] of [['Ablesung verwenden', 'useReading'], ['Nach § 9b Abs. 3', 'imprecise']] as const) {
+      const button = screen.queryByRole('button', { name })
+      expect(button !== null, `${kind} ${status} ${far}`).toBe(readingChoice(b))
+      if (!button) continue
+      onChanged.mockClear()
+      fireEvent.click(button)
+      await waitFor(() => expect(onChanged).toHaveBeenCalled())
+      expect(sent.at(-1)).toEqual({ url: '/api/units/a/interim-gaps/2025-09-30', body: { status: answer, reason: '' } })
+    }
+    cleanup()
+  }
+  expect(sent.length).toBe(4)
+})
+
+test('#1479: Fehlt am Wechsel nur der Stand des Warmwassers und wurde die Heizung weit daneben abgelesen, stehen alle vier Antworten da', () => {
+  const b = { date: '2025-09-30', kind: 'change' as const, status: 'missing' as const, offDays: 41, far: true, gap: null, missingMeters: [{ name: 'Warmwasser C' }] }
+  render(<SelfHeatingCards plant={{ id: 'hp', method: 'self', energy: 'districtHeating', hotWater: 'separate' } as HeatingPlant} view={{ period: '2025-01', label: '2025', distribution: null } as HeatingPeriodView} self={statement([{ ...unit('c', 'C', 0), boundaries: [b] }])} onChanged={vi.fn()} />)
+  for (const name of ['Ablesung verwenden', 'Nach § 9b Abs. 3', 'Nicht möglich', 'Nicht durchgeführt']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(boundaryText(b, 'C')).toMatch(/Warmwasser C.*die übrigen Zähler abgelesen 41 Tage daneben, über einen Wintermonat; bitte wählen$/)
+  expect(boundaryLight(b)).toBe('red')
+  for (const gap of ['missed', 'impossible', 'imprecise', 'useReading'] as const) expect(boundaryText({ ...b, gap }, 'C')).not.toMatch(/bitte wählen/)
+})
+
+test('#1492: Ein Stand, der nur in einem Topf nach Fläche fehlt, steht ohne Warnung und mit dem Grund da', () => {
+  const end = { date: '2025-12-31', kind: 'end' as const, status: 'missing' as const, offDays: 0, far: false, gap: null }
+  const readings = [{ meterId: 'm', meterName: 'Wärme', pot: 'heating' as const, boundary: end.date, date: null, value: null }]
+  for (const over of [true, false]) {
+    const s = statement([{ ...unit('a', 'A', 0), boundaries: [end], readings }])
+    render(<SelfHeatingCards plant={{ id: 'hp', method: 'self', energy: 'districtHeating', hotWater: 'none' } as HeatingPlant} view={{ period: '2025-01', label: '2025', distribution: null } as HeatingPeriodView} self={{ ...s, ok: false, pots: [{ pot: 'heating', overThreshold: over }] as typeof s.pots }} onChanged={() => {}} />)
+    const row = screen.getByText(/A, Ende der Heizperiode am 31\.12\.2025: keine Ablesung/)
+    expect(/für die Verteilung nicht nötig/.test(row.textContent ?? '')).toBe(over)
+    expect(row.closest('.check-row')?.className.trim() === 'check-row').toBe(over)
+    cleanup()
+  }
 })

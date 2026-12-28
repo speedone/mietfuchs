@@ -84,7 +84,6 @@ const OCCUPANCY_CALLS: Record<string, { count: number, why: string }> = {
       + 'der Vorwegabzug für Gewerbe zählt die Tage eines Mietverhältnisses je Abschnitt gleicher Art (`tenancyDaysIn`); die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen (`usageSpans`)',
   },
   'server/src/cheapRent.ts': { count: 1, why: 'die verbilligte Vermietung zieht von den Tagen eines Mietverhältnisses die der Eigennutzung ab (`usageDays`); ob dort die Kostentage gelten sollen, ist nicht entschieden' },
-  'server/src/heating.ts': { count: 1, why: 'der Heizplan fragt die Nutzung, die ihm die Abrechnung hineinreicht (`unit.usageSpans`), für seine Nutzer je Topf' },
   'shared/unitUsage.ts': { count: 12, why: 'dort stehen `usageSpans`, `usageDays` und `usageAt`, und die Fragen nach der Nutzung im Zeitraum bauen darauf' },
 }
 

@@ -11,8 +11,8 @@
 // **Nicht in der Tabelle: `heatingSystem`.** Die eigene Heizkostenabrechnung verteilt nach dem Heizplan, und wer dort eine
 // Einheit an welchem Tag nutzt, entscheidet der Plan selbst (`usersOf` in heating.ts), nicht die Belegung; sie braucht eine
 // Anlage mit Erfassung und Geräten. Wer dort trägt, prüfen calc-heizkostenabrechnung.test.ts und die Tests zum Nutzerwechsel.
-// **Die Zeile „Mietverhältnis ohne Abrechnung“ und ihr Vorrang vor „nicht vereinbart“** zeigen sich in einem Betrag nur
-// dort: Nur der Heizplan gibt einem Nutzer ohne Kostentage einen eigenen Teil. Bei der Direktzuordnung an eine Einheit
+// **Die Zeile „Mietverhältnis ohne Abrechnung“ und ihr Vorrang vor „nicht vereinbart“** zeigen sich in keinem Betrag:
+// Der Heizplan kennt seit #1425 keinen Nutzer ohne Kostentage mehr. Bei der Direktzuordnung an eine Einheit
 // außerhalb fragt die Verteilung die Tabelle zwar auch, der Teil des Mietverhältnisses ist dann aber 0 (Lagen
 // `ausserhalbMitMieter`, `ausserhalbMitPauschale`). Den Vorrang prüft deshalb der letzte Test an der Tabelle selbst.
 import { test } from 'node:test'

@@ -151,6 +151,187 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Eigene Heizkostenabrechnung: Der Mieter trug Heizkosten auch für Tage, an denen Sie die Wohnung schon selbst nutzten.**
+  Läuft ein Mietverhältnis laut Ihren Angaben weiter, obwohl die Wohnung laut Nutzungswechsel schon selbst genutzt oder
+  „ausgenommen“ ist, trägt der Mieter jetzt auch die Heizkosten nur für die vermietete Zeit, wie schon bisher alle übrigen
+  Kosten. Beispiel: zwei Wohnungen je 70 m², 4.000 € Heizkosten, 70 % nach Verbrauch, eine Wohnung ab 01.07. selbst genutzt
+  (abgelesen 5.000 kWh bis 30.06., 9.000 kWh im Jahr, nebenan 10.000 kWh), beim Mietverhältnis fehlt der Auszug: bisher trug der Mieter 1.926,32 €, jetzt 1.086,67 €, und 839,65 € sind Ihr
+  Eigenanteil. Betroffen sind Sie, wenn Sie die Heizkosten mit Mietfuchs nach der Heizkostenverordnung abrechnen und
+  die Abrechnung den Fehler „Mietverhältnis in einer Zeit ohne Vermietung“ zeigt. Der Vorschlag für die Vorauszahlung rechnet jetzt
+  auch die Heizkosten von diesen Tagen auf das Jahr hoch.
+  **Für die Anlage V:** Heizkosten einer Wohnung, die Sie das ganze Jahr selbst nutzen und in der trotzdem ein
+  Mietverhältnis eingetragen ist, zählten als abziehbar. Sie sind jetzt Ihr Eigenanteil und damit privat.
+  Das gilt auch, wenn der Mieter eine Pauschale oder Inklusivmiete zahlt; dann zeigt die Abrechnung keinen Fehler.
+  Wohnte dort doch ein Mieter, tragen Sie bei der Wohnung den Nutzungswechsel ein; sonst trägt er
+  keine Heizkosten, wie schon bisher keine übrigen Kosten, und Sie setzen nichts davon ab. Der Fehler sagt das jetzt dazu.
+  Was zu tun ist: Tragen Sie den Auszug ein oder berichtigen Sie den Nutzungswechsel, und lesen Sie den Zähler zum Wechsel ab.
+  Der Beginn Ihrer Nutzung zählt jetzt als Nutzerwechsel: Liegt die nächste Ablesung zu weit davon entfernt, fragt die Abrechnung
+  nach und verteilt die Heizkosten bis dahin nicht, wie bei einem Mieterwechsel.
+  Abgeschlossene Abrechnungen bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie dem Mieter
+  zu viel berechnet haben. Betroffen ist auch Version 0.29.0 ([#1425](https://github.com/speedone/mietfuchs/issues/1425)).
+- **Eigene Heizkostenabrechnung: Überschnitten sich in einer Wohnung zwei Mietverhältnisse, zahlten die Nachbarn deren
+  Verbrauch mit.** Schon ein gemeinsamer Tag genügte, also Auszug und Einzug mit demselben Datum, wenn dazu die
+  Zwischenablesung fehlte. Beispiel: zwei Wohnungen je 70 m², 4.000 € Heizkosten, 70 % nach Verbrauch, nur zum Jahresende
+  abgelesen, Auszug und Einzug in der einen Wohnung am 31.03.: Der Mieter der anderen Wohnung trug 3.400,00 € statt
+  2.073,69 €, die beiden Mieter der Wohnung zahlten 270,00 € und 332,52 € statt 866,84 € und 1.067,55 €. War zu den Wechseln
+  abgelesen, zählte die gemeinsame Zeit doppelt, und die Nachbarn zahlten etwas zu wenig. Jetzt zählt der Verbrauch jeder
+  Wohnung genau einmal. Den doppelt berechneten Zeitraum tragen die beiden Mieter der Wohnung weiter jeder voll, der Mehrbetrag
+  steht mit Minus bei Ihnen, bis das Datum berichtigt ist. Betroffen sind Sie, wenn Sie die Heizkosten mit Mietfuchs nach der
+  Heizkostenverordnung abrechnen und die Abrechnung den Fehler „Mietverhältnisse überschneiden sich“ zeigt.
+  Was zu tun ist: Berichtigen Sie Auszug oder Einzug. Haben Sie eine solche Abrechnung schon verschickt, prüfen Sie auch die
+  Beträge der übrigen Mieter. Betroffen ist auch Version 0.29.0
+  ([#1426](https://github.com/speedone/mietfuchs/issues/1426)).
+- **Überschneidende Mietverhältnisse: Mietfuchs fragt jetzt auch dort nach, ob eine weit entfernte Zwischenablesung gelten soll.**
+  In der eigenen Heizkostenabrechnung verwendete es sie am Beginn und Ende der Überschneidung ohne Rückfrage. Beispiel: 4.000 €
+  Heizkosten, Auszug am 30.09., der Nachmieter ist schon ab dem 15.09. eingetragen, abgelesen wurde erst am 10.11.: Der Vormieter trug
+  1.415,58 €, nach Gradtagen geteilt sind es 1.232,84 €. Jetzt verteilt Mietfuchs die Heizkosten dieser Heizanlage erst, wenn das
+  geklärt ist. Was zu tun ist: Berichtigen Sie Auszug oder Einzug; stimmen beide, wählen Sie auf der Seite Heizkosten
+  „Ablesung verwenden“ oder „Nach § 9b Abs. 3“ ([#1444](https://github.com/speedone/mietfuchs/issues/1444)).
+- **Geschätzte Wohnung mit Mieterwechsel: Die Heizkosten der ganzen Anlage blieben stehen, ohne dass Sie es lösen konnten.** Haben Sie
+  den Verbrauch einer Wohnung nach § 9a HeizkostenV geschätzt und liegt eine Ablesung mehr als einen Monat neben dem Wechsel, verlangte die
+  Abrechnung eine Wahl, die Knöpfe dazu fehlten aber auf der Seite Heizkosten, und alle Mieter standen auf 0 €. Jetzt fragt
+  Mietfuchs dort nur noch, wenn Ihre Antwort etwas ändert, und dann mit Knöpfen. Umgekehrt galt eine solche Ablesung ohne
+  Rückfrage, wenn in der Wohnung drei Mieter nacheinander wohnten und der Stand am Jahresende fehlt. Beispiel: 4.000 € Heizkosten, Auszug
+  am 30.09., abgelesen erst am 10.11.: Die Ablesung ergibt für die Zeit bis 30.09. 645,20 €, die Teilung nach Gradtagen 571,65 €.
+  Was zu tun ist: Haben Sie eine Wohnung mit Mieterwechsel geschätzt, sehen Sie auf der Seite Heizkosten nach, ob
+  jetzt eine Frage offen ist. Betroffen ist auch Version 0.29.0 ([#1444](https://github.com/speedone/mietfuchs/issues/1444)).
+- **Mieterwechsel, nur ein Zähler rechtzeitig abgelesen: Eine weit entfernte Ablesung des anderen galt ohne Rückfrage.** Fehlt zum
+  Wechsel der Stand des Warmwasserzählers (oder nur der des Wärmezählers) und wurde der andere mehr als einen Monat daneben
+  abgelesen, rechnete die eigene Heizkostenabrechnung mit dieser Ablesung, auch wenn Sie „Nicht möglich“ oder „Nicht durchgeführt“
+  angegeben hatten. Beispiel: Auf die Wohnung entfallen 2.000 € Heizkosten, Auszug am 30.09., die Wärme wurde erst am 10.11. abgelesen: Der
+  Vormieter trug 1.364,00 €, nach Gradtagen geteilt sind es 1.280,00 €. Jetzt fragt Mietfuchs auch hier und verteilt die Heizkosten
+  dieser Heizanlage erst nach Ihrer Antwort; „Nicht möglich“ und „Nicht durchgeführt“ teilen nach § 9b Abs. 3 HeizkostenV. Was zu tun
+  ist: Sehen Sie auf der Seite Heizkosten in der Karte „Ablesungen“ nach, ob eine Frage offen ist, und prüfen Sie verschickte
+  Abrechnungen mit einem solchen Wechsel. Betroffen ist auch Version 0.29.0 ([#1479](https://github.com/speedone/mietfuchs/issues/1479)).
+- **Eigene Heizkostenabrechnung: Eine Rückfrage hielt die Verteilung auf, obwohl die Antwort nichts änderte.** Ist der Verbrauch für mehr
+  als 25 % der Fläche nicht erfasst, etwa weil dort Geräte fehlen, wird nur nach Fläche verteilt (§ 9a Abs. 2 HeizkostenV). Lag bei
+  einem Mieterwechsel eine Ablesung weit neben dem Stichtag, fragte Mietfuchs trotzdem, ob sie gelten soll, und verteilte die Heizkosten bis
+  dahin nicht. Die Frage entfällt dort, und die Kosten sind verteilt. Zählt der Verbrauch nur beim Warmwasser oder nur bei der Heizung,
+  fragt Mietfuchs weiter nach dessen Ablesungen ([#1484](https://github.com/speedone/mietfuchs/issues/1484)).
+- **Eigene Heizkostenabrechnung: Auch ein fehlender Stand hält die Verteilung nicht mehr auf, wo nur die Fläche zählt.** Ist der Verbrauch für
+  mehr als 25 % der Fläche nicht erfasst, verlangte Mietfuchs trotzdem jeden Stand der übrigen Wohnungen und verteilte bis dahin nichts. Jetzt
+  sind die Kosten verteilt, und die Seite Heizkosten verlangt den Stand nicht mehr. Zählen die Stände beim Warmwasser oder bei der Heizung
+  noch, bleibt es dort beim Nachtragen
+  ([#1492](https://github.com/speedone/mietfuchs/issues/1492)).
+- **Verteilung nach Wohnfläche vereinbart: keine Frage mehr, die nichts ändert.** Haben Sie im Zweifamilienhaus eine Verteilung der
+  Heizkosten nach Wohnfläche vereinbart, zählt keine Ablesung. Die Karte „Ablesungen“ verlangte bei einer weit neben dem Mieterwechsel
+  liegenden Ablesung trotzdem eine Wahl, und die Abrechnung sagte, Sie hätten sie verwendet. Beides entfällt, die Beträge
+  bleiben gleich ([#1444](https://github.com/speedone/mietfuchs/issues/1444)).
+- **Überschneidende Mietverhältnisse: „davon geschätzt“ nennt in der eigenen Heizkostenabrechnung den richtigen Verbrauch.** Ist
+  der Verbrauch der Wohnung nach § 9a HeizkostenV geschätzt oder hat sie kein Gerät, zählte dieser Zusatz auf der Abrechnung die
+  gemeinsamen Tage beider Mieter doppelt. Beispiel: Wohnung ohne Gerät mit 7.000 kWh und zwei Mietern im März, genannt waren
+  7.910 kWh. Kein Betrag ändert sich, zu tun ist nichts ([#1426](https://github.com/speedone/mietfuchs/issues/1426)).
+- **Wohnung nach dem Auszug auf „selbstgenutzt“ gestellt: Der Hinweis nennt jetzt beide Nutzungswechsel.** Wohnte der Mieter nur
+  einen Teil des Jahres dort, riet die Abrechnung bisher nur, die Wohnung ab dem Einzug als vermietet einzutragen. Damit galt
+  sie nach dem Auszug als leer statt als selbstgenutzt, und die Anlage V zog die Kosten dieser Zeit ab. Beispiel: Auszug am
+  30.06.2025, jetzt steht dort auch „und ab dem 01.07.2025 wieder selbstgenutzt“. Was zu tun ist: Haben Sie den Rat befolgt,
+  prüfen Sie den Nutzungswechsel nach dem Auszug ([#1425](https://github.com/speedone/mietfuchs/issues/1425)).
+- **Auszug vor dem Einzug: Die Abrechnung sagt es jetzt.** Ein solches Mietverhältnis lässt sich nicht mehr speichern, aus einem
+  älteren Bestand kann es aber noch da sein. Es trägt nirgends Kosten, und in der eigenen Heizkostenabrechnung fiel
+  mit ihm der Verbrauch der Wohnung zulasten der Nachbarn weg. Jetzt bleibt der Anteil der Wohnung bei Ihnen, und ein Fehler
+  nennt das Mietverhältnis, in späteren Jahren nur, solange die Wohnung dort nicht durchgehend belegt ist. Was zu tun ist: Berichtigen Sie Einzug oder Auszug in den Stammdaten
+  ([#1426](https://github.com/speedone/mietfuchs/issues/1426)).
+- **Überschneidende Mietverhältnisse: Der Hinweis nennt bei der eigenen Heizkostenabrechnung jetzt den richtigen Mehrbetrag.**
+  Er rechnete nach Tagen, die Abrechnung teilt aber nach Verbrauch und Gradtagen. Beispiel: Auszug und Einzug am 31.03., bisher
+  3,00 € oder 1,20 €, je nachdem, welches Datum falsch ist, jetzt 8,08 €; genau dieser Betrag steht mit Minus bei Ihnen. Sind an
+  denselben Tagen drei Mietverhältnisse eingetragen, gibt es für je zwei einen Hinweis, und jeder sagt, dass sich die Beträge nicht
+  zusammenzählen lassen. Dasselbe
+  gilt für Heizkosten, die Sie selbst nach Fläche, Einheiten, vereinbarten Anteilen oder direkt verteilen und nach Gradtagen teilen:
+  bei 4.000 € und einem doppelt belegten März bisher 310,00 € oder 137,78 €, jetzt 260,00 €. Nutzten Sie die Wohnung in demselben
+  Jahr auch selbst, war der Betrag bei allen Kosten zu niedrig: Bei 3.650 € Grundsteuer für zwei gleich große Wohnungen und einem
+  doppelt belegten März nannte der Hinweis 46,60 €, richtig sind 155,00 €. Zu tun ist nichts, die Anteile
+  ändern sich dadurch nicht ([#1435](https://github.com/speedone/mietfuchs/issues/1435),
+  [#1443](https://github.com/speedone/mietfuchs/issues/1443)).
+- **Anlage V: Ihr Eigenanteil fehlte, wenn eine Überschneidung zweier Mietverhältnisse ihn genau aufhob.** Der doppelt
+  berechnete Teil steht mit Minus in Ihrem Vermieteranteil. War er genau so hoch wie Ihr Eigenanteil, ergab die Zeile 0,00 €
+  und entfiel, und die Kosten galten ganz als abziehbar. Beispiel: vermietete Wohnung 50 m², selbst genutzte 10 m²,
+  Grundsteuer 1.200 €, zwei Mietverhältnisse 73 Tage gleichzeitig: abziehbar bisher 1.200 €, jetzt 1.000 €. Die Zeile bleibt
+  jetzt stehen und nennt beide Teile. Die Anteile der Mieter ändern sich nicht. Was zu tun ist: Berichtigen Sie das falsche
+  Datum, das der Hinweis zur Überschneidung nennt. Haben Sie die Abrechnung schon abgeschlossen, rechnet die
+  Anlage V weiter mit ihrem Stand und weist auf die Abweichung hin; öffnen Sie die Abrechnung dann wieder und schließen Sie sie
+  mit dem richtigen Datum neu ab ([#1436](https://github.com/speedone/mietfuchs/issues/1436)).
+- **Anlage V: Der Hinweis zum Brennstoffvorrat passt jetzt zur abgeschlossenen Abrechnung.** Betroffen sind Sie, wenn Sie selbst
+  im Haus wohnen, einen Vorrat an Heizöl oder Pellets führen und nach dem Abschließen noch etwas geändert haben, etwa eine
+  Fläche. Ihren Eigenanteil nahm die Anlage V aus der abgeschlossenen Abrechnung, den Anteil am Vorrat im Hinweis daneben
+  aber aus der Rechnung von heute. Beispiel: 500 € Vorrat bleiben fürs nächste Jahr, Ihre Wohnung ist die Hälfte des Hauses,
+  nach dem Abschließen tragen Sie die doppelte Fläche ein: bisher 333,33 €, jetzt 250,00 €. Zu tun ist nichts, kein Betrag der
+  Anlage V ändert sich ([#1446](https://github.com/speedone/mietfuchs/issues/1446)).
+- **Heizkosten: Ihre Eigennutzung steht auf der Karte „Verteilung“ jetzt ungekürzt.** Überschneiden sich im selben Haus zwei
+  Mietverhältnisse, tragen beide ihren Anteil, und der doppelt berechnete Teil steht mit Minus bei Ihnen. Die Karte zog ihn von
+  Ihrer Eigennutzung ab. Beispiel: Heizkosten 4.000 €, zwei Mieter im März in derselben Wohnung eingetragen: bisher Eigennutzung
+  1.823,26 €, jetzt 2.073,68 € und daneben eine eigene Zeile mit -250,42 €. Abrechnung und Anlage V waren davon nicht
+  betroffen. Was zu tun ist: Berichtigen Sie Einzug oder Auszug, dann entfällt die Zeile
+  ([#1445](https://github.com/speedone/mietfuchs/issues/1445)).
+- **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizung einen eigenen Zeitraum hat und der Mieter im Jahr einzog.**
+  Mietfuchs rechnet die Kosten eines Mieters auf ein volles Jahr hoch. Für die Heizung zählte es dabei seine Tage im
+  Abrechnungsjahr statt in der Heizperiode. Beispiel: Heizperiode Juli bis Juni, Abrechnung 2025, Einzug am 01.03.2025,
+  Heizkosten 1.460 € und Grundsteuer 365 € im Jahr: bisher 79 € im Monat, jetzt 152 €. Auch bei einem Einzug am 01.01. war der
+  Vorschlag zu niedrig, weil der Mieter erst ein halbes Jahr Heizung trug (91 € statt 152 €). Die Abrechnung selbst ändert sich
+  nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, sehen Sie sich den neuen in der Abrechnung an; für künftige
+  Monate können Sie die Vorauszahlung anpassen ([#1456](https://github.com/speedone/mietfuchs/issues/1456)).
+- **Vorschlag für die Vorauszahlung: Heizkosten eines Mieters, der im Jahr einzog, rechnet Mietfuchs jetzt nach Gradtagen aufs Jahr
+  hoch.** Bisher zählten die Tage, obwohl im Dezember viel mehr geheizt wird als im Juli. Betroffen sind Heizkosten, die nach
+  Gradtagen geteilt sind, Beträge des Messdienstes und Verbrauch mit Zwischenablesung, auch wenn Sie die Wohnung ab einem Tag im Jahr selbst nutzen.
+  Ohne Zwischenablesung teilt der Zähler nach Tagen, und dabei bleibt es auch hier. Beispiel: 1.460 € Heizung und 365 € Grundsteuer im Jahr, richtig
+  sind 152 € im Monat: Bei einem Einzug am 01.12. waren es 260 €, bei einem Einzug am 01.06. 120 €. Wohnte der Mieter fast nur im Sommer dort,
+  lässt sich daraus kein Jahr schätzen; dann gibt es keinen Vorschlag, und ein Hinweis sagt es, auch wenn er in diesen Wochen nichts
+  verbraucht hat. Vermieten Sie Zimmer und zählt nur der Wärmezähler der Wohnung, gilt dasselbe für den Anteil der Zimmer. Die Abrechnung
+  selbst ändert sich nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen
+  ([#1464](https://github.com/speedone/mietfuchs/issues/1464)).
+- **Vorschlag für die Vorauszahlung: fast doppelt so hoch, wenn im selben Jahr zwei Heizperioden endeten.** Das kommt vor, wenn Sie
+  die Heizperiode umstellen, etwa von Mai bis April auf das Kalenderjahr. Beispiel: 1.460 € für Mai 2024 bis April 2025,
+  680 € für Mai bis Dezember 2025 und 365 € Grundsteuer: bisher 273 € im Monat, jetzt 152 €. Es zählt nur die Heizperiode,
+  von der der Mieter mehr Heizzeit getragen hat. Was zu tun ist: Haben Sie den Vorschlag eines solchen Jahres übernommen, zahlt Ihr
+  Mieter zu viel voraus; passen Sie die Vorauszahlung an ([#1465](https://github.com/speedone/mietfuchs/issues/1465)).
+- **Vorschlag für die Vorauszahlung: viel zu niedrig, wenn der Mieter erst nach dem Ende der Heizperiode einzog.** Dann enthält seine
+  Abrechnung keine Heizkosten, und der Vorschlag ließ sie weg, ohne es zu sagen. Beispiel: Heizperiode Juli bis Juni,
+  Einzug am 01.08.: vorgeschlagen waren 30 € im Monat, mit Heizung wären es 152 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis
+  sagt, warum. Wer an den Heizkosten nicht teilnimmt, etwa der Mieter eines Stellplatzes, behält seinen Vorschlag. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, prüfen Sie, ob die Vorauszahlung die Heizkosten deckt
+  ([#1466](https://github.com/speedone/mietfuchs/issues/1466)).
+- **Vorschlag für die Vorauszahlung: Brennstoff aus dem Vorrat zählte mit, obwohl die Heizung künftig getrennt abgerechnet wird.**
+  Betroffen sind Sie, wenn Sie Heizöl, Flüssiggas oder Pellets mit Anfangs- und Endbestand erfassen und die Heizung eine eigene Heizperiode
+  hat. Beispiel: 1.151,56 € Kosten ohne Heizung sind 96 € im Monat, vorgeschlagen waren 109 €. Zahlt Ihr Mieter eine eigene
+  Heizvorauszahlung, fehlte der Vorrat in deren Teil; die Summe stimmte. Die Abrechnung selbst ändert sich nicht. Was
+  zu tun ist: Haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen ([#1477](https://github.com/speedone/mietfuchs/issues/1477)).
+- **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum fehlte der Brennstoff aus dem Vorrat.** Betroffen sind Sie, wenn Sie
+  den Abrechnungszeitraum oder die Heizperiode umgestellt haben und Heizöl, Flüssiggas oder Pellets mit Anfangs- und Endbestand erfassen,
+  oder wenn eine Gasrechnung in den nächsten Zeitraum reicht. Beispiel: Mai bis Dezember, Rechnung 680 €, dazu 570 € aus dem
+  Vorrat verbraucht, 365 € Grundsteuer im Jahr: vorgeschlagen waren 151 € im Monat, richtig sind 252 €. Mit Anfangs- und Endbestand gibt es
+  den Vorschlag jetzt auch, wenn an der Lieferung kein Leistungszeitraum steht. Gilt eine Brennstoffrechnung nur für Sommertage, etwa 30 € für den
+  Juli, wurden daraus 2.225 € im Jahr; jetzt gibt es dann keinen Vorschlag, und ein Hinweis sagt es. Die Abrechnung selbst ändert sich
+  nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen
+  ([#1478](https://github.com/speedone/mietfuchs/issues/1478)).
+- **Vorschlag für die Vorauszahlung: Nach einem Tausch der Heizanlage zählte die Heizung doppelt.** Betroffen sind Sie, wenn die alte oder die
+  neue Anlage eine eigene Heizperiode hat. Beispiel: alte Anlage Juli 2024 bis Juni 2025 mit 1.460 €, neue Juli bis Dezember 2025 mit
+  610 €, Grundsteuer 365 €: bisher 274 € im Monat, jetzt 152 €. Beide Anlagen zählen jetzt als eine Heizung. Zog ein
+  Mieter rund um den Tausch ein und lässt sich aus seinen Kosten nicht verlässlich auf ein ganzes Jahr schließen, gibt es keinen
+  Vorschlag, und ein Hinweis nennt den Tausch. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen
+  solchen Vorschlag übernommen, zahlt Ihr Mieter zu viel voraus; passen Sie die Vorauszahlung an
+  ([#1481](https://github.com/speedone/mietfuchs/issues/1481)).
+- **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizanlage im Jahr endete und danach keine Kosten erfasst sind.** Das kommt vor, wenn
+  die neue Anlage noch keine Kosten hat oder noch gar nicht angelegt ist. Beispiel: alte Anlage bis 30.06. mit 851 €, Grundsteuer 365 €: vorgeschlagen
+  waren 101 € im Monat, mit einem ganzen Jahr Heizung wären es 152 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis nennt den Tag,
+  ab dem Heizkosten fehlen. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Erfassen Sie die Kosten der neuen Anlage; haben Sie einen
+  solchen Vorschlag übernommen, prüfen Sie, ob die Vorauszahlung die Heizkosten deckt
+  ([#1485](https://github.com/speedone/mietfuchs/issues/1485)).
+- **Vorschlag für die Vorauszahlung: zu hoch oder zu niedrig, wenn einer Wohnung der Zähler oder ein Stand fehlte.** Werden die Heizkosten nach
+  Zählern verteilt, tragen die übrigen Wohnungen dann auch deren Verbrauch. Beispiel: zwei gleiche Wohnungen, 2.920 € Heizung, je 365 €
+  Grundsteuer, eine ohne Zähler: vorgeschlagen waren 274 € und 30 € im Monat, richtig sind je 152 €. Jetzt gibt es für beide keinen Vorschlag, und
+  ein Hinweis nennt die Wohnung, deren Verbrauch fehlt. Misst ein Hauptzähler den Rest, behalten die übrigen ihren Vorschlag. Ebenso
+  gibt es keinen, wenn die Heizanlage im Jahr getauscht wurde und für die alte keine Kosten erfasst sind (bisher 81 € statt 152 €);
+  eine Wartung allein genügt nicht. Die
+  Abrechnung selbst ändert sich nicht. Was zu tun ist: Tragen Sie die Stände oder die Kosten der alten Anlage nach; haben Sie einen solchen
+  Vorschlag übernommen, prüfen Sie die Vorauszahlung ([#1491](https://github.com/speedone/mietfuchs/issues/1491)).
+- **Vorschlag für die Vorauszahlung: Nach einem Zählertausch zählen gemeinsame Tage beider Warmwasserzähler nur einmal.** Beispiel: zwei gleiche
+  Wohnungen, 2.920 € nach Warmwasserzählern, je 365 € Grundsteuer, Einzug und Tausch am 01.12., der alte Zähler erst am 14.12. abgelesen:
+  bisher 201 € im Monat, jetzt 152 €. Die Abrechnung selbst ändert sich nicht ([#1491](https://github.com/speedone/mietfuchs/issues/1491)).
+- **Vorschlag für die Vorauszahlung: Er stand auch da, wenn die Heizkosten noch fehlten.** Waren sie noch nicht verteilt, etwa weil
+  Einzelbeträge fehlen oder die Rechnung übersteigen oder einer Wohnung der Zähler oder ein Stand fehlt, oder endete im Abrechnungszeitraum keine Heizperiode, bestand der Vorschlag nur
+  aus den übrigen Kosten. Beispiel: 365 € Grundsteuer, 1.460 € Heizung nicht verteilt: vorgeschlagen waren 30 € statt 152 €. Jetzt gibt
+  es dort keinen Vorschlag, und ein Hinweis sagt, warum. Sind für eine Heizanlage gar keine Heizkosten erfasst, bleibt der Vorschlag, und ein
+  neuer Hinweis sagt, dass er keine enthält. Trägt ein Mieter über diese Vorauszahlung keine Heizkosten, ändert sich nichts. Was zu
+  tun ist: Beheben Sie, was an den Heizkosten gemeldet ist; haben Sie einen solchen Vorschlag übernommen, prüfen Sie, ob die Vorauszahlung
+  die Heizkosten deckt ([#1480](https://github.com/speedone/mietfuchs/issues/1480)).
 - **Personenschlüssel: Die Mieter trugen auch Tage, an denen in keiner beteiligten Wohnung jemand mit eingetragener
   Personenzahl wohnte.** Kosten nach Personen verteilt Mietfuchs nach Personentagen über den ganzen Zeitraum. Gab es bei
   einer Kostenposition solche Tage, trugen die Mieter der übrigen Tage auch deren Kosten. Jetzt bleibt der Teil dieser Tage

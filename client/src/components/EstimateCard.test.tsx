@@ -280,3 +280,11 @@ test('M18: ein Fehler beim Speichern steht im Seitenfenster, die Eingaben bleibe
   expect((screen.getByLabelText(/Geschätzter Verbrauch in kWh/) as HTMLInputElement).value).toBe('11000')
   expect(calls).toEqual([])
 })
+
+// #1492: Über der Grenze des § 9a Abs. 2 geht der Topf nur nach Fläche; eine Wohnung ohne Endstand hat nicht „alle Stände eingetragen“.
+test('über der Grenze bietet die Karte keine weitere Schätzung an und verlangt keine', () => {
+  render(<EstimateCard plant={plant} view={view} self={{ ...self, ok: true, pots: self.pots.map((p) => ({ ...p, overThreshold: true })) }} onChanged={() => {}} />)
+  expect(screen.queryByText('Gerät zeigt falsch an, obwohl alle Stände eingetragen sind')).toBeNull()
+  expect(screen.getByText(/hier braucht die Verteilung keine weitere Schätzung/)).toBeTruthy()
+  expect(screen.queryByText(/verteilt Mietfuchs die Anlage nicht/)).toBeNull()
+})

@@ -49,6 +49,37 @@ test('Beispielbestände aus 0.29.0: nichts ohne bekannten Grund, Ende 0, und die
   }
 })
 
+// Die Lagen aus #1425 und #1426 an einem Bestand, wie ein Vermieter ihn hat: mit Restbestand an Heizöl, einer abgeschlossenen
+// Abrechnung davor und einer selbstgenutzten Wohnung.
+test('Beispielbestand mit überschneidenden Mietverhältnissen und einem Nutzungswechsel: Jede Abweichung hat einen Grund', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-vergleich-test-'))
+  try {
+    const entry = new AdmZip(path.join(RELEASES_DIR, '0.29.0+heizung', 'backup.zip')).getEntry('mietfuchs.sqlite') ?? assert.fail('im Backup fehlt mietfuchs.sqlite')
+    const [unit, tenancy] = ['0000000000000004', '000000000000000a']
+    const cases: [string, RegExp, (db: DatabaseSync) => void][] = [
+      ['Überschneidung', /#1426/, (db) => {
+        const columns = db.prepare('PRAGMA table_info(tenancies)').all().map((c) => `"${String(c.name)}"`)
+        const values = columns.map((c) => (c === '"id"' ? "'nachmieter'" : c === '"start"' ? "'2025-05-15'" : c))
+        db.exec(`INSERT INTO tenancies (${columns.join()}) SELECT ${values.join()} FROM tenancies WHERE id = '${tenancy}'`)
+        db.exec(`UPDATE tenancies SET "end" = '2025-05-31' WHERE id = '${tenancy}'`)
+      }],
+      ['Nutzungswechsel', /#1425/, (db) => db.exec(`INSERT INTO unit_usage_changes (unit_id, "from", usage) VALUES ('${unit}', '2025-07-01', 'eigen')`)],
+    ]
+    for (const [name, issue, change] of cases) {
+      const file = path.join(dir, `${name}.sqlite`)
+      fs.writeFileSync(file, entry.getData())
+      const db = new DatabaseSync(file)
+      try { change(db) } finally { db.close() }
+      const r = run([file, '--today', '2026-12-25'])
+      assert.equal(r.status, 0, `${name}: Ende ${r.status}\n${r.out}\n${r.err}`)
+      assert.match(r.out, issue, name)
+      assert.ok(numberIn(r.out, /mit bekanntem Grund: (\d+) Stellen/) > 100, `${name}\n${r.out}`)
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('Keine Datei, eine leere Datei, eine Datei, die kein Bestand ist: ein Satz, kein Programmfehler', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-vergleich-test-'))
   try {

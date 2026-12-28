@@ -18,6 +18,12 @@
 //   auf zwölf Monate; Positionen derselben Art über die Vereinigung ihrer Leistungszeiträume (A11,
 //   D3). Ohne Leistungszeitraum die letzte volle Periode, sonst kein Vorschlag für diese Position.
 //
+// - Ist der Verbrauch gemessen (Bestandsrechnung des Vorrats) oder gehört ein Teil einer Rechnung in eine andere Heizperiode,
+//   ergeben Rechnungen und Übertragszeilen zusammen den Brennstoff der Heizperiode. Er wird durch den Gradtagsanteil der Tage
+//   geteilt, für die er in ihr gilt (`Carried`, #1478); der Leistungszeitraum einer Öllieferung zählt dann nicht.
+// - Aus höchstens so viel Heizzeit, wie Juni bis August haben, folgt kein Jahr (`LEAST_FUEL_PERMILLE`): Der Verbrauch ist dann
+//   vor allem Warmwasser, und aus 30 € im Juli würden 2.200 € im Jahr.
+//
 // Fehlt für den Brennstoff ein Faktor, gibt es keinen Vorschlag (R11): Der Rest ohne Brennstoff wäre
 // zu niedrig. Ist keine Heizposition als Brennstoff gekennzeichnet, ebenso (D-R5): Welche Position
 // Verbrauch ist, weiß Mietfuchs dann nicht.
@@ -32,8 +38,16 @@ import type { SnapshotCostItem } from './snapshot.ts'
 
 export type AnnualBasis =
   // `annualAssumed`: kalte Positionen ohne Leistungszeitraum, als Jahresbetrag genommen (M3).
-  | { ok: true; factors: Map<string, number>; annualAssumed: string[] }
+  // `scarce`: Brennstoff aus zu wenig Heizzeit, je Position die Promille. Wer ihn trägt, bekommt keinen Vorschlag.
+  | { ok: true; factors: Map<string, number>; annualAssumed: string[]; scarce: Map<string, number> }
   | { ok: false; reason: 'unmarked' | 'delivery'; costItemId: string }
+
+// Die Übertragszeilen einer Heizanlage: `plantIds` ihre Folge (nach einem Kesseltausch heizen sie nacheinander), `spans` die Tage
+// der Heizperiode, für die Rechnungen und Übertrag zusammen gelten.
+export type Carried = { plantIds: ReadonlySet<string>; ids: readonly string[]; spans: readonly Span[] }
+
+// Festlegung, kein Recht: Juni bis August haben zusammen 40 von 1.000 Promille der Gradtage.
+const LEAST_FUEL_PERMILLE = 40
 
 type Previous = { period: BillingPeriod; items: readonly SnapshotCostItem[] }
 
@@ -61,8 +75,10 @@ export function annualFactors(
   items: readonly SnapshotCostItem[],
   previous: Previous | null,
   degreeDays: () => DegreeDayTable,
+  carried: readonly Carried[] = [],
 ): AnnualBasis {
   const factors = new Map<string, number>()
+  const scarce = new Map<string, number>()
   const heating = items.filter((c) => c.category === HEATING_CATEGORY)
   // Kalte Kosten (Durchsicht von #226, M3): nach den Tagen ihres Leistungszeitraums, die im Rumpf
   // liegen, gleichartige über die Vereinigung (wie D3). Eine Aprilrechnung steht für 30 Tage und
@@ -89,24 +105,39 @@ export function annualFactors(
     const factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     for (const g of group) factors.set(g.item.id, factor)
   }
-  if (heating.length === 0) return { ok: true, factors, annualAssumed }
+  const byDegreeDays = (ids: readonly string[], permille: number): void => {
+    for (const id of ids) {
+      factors.set(id, permille > 0 ? 1000 / permille : 0)
+      if (permille <= LEAST_FUEL_PERMILLE + 1e-9) scarce.set(id, permille)
+    }
+  }
+  const settled = new Set<string>()
+  for (const group of carried) {
+    const mine = heating.filter((c) => c.heatingPart === 'fuel' && c.heatingPlantId != null && group.plantIds.has(c.heatingPlantId)).map((c) => c.id)
+    byDegreeDays([...mine, ...group.ids], degreeDayPermille(group.spans, degreeDays()))
+    for (const id of mine) settled.add(id)
+  }
+  if (heating.length === 0) return { ok: true, factors, annualAssumed, scarce }
 
-  const fuel = heating.filter((c) => c.heatingPart === 'fuel')
+  const fuel = heating.filter((c) => c.heatingPart === 'fuel' && !settled.has(c.id))
   const first = heating[0]
-  if (fuel.length === 0) return { ok: false, reason: 'unmarked', costItemId: first?.id ?? '' }
+  if (fuel.length === 0 && carried.length === 0) return { ok: false, reason: 'unmarked', costItemId: first?.id ?? '' }
   const ranges = fuel.map(rangeOf)
-  let fuelFactor: number | null
-  if (ranges.every((r): r is Span => r !== null)) {
+  let fuelFactor: number | null = null
+  if (fuel.length === 0) {
+    // Aller Brennstoff steht schon oben.
+  } else if (ranges.every((r): r is Span => r !== null)) {
     const permille = degreeDayPermille(ranges, degreeDays())
-    fuelFactor = permille > 0 ? 1000 / permille : null
+    byDegreeDays(fuel.map((c) => c.id), permille)
+    if (permille > 0) fuelFactor = 1000 / permille
   } else {
     fuelFactor = fromPrevious(fuel, previous, (c) => c.category === HEATING_CATEGORY && c.heatingPart === 'fuel')
   }
-  if (fuelFactor === null) {
+  if (fuel.length > 0 && fuelFactor === null) {
     const delivery = fuel.find((c) => rangeOf(c) === null) ?? fuel[0]
     return { ok: false, reason: 'delivery', costItemId: delivery?.id ?? '' }
   }
-  for (const c of fuel) factors.set(c.id, fuelFactor)
+  for (const c of fuel) factors.set(c.id, fuelFactor ?? 0)
 
   const groups = new Map<string, SnapshotCostItem[]>()
   for (const c of heating) {
@@ -124,5 +155,5 @@ export function annualFactors(
     }
     for (const c of group) factors.set(c.id, factor)
   }
-  return { ok: true, factors, annualAssumed }
+  return { ok: true, factors, annualAssumed, scarce }
 }

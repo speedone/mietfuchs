@@ -100,7 +100,7 @@ test('#314: Wechsel ohne Zwischenablesung nennt den Vergleichswert, ohne Leersta
 
 test('#314: Eigennutzung nach einem Mietverhältnis nennt den Vergleichswert der Eigennutzung', () => {
   const s = probe('degreeDays', {
-    units: [selfUnit('a', 70, { participates: false, selfUsed: true }), selfUnit('b', 70)],
+    units: [selfUnit('a', 70, { usageChanges: [{ from: '2025-06-01', usage: 'eigen' }] }), selfUnit('b', 70)],
     tenancies: [selfTenancy('A1', 'a', '2020-01-01', '2025-05-31'), selfTenancy('B', 'b', '2020-01-01', null)],
     readings: [selfReading('wz-a', '2024-12-31', 0), selfReading('wz-a', '2025-05-31', 5000), selfReading('wz-a', '2025-12-31', 9000), selfReading('wz-b', '2024-12-31', 0), selfReading('wz-b', '2025-12-31', 10000)],
   })

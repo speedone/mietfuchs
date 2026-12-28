@@ -12,11 +12,10 @@
 //   `neededDays`). Die Übersicht antwortet auch bei einem krummen Bestand mit einer Zeile.
 // - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
 //   steht dann nur nicht in `legalBasis.values` der Abrechnung.
-// - Nutzer der eigenen Heizkostenabrechnung: `usersOf` im Heizplan (heating.ts) entscheidet selbst, wer eine Einheit an
-//   welchem Tag nutzt (Mieter, Leerstand, Eigennutzung, außerhalb), aus der Nutzung, die ihm die Abrechnung hineinreicht.
 //
 // Kostentage, Leerstand und Überschneidungen stehen dagegen nur noch in kernel/occupancy.ts: Der Kontext liest die
-// Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs.
+// Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs, der Heizplan (heating.ts,
+// `usersOf`, seit #1425) die der Heizperiode und ihrer Nachbarn.
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, minus, timeline, union, where, type Span, type Spans } from '../../../shared/time/span.ts'
 import { dayAfter, dayBefore } from '../../../shared/time/day.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'

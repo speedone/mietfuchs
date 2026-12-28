@@ -1,7 +1,7 @@
 // Die eigene Heizkostenabrechnung auf der Seite Heizkosten und im Druck (Heizung PR 10, Entwurf 3.5,
 // 8.8), ohne DOM prüfbar (heatingSelfView.test.ts). Die Zahlen rechnet der Server; hier stehen nur
 // Sätze und die Ampel.
-import type { CaptureMethod, HeatingDistribution, HeatingEnergy, InsulationRule, SelfBoundaryView, SelfEstimateView, SelfHeatingStatement, SelfPotView, SelfReadingView, SelfUnitView, SelfUserView } from './types'
+import type { CaptureMethod, HeatingDistribution, HeatingEnergy, InsulationRule, SelfBoundaryView, SelfEstimateOption, SelfEstimateView, SelfHeatingStatement, SelfPotView, SelfReadingView, SelfUnitView, SelfUserView } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { CAUSE_TEXT } from './estimateForm'
 import { shareBounds } from './heatingSelfForm'
@@ -48,6 +48,15 @@ export function percentOf(text: string): number | null {
 
 export type Light = 'green' | 'yellow' | 'red'
 
+// Weit neben dem Wechsel abgelesen: Der Vermieter wählt, und die Karte zeigt die Knöpfe. Solange keine Antwort steht, sperrt die
+// Berechnung (`farInterim`); beides muss an denselben Grenzen gelten (readingChoice.server.test.ts, #1444).
+// Fehlt am selben Wechsel der Stand des anderen Topfs, heißt der Status 'missing', und die Frage bleibt (#1479).
+export const readingChoice = (b: SelfBoundaryView): boolean => b.status !== 'read' && b.kind === 'change' && b.far
+// Fehlt dort ein Stand, beantworten auch „Nicht möglich“ und „Nicht durchgeführt“ die Frage: Dann gilt keine Ablesung.
+export const gapAnswerable = (b: SelfBoundaryView): boolean => b.status === 'missing' && b.kind === 'change' && b.overlapEdge === undefined
+export const readingChoiceOpen = (b: SelfBoundaryView): boolean =>
+  readingChoice(b) && b.gap !== 'useReading' && b.gap !== 'imprecise' && !(gapAnswerable(b) && (b.gap === 'missed' || b.gap === 'impossible'))
+
 // Rot ist, was die Abrechnung nach § 9b Abs. 3 rechnen lässt und eine Kürzung erlaubt; gelb, was
 // zulässig ist, aber hingesehen werden sollte (daneben abgelesen, Zwischenablesung nicht möglich).
 export function boundaryLight(b: SelfBoundaryView): Light {
@@ -55,13 +64,29 @@ export function boundaryLight(b: SelfBoundaryView): Light {
   if ((b.noDevicePots ?? []).length > 0) return 'red'
   if (b.status === 'read') return 'green'
   // Ab der Warngrenze neben dem Wechsel wählt der Vermieter; bis dahin wird nicht verteilt (Abweichung 22).
-  if (b.status === 'off') return b.far && b.kind === 'change' && b.gap !== 'useReading' && b.gap !== 'imprecise' ? 'red' : 'yellow'
+  if (b.status === 'off') return readingChoiceOpen(b) ? 'red' : 'yellow'
   return b.gap === 'impossible' ? 'yellow' : 'red'
 }
 
+// #1492: Liegt ein Topf über der Grenze des § 9a Abs. 2, geht er nur nach Fläche. Ein Stand, der nur dort zu Beginn oder Ende fehlt,
+// zählt für die Verteilung nicht. Am Mieterwechsel bleibt die Zwischenablesung Pflicht (§ 9b Abs. 1). `readings` nennt den Topf des Zählers;
+// für einen geschätzten Topf der Wohnung wird kein Stand verlangt.
+export function readingCounts(self: Pick<SelfHeatingStatement, 'pots' | 'units' | 'estimates'>, unitId: string, b: SelfBoundaryView): boolean {
+  if (b.status !== 'missing' || b.kind === 'change') return true
+  const estimated = (self.estimates ?? []).filter((e) => e.unitId === unitId && !e.stale).map((e) => (e.part === 'heat' ? 'heating' : 'water'))
+  const lacking = (self.units.find((u) => u.unitId === unitId)?.readings ?? []).filter((r) => r.boundary === b.date && r.date === null && !estimated.includes(r.pot))
+  return lacking.length === 0 || lacking.some((r) => !self.pots.some((p) => p.pot === r.pot && p.overThreshold === true))
+}
+// Die Ampel einer Grenze in ihrer Abrechnung: Was nicht zählt, ist nicht rot. Ein fehlendes Gerät bleibt es.
+export const boundaryLightIn = (self: Pick<SelfHeatingStatement, 'pots' | 'units' | 'estimates'>, unitId: string, b: SelfBoundaryView): Light =>
+  ((b.noDevicePots ?? []).length === 0 && !readingCounts(self, unitId, b) ? 'green' : boundaryLight(b))
+export const NOT_COUNTED = '; für die Verteilung nicht nötig, sie geht hier nur nach Fläche (§ 9a Abs. 2 HeizkostenV)'
+
 const KIND_TEXT: Record<SelfBoundaryView['kind'], string> = { start: 'Beginn der Heizperiode am', end: 'Ende der Heizperiode am', change: 'Mieterwechsel zum' }
 export function boundaryText(b: SelfBoundaryView, unitName: string, capture?: CaptureMethod): string {
-  const head = `${unitName}, ${KIND_TEXT[b.kind]} ${fmtDate(b.date)}`
+  // Am Rand einer Überschneidung wechselt niemand, beide wohnen dort (#1444).
+  const kind = b.overlapEdge === 'start' ? 'letzter Tag vor der Überschneidung am' : b.overlapEdge === 'end' ? 'Ende der Überschneidung am' : KIND_TEXT[b.kind]
+  const head = `${unitName}, ${kind} ${fmtDate(b.date)}`
   const lacking = b.noDevicePots ?? []
   if (lacking.length === 0) return `${head}: ${statusText(b)}`
   // Systemprüfung: je Topf ohne Gerät der fehlende Schritt; fehlt daneben ein Stand des anderen Topfs, steht beides da.
@@ -72,13 +97,16 @@ export function boundaryText(b: SelfBoundaryView, unitName: string, capture?: Ca
 function statusText(b: SelfBoundaryView): string {
   if (b.status === 'read') return 'abgelesen'
   if (b.status === 'off') {
-    const choice = b.far && b.kind === 'change'
+    const choice = readingChoice(b)
       ? (b.gap === 'imprecise' ? ' (geteilt nach § 9b Abs. 3)' : b.gap === 'useReading' ? ' (Ablesung verwendet)' : '; bitte wählen')
       : ''
     return `abgelesen ${b.offDays} ${b.offDays === 1 ? 'Tag' : 'Tage'} daneben${b.far ? ', über einen Wintermonat' : ''}${choice}`
   }
   const answer = b.gap === 'impossible' ? ` (nicht möglich${b.gapReason ? `: ${b.gapReason}` : ''})` : b.gap === 'missed' ? ' (nicht durchgeführt)' : ''
-  return `keine Ablesung${missingMetersText(b.missingMeters ?? [])}${answer}`
+  const none = `keine Ablesung${missingMetersText(b.missingMeters ?? [])}${answer}`
+  if (!readingChoice(b)) return none
+  const chosen = b.gap === 'useReading' ? ' (Ablesung verwendet)' : readingChoiceOpen(b) ? '; bitte wählen' : ' (geteilt nach § 9b Abs. 3)'
+  return `${none}; die übrigen Zähler abgelesen ${b.offDays} Tage daneben, über einen Wintermonat${chosen}`
 }
 
 // Systemprüfung: Je Topf, für den an keiner Wohnung ein Gerät angelegt ist, der fehlende Schritt. Die Seite meldete
@@ -105,8 +133,27 @@ export function missingDevicesLines(self: Pick<SelfHeatingStatement, 'capture' |
 // Die Karte „Schätzung (§ 9a)“ sagte daneben „Für keine Wohnung fehlt ein Wert“. Ohne Gerät nimmt Mietfuchs keine
 // Schätzung an (beim Ablesedienst schon), deshalb dort dieser Satz.
 export const ESTIMATE_NEEDS_DEVICES = 'Solange kein Gerät angelegt ist, nimmt Mietfuchs keine Schätzung an.'
-export const estimateIdleText = (self: Pick<SelfHeatingStatement, 'capture' | 'pots'>): string =>
-  (self.capture !== 'serviceValues' && self.pots.some((p) => p.noDevices || (p.unequippedUnits ?? []).length > 0) ? ESTIMATE_NEEDS_DEVICES : 'Für keine Wohnung fehlt ein Wert.')
+// #1492: Was ohne Schätzung geschieht. In einem Topf über der Grenze ändert eine weitere Schätzung nichts.
+export function estimateDuty(self: Pick<SelfHeatingStatement, 'pots'>): string {
+  const over = self.pots.filter((p) => p.overThreshold)
+  const by = over.some((p) => p.basisUnit === 'm³') ? 'nach Fläche oder umbautem Raum' : 'nach Fläche'
+  const only = `Sie geht nur ${by} (§ 9a Abs. 2 HeizkostenV)`
+  if (over.length > 0 && over.length === self.pots.length) return `hier braucht die Verteilung keine weitere Schätzung: ${only}`
+  const general = 'ohne Schätzung verteilt Mietfuchs die Anlage nicht'
+  return over.length === 0 ? general : `${general}. Für ${over.map((p) => (p.pot === 'heating' ? 'die Heizung' : 'das Warmwasser')).join(' und ')} braucht die Verteilung hier keine weitere: ${only}`
+}
+// Wo ein Gerät falsch anzeigen kann, obwohl nichts fehlt: nicht in einem Topf, der ohnehin nur nach Fläche geht (#1492).
+export const estimateNeeded = (self: Pick<SelfHeatingStatement, 'estimates'>, o: SelfEstimateOption): boolean =>
+  o.why !== null || o.estimated || (self.estimates ?? []).some((e) => e.unitId === o.unitId && e.part === o.part && e.stale === true)
+export const faultyDeviceOptions = (self: Pick<SelfHeatingStatement, 'pots' | 'estimates' | 'estimateOptions'>): SelfEstimateOption[] =>
+  (self.estimateOptions ?? []).filter((o) => !estimateNeeded(self, o) && !self.pots.some((p) => p.pot === (o.part === 'heat' ? 'heating' : 'water') && p.overThreshold))
+export function estimateIdleText(self: Pick<SelfHeatingStatement, 'capture' | 'pots'> & Partial<Pick<SelfHeatingStatement, 'units' | 'estimates'>>): string {
+  if (self.capture !== 'serviceValues' && self.pots.some((p) => p.noDevices || (p.unequippedUnits ?? []).length > 0)) return ESTIMATE_NEEDS_DEVICES
+  // #1492: Es fehlt einer, aber nur in einem Topf, der nach Fläche geht.
+  const units = self.units ?? []
+  const spare = units.some((u) => u.boundaries.some((b) => !readingCounts({ pots: self.pots, units, ...(self.estimates ? { estimates: self.estimates } : {}) }, u.unitId, b)))
+  return spare ? 'Es fehlt kein Wert, der für die Verteilung zählt.' : 'Für keine Wohnung fehlt ein Wert.'
+}
 
 // Befund M7 aus #341: welchem Zähler der Stand fehlt, mit Zählernummer. Ältere Abrechnungen führen die
 // Angabe nicht; dann bleibt der Satz, wie er war.
@@ -256,6 +303,13 @@ function basisOf(
 export function unconnectedWaterLine(self: Pick<SelfHeatingStatement, 'unconnectedWaterCents'>): string | null {
   const c = self.unconnectedWaterCents ?? 0
   return c === 0 ? null : `Vermieter, Warmwasser ohne angeschlossene Wohnung: ${eur(c)} (kein Mieter hat einen Anschluss an das Warmwasser)`
+}
+
+// #1445: Zwei Mietverhältnisse derselben Wohnung überschneiden sich; was dadurch doppelt berechnet ist, steht mit Minus beim
+// Vermieter. Eine eigene Zeile, damit die Zeilen zusammen die Kosten ergeben und keine andere gekürzt aussieht.
+export function overlapLine(self: Pick<SelfHeatingStatement, 'overlapCents'>): string | null {
+  const c = self.overlapCents ?? 0
+  return c === 0 ? null : `Vermieter, doppelt berechnet durch überschneidende Mietverhältnisse: ${eur(c)} (entfällt, sobald Einzug und Auszug stimmen)`
 }
 
 export function userLine(u: SelfUserView, self: Pick<SelfHeatingStatement, 'pots'> & Partial<Pick<SelfHeatingStatement, 'units' | 'changeSplit'>>): string {

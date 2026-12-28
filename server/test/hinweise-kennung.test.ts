@@ -50,8 +50,10 @@ const COMPLETE = {
 test('Mietverhältnis ohne Abrechnung: Hinweise nennen Name und Wohnung, nicht die Kennung', () => {
   const s = computeSettlement(selfSnapshot({ units: ownUse, tenancies: [...OLD, newcomer('c', '2025-10-01')] }))
   assert.ok(!s.statements.some((st) => st.tenancyId === NEW_ID), 'keine Abrechnung')
-  const split = s.notices.find((n) => n.code === 'heating.change-split-degree-days') ?? assert.fail('kein Hinweis zur Teilung')
-  assert.match(split.text, /Erika Muster \(EG links\): nach Gradtagen/)
+  // Die Wohnung ist das ganze Jahr selbstgenutzt: Der Einzug wechselt keinen Nutzer der Heizung (#1425), also auch kein Hinweis zur Teilung.
+  assert.ok(!s.notices.some((n) => n.code === 'heating.change-split-degree-days'))
+  const own = s.notices.find((n) => n.code === 'usage.tenancy-self-use') ?? assert.fail('kein Hinweis zum Mietverhältnis')
+  assert.match(own.text, /^Erika Muster \(EG links\): /)
   assertNoIds(s, new Set([NEW_ID]), 'Beispiel A')
 })
 
