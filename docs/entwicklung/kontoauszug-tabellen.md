@@ -55,8 +55,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   eine CSV-Datei gelten bis zum Tag vor dem Abruf: Was bis dahin nachgebucht ist, steht darin. **Bekannte Grenze**: Zwei gleiche
   Zahlungen desselben Buchungstags, eine nachgebucht, und ein Auszug mit der zweiten, dessen Anfangssaldo auf diesen Tag oder wenige Tage
   davor datiert ist (MT940, camt.053 ohne `FrToDt`). Die zweite fehlt still, wenn kein Saldo sie von der ersten trennt: weil die erste nur aus
-  einem Tagesbericht oder einer CSV-Datei bekannt ist oder weitere Nachbuchungen den Saldo vor dem Tag unbekannt machen. Ist viel
-  nachgebucht und werden Importe zurückgenommen, kann in seltenen Fällen auch eine doppelt dastehen (Zufallsläufe im PR #1457). Manche Bank
+  einem Tagesbericht oder einer CSV-Datei bekannt ist oder weitere Nachbuchungen den Saldo vor dem Tag unbekannt machen. Sind
+  gleiche mit „zwei“ oder „drei“ beantwortet und wird danach ein Import zurückgenommen und wieder eingelesen, kann selten eine
+  fehlen oder doppelt dastehen, denn gemerkt ist nur „dieselbe“, nicht „zwei“ (Zahlen im PR #1457). Manche Bank
   datiert den Anfangssaldo auf den ersten Tag des Auszugs; eine Frage käme dann zu jeder Miete am Monatsersten. Gleiche Salden
   allein beweisen keine Kopie, denn der Saldo kann zurückkehren. `bank_days` hält den Beitrag **je Import**; ein Nachtrag gehört dem Import, der ihn brachte, und
   geht mit ihm. Nicht erkennbar bleiben eine fehlende
