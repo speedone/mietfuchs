@@ -466,7 +466,7 @@ test('#1449: kennt Mietfuchs die Zahlung schon, fragt es, wie oft sie insgesamt 
   expect(within(group).getByText('Auszug 2: Max Muster, Miete')).toBeTruthy()
   const field = within(group).getByLabelText(/Wie oft steht sie insgesamt auf Ihrem Konto/) as HTMLInputElement
   fireEvent.change(field, { target: { value: '0' } })
-  expect(await within(group).findByText('Bitte eine ganze Zahl von 1 bis 3.')).toBeTruthy()
+  expect(await within(group).findByText('Bitte eine ganze Zahl von 1 bis 3. Eine hat Mietfuchs schon, diese Datei mitgerechnet.')).toBeTruthy()
   fireEvent.change(field, { target: { value: '2' } })
   await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: true, extra: 1 }]))
   fireEvent.change(field, { target: { value: '1' } })

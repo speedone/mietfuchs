@@ -4,7 +4,7 @@
 // Browserspeicher; Schließen verwirft alles.
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, LINE_HINT, lineQuestionView, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, lineHintOf, lineQuestionView, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportPreview, BankImportQuestion } from '../types'
 import { NO_TABLE, rememberColumns, rememberedColumns, tableField } from '../bankTableView'
@@ -163,7 +163,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               }}>{`Alle übrigen als privat (${unanswered.length})`}</button>
             </div>
           )}
-          {shown.some((q) => q.type === 'line') && <p className="muted" id="bank-import-line">{LINE_HINT}</p>}
+          {shown.some((q) => q.type === 'line') && <p className="muted" id="bank-import-line">{lineHintOf(shown)}</p>}
           {shown.map((q) => {
             const key = questionKey(q)
             const a = answers[key] ?? {}

@@ -422,7 +422,10 @@ export const questionKey = (q: BankImportQuestion): string => (q.type === 'accou
 
 // Die Frage, ob zwei Auszüge denselben Umsatz zeigen (#1324): was dasteht und die beiden Antworten. `separate`: Die Antwort
 // übernimmt den Umsatz zusätzlich.
-export const LINE_HINT = 'Sehen Sie auf Ihrem Konto nach, wie oft die Zahlung dort steht. Sie können auch ohne Antwort einlesen: Dieser Umsatz bleibt dann zurück, steht unter „Konten“ als offen, und beim nächsten Einlesen der Datei wird wieder gefragt.'
+const LINE_HINT = 'Sie können auch ohne Antwort einlesen: Dieser Umsatz bleibt dann zurück, steht unter „Konten“ als offen, und beim nächsten Einlesen der Datei wird wieder gefragt.'
+// Ob eine Zahlung zum Privaten gehört, zeigt das Konto nicht: Dann hilft das Nachzählen nicht (#1459)
+export const lineHintOf = (questions: readonly BankImportQuestion[]): string =>
+  questions.every((q) => q.type !== 'line' || q.privateSum) ? LINE_HINT : `Sehen Sie auf Ihrem Konto nach, wie oft die Zahlung dort steht. ${LINE_HINT}`
 type LineQuestion = Extract<BankImportQuestion, { type: 'line' }>
 // Gefragt wird nach der Gesamtzahl, außer bei einer einzelnen Zeile mit höchstens einem Gegenstück: Dafür genügen zwei Antworten
 const asksTotal = (q: LineQuestion): q is LineQuestion & { counted: number } => q.counted !== undefined && (q.count > 1 || q.counted > 1 || (q.counted === 1 && !q.other))
@@ -439,6 +442,13 @@ export function lineQuestionView(q: LineQuestion): { title: string; text: string
       text: q.counted > 0 ? `Mietfuchs hat diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}, diese Datei mitgerechnet. Vielleicht gibt es sie öfter.` : 'Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.',
       hint: `Eine Zahl von ${q.counted} bis ${q.counted + q.count}.${q.counted > 0 ? ' Zählen Sie alle mit, auch schon eingelesene.' : ''}`,
     }
+  }
+  // Ob die Zahlung in der Tagessumme steckt, weiß auch der Vermieter nicht: Er entscheidet, ob sie zur Vermietung gehört (#1459)
+  if (q.privateSum) {
+    const text = `Ihre privaten Umsätze stehen in Mietfuchs nur als Tagessumme. ${q.count > 1 ? 'Diese Zahlungen könnten' : 'Diese Zahlung könnte'} schon darin stecken.`
+    return q.count > 1
+      ? { title: `${germanDay(q.bookingDate)}: ${q.count}-mal ${fmtEuro(q.amountCents)}`, text, places, options: [], field: 'Wie viele davon sollen einzeln übernommen werden?' }
+      : { title: `${germanDay(q.bookingDate)}: ${fmtEuro(q.amountCents)}`, text: `${text} Soll sie einzeln übernommen werden?`, places, options: [{ separate: true, label: 'Ja, übernehmen' }, { separate: false, label: 'Nein, sie ist privat' }] }
   }
   const title = `${germanDay(q.bookingDate)}: ${q.count > 1 ? `${q.count}-mal ` : ''}${fmtEuro(q.amountCents)}`
   // Viele gleiche Zeilen sind eine Frage mit Anzahl
@@ -485,7 +495,9 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
         const [from, to] = rangeOf(q)
         // Auf dem Konto kann schon eine weitere stehen, die noch in keiner Datei war
         const more = asksTotal(q) && /^\d{1,6}$/.test(answers[key]?.extra?.trim() ?? '') && Number(answers[key]?.extra) > to
-        const text = `Bitte eine ganze Zahl von ${from} bis ${to}.${more ? ` Stehen mehr auf Ihrem Konto, tragen Sie ${to} ein; die übrigen kommen mit einer späteren Datei.` : ''}`
+        // Mitgezählt ist auch, was mit dieser Datei sicher kommt
+        const less = asksTotal(q) && /^\d{1,6}$/.test(answers[key]?.extra?.trim() ?? '') && Number(answers[key]?.extra) < from
+        const text = `Bitte eine ganze Zahl von ${from} bis ${to}.${less ? ` ${from === 1 ? 'Eine hat' : `${from} hat`} Mietfuchs schon, diese Datei mitgerechnet.` : ''}${more ? ` Stehen mehr auf Ihrem Konto, tragen Sie ${to} ein; die übrigen kommen mit einer späteren Datei.` : ''}`
         out.push({ field: key, text, short: text })
       }
       continue
