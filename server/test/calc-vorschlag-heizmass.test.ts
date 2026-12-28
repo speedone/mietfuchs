@@ -6,10 +6,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
-import { snapshotFor, type SnapshotReading } from '../src/snapshot.ts'
+import { heatingSnapshotFor, snapshotFor, type SnapshotReading } from '../src/snapshot.ts'
 import { piecesOf, strandsOf } from '../src/kernel/strands.ts'
 import { CALENDAR_RULES, calendarPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { lettersOf } from '../../shared/letter.ts'
 import { selfMeters, selfReading, selfReadings, selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
 import * as half from '../testing/halfSplitSnapshot.ts'
 import { eachDay } from '../testing/dayByDay.ts'
@@ -1240,4 +1241,161 @@ test('Eigene Heizkostenabrechnung: Eine Wohnung ohne Gerät trägt nach Tagen ge
   }
   // Mit abgelesenem Zähler zum Einzug, aber nur nach Fläche verteilt (A ohne Gerät): Der Verbrauch zählt nicht, also auch nicht die Gradtage.
   assert.ok(Math.abs(run('2025-12-20', ['wz-a'], ['wz-c', 'xw-c']).suggestedMonthlyCents - run(null, ['wz-a']).suggestedMonthlyCents) <= 100)
+})
+
+// Zwei gleiche Wohnungen, Gas 2.920 € mit Lieferung im Jahr und Grundsteuer 365 €; N zieht in u2 ein. Mietfuchs teilt die CO₂-Kosten selbst auf:
+// 6.000 kg auf 120 m² sind 50 kg/m², also 80 % von 392,70 € beim Vermieter, 314,16 €, davon 157,08 € für N im Jahr.
+// Ein Jahr von N: (1.460 + 182,50 - 157,08) / 12 = 123,79 → 124 €.
+const ownCo2 = (start: string, extra: unknown[] = [], over: { plant?: Record<string, unknown>, gas?: Record<string, unknown>, more?: Record<string, unknown>, deliveries?: Record<string, unknown>[] } = {}) => settle({
+  units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true }, { id: 'u2', propertyId: 'objekt-1', name: 'OG', areaM2: 60, participates: true }],
+  tenancies: [{ ...tenant('2020-01-01'), id: 'M', tenantName: 'M' }, tenant(start, { unitId: 'u2' })],
+  heatingPlants: [plant({ changeSplit: 'time', ...over.plant })],
+  costItems: [heating('gas', '2025-01', 292000, { heatingTarget: 'both', fuelDeliveryId: 'd1', ...over.gas }), TAX, ...extra],
+  fuelDeliveries: (over.deliveries ?? [{}]).map((x) => ({ id: 'd1', plantId: 'hp1', label: 'Gas', invoiceDate: null, deliveredAt: null, invoiceFrom: '2025-01-01', invoiceTo: '2025-12-31', unitId: null, amountCents: 292000, quantity: null, quantityUnit: null,
+    energyKwh: null, gasBasis: null, heatingValue: null, fuelGrade: null, emissionsKg: 6000, co2CostCents: 39270, emissionFactor: null, gridFeeCents: null, bioCostCents: null, sharePermille: null, fixedCents: null, estimated: false, usedByService: true, parts: [], creditNoteKind: null, ...x })),
+  ...over.more,
+})
+const fee = (cents: number, over: Record<string, unknown> = {}) => heating('gebuehr', '2025-01', cents, { heatingPart: 'operating', heatingTarget: 'both', key: 'amounts', tenancyAmounts: { N: cents }, ...over })
+
+test('#1499: Der CO₂-Abzug der eigenen Aufteilung geht wie der Brennstoff aufs Jahr, auch neben einer Position nach Einzelbeträgen', () => {
+  // Die Gebühr geht nach Gradtagen aufs Jahr: ab 1. Juli 417 ‰ → 1 € wird 2,40 € und 5 € werden 12 €, ab 1. Dezember 160 ‰ → 6,25 € und 31,25 €.
+  for (const [start, cents, euros] of [
+    ['2025-07-01', 0, 124], ['2025-07-01', 100, 124], ['2025-07-01', 500, 125], // 123,99 und 124,79
+    ['2025-12-01', 0, 124], ['2025-12-01', 100, 124], ['2025-12-01', 500, 126], // 124,31 und 126,39
+    ['2020-01-01', 0, 124], ['2020-01-01', 500, 124], // 124,20
+  ] as const) {
+    assert.equal(statement(ownCo2(start, cents > 0 ? [fee(cents)] : [])).suggestedMonthlyCents, euros * 100, `Einzug ${start}, Gebühr ${cents}`)
+  }
+})
+
+test('#1499: Eine Gebühr von 1 Cent ändert den Vorschlag in keiner Mischung', () => {
+  const meters = ['u1', 'u2'].map((id) => ({ id: `w-${id}`, propertyId: 'objekt-1', name: id, unitId: id, type: 'waerme', unit: 'kWh' }))
+  const read = ['u1', 'u2'].flatMap((id) => ['2024-12-31', '2025-06-30', '2025-12-31'].map((date) => ({ id: `${id}-${date}`, meterId: `w-${id}`, date, value: 1000 * permille('2025-01-01', date) })))
+  const second = { gas: { participantUnitIds: ['u2'] }, more: { heatingPlants: [plant({ changeSplit: 'time', units: [{ unitId: 'u2', heatedAreaM2: null }] }), plant({ id: 'hp2', method: 'service', units: [{ unitId: 'u1', heatedAreaM2: null }] })] } }
+  for (const [name, extra, over, expected] of [
+    ['nach Gradtagen', [], { plant: { changeSplit: 'degreeDays' }, gas: { heatingTarget: 'heating' } }, 12400],
+    ['nach Zähler', [], { gas: { key: 'meter', meterType: 'waerme', heatingTarget: 'heating' }, more: { meters, readings: read } }, 12400],
+    // Wartung 200 € nach Einheiten: 100 € mehr im Jahr, 132,12 €.
+    ['Wartung nach Einheiten', [heating('wartung', '2025-01', 20000, { heatingPart: 'operating', heatingTarget: 'both', key: 'units' })], {}, 13200],
+    // Gutschrift 200 € auf den Brennstoff: 100 € weniger im Jahr, der Abzug bleibt nach dem Anteil am Brennstoff die Hälfte, 115,45 €.
+    ['Gutschrift', [heating('gutschrift', '2025-01', -20000, { heatingTarget: 'both' })], {}, 11500],
+    // Eine zweite Anlage mit Einzelbeträgen für M: N trägt das Gas allein, bei 100 kg/m² gehen 95 % von 392,70 € ab, (2.920 + 182,50 - 373,07) / 12 = 227,45 €.
+    ['zweite Anlage beim Messdienst', [heating('messdienst', '2025-01', 120000, { heatingPlantId: 'hp2', heatingTarget: 'both', key: 'amounts', tenancyAmounts: { M: 120000 } })], second, 22700],
+  ] as const) {
+    const run = (more: unknown[]) => statement(ownCo2('2025-07-01', [...extra, ...more], over as Record<string, never>))
+    const [without, withFee] = [run([]), run([fee(1)])]
+    assert.ok(without.rows.some((r) => r.kind === 'co2Relief'), name)
+    assert.deepEqual([without.suggestedMonthlyCents, withFee.suggestedMonthlyCents], [expected, expected], name)
+  }
+})
+
+test('#1499: Auch der Abzug nach § 5a geht mit dem Brennstoff aufs Jahr, neben einer Gebühr nach Einzelbeträgen', () => {
+  // A trägt die Hälfte von 9.000 €, ab 1. November nach Gradtagen 810 ‰. § 5a gilt ab 01.01.2028, das sind 530 ‰: Netzentgelte 2.000 € × 0,53 / 2 = 530 €,
+  // CO₂-Kosten 773,79 € × (0,47 × 60 % + 0,53 × 50 %) = 423,26 €, davon je die Hälfte. (4.500 - 265 - 211,63) / 12 = 335,28 € im Monat.
+  const run = (start: string, extra: ReturnType<typeof half.item>[]) => half.settle('2027-05', {
+    heatingPlants: [half.plant({ changeSplit: 'degreeDays' })], tenancies: [{ ...half.tenant('ta', 'a'), start }, half.tenant('tb', 'b'), half.tenant('tc', 'c')],
+    costItems: [half.item({ id: 'gas', heatingTarget: 'heating' }), ...extra], fuelDeliveries: [half.delivery({ gridFeeCents: 200000, bioCostCents: 0 })],
+  })
+  // Eine Wartung von 1.200 €, nach Tagen geteilt, ändert am Abzug nichts: 600 € mehr im Jahr, 385,28 €.
+  const service = half.item({ id: 'wartung', amountCents: 120000, heatingPart: 'operating', heatingTarget: 'both', fuelDeliveryId: null })
+  for (const start of ['2020-01-01', '2027-11-01']) assert.equal(run(start, [service]).statements.find((x) => x.tenancyId === 'ta')?.suggestedMonthlyCents, 38500, `${start}, Wartung`)
+  for (const start of ['2020-01-01', '2027-11-01']) for (const extra of [[], [half.item({ id: 'gebuehr', amountCents: 1, key: 'amounts', tenancyAmounts: { ta: 1 }, heatingPart: 'operating', heatingTarget: 'both', fuelDeliveryId: null })]]) {
+    const s = run(start, extra)
+    assert.ok(half.reliefOf(s, 'ta', 'gmodgRelief') < 0)
+    assert.equal(s.statements.find((x) => x.tenancyId === 'ta')?.suggestedMonthlyCents, 33500, `${start}, ${extra.length}`)
+  }
+})
+
+test('#1499: Bei Etagenheizungen geht der Abzug mit den Positionen der eigenen Wohnung aufs Jahr, auch wenn nur die andere gekennzeichnet ist', () => {
+  // Je Wohnung Gas 2.920 € und 100 kg/m²: 95 % von 392,70 € gehen ab, 373,07 €. (2.920 + 182,50 - 373,07) / 12 = 227,45 €.
+  const fuel = { key: 'direct', heatingTarget: 'heating' }
+  const run = (start: string, own: Record<string, unknown>, extra: unknown[] = []) => {
+    const made = ownCo2(start, [heating('gas1', '2025-01', 292000, { ...fuel, directUnitId: 'u1', fuelDeliveryId: 'd9' }), ...extra],
+      { plant: { supply: 'perUnit', changeSplit: 'degreeDays' }, gas: { ...fuel, directUnitId: 'u2', ...own }, deliveries: [{ unitId: 'u2' }, { id: 'd9', unitId: 'u1' }] })
+    assert.equal(statement(made).rows.some((r) => r.kind === 'co2Relief'), true)
+    return statement(made).suggestedMonthlyCents
+  }
+  for (const start of ['2020-01-01', '2025-07-01', '2025-12-01']) {
+    assert.equal(run(start, {}), 22700, `${start}, beide gekennzeichnet`)
+    assert.equal(run(start, { fuelDeliveryId: null, heatingPart: undefined }), 22700, `${start}, nur die andere gekennzeichnet`)
+    // Der Abzug ist auch nach dem Anteil an der Wartung verteilt, und die geht nach Tagen: 600 € im Jahr dazu, 277,45 €.
+    assert.equal(run(start, {}, [heating('wartung', '2025-01', 60000, { heatingPart: 'operating', heatingTarget: 'both', key: 'direct', directUnitId: 'u2' })]), 27700, `${start}, mit Wartung`)
+  }
+})
+
+test('#1500: Nach einem Kesseltausch schlägt die getrennte Heizkostenabrechnung keinen Teil des Jahres vor', () => {
+  const own = { periodStartMonth: 5, separateSettlement: true, separateSpans: [{ from: '2025-05', until: null }] }
+  const MAY = { startMonth: 5, changes: [] }
+  const run = (plantId: string, key: string, plants: unknown[], costItems: unknown[], start = '2020-01-01') => {
+    const source = {
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }], units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true }],
+      tenancies: [tenant(start, { heatingPrepayments: [{ from: '2025-05', monthlyCents: 10000 }] })], costItems, meters: [], readings: [], payments: [], closedSettlements: [], heatingPlants: plants,
+    } as unknown as Source
+    return computeSettlement(heatingSnapshotFor(source, 'objekt-1', plantId, periodOfKey(MAY, periodKey(key)) ?? assert.fail()) ?? assert.fail('keine Anlage'))
+  }
+  const swap = [plant({ ...own, endsOn: '2025-12-31' }), plant({ ...own, id: 'hp2', replacesPlantId: 'hp1' })]
+  const items = [heating('alt', '2025-05', 86000), heating('neu', '2025-05', 60000, { heatingPlantId: 'hp2' }), heating('voll', '2026-05', 146000, { heatingPlantId: 'hp2' })]
+  const seen = (s: ComputedSettlement) => [statement(s).totalShareCents, statement(s).suggestedMonthlyCents, statement(s).suggestionScaling]
+  // Vorher 72 € und 50 €; zusammen wären es 1.460 € / 12 = 121,67 €. Die Abrechnung selbst bleibt.
+  const [before, after] = [run('hp1', '2025-05', swap, items), run('hp2', '2025-05', swap, items)]
+  assert.deepEqual([seen(before), seen(after)], [[86000, 0, undefined], [60000, 0, undefined]])
+  assert.match(reason(before), /^Für N schlägt Mietfuchs .+ Die Heizungsanlage wurde getauscht\. Diese Heizkostenabrechnung enthält nur die Kosten der Anlage, die vom 01\.05\.2025 bis 31\.12\.2025 heizte\./)
+  assert.match(reason(after), /getauscht\. .+ vom 01\.01\.2026 bis 30\.04\.2026 heizte\./)
+  // Dann kündigt auch das Anschreiben keine neue Vorauszahlung an, und es gibt nichts in die Staffel zu übernehmen; die nächste Heizperiode wieder.
+  const letterCents = (s: ComputedSettlement) => lettersOf(s, {
+    settings: { landlordName: 'V', iban: '', paymentDeadlineDays: 30 }, property: { id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null },
+    tenancies: [{ id: 'N', end: null, prepayments: [], correspondenceAddress: '' }], installation: {}, propertyTexts: {}, own: {}, asOf: '2027-01-15',
+  }).N?.adjustment.newCents
+  assert.deepEqual([letterCents(before), letterCents(after), letterCents(run('hp2', '2026-05', swap, items))], [null, null, 12200])
+  // Auch für einen Mieter, der erst nach dem Tausch oder kurz davor einzog.
+  assert.deepEqual([statement(run('hp2', '2025-05', swap, items, '2026-02-01')).suggestedMonthlyCents, statement(run('hp1', '2025-05', swap, items, '2025-11-01')).suggestedMonthlyCents], [0, 0])
+  // Die nächste Heizperiode heizt die neue ganz: 1.460 € / 12 = 121,67 → 122 €. Ebenso ohne Tausch und beim Tausch genau am Ende der Heizperiode.
+  assert.deepEqual([seen(run('hp2', '2026-05', swap, items)), reason(run('hp2', '2026-05', swap, items))], [[146000, 12200, 'none'], ''])
+  assert.equal(statement(run('hp1', '2025-05', [plant(own)], [heating('alt', '2025-05', 146000)])).suggestedMonthlyCents, 12200)
+  assert.equal(statement(run('hp1', '2025-05', [plant({ ...own, endsOn: '2026-04-30' }), swap[1]], [heating('alt', '2025-05', 146000)])).suggestedMonthlyCents, 12200)
+  // Ende ohne Nachfolger: auch nur ein Teil des Jahres.
+  const ended = run('hp1', '2025-05', [plant({ ...own, endsOn: '2025-12-31' })], items.slice(0, 1))
+  assert.equal(statement(ended).suggestedMonthlyCents, 0)
+  assert.match(reason(ended), /Die Heizungsanlage ist seit dem 31\.12\.2025 außer Betrieb\./)
+  // Auch, wenn sie selbst vor Jahren eine andere ersetzt hat: Dann war es kein Tausch in dieser Heizperiode.
+  const later = [plant({ ...own, endsOn: '2020-06-30' }), plant({ ...own, id: 'hp2', replacesPlantId: 'hp1', endsOn: '2025-12-31' })]
+  assert.match(reason(run('hp2', '2025-05', later, items.slice(1, 2))), /seit dem 31\.12\.2025 außer Betrieb\./)
+  // Was der Vermieter beheben kann, geht vor.
+  assert.match(reason(run('hp1', '2025-05', swap, [items[0], heating('mess', '2025-05', 5000, { key: 'amounts', tenancyAmounts: {} })])), /(?:Heizkosten sind noch nicht verteilt|fehlt der Betrag des Messdienstes).+ Auch danach gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend\. [^;]+$/)
+  // Die Schlussrechnung einer Anlage, die schon vor der Heizperiode endete.
+  const final = run('hp1', '2025-05', [plant({ ...own, endsOn: '2025-04-30' }), swap[1]], items.slice(0, 1))
+  assert.equal(statement(final).suggestedMonthlyCents, 0)
+  assert.match(reason(final), /getauscht\. Sie heizte in dieser Heizperiode nicht\. Daraus lässt sich nicht auf ein ganzes Jahr schließen\. Den Vorschlag/)
+})
+
+test('#1499: Im Rumpf geht der Abzug einer Etagenheizung mit dem Brennstoff aufs Jahr, nicht mit der Wartung', () => {
+  const rules = { startMonth: 1, changes: ['2025-07'] }
+  const key = periodKey('2025-01')
+  const src = (extra: unknown[], co2: number) => ({
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: rules }],
+    units: ['u1', 'u2'].map((id) => ({ id, propertyId: 'objekt-1', name: id, areaM2: 60, participates: true })),
+    tenancies: [{ ...tenant('2020-01-01'), id: 'M', tenantName: 'M' }, tenant('2020-01-01', { unitId: 'u2' })], meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [plant({ supply: 'perUnit' })], landlordVatStatus: [],
+    costItems: [heating('g1', '2025-01', 170000, { key: 'direct', directUnitId: 'u1', fuelDeliveryId: 'd9', serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }), heating('g2', '2025-01', 170000, { key: 'direct', directUnitId: 'u2', fuelDeliveryId: 'd1', serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }), ...extra],
+    fuelDeliveries: ['d1', 'd9'].map((id) => ({ id, plantId: 'hp1', label: 'Gas', invoiceDate: null, deliveredAt: null, invoiceFrom: '2025-01-01', invoiceTo: '2025-06-30', unitId: id === 'd1' ? 'u2' : 'u1', amountCents: 170000, quantity: null, quantityUnit: null, energyKwh: null, gasBasis: null, heatingValue: null, fuelGrade: null, emissionsKg: 6000, co2CostCents: co2, emissionFactor: null, gridFeeCents: null, bioCostCents: null, sharePermille: null, fixedCents: null, estimated: false, usedByService: true, parts: [], creditNoteKind: null })),
+  }) as unknown as Source
+  const period = periodOfKey(rules, key) ?? assert.fail()
+  assert.equal(period.short, true)
+  // Januar bis Juni sind 583,04 ‰: 1.700 € werden 2.915,75 €, der Abzug von 373,06 € wird 639,85 €. Die Wartung über 1.700 € gilt ein ganzes Jahr.
+  const year = heating('wartung', '2025-01', 170000, { key: 'direct', directUnitId: 'u2', heatingPart: 'operating', heatingTarget: 'both', serviceFrom: '2025-01-01', serviceTo: '2025-12-31' })
+  const suggested = (extra: unknown[], co2: number) => statement(computeSettlement(snapshotFor(src(extra, co2), 'objekt-1', period))).suggestedMonthlyCents
+  assert.deepEqual([suggested([], 0), suggested([], 39270), suggested([year], 0), suggested([year], 39270)], [24300, 19000, 38500, 33100])
+})
+
+test('#1499: Etagenheizungen nach § 5a: Auch dieser Abzug geht mit den Positionen der eigenen Wohnung aufs Jahr', () => {
+  // Je Wohnung Gas 3.000 € und Netzentgelte 1.000 €; § 5a gilt für 530 ‰, davon die Hälfte: 265 €. CO₂-Kosten 1 Cent, damit nur § 5a zählt. Nur die Rechnung von A ist gekennzeichnet.
+  const flats = [['a', 'ta'], ['b', 'tb'], ['c', 'tc']] as const
+  const run = (start: string) => half.settle('2027-05', {
+    heatingPlants: [half.plant({ supply: 'perUnit', changeSplit: 'degreeDays' })], tenancies: flats.map(([unit, id]) => ({ ...half.tenant(id, unit), ...(id === 'tb' ? { start } : {}) })),
+    costItems: flats.map(([unit], i) => half.item({ id: `g${unit}`, amountCents: 300000, key: 'direct', directUnitId: unit, heatingTarget: 'heating', ...(i === 0 ? { fuelDeliveryId: 'da' } : { fuelDeliveryId: null, heatingPart: undefined }) })),
+    fuelDeliveries: flats.map(([unit]) => half.delivery({ id: `d${unit}`, unitId: unit, gridFeeCents: 100000, bioCostCents: 0, emissionsKg: 8000, co2CostCents: 1 })),
+  })
+  assert.equal(half.reliefOf(run('2020-01-01'), 'tb', 'gmodgRelief'), -26500)
+  // (3.000 - 265) / 12 = 227,92 €
+  for (const start of ['2020-01-01', '2027-11-01']) assert.equal(run(start).statements.find((x) => x.tenancyId === 'tb')?.suggestedMonthlyCents, 22800, start)
 })

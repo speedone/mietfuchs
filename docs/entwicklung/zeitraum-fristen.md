@@ -111,7 +111,10 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   Tausch gibt es einen Betrag nur, wo ein einziger Schritt aufs Jahr führt**: Die Folge heizt den Zeitraum ganz, oder der Mieter
   trug ihn ganz. Sonst nicht: Der Teil des Mieters und der Teil der Anlage überlagern sich je Schlüssel anders, und beide
   Faktoren nacheinander ergaben das Doppelte. Endet eine Anlage im Zeitraum und fehlen für die Zeit danach Heizkosten (Nachfolger im selben
-  Zeitraum ohne Kosten, oder keiner), gibt es auch dann keinen Betrag, statt zu schätzen (`uncoveredFrom`, #1485); ebenso umgekehrt, wenn nur die neue Kosten hat (#1491). Eine Wartung zählt nicht als solche Kosten. Trug er in keiner Heizperiode Kosten, gibt es keinen
+  Zeitraum ohne Kosten, oder keiner), gibt es auch dann keinen Betrag, statt zu schätzen (`uncoveredFrom`, #1485); ebenso umgekehrt, wenn nur die neue Kosten hat (#1491). Eine Wartung zählt nicht als solche Kosten.
+  Die **getrennte Heizkostenabrechnung** enthält nur eine Anlage: Heizte sie nicht die ganze Heizperiode, gibt es dort keinen Betrag (`ownPart`, #1500).
+  Zusammengerechnet wird nicht, denn die Kosten der anderen stehen in deren Abrechnung, die offen oder schon abgeschlossen sein kann.
+  Eine **Abzugszeile** (CO₂, § 5a) geht mit dem Faktor der Positionen aufs Jahr, nach deren Anteil sie verteilt ist (`reliefBases`, #1499). Trug er in keiner Heizperiode Kosten, gibt es keinen
   Vorschlag (#1466), außer er nimmt an der Heizung nicht teil (`sharesHeating`). Ebenso, wenn eine Heizposition nicht
   verteilt ist (auch, wenn die Einrichtung niemanden nennt oder für ihn der Betrag des Messdienstes, der
   Zähler oder ein Stand fehlt, `unread`; fehlen sie einer anderen beteiligten Wohnung, tragen alle deren Verbrauch mit, also keiner, `unreadUnits`, #1491.

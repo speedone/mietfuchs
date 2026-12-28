@@ -4359,6 +4359,8 @@ const yearScalesOf = new WeakMap<ComputedSettlement, ReadonlyMap<string, YearSca
 const carriedItemsOf = new WeakMap<ComputedSettlement, readonly BuiltItem[]>()
 // Dazu je Heizanlage die Tage, für die Rechnungen und Übertrag zusammen gelten; damit rechnet der Vorschlag im Rumpf (#1478).
 const carriedSpansOf = new WeakMap<ComputedSettlement, readonly Carried[]>()
+// Dazu je Abzugszeile (`co2:`, `gmodg:`) die Positionen, nach deren Anteil sie verteilt ist; mit ihnen rechnet der Vorschlag sie hoch (#1499).
+const reliefBasesOf = new WeakMap<ComputedSettlement, ReadonlyMap<string, ReadonlySet<string>>>()
 // Festlegungen, kein Recht. Nach Gradtagen geteilt ist der Anteil genau, hochgerechnet wird nur die Rundung auf Cent: Unter
 // 10 ‰ (gut drei Wochen im Sommer) wird aus einem Cent schon mehr als ein Euro im Jahr. Ein abgelesener Verbrauch oder ein Betrag des
 // Messdienstes schwankt dagegen mit Wetter und Verhalten: Unter einem Zehntel der Heizlast eines Jahres (Juni bis August sind
@@ -4891,6 +4893,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     return { first: towards(reading(o.first)), second: towards(reading(o.second)) }
   }
   const yearScales = new Map<string, YearScale>()
+  const reliefBases = new Map<string, ReadonlySet<string>>()
   const rowKeyOf = (tenancyId: string, costItemId: string): string => `${tenancyId}|${costItemId}`
   // Gebrandet (server/src/rowVat.ts): Eine Zeile kommt nur über `makeRow` hinein, mit ihrer Steuer.
   const landlordRows: BuiltRow[] = []
@@ -9500,7 +9503,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Bucht die Abzugszeilen eines Topfs (PR 6 beim reinen Ausweis, PR 7 bei der eigenen Aufteilung):
   // R = round(Σ r) als eine Verteilung gerundet, je Mieter eine Zeile −r, beim Vermieter `co2Share` R.
   // L − R entfällt auf Eigennutzung, Leerstand, Pauschale und Wohnungen außerhalb, deren Anteil der
-  // Vermieter ohnehin trägt. Gibt R zurück.
+  // Vermieter ohnehin trägt. Gibt R zurück. `base`: die Positionen, nach deren Anteil verteilt wird.
   // Wie eine Abzugszeile heißt und unter welchem Grund sie beim Vermieter steht (Heizung PR 18): CO₂ nach
   // § 7 Abs. 1 oder Netzentgelte und Biobrennstoff nach § 7 Abs. 5 CO2KostAufG.
   type ReliefAs = { kind: 'co2Relief' | 'gmodgRelief'; key: string; label: string; keyLabel: string; reason: 'co2Share' | 'gmodgShare' }
@@ -9508,11 +9511,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     pot: Co2Pot,
     raws: readonly { tenancyId: string; raw: number; approximated: boolean }[],
     shares: readonly ReliefShare[],
+    base: readonly SnapshotCostItem[],
     printed: Map<string, { cents: number; approximated: boolean }>,
     text: { basis: (x: { approximated: boolean }) => string; steps: (x: { tenancyId: string; raw: number; approximated: boolean }, cents: number, share: number) => CalcStep[] },
     as?: ReliefAs,
   ): number => {
     const art: ReliefAs = as ?? { kind: 'co2Relief', key: pot.reliefKey, label: CO2_RELIEF_LABEL, keyLabel: 'CO₂-Kostenaufteilung', reason: 'co2Share' }
+    reliefBases.set(art.key, new Set(base.map((c) => c.id)))
     const total = Math.round(raws.reduce((a, x) => a + x.raw, 0))
     const cents = distributeCents(total, raws.map((x) => ({ key: x.tenancyId, landlord: false, raw: x.raw })))
     // Umsatzsteuer je Topf (Quelle `pot`, Erwartung 0): Die Zeile des Vermieters trägt die Steuer der Abzüge mit anderem
@@ -10183,7 +10188,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (booked && st.method === 'serviceShown') {
           const shares = sharesOf(pot)
           const reliefs = shownReliefs(L, S, shares, st.reliefs)
-          bookReliefs(pot, reliefs.raws, shares, printed, {
+          bookReliefs(pot, reliefs.raws, shares, pot.serviceItems, printed, {
             basis: (x) => (x.approximated ? 'nach Ihrem Anteil an den Heizkosten' : 'laut Abrechnung des Messdienstes'),
             steps: (x, c, share) => [
               { label: 'CO₂-Anteil des Vermieters laut Abrechnung', value: fmtCents(L), term: 'co2Split' },
@@ -10297,6 +10302,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const afterService = st?.method === 'selfAfterService'
       // Etagenheizung (Heizung PR 9, Entwurf 9.2 Nr. 1, § 5 Abs. 1 Satz 2 CO2KostAufG): Einstufung über
       // die vermieteten Wohnungen mit Lieferung, eine eingetragene Fläche geht vor; C sind deren CO₂-Kosten.
+      // Je Wohnung sind es deren Direktpositionen (`perUnitFuelOf`), gekennzeichnet oder nicht.
+      const perUnitItems = pot.items.filter((c) => c.key === 'direct' && c.directUnitId)
       const perUnit = potPlant?.supply === 'perUnit' && !afterService ? perUnitFuelOf(pot, fuelOf?.lines ?? []) : null
       const classified = perUnit ? perUnitClassification(perUnit) : null
       const C = classified ? classified.co2Cents : (afterService ? own.serviceCo2Cents : own.co2Cents) ?? 0
@@ -10414,7 +10421,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const gmodgShares = perUnitList
           ? perUnitList.flatMap((u) => u.shares.map((s) => ({ tenancyId: s.tenancyId, cents: Math.round(s.exact) })))
           : shares
-        bookReliefs(pot, raws, gmodgShares, new Map(), {
+        bookReliefs(pot, raws, gmodgShares, perUnitList ? perUnitItems : base, new Map(), {
           basis: () => (perUnitList ? 'nach Ihrem Anteil an den Heizkosten Ihrer Wohnung' : approx ? 'nach Ihrem Anteil an den Heizkosten' : 'nach Ihrem Anteil an den Brennstoffkosten'),
           steps: (x, c, share) => [
             { label: 'Anteil des Vermieters nach § 5a', value: `Netzentgelte ${fmtExactEuro(amounts.gridFeeRaw)} + Biobrennstoff ${fmtExactEuro(amounts.bioRaw)} = ${fmtExactEuro(halfRaw)}`, term: 'co2HalfSplit' },
@@ -10455,7 +10462,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const perUnitShares: ReliefShare[] = raws.map((r) => ({ tenancyId: r.tenancyId, cents: Math.round(unitOf.get(r.tenancyId)?.shares.find((x) => x.tenancyId === r.tenancyId)?.exact ?? 0) }))
         perUnitBooked = 0
         if (raws.some((r) => r.raw > 0)) {
-          perUnitBooked = bookReliefs(pot, raws.map((r) => ({ tenancyId: r.tenancyId, raw: r.raw, approximated: false })), perUnitShares, printed, {
+          perUnitBooked = bookReliefs(pot, raws.map((r) => ({ tenancyId: r.tenancyId, raw: r.raw, approximated: false })), perUnitShares, perUnitItems, printed, {
             basis: () => 'nach Ihrem Anteil an den Heizkosten Ihrer Wohnung',
             steps: (x, c) => {
               const u = unitOf.get(x.tenancyId)
@@ -10482,7 +10489,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const L = split.landlordRaw ?? 0
         const permille = split.permille ?? 0
         if (L > 0) {
-          bookReliefs(pot, reliefsByShare(L, shares, F).map((x) => ({ ...x, approximated: approx })), shares, printed, {
+          bookReliefs(pot, reliefsByShare(L, shares, F).map((x) => ({ ...x, approximated: approx })), shares, base, printed, {
             basis: () => (approx ? 'nach Ihrem Anteil an den Heizkosten' : 'nach Ihrem Anteil an den Brennstoffkosten'),
             steps: (x, c, share) => [
               { label: 'CO₂-Anteil des Vermieters', value: `${fmtCents(C)} × ${fmtNum(permille / 10)} % = ${fmtExactEuro(L)}`, term: 'co2Split' },
@@ -12080,6 +12087,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (subLedger) adoptLedger(vat, subLedger)
     for (const [key, scale] of yearScalesOf.get(sub) ?? []) yearScales.set(key, scale)
     for (const c of carriedItemsOf.get(sub) ?? []) syntheticById.set(c.id, c)
+    for (const [key, ids] of reliefBasesOf.get(sub) ?? []) reliefBases.set(key, ids)
     for (const s of sub.statements) {
       if (s.rows.length === 0) continue
       const own = statements.get(s.tenancyId)
@@ -12982,30 +12990,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     },
   }
   const tenancyEnd = new Map(partTenancies.map((t) => [t.id, t.end]))
-  // Eine CO₂-Abzugszeile (Heizung PR 6) hat keine Position und damit keinen eigenen Faktor. Sie gehört
-  // zu den Messdienstpositionen ihres Topfs (`co2:<Anlage>:<Heizperiode>`) und wird mit deren Faktor
-  // hochgerechnet, gewichtet nach den Zeilen des Mieters (Durchsicht M-4: ohne Faktor fiel sie aus
-  // dem Vorschlag, und der war zu hoch).
   const itemById = new Map(allItems.map((c) => [c.id, c]))
-  // Die Abzugszeilen nach § 7 Abs. 1 und Abs. 5 (`co2:`, `gmodg:`, Heizung PR 18, Prüfung M5) gehören zu den
-  // Messdienstpositionen ihres Topfs, ohne solche (eigene Aufteilung bei freien Schlüsseln) zu seinen
-  // Brennstoffpositionen und erst ohne diese zu allen Heizpositionen des Topfs. Vorher ging die CO₂-Abzugszeile der eigenen Aufteilung mit 0 ein, und der Vorschlag war zu hoch
-  // (Behebung mit Heizung PR 18; nur der Vorschlag, keine Zahl der Abrechnung).
+  // Eine Abzugszeile nach § 7 Abs. 1 oder Abs. 5 (`co2:`, `gmodg:`) hat keine Position und damit keinen eigenen Faktor. Sie bekommt den der
+  // Positionen, nach deren Anteil sie verteilt ist (`reliefBases`), gewichtet nach den Zeilen des Mieters: beim Messdienst seine
+  // Einzelbeträge, bei der eigenen Aufteilung der Brennstoff samt Übertrag. Sonst minderte die Wartung den Faktor, und eine Gebühr
+  // nach Einzelbeträgen neben dem Brennstoff ersetzte ihn (#1499).
   // `of`: der Faktor je Zeile; `null` ohne Zeile, an der er sich messen lässt.
   const reliefFactor = (rows: readonly SettlementRow[], key: string, of: (row: SettlementRow) => number): number | null => {
-    const potKey = key.replace(/^gmodg:/, 'co2:')
-    const inPot = rows.filter((r) => {
-      const c = itemById.get(r.costItemId) ?? syntheticById.get(r.costItemId)
-      return c !== undefined && c.category === HEATING_CATEGORY && `co2:${c.heatingPlantId ?? ''}:${c.period}` === potKey
-    })
-    const service = inPot.filter((r) => itemById.get(r.costItemId)?.key === 'amounts')
-    // Durchsicht S1: ohne Messdienst die Brennstoffpositionen, wie beim Anteil x_t; die Übertragszeilen tragen
-    // `heatingPart: 'fuel'`. Erst ohne solche alle Heizpositionen. Sonst minderte die Wartung den Faktor.
-    const fuel = inPot.filter((r) => {
-      const c = itemById.get(r.costItemId) ?? syntheticById.get(r.costItemId)
-      return c?.fuelDeliveryId != null || c?.heatingPart === 'fuel'
-    })
-    const own = service.length > 0 ? service : fuel.length > 0 ? fuel : inPot
+    const own = rows.filter((r) => reliefBases.get(key)?.has(r.costItemId))
     const sum = own.reduce((a, r) => a + r.shareCents, 0)
     if (sum === 0) return null
     const [first] = own.map(of)
@@ -13662,6 +13654,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     period, parts: [], billing: [], active: [{ from: period.from, to: period.to }], whole: true,
     items: [...snapshot.costItems, ...fuelSynthetic].filter((c) => c.category === HEATING_CATEGORY && !heatingLines.some((x) => x.ids.has(c.heatingPlantId ?? ''))),
   }
+  // Die getrennte Heizkostenabrechnung enthält die Kosten nur einer Anlage. Heizte sie nur in einem Teil der Heizperiode, ist ein Zwölftel
+  // davon kein Jahresbetrag (#1500); die Kosten der anderen stehen in deren Abrechnung und fehlen hier. Dann dieser Teil, sonst `null`.
+  const ownPlant = scope === 'heating' ? snapshot.scope?.plant : undefined
+  const ownSpans = ownPlant ? activeSpans([ownPlant], period) : []
+  const ownPart = ownPlant && ownSpans.reduce((a, x) => a + spanDays(x), 0) < spanDays(period) ? { plant: ownPlant, span: ownSpans[0] ?? null } : null
   const heatingGroups = [...heatingLines, ...(looseHeating.items.length > 0 ? [{ plants: [], ids: new Set<string>(), sources: [looseHeating] }] : [])]
   const heatVerdict = (st: Statement): HeatVerdict => {
     const skip = new Set<string>()
@@ -13669,7 +13666,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!t) return { skip, no: null, unbilled: false }
     const table = law(hkvDegreeDays, { period: lawPeriod }, createLawLog(snapshot.lawOverrides ?? []))
     let no: HeatVerdict['no'] = null
-    let [idle, billed] = [false, false]
+    let [idle, billed, fixable] = [false, false, false]
     const refuse = (text: string, subject?: NoticeSubject): void => { no ??= { text, ...(subject ? { subject } : {}) } }
     const estimate = 'Bis dahin schätzen Sie die Vorauszahlung selbst, etwa nach den Kosten des Vormieters oder dem Energieausweis.'
     const next = `Den Vorschlag gibt es mit der nächsten Abrechnung, die mehr von der Heizzeit enthält. ${estimate}`
@@ -13722,12 +13719,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const told = chosen.fuel.length === 0 && chosen.thin.length === 0 ? chosen : found.reduce((a, x) => (x.permille > a.permille ? x : a), chosen)
       const { source, own, state, open, uncovered, fuel, thin } = told
       if (state === 'open') {
+        fixable = true
+        const [still, after] = ownPart ? ['Auch danach gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend. ', '.'] : ['', '; danach steht der Vorschlag wieder da.']
         const names = andList(open.map((c) => `„${c.description}“`))
         refuse(open.every((c) => c.key === 'meter' && !unspread.has(c.id))
-          ? `Für ${names} fehlt der abgelesene Verbrauch (${andList([...new Set(open.flatMap((c) => { const units = unreadUnits(c, source).map((u) => u.name); return units.length > 0 ? units : [t.unit.name] }))])}). Ein Vorschlag daraus wäre zu hoch oder zu niedrig, auch für die übrigen Wohnungen. ${TODO}Tragen Sie auf der Seite Zähler die Stände am Anfang und am Ende ein, auch wenn nichts verbraucht ist; danach steht der Vorschlag wieder da. ${open.some((c) => [t.unit, ...unreadUnits(c, source)].some((u) => sameStart(metersFor(u, c)))) ? 'Wurde der Zähler getauscht, führen Sie beide Geräte als einen Zähler und kreuzen bei der Ablesung am Tag des Tauschs „Zählerwechsel“ an, oder lassen Sie die Ablesungen des neuen Zählers erst am Einbautag beginnen. ' : ''}Hat eine Wohnung keinen Anschluss, entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`
+          ? `Für ${names} fehlt der abgelesene Verbrauch (${andList([...new Set(open.flatMap((c) => { const units = unreadUnits(c, source).map((u) => u.name); return units.length > 0 ? units : [t.unit.name] }))])}). Ein Vorschlag daraus wäre zu hoch oder zu niedrig, auch für die übrigen Wohnungen. ${still}${TODO}Tragen Sie auf der Seite Zähler die Stände am Anfang und am Ende ein, auch wenn nichts verbraucht ist${after} ${open.some((c) => [t.unit, ...unreadUnits(c, source)].some((u) => sameStart(metersFor(u, c)))) ? 'Wurde der Zähler getauscht, führen Sie beide Geräte als einen Zähler und kreuzen bei der Ablesung am Tag des Tauschs „Zählerwechsel“ an, oder lassen Sie die Ablesungen des neuen Zählers erst am Einbautag beginnen. ' : ''}Hat eine Wohnung keinen Anschluss, entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`
           : open.every((c) => c.key === 'amounts' && !unspread.has(c.id))
-          ? `An ${names} fehlt der Betrag des Messdienstes. ${tooLow} ${TODO}Tragen Sie ihn ein, auch wenn er 0 € ist; danach steht der Vorschlag wieder da.`
-          : `Die Heizkosten sind noch nicht verteilt (${names}). ${tooLow} ${TODO}Beheben Sie zuerst, was an den Heizkosten gemeldet ist; danach steht der Vorschlag wieder da.`,
+          ? `An ${names} fehlt der Betrag des Messdienstes. ${tooLow} ${still}${TODO}Tragen Sie ihn ein, auch wenn er 0 € ist${after}`
+          : `Die Heizkosten sind noch nicht verteilt (${names}). ${tooLow} ${still}${TODO}Beheben Sie zuerst, was an den Heizkosten gemeldet ist${after}`,
         open[0] && { kind: 'costItem', id: open[0].id })
       } else if (state === 'away') {
         const swapped = line.plants.some((p) => p.replacesPlantId != null && line.plants.some((q) => q.id === p.replacesPlantId && q.endsOn != null && q.endsOn >= source.period.from && q.endsOn <= yTo))
@@ -13751,6 +13750,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const parts = (x: readonly number[]): string => `nach den Gradtagen nur ${fmtNum(Math.round(Math.min(...x) * 10) / 10)} von 1.000 Teilen der Heizkosten eines Jahres. Daraus lässt sich nicht auf ein ganzes Jahr schließen. ${next}`
         if (fuel.length > 0) refuse(`Auf die Zeit, für die der Brennstoff darin gilt, entfallen ${parts(fuel)}`)
         else if (thin.length > 0) refuse(`Auf die Zeit, für die der Mieter Heizkosten trägt, entfallen ${parts(thin)}`)
+      }
+    }
+    // Was der Vermieter an den Heizkosten beheben kann, geht vor; danach steht hier der Tausch.
+    if (ownPart && !fixable) {
+      const { plant, span } = ownPart
+      const swapped = plants.some((p) => p.replacesPlantId === plant.id) || (plantSpan(plant, plants).from ?? '') > period.from
+      const only = span === null ? 'Sie heizte in dieser Heizperiode nicht. Daraus lässt sich nicht auf ein ganzes Jahr schließen.' : `Diese Heizkostenabrechnung enthält nur die Kosten der Anlage, die vom ${fmtDay(span.from)} bis ${fmtDay(span.to)} heizte. Ein Vorschlag daraus wäre zu niedrig.`
+      no = {
+        text: swapped
+          ? `Die Heizungsanlage wurde getauscht. ${only} Den Vorschlag gibt es mit der nächsten Heizkostenabrechnung, in der eine Anlage die ganze Heizperiode heizt. Bis dahin schätzen Sie die Vorauszahlung selbst, etwa nach den Kosten beider Anlagen zusammen.`
+          : `Die Heizungsanlage ist seit dem ${fmtDay(plant.endsOn ?? period.to)} außer Betrieb. ${only} ${TODO}Schätzen Sie die Vorauszahlung selbst, etwa nach den Kosten des Vorjahres.`,
+        subject: { kind: 'heatingPlant', id: plant.id },
       }
     }
     return { skip, no, unbilled: idle && !billed && !st.rows.some((r) => r.category === HEATING_CATEGORY && r.shareCents !== 0) }
@@ -13844,7 +13855,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Die Abzugszeilen nach § 7 Abs. 5 (Heizung PR 18, Prüfung M5) gehören zu denselben Heizkosten wie die
       // CO₂-Abzugszeile ihres Topfs.
       const plainFactor = (row: SettlementRow): number => shortBasis.factors.get(row.costItemId) ?? 0
-      const factorOf = (row: SettlementRow): number => (isRelief(row) ? reliefFactor(st.rows, row.costItemId, plainFactor) ?? 0 : plainFactor(row))
+      // Bei einer Etagenheizung steht in den Positionen der Wohnung auch die Wartung. Sie bestimmt mit, wie der Abzug verteilt ist (`scaleOf`),
+      // aber nicht, wie viel Brennstoff ein Jahr braucht.
+      const isFuel = (row: SettlementRow): boolean => { const c = itemById.get(row.costItemId); return c?.key === 'direct' && (c.fuelDeliveryId != null || c.heatingPart === 'fuel') }
+      const reliefYear = (key: string): number | null => reliefFactor(st.rows.filter(isFuel), key, plainFactor) ?? reliefFactor(st.rows, key, plainFactor)
+      const factorOf = (row: SettlementRow): number => (isRelief(row) ? reliefYear(row.costItemId) ?? 0 : plainFactor(row))
       // Dasselbe Maß für alle: wie bisher über die Summe; sonst je Zeile.
       const yearly = alike
         ? (st.rows.reduce((a, row) => a + (laterSeparate(row) ? 0 : amountOf(row) * factorOf(row)), 0) * diy) / basisDays
@@ -13905,6 +13920,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   yearScalesOf.set(result, yearScales)
   carriedItemsOf.set(result, [...syntheticById.values()])
   carriedSpansOf.set(result, carriedSpans)
+  reliefBasesOf.set(result, reliefBases)
   options.onVatTrace?.(traceOf(vat))
   return result
 }
