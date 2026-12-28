@@ -48,6 +48,7 @@ export function candidateOf(u: Unbalanced, transactions: readonly Pick<BankTrans
 // Die Tagessummen eines Kontos, einmal nach Datum geordnet: Jede Prüfung liest nur den Ausschnitt ihres Zeitraums, sonst wüchse
 // die Laufzeit bei Tagesauszügen über Jahre mit dem Quadrat. `late`: Importe mit einer Zeile außerhalb ihres Zeitraums (Nachgebuchtes).
 type DayIndex = {
+  strays: readonly DaySum[] // Tagessummen außerhalb des Zeitraums ihres Imports: sicher nachgebucht
   between: (from: string, to: string) => readonly DaySum[]
   byId: ReadonlyMap<string, BankImport>
   late: readonly BankImport[]
@@ -99,11 +100,11 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows
   }
   const byId = new Map(imports.map((i) => [i.id, i]))
   const owners = new Set(sorted.map((d) => d.importId))
-  const lateIds = new Set<string>()
-  for (const d of sorted) {
+  const strays = sorted.filter((d) => {
     const owner = byId.get(d.importId)
-    if (owner && (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0)) lateIds.add(owner.id)
-  }
+    return owner !== undefined && (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0)
+  })
+  const lateIds = new Set(strays.map((d) => d.importId))
   // Ebenso, wenn die Zeile schon über einen anderen Import da war und dieser sie nur bestätigt (#1437)
   for (const i of imports) if (i.skippedDays?.some((s) => s.known && (compareText(s.day, i.fromDate) < 0 || compareText(s.day, i.toDate) > 0))) lateIds.add(i.id)
   const byClosing = new Map<number, BankImport[]>()
@@ -114,6 +115,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows
     else byClosing.set(i.closingBalanceCents, [i])
   }
   return {
+    strays,
     between: (from, to) => sorted.slice(position(from, false), position(to, true)),
     byId,
     late: imports.filter((i) => lateIds.has(i.id)),
@@ -187,16 +189,30 @@ function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
   return { differenceCents: net(within) - expected }
 }
 
-// Eine Differenz neben Nachgebuchtem: nur, wenn keine Verteilung der unsicheren Umsätze sie erklärt. Sicher im Auszug ist, was mindestens
-// zwei Wochen vor seinem Ende steht; später Datiertes kann nach seinem Ende gebucht sein, und bis zwei Wochen vor seinem Beginn
-// Datiertes kann er enthalten. Bei mehr als zwölf unsicheren Umsätzen, einer unbekannten Tagessumme darunter oder einem Import ohne
-// Salden bleibt es ungesagt.
+// Eine Differenz neben Nachgebuchtem: nur, wenn keine Verteilung der unsicheren Umsätze sie erklärt. Sicher im Auszug ist, was nach
+// seinem ersten Tag und mindestens zwei Wochen vor seinem Ende steht; später Datiertes kann nach seinem Ende gebucht sein, ebenso alles
+// aus einem Import, der später endet, und bis zwei Wochen vor seinem Beginn Datiertes kann er enthalten. Liegt die Zeile außerhalb des Zeitraums ihres Imports, zählt statt des Datums
+// dieser Zeitraum, denn darin hat die Bank sie gebucht, wie lange es auch gedauert hat: Liegt er ganz im Inneren des Auszugs, gehört sie
+// sicher dazu, berührt er ihn nur (oder ist es der Auszug selbst), vielleicht. Bei mehr als zwölf unsicheren Umsätzen, einer unbekannten
+// Tagessumme darunter oder einem Import ohne Salden bleibt es ungesagt.
 function beyondLate(i: BankImport, within: readonly DaySum[], index: DayIndex): Off | null {
-  const known = (i.skippedDays ?? []).filter((s) => s.known).map((s) => s.day)
-  const since = [addIsoDays(i.fromDate, -LATE_DAYS), ...known].sort(compareText)[0] ?? i.fromDate
-  const days = index.between(since, i.toDate)
+  const known = new Set((i.skippedDays ?? []).filter((s) => s.known).map((s) => s.day))
+  const since = addIsoDays(i.fromDate, -LATE_DAYS)
+  const stray = new Set(index.strays)
+  const placed = (d: DaySum): 'in' | 'maybe' | 'out' => {
+    const owner = index.byId.get(d.importId)
+    if (owner && stray.has(d)) {
+      if (compareText(i.fromDate, owner.fromDate) < 0 && compareText(owner.toDate, i.toDate) < 0) return 'in'
+      return compareText(owner.fromDate, i.toDate) <= 0 && compareText(i.fromDate, owner.toDate) <= 0 ? 'maybe' : 'out'
+    }
+    const later = owner !== undefined && compareText(owner.toDate, i.toDate) > 0
+    if (!later && compareText(i.fromDate, d.date) < 0 && compareText(addIsoDays(d.date, LATE_DAYS), i.toDate) <= 0) return 'in'
+    return known.has(d.date) || (compareText(since, d.date) <= 0 && compareText(d.date, i.toDate) <= 0) ? 'maybe' : 'out'
+  }
+  const [first = since] = [since, ...known].sort(compareText)
+  const days = [...index.between(first, i.toDate).filter((d) => !stray.has(d)), ...index.strays].filter((d) => placed(d) !== 'out')
   if (days.some((d) => { const owner = index.byId.get(d.importId); return !owner || withoutBalances(owner) })) return null
-  const certain = (d: DaySum): boolean => compareText(i.fromDate, d.date) < 0 && compareText(addIsoDays(d.date, LATE_DAYS), i.toDate) <= 0
+  const certain = (d: DaySum): boolean => placed(d) === 'in'
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
   const open: number[] = []
   for (const d of days.filter((x) => !certain(x))) {

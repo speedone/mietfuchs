@@ -255,6 +255,51 @@ test('#1459 Mischkonto: Auch die Miete eines noch unbekannten Zahlers verschwind
   assert.equal(plan(late, own, 'spaet').questions.length, 0)
 })
 
+const stranger = (day: string, cents: number, purpose = 'Miete Juni'): BankEntry => entry(day, cents, purpose, { counterpartyIban: 'DE68210501700012345678', counterpartyName: 'Neue Mieterin' })
+// Der Vermieter ordnet jeden unbekannten Eingang ein, ohne sich den Zahler merken zu lassen: die neue Mieterin als Miete, den Rest als privat
+const sorted = (p: ImportPlan): ImportDecision[] => p.questions.flatMap((q) => (q.type === 'entry' ? [{ type: 'entry' as const, key: q.key, as: q.counterpartyName === 'Neue Mieterin' ? 'rent' as const : 'private' as const }] : []))
+
+test('#1459 Mischkonto: Ein zurückgenommener Auszug eines ZIPs bringt seine Miete wieder, auch wenn das Private eines anderen Auszugs an dem Tag steht', () => {
+  // 01. bis 06.06. mit einem Einkauf am 03.06.; 07. bis 20.06. mit der nachgebuchten Miete einer noch unbekannten Mieterin vom 03.06.
+  const files = [showing([shopping(-1000)], '2025-06-01', '2025-06-06', 100000), showing([stranger('2025-06-03', 85000)], '2025-06-07', '2025-06-20', 99000)]
+  const all = apply(mixedStock(), plan(files, mixedStock(), 'zip', sorted(plan(files, mixedStock(), 'zip'))))
+  assert.deepEqual([all.transactions.map((t) => t.amountCents), daysOf(all).length], [[85000], 2])
+  const back = without(all, all.transactions[0]?.importId)
+  const again = plan(files, back, 'zip')
+  assert.deepEqual(again.questions.map((q) => q.type), ['entry'])
+  const after = apply(back, plan(files, back, 'zip', sorted(again)))
+  assert.deepEqual([after.transactions.map((t) => t.amountCents), daysOf(after)], [[85000], daysOf(all)])
+  assert.equal(plan(files, after, 'zip').questions.length, 0)
+})
+
+test('#1459 Mischkonto: Passen zwei gleich hohe Eingänge verschiedener Zahler in die Tagessumme, wird nach beiden gefragt', () => {
+  // Gespeichert ist ein privater Eingang von 850 €. Der Monatsauszug zeigt ihn und die Miete einer noch unbekannten Mieterin
+  const refund = entry('2025-06-03', 85000, 'Erstattung', { counterpartyIban: 'DE91100000000123456789', counterpartyName: 'Laden' })
+  const first = [showing([refund], '2025-06-12', '2025-06-18', 185000)]
+  const known = apply(mixedStock(), plan(first, mixedStock(), 'woche', sorted(plan(first, mixedStock(), 'woche'))))
+  assert.deepEqual([known.transactions.length, daysOf(known)], [0, ['konto-0 2025-06-03 1 85000 0']])
+  for (const entries of [[refund, stranger('2025-06-03', 85000)], [stranger('2025-06-03', 85000), refund]]) for (const format of ['camt.053', 'mt940'] as const) {
+    const month = [showing(entries, '2025-06-01', '2025-06-30', 100000, { format })]
+    const asking = plan(month, known, 'monat')
+    assert.deepEqual(asked(asking).map((q) => [q.counterpartyName, q.privateSum]).sort(), [['Laden', true], ['Neue Mieterin', true]], format)
+    const lines = asked(asking).map((q): ImportDecision => (q.counterpartyName === 'Neue Mieterin' ? yes(q) : { type: 'line', key: q.key, separate: false }))
+    const after = apply(known, plan(month, known, 'monat', [...lines, ...sorted(plan(month, known, 'monat', lines))]))
+    assert.deepEqual(after.transactions.map((t) => [t.counterpartyName, t.amountCents]), [['Neue Mieterin', 85000]], format)
+    assert.equal(plan(month, after, 'monat').questions.length, 0, format)
+  }
+})
+
+test('#1449 Mischkonto: Eine als Miete einzeln übernommene Zahlung zählt mit, auch wenn der Zahler nicht gemerkt ist', () => {
+  const rent = stranger('2025-06-13', 85000, 'Miete')
+  const month = [showing([rent, rent], '2025-06-07', '2025-06-21', 100000)]
+  const known = apply(mixedStock(), plan(month, mixedStock(), 'monat', sorted(plan(month, mixedStock(), 'monat'))))
+  assert.deepEqual([known.transactions.length, known.payers.length], [2, 0])
+  const csv = [showing([rent], '2025-06-13', '2025-06-15', 0, { format: 'csv', createdAt: '2025-06-16T08:00:00+02:00', openingBalanceCents: null, closingBalanceCents: null })]
+  const asking = asked(plan(csv, known, 'csv'))
+  assert.deepEqual(asking.map((q) => [q.count, q.counted]), [[1, 2]])
+  assert.equal(apply(known, plan(csv, known, 'csv', asking.map(totalOf(2)))).transactions.length, 2)
+})
+
 test('#1459 Mischkonto: Geht die Summe des Privaten auf, sprechen die Salden aber für zwei Zahlungen, bleibt es eine Frage', () => {
   const known = apply(mixedStock(), plan([showing([shopping(-1234)], '2025-06-02', '2025-06-07', 100000)], mixedStock(), 'erste'))
   const late = (over: Partial<BankStatement>) => plan([showing([entry('2025-06-03', -1234, 'Erstattung')], '2025-06-07', '2025-06-13', 98766, over)], known, 'spaet')
@@ -304,6 +349,19 @@ test('#1462 zwei Auszüge zeigen vielleicht dieselbe Zahlung, und der Vermieter 
   assert.deepEqual(asked(plan(early, both, 'dritte')).map((q) => [q.count, q.counted]), [[1, 2]])
   assert.equal(rents(apply(both, plan(early, both, 'dritte', asked(plan(early, both, 'dritte')).map(totalOf(2))))), 2)
   assert.equal(rents(apply(both, plan(early, both, 'dritte', asked(plan(early, both, 'dritte')).map(totalOf(3))))), 3)
+})
+
+test('#1462 trägt ein Auszug neben einer schon bekannten Zahlung noch eine zweite nach, ist die bekannte eine Frage', () => {
+  // Zwei gleiche vom 04.05., gebucht am 16. und am 31.05.; die Salden schließen nicht aneinander an, denn beide Auszüge zeigen den 16.05.
+  const [fee, rent] = [entry('2025-05-04', -5000, 'Rate'), entry('2025-05-04', 27838)]
+  const known = read(showing([fee, rent, entry('2025-05-07', 1234)], '2025-04-29', '2025-05-16', 100000))
+  const next = [showing([fee, fee], '2025-05-16', '2025-06-15', 129072)]
+  const asking = asked(plan(next, known, 'mai'))
+  assert.deepEqual(asking.map((q) => [q.count, q.counted]), [[1, 2]])
+  assert.equal(apply(known, plan(next, known, 'mai', asking.map(totalOf(2)))).transactions.filter((t) => t.amountCents === -5000).length, 2)
+  // Schließt der zweite an den ersten an, beweisen die Salden drei
+  const chained = plan([showing([fee, fee], '2025-05-17', '2025-06-15', 124072)], known, 'mai')
+  assert.deepEqual([trouble(chained), chained.writes.transactions.length], [0, 2])
 })
 
 test('#1462 ebenso, wenn die zwei aus einem Tagesbericht und einem Auszug kommen und ein Import zurückgenommen war', () => {
