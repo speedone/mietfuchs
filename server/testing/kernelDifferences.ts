@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { asKernel, currentOutputs, differencesOf, outputsOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
-import { agreedAreaCase, baseCompareStock, branchCase, crookedCase, distributionCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, orderedOf, otherPotMissingCase, sameDayBackCase, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
+import { agreedAreaCase, baseCompareStock, branchCase, crookedCase, distributionCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, separateSwapStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, orderedOf, otherPotMissingCase, sameDayBackCase, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem } from '../src/snapshot.ts'
 import { plantRules, type PlantRhythm } from '../../shared/heatingPeriod.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf } from '../../shared/period.ts'
@@ -571,6 +571,10 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
       : (stock.costItems as readonly unknown[]).filter(isRecord).some((x) => { const q = x.heatingPlantId === p.id ? ownPeriod(p, x.period) : null; return q?.from === own.from && q.to === own.to })))
     return eachDay(own.from, own.to).filter((day) => runs(billed, day))
   }
+  // Die getrennte Heizkostenabrechnung einer Anlage, die nur an einem Teil ihrer Tage heizt, enthält kein ganzes Jahr (#1500).
+  const single = at(settlement, '.scope.kind') === 'heating' ? plants.filter((p) => p.id === at(settlement, '.scope.plantId')) : []
+  const partOfYear = single.length > 0 && !eachDay(from, to).every((day) => runs(single, day))
+  if (partOfYear) issues.add(1500)
   const mixedLine = (plant: Loose | undefined): boolean => plant !== undefined && lineOf(plant).some((p) => p.periodStartMonth != null)
   // Endet eine Anlage mitten im Zeitraum einer Zeile, müssen für die Zeit danach Heizkosten dastehen (#1485): eine Rechnung, die so lange
   // gilt, oder Kosten des Nachfolgers, wenn er im selben Zeitraum abrechnet. `may`: Eine andere Heizung könnte sie tragen.
@@ -628,7 +632,7 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
   const holes = once.map(({ plant, own, days }) => (plant && own ? uncovered(plant, own, days) : 'no'))
   if (holes.some((x) => x === 'may' || x === 'must')) issues.add(1485)
   if (holes.includes('old') || holes.includes('mayOld')) issues.add(1491)
-  let none: Suggestion['none'] = unclear || holes.includes('must') || holes.includes('old') ? 'must' : holes.includes('may') || holes.includes('mayOld') ? 'may' : 'no'
+  let none: Suggestion['none'] = partOfYear || unclear || holes.includes('must') || holes.includes('old') ? 'must' : holes.includes('may') || holes.includes('mayOld') ? 'may' : 'no'
   const least = (limit: number, degrees: number, exact: boolean): void => { if (degrees < limit && none !== 'must') none = exact ? 'must' : 'may' }
   const measured = once.map(({ row, item, plant, own, days, degrees }) => {
     const span = own ?? { from, to }
@@ -761,7 +765,7 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
     const days = span === null ? [] : costDays(span.from, span.to)
     if (days.length > 0 && degreesOf(days) < 100) { none = 'may'; issues.add(1464) }
   }
-  if (none !== 'no' && !issues.has(1466) && !issues.has(1480) && !issues.has(1485) && !issues.has(1491)) issues.add(1464)
+  if (none !== 'no' && !issues.has(1500) && !issues.has(1466) && !issues.has(1480) && !issues.has(1485) && !issues.has(1491)) issues.add(1464)
   // Übertragszeilen (Vorrat, Rechnung eines anderen Zeitraums) einer eigenen Heizperiode: 0.29.0 kannte ihre Kostenart hier nicht. Es
   // zählte sie mit, wo die Heizung herausfällt, und ließ sie im Teil der Heizung aus.
   const splits = !without && at(settlement, '.scope.kind') !== 'heating' && records(t.heatingPrepayments).length > 0
@@ -807,7 +811,7 @@ const REFUSED = /^Für (.+?) schlägt Mietfuchs /
 const REASONS: readonly (readonly [issue: number, text: RegExp])[] = [
   [1464, /nur [\d.,]+ von 1\.000 Teilen der Heizkosten eines Jahres/], [1466, /in dieser Zeit trug der Mieter (?:noch )?keine Kosten/],
   [1480, /Heizkosten sind noch nicht verteilt|fehlt der Betrag des Messdienstes|endet keine Heizperiode/],
-  [1481, /Heizungsanlage wurde getauscht/], [1485, /für die Zeit (?:ab dem [\d.]+|danach) sind keine Heizkosten erfasst/],
+  [1481, /Heizungsanlage wurde getauscht/], [1500, /(?:wurde getauscht|außer Betrieb)\. (?:Diese Heizkostenabrechnung enthält nur|Sie heizte in dieser Heizperiode nicht\.)|die Anlage heizte darin nicht durchgehend/], [1485, /für die Zeit (?:ab dem [\d.]+|danach) sind keine Heizkosten erfasst/],
   [1491, /fehlt der abgelesene Verbrauch \(.+\)|für die Zeit bis zum [\d.]+ sind keine Heizkosten erfasst/],
 ]
 const refusalTold = (settlement: unknown, statement: Loose, issues: ReadonlySet<number>): boolean => records(at(settlement, '.notices')).some((n) => {
@@ -1968,6 +1972,17 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
   },
   // ---------- Eigene Heizkostenabrechnung: Nutzer nur in der vermieteten Zeit (#1425), Auszug vor dem Einzug (#1426) ----------
+  // Vor den übrigen Einträgen zur Heizung: Wo die Anlage nur einen Teil der Heizperiode heizt, ist das der Grund.
+  {
+    id: 'vorschlag-tausch-getrennt',
+    issue: 1500,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: SUGGESTION_PATH,
+    when: (d, stock, c) => suggestionChanged(1500, d, stock, c),
+    sentence: 'Vorschlag für die Vorauszahlung: Heizte eine getrennt abgerechnete Anlage nur einen Teil der Heizperiode, etwa vor oder nach einem Tausch, schlug Version 0.29.0 ein Zwölftel nur dieses Teils vor, und das war zu niedrig. Jetzt gibt es dann keinen Vorschlag, und ein Hinweis sagt warum (#1500). Die Abrechnung selbst ändert sich nicht; haben Sie den Vorschlag übernommen, prüfen Sie die Vorauszahlung.',
+    example: () => separateSwapStock(),
+  },
   {
     id: 'heizung-nur-vermietete-zeit',
     issue: 1425,

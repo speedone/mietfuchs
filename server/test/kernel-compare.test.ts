@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { agreedAreaCase, baseCompareStock, EMPTY_STOCK, estimatedChangeCase, hangs029, orderedOf, otherPotMissingCase, overThresholdCase, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { agreedAreaCase, baseCompareStock, branchCase, EMPTY_STOCK, estimatedChangeCase, hangs029, orderedOf, otherPotMissingCase, overThresholdCase, sameDayBackCase, sameDaySwapCase, separateSwapStock, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -774,7 +774,7 @@ test('Hinweise zum Vorschlag: Fehlt der Grund, passt er nicht oder nennt er jema
     change(side, side.notices.find((n) => n.code === code) ?? { code, text: '' })
     return judge('kern029', stock, old, broken, asOf).unexplained.length
   }
-  for (const id of ['vorschlag-ohne-heizung', 'vorschlag-nicht-verteilt', 'vorschlag-anlage-endet', 'vorschlag-heizkosten-unvollstaendig']) {
+  for (const id of ['vorschlag-ohne-heizung', 'vorschlag-nicht-verteilt', 'vorschlag-tausch-getrennt', 'vorschlag-anlage-endet', 'vorschlag-heizkosten-unvollstaendig']) {
     assert.ok(forged(id, none, (side) => { side.notices = side.notices.filter((n) => n.code !== none) }) > 0, `${id}: Hinweis fehlt`)
     assert.ok(forged(id, none, (_side, note) => { note.text = note.text.replace(/vor: .*/, 'vor: Die Heizungsanlage ist blau.') }) > 0, `${id}: falscher Grund`)
     assert.ok(forged(id, none, (_side, note) => { note.text = note.text.replace(/^Für (.+?) schlägt/, 'Für $1 und Niemand schlägt') }) > 0, `${id}: ein Name zu viel`)
@@ -825,9 +825,9 @@ test('Zählertausch als weiterer Zähler: Der Vorschlag ist erklärt, auch wo er
   }
 })
 
-test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426, #1436, #1456 und #1464 bis #1466, #1477, #1478, #1480, #1481, #1484, #1485, #1491, #1492 geht ungeprüft durch', () => {
+test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426, #1436, #1456 und #1464 bis #1466, #1477, #1478, #1480, #1481, #1484, #1485, #1491, #1492, #1500 geht ungeprüft durch', () => {
   // Jedes abweichende Zahlenfeld einmal je Form des Pfads um 5 € (Prozent: 5) verfälscht, alles andere bleibt richtig.
-  for (const id of ['heizung-ueberschneidung', 'vermieterzeile-ueber-null', 'vorschlag-eigene-heizperiode', 'vorschlag-gradtage', 'vorschlag-zwei-heizperioden', 'vorschlag-ohne-heizung', 'vorschlag-brennstoffvorrat', 'vorschlag-rumpf-vorrat', 'vorschlag-kesseltausch', 'vorschlag-anlage-endet', 'vorschlag-nicht-verteilt', 'ablesungsfrage-anderer-topf', 'ablesungsfrage-nur-flaeche', 'fehlende-staende-nur-flaeche']) {
+  for (const id of ['heizung-ueberschneidung', 'vermieterzeile-ueber-null', 'vorschlag-eigene-heizperiode', 'vorschlag-gradtage', 'vorschlag-zwei-heizperioden', 'vorschlag-ohne-heizung', 'vorschlag-brennstoffvorrat', 'vorschlag-rumpf-vorrat', 'vorschlag-kesseltausch', 'vorschlag-tausch-getrennt', 'vorschlag-anlage-endet', 'vorschlag-nicht-verteilt', 'ablesungsfrage-anderer-topf', 'ablesungsfrage-nur-flaeche', 'fehlende-staende-nur-flaeche']) {
     const stock = allowed(id).example()
     const options = allowed(id).exampleOptions?.() ?? {}
     const asOf = options.asOf ?? COMPARE_TODAY
@@ -852,4 +852,32 @@ test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426
     assert.ok(seen.size > 1, `${id}: ${seen.size} Felder verfälscht`)
     assert.deepEqual(missed, [], `${id}: verfälscht und trotzdem gedeckt`)
   }
+})
+
+test('Getrennte Heizkostenabrechnung nach einem Tausch: auch die Schlussrechnung der alten Anlage und eine offene Verteilung sind erklärt (#1500)', () => {
+  const swap = separateSwapStock()
+  const heating = swap.costItems.find((c) => c.id === 'heizung') ?? assert.fail()
+  const open = { ...swap, costItems: [...swap.costItems, { ...heating, id: 'mess', description: 'Messdienst', amountCents: 5000, key: 'amounts', tenancyAmounts: {} }] } as unknown as CompareStock
+  for (const [name, stock, told] of [
+    ['Ende vor der Heizperiode', separateSwapStock('2025-04-30'), 'Sie heizte in dieser Heizperiode nicht.'], ['Betrag fehlt', open, 'die Anlage heizte darin nicht durchgehend'],
+  ] as const) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    assert.ok(JSON.stringify(now).includes(told), name)
+    assert.deepEqual(judge('kern029', stock, old, now, COMPARE_TODAY).unexplained.map((d) => `${d.path}: ${d.old} -> ${d.now}`), [], name)
+  }
+})
+
+test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede Abweichung im Vorschlag ist erklärt (#1499)', () => {
+  let changed = 0
+  for (let seed = 1; seed <= 12; seed++) {
+    const { stock: made, options } = branchCase('Etagenheizungen auf Vertrag des Vermieters', seed)
+    const [first] = made.costItems.filter((c) => c.key === 'direct')
+    const stock = { ...made, heatingPlants: made.heatingPlants?.map((p) => ({ ...p, changeSplit: 'degreeDays' })),
+      costItems: made.costItems.map((c) => (c.key === 'direct' ? { ...c, heatingTarget: 'heating', ...(c === first ? {} : { fuelDeliveryId: null, heatingPart: undefined }) } : c)) } as unknown as CompareStock
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const result = judge('kern029', stock, outputsOf(KERNELS.kern029, stock, asOf, options), currentOutputs(stock, options), asOf)
+    assert.deepEqual(result.unexplained.map((d) => `${d.path}: ${d.old} -> ${d.now}`), [], `Startwert ${seed}`)
+    changed += result.differences.filter((d) => d.path.includes('.suggested')).length
+  }
+  assert.ok(changed > 0)
 })

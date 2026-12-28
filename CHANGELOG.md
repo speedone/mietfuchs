@@ -308,6 +308,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorschlag, und ein Hinweis nennt den Tausch. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen
   solchen Vorschlag übernommen, zahlt Ihr Mieter zu viel voraus; passen Sie die Vorauszahlung an
   ([#1481](https://github.com/speedone/mietfuchs/issues/1481)).
+- **Vorschlag für die Vorauszahlung: Nach einem Tausch der Heizanlage war er in der getrennten Heizkostenabrechnung zu niedrig.** Betroffen sind
+  Sie, wenn Sie die Heizung getrennt abrechnen und die Anlage mitten in der Heizperiode getauscht oder stillgelegt wurde. Beispiel: Heizperiode Mai
+  bis April, alte Anlage bis Dezember mit 860 €, neue ab Januar mit 600 €: Die beiden Abrechnungen schlugen 72 € und 50 € im Monat vor, zusammen
+  wären es rund 122 €. Jetzt macht keine von beiden einen Vorschlag, und ein Hinweis nennt den Tausch. Die Abrechnung selbst ändert sich nicht. Was
+  zu tun ist: Haben Sie einen solchen Vorschlag übernommen, prüfen Sie, ob die Vorauszahlung die Heizkosten deckt
+  ([#1500](https://github.com/speedone/mietfuchs/issues/1500)).
 - **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizanlage im Jahr endete und danach keine Kosten erfasst sind.** Das kommt vor, wenn
   die neue Anlage noch keine Kosten hat oder noch gar nicht angelegt ist. Beispiel: alte Anlage bis 30.06. mit 851 €, Grundsteuer 365 €: vorgeschlagen
   waren 101 € im Monat, mit einem ganzen Jahr Heizung wären es 152 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis nennt den Tag,

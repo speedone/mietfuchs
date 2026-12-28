@@ -467,7 +467,8 @@
  },
  "eigene Heizkostenabrechnung": {
   "1": {
-   "vorschlag-gradtage": 42
+   "vorschlag-gradtage": 32,
+   "vorschlag-tausch-getrennt": 40
   },
   "2": {
    "heizinfo-nur-abgerechnete": 76,
@@ -475,21 +476,24 @@
   },
   "3": {
    "heizinfo-nur-abgerechnete": 136,
-   "vorschlag-gradtage": 34
+   "vorschlag-gradtage": 28,
+   "vorschlag-tausch-getrennt": 14
   },
   "4": {
    "heizinfo-nur-abgerechnete": 176,
    "vorschlag-gradtage": 31
   },
   "5": {
-   "vorschlag-gradtage": 44
+   "vorschlag-gradtage": 32,
+   "vorschlag-tausch-getrennt": 46
   },
   "6": {
    "heizinfo-nur-abgerechnete": 48,
    "vorschlag-gradtage": 45
   },
   "7": {
-   "vorschlag-gradtage": 37
+   "vorschlag-gradtage": 25,
+   "vorschlag-tausch-getrennt": 46
   },
   "8": {
    "heizinfo-nur-abgerechnete": 96,
@@ -502,7 +506,8 @@
    "heizung-nur-vermietete-zeit": 56,
    "heizung-ueberschneidung": 895,
    "hinweis-auszug-vor-einzug": 4,
-   "mietverhaeltnis-ohne-abrechnung": 2
+   "mietverhaeltnis-ohne-abrechnung": 2,
+   "vorschlag-tausch-getrennt": 22
   },
   "2": {
    "heizinfo-nur-abgerechnete": 44,
@@ -517,7 +522,8 @@
    "heizinfo-nur-abgerechnete": 4,
    "heizung-nur-vermietete-zeit": 692,
    "heizung-ueberschneidung": 2165,
-   "hinweis-auszug-vor-einzug": 3
+   "hinweis-auszug-vor-einzug": 3,
+   "vorschlag-tausch-getrennt": 2
   },
   "4": {
    "heizung-nur-vermietete-zeit": 988,
@@ -528,9 +534,10 @@
   "5": {
    "heizinfo-nur-abgerechnete": 54,
    "heizung-nur-vermietete-zeit": 235,
-   "heizung-ueberschneidung": 2702,
+   "heizung-ueberschneidung": 2690,
    "hinweis-auszug-vor-einzug": 2,
-   "vorschlag-nicht-verteilt": 1
+   "vorschlag-nicht-verteilt": 1,
+   "vorschlag-tausch-getrennt": 20
   },
   "6": {
    "heizung-nur-vermietete-zeit": 543,
@@ -541,9 +548,10 @@
   },
   "7": {
    "heizinfo-nur-abgerechnete": 4,
-   "heizung-nur-vermietete-zeit": 554,
+   "heizung-nur-vermietete-zeit": 548,
    "heizung-ueberschneidung": 2319,
-   "hinweis-auszug-vor-einzug": 4
+   "hinweis-auszug-vor-einzug": 4,
+   "vorschlag-tausch-getrennt": 14
   },
   "8": {
    "heizinfo-nur-abgerechnete": 4,
@@ -603,21 +611,24 @@
  },
  "nur nach Fläche verteilt, ferne Ablesung": {
   "1": {
-   "ablesungsfrage-nur-flaeche": 2593
+   "ablesungsfrage-nur-flaeche": 2593,
+   "vorschlag-tausch-getrennt": 2
   },
   "2": {
    "ablesungsfrage-nur-flaeche": 37,
    "vorschlag-gradtage": 18
   },
   "3": {
-   "ablesungsfrage-nur-flaeche": 3649
+   "ablesungsfrage-nur-flaeche": 3649,
+   "vorschlag-tausch-getrennt": 4
   },
   "4": {
    "ablesungsfrage-nur-flaeche": 38,
    "vorschlag-gradtage": 24
   },
   "5": {
-   "ablesungsfrage-nur-flaeche": 3446
+   "ablesungsfrage-nur-flaeche": 3446,
+   "vorschlag-tausch-getrennt": 2
   },
   "6": {
    "ablesungsfrage-nur-flaeche": 44,
@@ -625,7 +636,8 @@
    "vorschlag-nicht-verteilt": 1
   },
   "7": {
-   "ablesungsfrage-nur-flaeche": 3521
+   "ablesungsfrage-nur-flaeche": 3521,
+   "vorschlag-tausch-getrennt": 4
   },
   "8": {
    "ablesungsfrage-nur-flaeche": 32,

@@ -76,6 +76,14 @@ export function plantEndStock(): CompareStock {
   return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null })),
     costItems: stock.costItems.filter((c) => c.id !== 'heizung-neu').map((c) => (c.id === 'heizung' ? { ...c, period: periodKey('2025-01'), amountCents: 85100, serviceFrom: '2025-01-01', serviceTo: '2025-06-30' } : c)) } as unknown as CompareStock
 }
+// Tausch am 01.01.2026 in der Heizperiode Mai bis April, beide Anlagen getrennt abgerechnet: 860 € und 600 € (#1500).
+export function separateSwapStock(endsOn = '2025-12-31'): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
+  const own = { periodStartMonth: 5, separateSettlement: true, separateSpans: [{ from: '2025-05', until: null }] }
+  const heating = { ...stock.costItems.find((c) => c.id === 'heizung'), period: periodKey('2025-05'), serviceFrom: undefined, serviceTo: undefined }
+  return { ...stock, heatingPlants: stock.heatingPlants.flatMap((p) => [{ ...p, ...own, endsOn }, { ...p, ...own, id: 'hp2', endsOn: null, replacesPlantId: p.id }]),
+    costItems: [...stock.costItems.filter((c) => c.id !== 'heizung'), { ...heating, amountCents: 86000 }, { ...heating, id: 'heizung-neu', description: 'heizung-neu', amountCents: 60000, heatingPlantId: 'hp2' }] } as unknown as CompareStock
+}
 // Umgekehrt: Nur die neue hat Kosten (#1491).
 export function plantStartStock(): CompareStock {
   const stock = plantSwapStock() as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }
