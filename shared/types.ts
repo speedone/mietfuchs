@@ -6054,11 +6054,16 @@ export type BankSuggestion = {
 
 // Warum ein offener Umsatz keinen Vorschlag trägt (#769): der Umsatz nennt keine IBAN, die IBAN steht bei keinem
 // Mietverhältnis und keinem gemerkten Zahler, oder sie steht bei mehreren und der Betrag entscheidet nicht.
-export type BankNoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
+// `returned` (#1512): Der Ausgang ist laut Bank oder Zweck eine Rückgabe, das Mietverhältnis aber offen
+export type BankNoSuggestion = { reason: 'noIban'; returned?: true } | { reason: 'unknownIban'; returned?: true } | { reason: 'ambiguous'; tenancyIds: string[]; returned?: true }
   // #1119: Der Betrag wäre eine Miete, die ein anderes Programm führt.
   | { reason: 'rentElsewhere'; tenancyIds: string[] }
   // #1374: Der Umsatz könnte zu einem Mietverhältnis gehören, dessen Objekt sich nicht rechnen lässt (unlesbarer Einzug).
   | { reason: 'unreadableStart'; tenancyIds: string[] }
+  // #1512: Eine frühere Zahlung ging zurück (oder die eigene Überweisung kam zurück), aber keine erfasste Miete passt eindeutig.
+  // `rest`: Die Miete ist schon zurückgenommen, offen ist nur noch ein kleiner Rest, meist das Entgelt der Bank.
+  // `recordedRentOn`: Tag einer erfassten Miete über denselben Betrag; mit ihr wird die eigene Überweisung nicht verknüpft.
+  | { reason: 'returned'; tenancyIds: string[]; rest?: true; recordedRentOn?: string }
 
 export type BankLinkView = { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean; cents: number; tenancyId: string | null }
 

@@ -16,6 +16,7 @@
 // Verwendungszweck, ?30 BLZ/BIC, ?31 Konto/IBAN, ?32–?33 Name). Im Verwendungszweck stecken bei
 // SEPA-Zahlungen Kennungen wie EREF+, SVWZ+ und ABWA+.
 
+import { isReturnBookingText, isReturnGvc, isReturnSwiftKey } from './returns.ts'
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { checkIban } from '../../../shared/iban.ts'
 import {
@@ -126,6 +127,7 @@ function reference(s: string | undefined): string | null {
 }
 
 type Details86 = {
+  gvc: string // Geschäftsvorfallcode, leer ohne gegliedertes :86:
   bookingText: string | null
   purpose: string
   counterpartyName: string | null
@@ -181,7 +183,7 @@ function details86(raw: string | undefined, credit: boolean, tagIbanAllowed: boo
   // Gegliedert ist ein :86: nur, wenn auf den Geschäftsvorfallcode ein Trennzeichen und zwei
   // Ziffern folgen („166?00…“). „100 EUR Kaution …“ ist Freitext.
   const structured = /^(\d{3})([^\w\s])\d{2}/.exec(value)
-  const empty: Details86 = { bookingText: null, purpose: '', counterpartyName: null, counterpartyIban: null, endToEndId: null, ultimatePartyName: null }
+  const empty: Details86 = { gvc: '', bookingText: null, purpose: '', counterpartyName: null, counterpartyIban: null, endToEndId: null, ultimatePartyName: null }
   if (!structured) return { ...empty, purpose: squash(value) }
   const sep = structured[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // Ein Zeilenende direkt vor einem Unterfeld bleibt als LINE_END stehen, jedes andere fällt weg.
@@ -206,6 +208,7 @@ function details86(raw: string | undefined, credit: boolean, tagIbanAllowed: boo
   const name = squash(joinSubfields(parts([32, 33]), ''))
   const purpose = tags.SVWZ ?? (tags.found ? tags.rest : unglue(purposeRaw))
   return {
+    gvc: structured[1],
     bookingText: subText(0) ? squash(subText(0)) : null,
     purpose: squash(purpose),
     counterpartyName: name || null,
@@ -367,11 +370,12 @@ function readLine61(value: string, info: string | undefined, where: string, prob
   // Storno einer Lastschrift und erhöht es.
   const mark = m[3]
   const credit = mark === 'C' || mark === 'RD'
-  const reversal = mark.startsWith('R')
   const refs = m[7]
   const bankRef = refs.includes('//') ? reference(refs.slice(refs.indexOf('//') + 2)) : null
   // „IBAN+“ nur bei einer gewöhnlichen Gutschrift: Ein Storno (RC, RD) hat die Gegenseite der ursprünglichen Buchung.
   const d = details86(info, credit, mark === 'C', accountIban)
+  // Rückgabe (#1512): Storno-Kennzeichen, Buchungsschlüssel, Geschäftsvorfallcode oder Buchungstext, siehe returns.ts
+  const reversal = mark.startsWith('R') || isReturnSwiftKey(m[6]) || isReturnGvc(d.gvc) || isReturnBookingText(d.bookingText ?? '')
   const base = {
     bookingDate,
     amountCents: credit ? cents : -cents,

@@ -9,6 +9,7 @@
 // - Ein unlesbares Datum lehnt die Datei ab, denn dann ist offen, welchem Tag der Umsatz fehlte.
 // - Ein Saldo je Zeile gilt nur, wenn er von Zeile zu Zeile aufgeht. Er zeigt, ob zwei Dateien mitten am Tag aneinander anschließen
 //   (overlap.ts); ob das Konto lückenlos ist, sagt er nicht (coverage.ts), denn Tage ohne Umsatz nennt die Datei nicht.
+import { isReturnBookingText } from './returns.ts'
 import { BANK_TABLE_COLUMNS, type BankTableColumn, type BankTableDecisions, type BankTablePreview, type BankTableQuestion } from '../../../shared/bankTable.ts'
 import { checkIban, formatIban } from '../../../shared/iban.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -114,8 +115,6 @@ const PENDING_PURPOSE = /^(?:umsatz vorgemerkt|vorgemerkter umsatz|vorgemerkt)$/
 const NAMES_PENDING = /(?:^|[^a-z])(?:umsatz vorgemerkt|vorgemerkter umsatz)(?:$|[^a-z])/
 const FAILED = /^(?:storniert|abgelehnt|abgebrochen|fehlgeschlagen|declined|failed|cancell?ed|reverted)$/
 const BALANCE = /^(?:(?:anfangs|end|schluss|start|tages|zwischen)?saldo|(?:alter|neuer|letzter|aktueller)? ?(?:konto)?(?:saldo|stand)|summen?|gesamt(?:summe|betrag)?)(?: (?:am|vom|per|zum) .*)?:?$/
-const REVERSAL = /ruecklastschrift|rueckbuchung|rueckgabe|retoure|storno/
-const reversalIn = (text: string): boolean => REVERSAL.test(fold(text))
 // Manche Datei führt den Zweck mit den Kennungen aus MT940
 const purposeOf = (text: string): string => squash(/SVWZ\+(.*?)(?=(?:EREF|KREF|MREF|CRED|DEBT|COAM|OAMT|ABWA|ABWE|IBAN|BIC)\+|$)/s.exec(text)?.[1] ?? text)
 
@@ -489,7 +488,7 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
         return clipEntry({
           ...body, valueDate: e.valueDate, counterpartyName: squash(partyOf(e)) || null, ultimatePartyName: squash(cell(e.r, 'ultimate')) || null,
           bankReference: null, endToEndId: /^(?:|nonref|notprovided|not provided|none|n\/a)$/i.test(reference) ? null : reference,
-          reversal: reversalIn(bookingText), bookingDateEstimated: false, batch: null, fingerprint: fingerprintOf(body),
+          reversal: isReturnBookingText(bookingText), bookingDateEstimated: false, batch: null, fingerprint: fingerprintOf(body),
         })
       }),
     }

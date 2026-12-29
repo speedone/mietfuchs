@@ -1,6 +1,6 @@
 // Umsatzzeilen zweier Auszüge vergleichen (#1324): Kann eine Zeile hier derselbe Umsatz sein wie eine dort? Rein; was daraus
 // folgt, entscheidet overlap.ts.
-import { purposeKey, type BankEntry } from './statement.ts'
+import { fingerprintOf, purposeKey, type BankEntry } from './statement.ts'
 
 // Eine Zeile auf dem Konto. Eine Sammelbuchung ist eine, gleich ob als Summe oder in Posten genannt.
 export type Line = {
@@ -12,12 +12,22 @@ export type Line = {
   fingerprint: string | null // null bei einer Sammelbuchung in Posten
   parts: Line[]
   items: LineItem[] // was geschrieben wird, wenn die Zeile gilt; leer bei einer gespeicherten Zeile
+  former?: Former // eine Rückgabe der Datei: so stand sie bis 0.29.0 im Bestand (#1512)
+  early?: { reversal: boolean } // gespeichert mit der früheren Lesart (RETURN_PARTY_VERSION), und ob sie als Rückgabe galt
   place: string // wo sie steht, für die Rückfrage
 }
 export type LineItem = { e: BankEntry; key: string }
 
-type Booked = Pick<BankEntry, 'amountCents' | 'counterpartyName' | 'counterpartyIban' | 'purpose' | 'bankReference' | 'fingerprint'>
+// `guessed`: MT940 und CSV wissen nicht, welche Seite camt nahm. Es zählt nur, dass die Zeile keine IBAN hat und nicht als Rückgabe galt
+type Former = { name: string | null; iban: string | null; fingerprint: string | null; guessed: boolean }
+type Booked = Pick<BankEntry, 'bookingDate' | 'amountCents' | 'counterpartyName' | 'counterpartyIban' | 'purpose' | 'bankReference' | 'fingerprint'> & Partial<Pick<BankEntry, 'reversal' | 'formerParty'>>
 type Batch = { reference: string | null; totalCents: number }
+
+function formerOf(e: Booked): Former | null {
+  if (e.formerParty === undefined && (e.reversal !== true || e.counterpartyIban === null)) return null
+  const party = e.formerParty ?? { name: null, iban: null }
+  return { ...party, fingerprint: fingerprintOf({ ...e, counterpartyIban: party.iban }), guessed: e.formerParty === undefined }
+}
 
 export function linesOf<T>(list: readonly T[], place: string, read: (v: T) => { e: Booked; batch: Batch | null; item?: LineItem }): Line[] {
   const out: Line[] = []
@@ -26,6 +36,9 @@ export function linesOf<T>(list: readonly T[], place: string, read: (v: T) => { 
     const { e, batch, item } = read(v)
     const items = item ? [item] : []
     const single: Line = { cents: e.amountCents, name: e.counterpartyName, iban: e.counterpartyIban, purpose: e.purpose, reference: e.bankReference, fingerprint: e.fingerprint, parts: [], items, place }
+    // Nur eine Zeile der Datei hat zwei Lesarten: Was im Bestand steht, steht dort in einer
+    const former = item ? formerOf(e) : null
+    if (former) single.former = former
     if (!batch) {
       out.push(single)
       continue
@@ -59,10 +72,34 @@ const startsAlike = (a: string, b: string): boolean => a.startsWith(b) || b.star
 // Beide nennen eine Kennung der Bank, aber nicht dieselbe
 export const otherReference = (a: Line, b: Line): boolean => a.reference !== null && b.reference !== null && a.reference !== b.reference
 
+// Eine Rückgabe der Datei hat zwei Lesarten (#1512): die heutige und die, unter der 0.29.0 sie speicherte. Die frühere zählt nur
+// gegenüber Zeilen aus dieser Zeit. So vergleicht jede Regel hier beide auf einmal, und es bleibt bei der einen Paarung.
+const mayBeEarly = (f: Former, p: Line): boolean => p.early !== undefined && p.fingerprint !== null && (!f.guessed || (p.iban === null && !p.early.reversal))
+const asBefore = (l: Line, f: Former): Line => ({ ...l, name: f.name, iban: f.iban, fingerprint: f.fingerprint, former: undefined })
+// Wen eine geratene frühere Lesart nannte, sagt nur die gespeicherte Zeile
+const readAs = (l: Line, p: Line): Line | null => (l.former && mayBeEarly(l.former, p) ? asBefore(l, l.former.guessed ? { ...l.former, name: p.name } : l.former) : null)
+function inEitherReading(a: Line, b: Line, test: (a: Line, b: Line) => boolean): boolean {
+  if (test(a, b)) return true
+  const [before, other] = [readAs(a, b), readAs(b, a)]
+  return (before !== null && test(before, b)) || (other !== null && test(a, other))
+}
+
+// Gepaart über die frühere Lesart, ohne dass eine gleiche Kennung es belegt: Spricht der Zweck dagegen oder nur eine andere Kennung?
+export function doubtOfEarly(line: Line, stored: Line): 'purpose' | 'reference' | null {
+  if (line.reference !== null && line.reference === stored.reference) return null
+  if (line.parts.length > 0) {
+    const doubts = line.parts.length === stored.parts.length ? [...match(line.parts, stored.parts, 'format')].map(([a, b]) => doubtOfEarly(a, b)) : []
+    return doubts.find((d) => d === 'purpose') ?? doubts.find((d) => d !== null) ?? null
+  }
+  const { former } = line
+  if (former === undefined || !mayBeEarly(former, stored) || stored.fingerprint === line.fingerprint) return null
+  return stored.fingerprint !== former.fingerprint ? 'purpose' : otherReference(line, stored) ? 'reference' : null
+}
+
 // Fehlt eine Angabe auf einer Seite oder weicht nur der Text ab, können es dieselben sein. Ob sie es sind, zeigt der Saldo oder
 // sagt der Vermieter.
-function mayBeSame(a: Line, b: Line, how: Compare): boolean {
-  if (a.cents !== b.cents) return false
+const mayBeSame = (a: Line, b: Line, how: Compare): boolean => a.cents === b.cents && inEitherReading(a, b, (x, y) => mayBe(x, y, how))
+function mayBe(a: Line, b: Line, how: Compare): boolean {
   if (how === 'page' && otherReference(a, b)) return false
   if (a.parts.length > 0 && b.parts.length > 0) return a.parts.length === b.parts.length && match(a.parts, b.parts, how).size === a.parts.length
   if (a.parts.length > 0 || b.parts.length > 0) return true
@@ -71,7 +108,8 @@ function mayBeSame(a: Line, b: Line, how: Compare): boolean {
 }
 
 // Dieselbe Zeile, nicht nur vielleicht dieselbe. Dass ein Abruf die Kennung der Bank weglässt, trennt nicht.
-export function sameLine(a: Line, b: Line): boolean {
+export const sameLine = (a: Line, b: Line): boolean => inEitherReading(a, b, isLine)
+function isLine(a: Line, b: Line): boolean {
   if (otherReference(a, b)) return false
   if (a.parts.length > 0 || b.parts.length > 0) return a.parts.length === b.parts.length && a.parts.every((p) => b.parts.some((q) => sameLine(p, q)))
   const [x, y] = [purposeKey(a.name ?? ''), purposeKey(b.name ?? '')]
@@ -91,6 +129,10 @@ const EXACT: readonly ((l: Line) => string | null)[] = [
   (l) => (lookOf(l) === '' ? null : `${lookOf(l)}|${nameOf(l)}`),
   (l) => (lookOf(l) === '' ? null : lookOf(l)),
 ]
+// Danach die frühere Lesart der Datei gegen Zeilen aus dieser Zeit (#1512), wieder erst mit Namen
+const isEarly = (l: Line): boolean => l.early !== undefined || (l.parts.length > 0 && l.parts.every((p) => p.early !== undefined))
+const beforeOf = (l: Line): Line | null => (l.former ? asBefore(l, l.former) : l.parts.some((p) => p.former) ? { ...l, parts: l.parts.map((p) => (p.former ? asBefore(p, p.former) : p)) } : null)
+const EARLY: readonly ((l: Line) => string)[] = [(l) => `${lookOf(l)}|${nameOf(l)}`, lookOf]
 
 // Was außer `mayBeSame` für ein Paar spricht, das Stärkste zuerst. Nicht jeder Auszug nennt IBAN oder Namen: Sonst bliebe nicht die
 // Zeile übrig, die im anderen Auszug fehlt.
@@ -111,8 +153,9 @@ const traitsOf = (l: Line): Traits => ({ iban: l.iban, name: nameOf(l), purpose:
 // Meint beides dieselbe Zahlung, so wie der Vermieter sie auf seinem Konto zählt (#1449)? Im selben Format zählen Zahler und Text,
 // Schreibung und Satzzeichen ausgenommen; die IBAN nennt nicht jeder Abruf. Zwei Formate kürzen verschieden (`shortened`): Dann genügt
 // ein Teil des Textes. Miete und Garage desselben Mieters bleiben getrennt.
-export function samePayment(a: Line, b: Line, shortened: boolean): boolean {
-  if (!mayBeSame(a, b, 'format')) return false
+export const samePayment = (a: Line, b: Line, shortened: boolean): boolean => a.cents === b.cents && inEitherReading(a, b, (x, y) => isPayment(x, y, shortened))
+function isPayment(a: Line, b: Line, shortened: boolean): boolean {
+  if (!mayBe(a, b, 'format')) return false
   const [x, y] = [purposeKey(a.purpose), purposeKey(b.purpose)]
   if (shortened) return x === y || x === '' || y === '' || alike(x, y)
   return x === y && a.parts.length === b.parts.length && nameOf(a) === nameOf(b) && (a.iban === b.iban || nameOf(a) !== '')
@@ -126,11 +169,15 @@ export function match(lines: readonly Line[], pool: readonly Line[], how: Compar
   const pairs = new Map<Line, Line>()
   const used = new Set<Line>()
   const full = (): boolean => pairs.size === lines.length || pairs.size === pool.length
-  for (const keyOf of EXACT) {
+  const before = pool.some(isEarly) ? new Map(lines.map((l) => [l, beforeOf(l)])) : null
+  const passes = [...EXACT.map((keyOf) => ({ keyOf, poolKeyOf: keyOf })), ...(before === null ? [] : EARLY.map((look) => ({
+    keyOf: (l: Line) => { const was = before.get(l); return was ? look(was) : null }, poolKeyOf: (p: Line) => (isEarly(p) ? look(p) : null),
+  })))]
+  for (const { keyOf, poolKeyOf } of passes) {
     if (full()) return pairs
     const exact = new Map<string, Line[]>()
     for (const p of pool) {
-      const key = used.has(p) ? null : keyOf(p)
+      const key = used.has(p) ? null : poolKeyOf(p)
       if (key === null) continue
       const same = exact.get(key)
       if (same) same.push(p)
@@ -159,7 +206,8 @@ export function match(lines: readonly Line[], pool: readonly Line[], how: Compar
         if (pairs.has(l) || seated.has(l)) continue
         const found = (byCents.get(l.cents) ?? []).find((p) => {
           const [a, b] = [traits.get(l), traits.get(p)]
-          return !takenBy.has(p) && a && b && hint(a, b) && !otherReference(l, p) && mayBeSame(l, p, how)
+          const was = l.former && mayBeEarly(l.former, p) ? traitsOf(asBefore(l, l.former)) : null
+          return !takenBy.has(p) && a && b && (hint(a, b) || (was !== null && hint(was, b))) && !otherReference(l, p) && mayBeSame(l, p, how)
         })
         if (!found) continue
         takenBy.set(found, l)

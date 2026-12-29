@@ -4,6 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readMt940 } from '../src/bank/mt940.ts'
+import { readCamt } from '../src/bank/camt.ts'
+import { readBankTable } from '../src/bank/table.ts'
 import { fingerprintOf, type BankEntry, type BankReadResult, type BankStatement } from '../src/bank/statement.ts'
 import { addIsoDays, coverageOf, openPeriod, withBalancesOf } from '../src/bank/coverage.ts'
 import { importToken, MISSING_DAY_STATEMENT, planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
@@ -620,4 +622,620 @@ test('#1437 Invariante: jede Reihenfolge von CSV-Dateien und Auszügen ergibt di
   }
   if (process.env.INV_ROUNDS) console.log(seen)
   assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen))
+})
+
+// ---------- Bestand aus 0.29.0 (#1512) ----------
+// 0.29.0 las eine Rückgabe ohne `RvslInd` nicht als solche und nahm in camt die Seite ohne IBAN. So steht sie im Bestand.
+const RETURN_PARTIES = `<RltdPties><Dbtr><Nm>Erika Beispiel</Nm></Dbtr><DbtrAcct><Id><IBAN>${TENANT}</IBAN></Id></DbtrAcct><Cdtr><Nm>Vermieter</Nm></Cdtr></RltdPties>`
+const RETURN_CODE = '<BkTxCd><Prtry><Cd>NRTI+109++901</Cd></Prtry></BkTxCd>'
+const xmlOf = (kind: '052' | '053' | '054', to: string, entries: string, closing: string): BankReadResult => {
+  const [root, item] = kind === '053' ? ['BkToCstmrStmt', 'Stmt'] : kind === '052' ? ['BkToCstmrAcctRpt', 'Rpt'] : ['BkToCstmrDbtCdtNtfctn', 'Ntfctn']
+  const bal = (code: string, amount: string) => `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2025-06-01</Dt></Dt></Bal>`
+  return readCamt(`<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.${kind}.001.02"><${root}><${item}><Id>S</Id>${kind === '052' ? '<CreDtTm>2025-06-30T23:00:00</CreDtTm>' : ''}<FrToDt><FrDtTm>2025-06-01T00:00:00</FrDtTm><ToDtTm>${to}T00:00:00</ToDtTm></FrToDt>
+    <Acct><Id><IBAN>${OWN}</IBAN></Id></Acct>${kind === '053' ? bal('OPBD', '5000.00') + bal('CLBD', closing) : ''}${entries}</${item}></${root}></Document>`)
+}
+const camtEntry = (day: string, amount: string, ind: string, details: string, ref: string | null, code = '') => `<Ntry><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>${ind}</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${day}</Dt></BookgDt>
+  ${ref === null ? '' : `<AcctSvcrRef>${ref}</AcctSvcrRef>`}${code}<NtryDtls>${details}</NtryDtls></Ntry>`
+const camtRent = (day: string) => camtEntry(day, '850.00', 'CRDT', `<TxDtls>${RETURN_PARTIES}<RmtInf><Ustrd>Miete</Ustrd></RmtInf></TxDtls>`, null)
+const camtReturn = (ref: string | null) => camtEntry('2025-06-04', '850.00', 'DBIT', `<TxDtls>${RETURN_PARTIES}<RmtInf><Ustrd>Miete Juni</Ustrd></RmtInf></TxDtls>`, ref, RETURN_CODE)
+const by029 = (s: BankStock): BankStock => ({ ...s, imports: s.imports.map((i) => ({ ...i, fingerprintVersion: 1 })) })
+const from029 = (s: BankStock): BankStock => ({ ...by029(s), transactions: s.transactions.map((t) => {
+  if (t.amountCents > 0) return t
+  const old = { ...t, reversal: false, ...(t.counterpartyName === 'Erika Beispiel' && t.answerAs === null ? { counterpartyName: 'Vermieter', counterpartyIban: null } : {}) }
+  return { ...old, fingerprint: fingerprintOf(old) }
+}) })
+const nothingNew = (p: ImportPlan, at: string) => assert.deepEqual([p.writes.transactions, p.writes.days, p.writes.replaced, p.questions, p.findings.filter((f) => f.level !== 'warning' || /anders/.test(f.message))], [[], [], [], [], []], at)
+
+test('#1512 camt.053: eine in 0.29.0 gespeicherte Rückgabe ist bekannt, in derselben und in einer überlappenden Datei', () => {
+  for (const ref of ['RET1', null]) for (const kind of ['rental', 'mixed'] as const) {
+    const at = `${ref}, ${kind}`
+    const june = xmlOf('053', '2025-06-10', camtRent('2025-06-02') + camtReturn(ref), '5000.00')
+    const longer = xmlOf('053', '2025-06-30', camtRent('2025-06-02') + camtReturn(ref) + camtRent('2025-06-20'), '5850.00')
+    const empty = stock({ accounts: [account(kind)] })
+    const fresh = apply(empty, plan(june, empty))
+    // Auf dem Mischkonto galt sie ohne IBAN als privat und stand nur in der Tagessumme
+    const old = kind === 'rental' ? from029(fresh) : { ...fresh, transactions: fresh.transactions.filter((t) => t.amountCents > 0) }
+    assert.equal(old.transactions.length, kind === 'rental' ? 2 : 1, at)
+    for (const [name, s] of [['0.29.0', old], ['heute', fresh]] as const) {
+      nothingNew(plan(june, s), `${at}, ${name}, dieselbe Datei`)
+      nothingNew(plan(june, s, [], 'neu geladen'), `${at}, ${name}, neu geladen`)
+      const next = plan(longer, s, [], 'länger')
+      assert.deepEqual([next.writes.transactions.map((t) => [t.bookingDate, t.amountCents]), next.questions, next.findings], [[['2025-06-20', 85000]], [], []], `${at}, ${name}, überlappend`)
+    }
+  }
+})
+
+test('#1512 camt.053: zwei gleiche Rückgaben, eine davon aus 0.29.0: genau die andere kommt dazu', () => {
+  const both = xmlOf('053', '2025-06-10', camtReturn('RET1') + camtReturn('RET2'), '3300.00')
+  const empty = stock({ accounts: [account('rental')] })
+  const fresh = apply(empty, plan(both, empty))
+  const [first] = from029(fresh).transactions
+  assert.ok(first)
+  const half: BankStock = { ...fresh, transactions: [first], days: fresh.days.map((d) => ({ ...d, entryCount: 1, debitCents: 85000 })), imports: by029(fresh).imports.map((i) => ({ ...i, closingBalanceCents: 415000 })) }
+  const p = plan(both, half, [], 'zweite')
+  assert.deepEqual([p.writes.transactions.map((t) => [t.bankReference, t.counterpartyIban, t.reversal]), p.questions], [[['RET2', TENANT, true]], []])
+})
+
+test('#1512 camt.054: eine in 0.29.0 aufgeschlüsselte Sammelrückgabe ist bekannt, auch wenn der Tagesauszug danach die Posten nennt', () => {
+  const part = (cents: string, purpose: string) => `<TxDtls><AmtDtls><TxAmt><Amt Ccy="EUR">${cents}</Amt></TxAmt></AmtDtls>${RETURN_CODE}${RETURN_PARTIES}<RmtInf><Ustrd>${purpose}</Ustrd></RmtInf></TxDtls>`
+  const parts = `<Btch><NbOfTxs>2</NbOfTxs></Btch>${part('850.00', 'Miete Juni')}${part('90.00', 'Garage Juni')}`
+  const batch = (details: string) => camtEntry('2025-06-04', '940.00', 'DBIT', details, 'SAMMEL', RETURN_CODE)
+  const empty = stock({ accounts: [account('rental')] })
+  const sum = apply(empty, plan(xmlOf('053', '2025-06-10', batch('<Btch><NbOfTxs>2</NbOfTxs></Btch>'), '4060.00'), empty))
+  const detail = xmlOf('054', '2025-06-10', batch(parts), '')
+  const fresh = apply(sum, plan(detail, sum, [], 'detail'))
+  assert.equal(fresh.transactions.length, 2)
+  for (const s of [fresh, from029(fresh)]) {
+    nothingNew(plan(detail, s, [], 'detail'), '054 erneut')
+    nothingNew(plan(xmlOf('053', '2025-06-10', batch(parts), '4060.00'), s, [], 'mit Posten'), '053 mit Posten')
+  }
+})
+
+test('#1512 camt.052 und zerlegte Sammler: Bestand aus 0.29.0 bleibt bekannt, auch über Formate hinweg', () => {
+  const part = (cents: string, purpose: string) => `<TxDtls><AmtDtls><TxAmt><Amt Ccy="EUR">${cents}</Amt></TxAmt></AmtDtls>${RETURN_CODE}${RETURN_PARTIES}<RmtInf><Ustrd>${purpose}</Ustrd></RmtInf></TxDtls>`
+  const batch = camtEntry('2025-06-04', '940.00', 'DBIT', `<Btch><NbOfTxs>2</NbOfTxs></Btch>${part('850.00', 'Miete Juni')}${part('90.00', 'Garage Juni')}`, 'SAMMEL', RETURN_CODE)
+  for (const [name, entries, closing, longer] of [['einzeln', camtRent('2025-06-02') + camtReturn('R'), '5000.00', '5850.00'], ['Sammler', camtRent('2025-06-02') + batch, '4910.00', '5760.00']] as const) {
+    const day = xmlOf('052', '2025-06-10', entries, ''), month = xmlOf('053', '2025-06-10', entries, closing)
+    for (const [first, second] of [[day, month], [month, day], [day, day], [month, month]] as const) for (const kind of ['rental', 'mixed'] as const) {
+      const at = `${name}, ${first === day ? '052' : '053'} dann ${second === day ? '052' : '053'}, ${kind}`
+      const empty = stock({ accounts: [account(kind)] })
+      const fresh = apply(empty, plan(first, empty))
+      const old = kind === 'rental' ? from029(fresh) : { ...fresh, transactions: fresh.transactions.filter((t) => t.amountCents > 0) }
+      assert.ok(old.transactions.length >= 1, at)
+      nothingNew(plan(second, old, [], 'zweite'), at)
+      const next = plan(xmlOf('053', '2025-06-30', entries + camtRent('2025-06-20'), longer), old, [], 'länger')
+      assert.deepEqual([next.writes.transactions.map((t) => [t.bookingDate, t.amountCents]), next.questions, next.findings.filter((f) => /anders/.test(f.message))], [[['2025-06-20', 85000]], [], []], at)
+    }
+  }
+})
+
+test('#1512 MT940 und CSV: eine in 0.29.0 ohne Kennzeichen gespeicherte Rückgabe ist bekannt', () => {
+  const mt = readMt940([':20:X', `:25:${OWN}`, ':28C:1/1', ':60F:C250601EUR5000,00', ':61:2506040604D850,00NRTINONREF', `:86:109?00RUECKLASTSCHRIFT?20SVWZ+Miete Juni?31${TENANT}?32Erika Beispiel`, ':62F:C250610EUR4150,00'].join('\n'))
+  const table = readBankTable(Buffer.from(`Buchungstag;Valuta;Buchungstext;Verwendungszweck;Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;Betrag;Währung;Auftragskonto\n04.06.2025;04.06.2025;RÜCKLASTSCHRIFT;Miete Juni;Erika Beispiel;${TENANT};-850,00;EUR;${OWN}\n`),
+    { values: { 'complete:2025-06-04': 'yes', allCredits: 'yes' } }, { accounts: [], today: '2025-07-01' })
+  assert.ok('read' in table && table.read)
+  for (const [name, r] of [['MT940', mt], ['CSV', table.read]] as const) {
+    assert.equal(r.statements[0]?.entries[0]?.reversal, true, name)
+    const empty = stock({ accounts: [account('rental')] })
+    const fresh = apply(empty, plan(r, empty))
+    const old = { ...fresh, transactions: fresh.transactions.map((t) => ({ ...t, reversal: false })) }
+    assert.equal(old.transactions.length, 1, name)
+    nothingNew(plan(r, old), `${name}, dieselbe Datei`)
+    nothingNew(plan(r, old, [], 'neu geladen'), `${name}, neu geladen`)
+  }
+})
+
+test('#1512 Mischkonto: eine Rückgabe ohne bekannte IBAN nennt die Vorschau mit Tag, Betrag und Weg; gespeichert wird sie nicht', () => {
+  const day = (over: Partial<BankEntry>) => plan(read(statement([entry('2025-06-04', -85000, { counterpartyIban: null, ...over })])), stock())
+  for (const over of [{ reversal: true }, { purpose: 'Ruecklastschrift Miete Juni' }, { reversal: true, counterpartyIban: STRANGER }]) {
+    const p = day(over)
+    assert.deepEqual(p.writes.transactions, [])
+    assert.deepEqual(p.findings.map((f) => [f.level, /^Am 04\.06\.2025 ging eine Zahlung über 850,00 € zurück;.*als Zahlung der Art „Miete“ mit Minus\.$/.test(f.message)]), [['warning', true]])
+  }
+  assert.deepEqual(day({ purpose: 'Einkauf' }).findings, [])
+  const own = plan(read(statement([entry('2025-06-04', -85000, { reversal: true, counterpartyIban: STRANGER })])), stock({ ownIbans: [STRANGER] }))
+  assert.deepEqual(own.findings, [], 'eigenes Konto')
+  assert.deepEqual(day({ reversal: true, counterpartyIban: TENANT }).findings, [])
+})
+
+// ---------- Rückgabe neben gleich hohem Privaten (#1512) ----------
+// Mit `Math.imul`: Ein Produkt über 2^53 verlöre Stellen, und die Folge wiederholte sich nach wenigen hundert Runden
+const randomOf = (seed: number) => (n: number): number => {
+  seed = (seed + 0x6D2B79F5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
+}
+type Event = { kind: 'rent' | 'return' | 'shop'; day: string; cents: number; who?: 1 | 2; ref?: string | null; purpose?: string; card?: boolean } // `card`: Kartenzahlung, der Laden steht ohne IBAN da
+const SECOND_TENANT = 'DE44500105175407324931'
+const eventXml = (own: 'full' | 'name' | 'none') => (e: Event): string => {
+  const party = (role: 'Dbtr' | 'Cdtr', name: string | null, iban: string | null) => `<${role}>${name ? `<Nm>${name}</Nm>` : ''}</${role}>${iban ? `<${role}Acct><Id><IBAN>${iban}</IBAN></Id></${role}Acct>` : ''}`
+  const [name, iban] = e.kind === 'shop' ? ['Laden', e.card ? null : STRANGER] : e.who === 2 ? ['Max Muster', SECOND_TENANT] : ['Erika Beispiel', TENANT]
+  const me = [own === 'none' ? null : 'Vermieter', own === 'full' ? OWN : null] as const
+  const parties = e.kind === 'shop' ? party('Dbtr', ...me) + party('Cdtr', name, iban) : party('Dbtr', name, iban) + party('Cdtr', ...me)
+  return camtEntry(e.day, (e.cents / 100).toFixed(2), e.kind === 'rent' ? 'CRDT' : 'DBIT', `<TxDtls><RltdPties>${parties}</RltdPties><RmtInf><Ustrd>${e.purpose ?? (e.kind === 'shop' ? 'Einkauf' : 'Miete')}</Ustrd></RmtInf></TxDtls>`, e.ref ?? null, e.kind === 'return' ? RETURN_CODE : '')
+}
+const eventFile = (kind: '052' | '053', to: string, own: 'full' | 'name' | 'none', events: readonly Event[]) =>
+  xmlOf(kind, to, events.map(eventXml(own)).join(''), ((500000 + events.reduce((a, e) => a + (e.kind === 'rent' ? e.cents : -e.cents), 0)) / 100).toFixed(2))
+const bothTenants = (kind: 'mixed' | 'rental') => stock({ accounts: [account(kind)], tenancyIbans: [{ tenancyId: 't1', iban: TENANT }, { tenancyId: 't2', iban: SECOND_TENANT }] })
+const RENT: Event = { kind: 'rent', day: '2025-06-02', cents: 85000, ref: 'M' }
+const SHOP: Event = { kind: 'shop', day: '2025-06-04', cents: 85000, ref: 'A' }
+const BACK: Event = { kind: 'return', day: '2025-06-04', cents: 85000, ref: 'B' }
+
+test('#1512 Mischkonto: Die Rückgabe neben einem gleich hohen Einkauf wird gespeichert, gleich in welcher Reihenfolge', () => {
+  for (const own of ['full', 'name', 'none'] as const) for (const later of [[RENT, BACK, SHOP], [RENT, SHOP, BACK]]) {
+    const at = `${own}, ${later.map((e) => e.kind).join()}`
+    const empty = bothTenants('mixed')
+    const first = apply(empty, plan(eventFile('053', '2025-06-04', own, [RENT, SHOP]), empty))
+    const p = plan(eventFile('053', '2025-06-30', own, later), first, [], 'zwei')
+    assert.deepEqual([p.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban, t.reversal]), p.questions], [[[-85000, TENANT, true]], []], at)
+    // Nach dem Tagesbericht wird gefragt; die Rückfrage nennt den Mieter, und „kommt dazu“ speichert
+    const report = apply(empty, plan(eventFile('052', '2025-06-04', own, [RENT, SHOP]), empty))
+    const month = eventFile('053', '2025-06-30', own, later)
+    const asks = plan(month, report, [], 'zwei')
+    const lines = asks.questions.flatMap((q) => (q.type === 'line' ? [q] : []))
+    for (const q of lines) assert.deepEqual([q.counterpartyName, q.counterpartyIban], ['Erika Beispiel', TENANT], at)
+    const done = plan(month, report, lines.map((q) => ({ type: 'line', key: q.key, separate: true })), 'zwei')
+    assert.deepEqual([done.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban]), done.questions], [[[-85000, TENANT]], []], at)
+  }
+})
+
+test('#1512: Neben einer anderen Zahlung des Mieters oder einem gleich hohen Ausgang bleibt die Rückgabe aus 0.29.0 bekannt', () => {
+  const others: Record<string, Event> = { miete: { ...RENT, day: BACK.day, cents: 120000 }, betrag: { ...BACK, cents: 9000, ref: 'C' }, einkauf: SHOP }
+  for (const [name, other] of Object.entries(others)) for (const ref of ['B', null]) for (const kind of ['mixed', 'rental'] as const) {
+    const events = [{ ...other, ref: ref && other.ref }, { ...BACK, ref }]
+    const empty = bothTenants(kind)
+    const fresh = apply(empty, plan(eventFile('053', '2025-06-10', 'name', events), empty))
+    // Die andere Zahlung des Mieters steht schon mit der heutigen Gegenseite da
+    const old = { ...by029(fresh), transactions: fresh.transactions.flatMap((t) => (t.amountCents !== -85000 || t.counterpartyIban === STRANGER ? [t] : kind === 'mixed' ? [] : from029({ ...fresh, transactions: [t] }).transactions)) }
+    for (const format of ['053', '052'] as const) nothingNew(plan(eventFile(format, '2025-06-10', 'name', events), old, [], 'zwei'), `${name}, ${ref}, ${kind}, ${format}`)
+  }
+})
+
+test('#1512: An einem neuen Tag gilt gleich die heutige Gegenseite, auch neben einem MT940-Auszug in derselben Datei', () => {
+  const mt = readMt940([':20:X', `:25:${OWN}`, ':28C:1/1', ':60F:C250601EUR5000,00', ':61:2506040604D850,00NRTINONREF', `:86:109?00RUECKLASTSCHRIFT?20SVWZ+Miete?31${TENANT}?32Erika Beispiel`, ':62F:C250610EUR4150,00'].join('\n'))
+  const camt = eventFile('053', '2025-06-10', 'name', [{ ...BACK, ref: null }])
+  for (const kind of ['mixed', 'rental'] as const) {
+    const p = plan({ ...camt, statements: [...camt.statements, ...mt.statements] }, bothTenants(kind))
+    assert.deepEqual([p.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban]), p.questions], [[[-85000, TENANT]], []], kind)
+  }
+})
+
+// Die Datei so gelesen wie in 0.29.0: Gegenseite, Kennzeichen und Fingerabdruck von damals
+const readBy029 = (r: BankReadResult): BankReadResult => ({ ...r, statements: r.statements.map((s) => ({ ...s, entries: s.entries.map((e) => {
+  if (!e.formerParty) return e
+  const { formerParty, ...rest } = e
+  const old = { ...rest, reversal: false, counterpartyName: formerParty.name, counterpartyIban: formerParty.iban }
+  return { ...old, fingerprint: fingerprintOf(old) }
+}) })) })
+
+test('#1512: Kommt zu Rückgaben aus 0.29.0 eine gleiche dazu, fragt die Vorschau nur nach denen, die offen sind', () => {
+  const asked = (kind: 'mixed' | 'rental', first: BankReadResult, second: BankReadResult) => {
+    const empty = bothTenants(kind)
+    const p = plan(second, by029(apply(empty, plan(readBy029(first), empty))), [], 'zwei')
+    return [p.writes.transactions.map((t) => t.amountCents), p.questions.map((q) => (q.type === 'line' ? [q.purpose, q.count] : q.type))]
+  }
+  // Mischkonto: Die alte steht nur in der Tagessumme. Welche von beiden sie ist, weiß niemand, gefragt wird nach beiden
+  assert.deepEqual(asked('mixed', eventFile('052', '2025-06-04', 'name', [BACK]), eventFile('052', '2025-06-10', 'name', [BACK, { ...BACK, ref: 'C' }])), [[], [['Miete', 2]]])
+  // Ohne Namen und Kennung der Bank trennt nur der Fingerabdruck die Miete von der Garage
+  const [flat, garage] = [{ ...BACK, cents: 9000, ref: null }, { ...BACK, cents: 9000, ref: null, purpose: 'Garage' }]
+  const short = eventFile('053', '2025-06-10', 'none', [garage, flat])
+  const unbalanced = { ...short, statements: short.statements.map((s) => ({ ...s, openingBalanceCents: null, closingBalanceCents: null })) }
+  assert.deepEqual(asked('rental', unbalanced, eventFile('053', '2025-06-10', 'none', [garage, garage, flat])), [[-9000], [['Garage', 1], ['Miete', 1]]])
+})
+
+test('#1512: Zu einer Rückgabe aus 0.29.0 kommt eine gleiche dazu: Auch beim dritten Einlesen stehen genau zwei da', () => {
+  for (const own of ['name', 'none'] as const) for (const refs of [['B', 'C'], [null, null]] as const) for (const purposes of [['Miete', 'Miete'], ['Miete Mai', 'Miete Juni']] as const) {
+    const [first, second] = [{ ...BACK, ref: refs[0], purpose: purposes[0] }, { ...BACK, ref: refs[1], purpose: purposes[1] }]
+    const empty = bothTenants('rental')
+    let s = by029(apply(empty, plan(readBy029(eventFile('053', '2025-06-04', own, [first])), empty)))
+    for (const [sha, to, events] of [['zwei', '2025-06-10', [first, second]], ['drei', '2025-06-10', [second, first]], ['vier', '2025-06-30', [first, second, { ...RENT, day: '2025-06-20' }]]] as const) {
+      const p = plan(eventFile('053', to, own, events), s, [], sha)
+      s = apply(s, p)
+      assert.deepEqual([s.transactions.filter((t) => t.amountCents < 0).length, p.questions], [2, []], `${own}, ${refs.join()}, ${purposes.join()}, ${sha}`)
+    }
+  }
+})
+
+test('#1512: Eine Rückgabe neben der eines anderen Mieters oder einem gleich hohen Einkauf fällt im Tagesbericht nicht still weg', () => {
+  for (const other of [{ ...BACK, who: 2 as const, ref: 'A' }, SHOP]) for (const ref of ['B', null]) for (const first of ['053', '052'] as const) {
+    const empty = bothTenants('rental')
+    const s = apply(empty, plan(eventFile(first, '2025-06-04', 'none', [{ ...other, ref: ref && 'A' }]), empty))
+    const p = plan(eventFile('052', '2025-06-10', 'none', [{ ...BACK, ref }]), s, [], 'zwei')
+    assert.deepEqual([p.writes.transactions, p.questions.map((q) => (q.type === 'line' ? [q.counterpartyName, q.count] : q.type))], [[], [['Erika Beispiel', 1]]], `${other.kind}, ${ref}, ${first}`)
+  }
+  // Aus 0.29.0 fehlt der Mieter: Sprechen Kennung oder Zweck gegen dieselbe Rückgabe, wird gefragt
+  const empty = bothTenants('rental')
+  for (const first of ['053', '052'] as const) {
+    const old = by029(apply(empty, plan(readBy029(eventFile(first, '2025-06-04', 'name', [{ ...BACK, who: 2, ref: 'A' }])), empty)))
+    for (const next of [BACK, { ...BACK, ref: null, purpose: 'Garage' }]) assert.equal(plan(eventFile('052', '2025-06-10', 'name', [next]), old, [], 'zwei').questions.length, 1, `${first}, ${next.purpose}`)
+    // Belegt der Saldo den Tag, ist sie es, auch mit einer neu vergebenen Kennung
+    nothingNew(plan(eventFile('053', '2025-06-10', 'name', [{ ...BACK, who: 2 }]), old, [], 'zwei'), first)
+  }
+})
+
+test('#1512: Der Umsatz aus 0.29.0 bekommt den Mieter der Zeile, die am besten passt, und keine, die schon mit dem Mieter dasteht', () => {
+  const [erika, max] = [{ ...BACK, ref: 'B' }, { ...BACK, who: 2 as const, ref: 'C' }]
+  const empty = bothTenants('rental')
+  const oldThen = (old: Event, now: Event): BankStock => {
+    const s = by029(apply(empty, plan(readBy029(eventFile('052', '2025-06-04', 'name', [old])), empty)))
+    const p = plan(eventFile('052', '2025-06-04', 'name', [now]), empty, [], 'neu')
+    return { ...s, imports: [...s.imports, ...p.writes.imports], days: [...s.days, ...p.writes.days], transactions: [...s.transactions, ...p.writes.transactions] }
+  }
+  // Ohne Kennung: Erika steht schon da, also ist die alte die von Max
+  for (const [old, now] of [[max, erika], [erika, max]] as const) for (const list of [[erika, max], [max, erika]]) {
+    const bare = (e: Event) => ({ ...e, ref: null })
+    const p = plan(eventFile('053', '2025-06-10', 'name', list.map(bare)), oldThen(bare(old), bare(now)), [], 'zwei')
+    assert.deepEqual([p.writes.transactions, p.questions], [[], []], `${old.who}, ${list[0]?.who}`)
+  }
+  // Dieselbe Kennung geht dem Umsatz vor, der den Mieter schon nennt
+  const again = plan(eventFile('052', '2025-06-04', 'name', [erika]), oldThen(erika, { ...erika, ref: 'D' }), [], 'zwei')
+  assert.deepEqual([again.writes.transactions, again.questions], [[], []])
+  // Zwei Auszüge in einer Datei: Der mit derselben Kennung sagt, wessen Rückgabe es ist
+  const s = by029(apply(empty, plan(readBy029(eventFile('053', '2025-06-04', 'name', [erika])), empty)))
+  const [one, two] = [eventFile('053', '2025-06-10', 'name', [erika]), eventFile('052', '2025-06-04', 'name', [max])]
+  for (const statements of [[...one.statements, ...two.statements], [...two.statements, ...one.statements]]) {
+    const p = plan({ ...one, statements }, s, [], 'zwei')
+    assert.deepEqual([...p.writes.transactions, ...p.questions].map((x) => ('counterpartyName' in x ? x.counterpartyName : null)), ['Max Muster'])
+  }
+})
+
+// Auf dem Mischkonto stehen ein Einkauf und eine Rückgabe aus 0.29.0 nur in der Tagessumme. Eine gleich hohe Rückgabe am selben
+// Tag gilt in einem Auszug ohne belegten Saldo deshalb als darin enthalten; ob es dieselbe ist, sagt der Bestand nicht. Nennt die Bank gar niemanden, gilt das
+// auch auf dem Mietkonto für jeden gleich hohen Ausgang, bis der Kontoauszug beide zeigt.
+const twinOfHidden = (all: readonly Item[], early: readonly Item[]): boolean => all.some((x) => {
+  const wasEarly = early.some((h) => h === x || (h.kind === 'batch' && x.kind === 'batch' && h.parts === x.parts))
+  return x.kind !== 'rent' && !wasEarly && early.some((h) => h.kind !== 'rent' && h.day === x.day && totalOf(h) === totalOf(x))
+})
+
+test('#1512 Invariante: Nennt die Bank die Seite des Vermieters nicht ganz, steht nie mehr da und fehlt nie still mehr als bei einer, die beide nennt', () => {
+  const rnd = randomOf(Number(process.env.INV_SEED ?? 11))
+  const pick = <T>(list: readonly T[]): T => list[rnd(list.length)] ?? assert.fail()
+  const countOf = (list: readonly (readonly [string, number])[]) => { const out = new Map<string, number>(); for (const [d, c] of list) out.set(`${d}|${c}`, (out.get(`${d}|${c}`) ?? 0) + 1); return out }
+  const over = (a: Map<string, number>, b: Map<string, number>) => [...a].some(([k, n]) => n > (b.get(k) ?? 0))
+  const seen = { old: 0, rest: 0, asked: 0 }
+  for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 500); round++) {
+    const [refs, before029, kind, rest] = [rnd(2) === 0, rnd(2) === 0, pick(['mixed', 'rental'] as const), rnd(3) === 0]
+    const all = Array.from({ length: 1 + rnd(5) }, (_, n): Event => ({ kind: pick(['rent', 'return', 'return', 'shop'] as const), day: pick(['2025-06-03', '2025-06-04']), cents: pick([85000, 85000, 9000]), who: pick([1, 1, 2] as const), ref: refs ? `R${n}` : null, purpose: pick(['Miete', 'Miete Juni']) }))
+      .map((e) => (e.kind === 'shop' ? { ...e, purpose: 'Einkauf' } : e)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+    const cut = pick(['2025-06-03', '2025-06-04'])
+    const kept = all.filter((e) => e.day < cut || (e.day === cut && rnd(2) === 0))
+    if (kept.length === 0) continue
+    const [format, later] = [pick(['053', '052'] as const), rest ? '052' : pick(['053', '052'] as const)]
+    const shown = (list: readonly Event[]) => list.filter((e) => kind === 'rental' || e.kind !== 'shop').map((e) => [e.day, e.kind === 'rent' ? e.cents : -e.cents] as const)
+    const run = (own: 'full' | 'name' | 'none') => {
+      const empty = bothTenants(kind)
+      const first = eventFile(format, cut, own, kept)
+      let s = apply(empty, plan(before029 ? readBy029(first) : first, empty))
+      if (before029) s = by029(s)
+      let silent = false
+      const second = rest ? all.filter((e) => !kept.includes(e)) : all
+      for (const [sha, r] of [['zwei', eventFile(later, '2025-06-10', own, second)], ['drei', eventFile(later, '2025-06-10', own, second)], ['vier', eventFile('053', '2025-06-30', own, all)]] as const) {
+        const p = plan(r, s, [], sha)
+        s = apply(s, p)
+        if (p.questions.length > 0) seen.asked++
+        // Auf dem Mischkonto stand eine Rückgabe aus 0.29.0 nie einzeln da
+        const expected = shown(all.filter((e) => !(before029 && kind === 'mixed' && e.kind === 'return' && kept.includes(e))))
+        silent ||= p.questions.length === 0 && p.findings.length === 0 && over(countOf(expected), countOf(s.transactions.map((t) => [t.bookingDate, t.amountCents])))
+      }
+      return { silent, tooMany: over(countOf(s.transactions.map((t) => [t.bookingDate, t.amountCents])), countOf(shown(all))) }
+    }
+    const own = pick(['name', 'none'] as const)
+    const [bare, full] = [run(own), run('full')]
+    if (before029) seen.old++
+    if (rest) seen.rest++
+    const at = JSON.stringify({ round, before029, kind, rest, format, later, cut, kept: kept.map((e) => all.indexOf(e)), all })
+    assert.ok(!bare.tooMany || full.tooMany, `zu viel: ${at}`)
+    // In 0.29.0 fehlte der Mieter: Dieselbe Rückgabe zweier Mieter ist dort nicht zu unterscheiden
+    if (!(before029 && (kind === 'mixed' || own === 'none') && twinOfHidden(all, kept)) && !(before029 && new Set(all.filter((e) => e.kind === 'return').map((e) => e.who)).size > 1)) assert.ok(!bare.silent || full.silent, `still weniger: ${at}`)
+  }
+  assert.ok(Object.values(seen).every((n) => n > 50), JSON.stringify(seen))
+})
+
+// Sammler, MT940 und CSV zu denselben Umsätzen. `sumOnly`: Die Bank nennt vom Sammler nur die Summe, wie MT940 und CSV immer.
+type Part = { cents: number; who: 1 | 2; purpose?: string }
+type Item = Event | { kind: 'batch'; day: string; ref?: string | null; parts: readonly Part[]; sumOnly?: boolean }
+type Source = '052' | '053' | 'MT940' | 'CSV'
+const isCamt = (source: Source | undefined): boolean => source === '052' || source === '053'
+const totalOf = (x: Item): number => (x.kind === 'batch' ? -x.parts.reduce((a, q) => a + q.cents, 0) : x.kind === 'rent' ? x.cents : -x.cents)
+const PEOPLE = { 1: ['Erika Beispiel', TENANT], 2: ['Max Muster', SECOND_TENANT] } as const
+const itemXml = (own: 'full' | 'name' | 'none') => (x: Item): string => {
+  if (x.kind !== 'batch') return eventXml(own)(x)
+  const inside = x.parts.map((q) => {
+    const xml = eventXml(own)({ kind: 'return', day: x.day, ...q })
+    return (/<TxDtls>.*<\/TxDtls>/s.exec(xml)?.[0] ?? assert.fail()).replace('<TxDtls>', `<TxDtls><AmtDtls><TxAmt><Amt Ccy="EUR">${(q.cents / 100).toFixed(2)}</Amt></TxAmt></AmtDtls>${RETURN_CODE}`)
+  })
+  return camtEntry(x.day, (-totalOf(x) / 100).toFixed(2), 'DBIT', `<Btch><NbOfTxs>${x.parts.length}</NbOfTxs></Btch>${x.sumOnly ? '' : inside.join('')}`, x.ref ?? null, RETURN_CODE)
+}
+const itemFile = (source: Source, to: string, own: 'full' | 'name' | 'none', items: readonly Item[]): BankReadResult => {
+  const closing = 500000 + items.reduce((a, x) => a + totalOf(x), 0)
+  if (source === '052' || source === '053') return xmlOf(source, to, items.map(itemXml(own)).join(''), (closing / 100).toFixed(2))
+  const comma = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
+  const partyOf = (x: Item) => (x.kind === 'batch' ? ['', ''] as const : x.kind === 'shop' ? ['Laden', x.card ? '' : STRANGER] as const : PEOPLE[x.who ?? 1])
+  const purposeOf = (x: Item) => (x.kind === 'batch' ? '' : x.purpose ?? (x.kind === 'shop' ? 'Einkauf' : 'Miete'))
+  if (source === 'MT940') return readMt940([':20:X', `:25:${OWN}`, ':28C:1/1', ':60F:C250601EUR5000,00', ...items.flatMap((x) => {
+    const [name, iban] = partyOf(x), day = x.day.slice(2).replaceAll('-', '')
+    const [key, text] = x.kind === 'rent' ? ['NTRF', '166?00GUTSCHRIFT'] : x.kind === 'shop' ? ['NTRF', '116?00UEBERWEISUNG'] : ['NRTI', '109?00RUECKLASTSCHRIFT']
+    return [`:61:${day}${day.slice(2)}${totalOf(x) > 0 ? 'C' : 'D'}${comma(Math.abs(totalOf(x)))}${key}${x.ref ?? 'NONREF'}`, `:86:${text}?20SVWZ+${purposeOf(x)}${iban ? `?31${iban}` : ''}${name ? `?32${name}` : ''}`]
+  }), `:62F:C${to.slice(2).replaceAll('-', '')}EUR${comma(closing)}`].join('\n'))
+  const german = (d: string) => d.split('-').reverse().join('.')
+  const table = readBankTable(Buffer.from(`Buchungstag;Valuta;Buchungstext;Verwendungszweck;Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;Betrag;Währung;Auftragskonto\n${items.map((x) =>
+    [german(x.day), german(x.day), x.kind === 'rent' ? 'GUTSCHRIFT' : x.kind === 'shop' ? 'UEBERWEISUNG' : 'RÜCKLASTSCHRIFT', purposeOf(x), ...partyOf(x), comma(totalOf(x)), 'EUR', OWN].join(';')).join('\n')}\n`),
+  { values: { allCredits: 'yes', ...Object.fromEntries(items.map((x) => [`complete:${x.day}`, 'yes'])) } }, { accounts: [], today: '2025-07-01' })
+  assert.ok('read' in table && table.read)
+  return table.read
+}
+const BATCH: Item = { kind: 'batch', day: '2025-06-04', parts: [{ cents: 85000, who: 1 }, { cents: 9000, who: 2 }] }
+const amountsOf = (s: BankStock) => s.transactions.map((t) => t.amountCents).sort((a, b) => a - b)
+
+test('#1512: Ein Sammler aus 0.29.0 und eine gleich hohe einzelne Rückgabe bleiben auseinander, beim erneuten Einlesen kommt nichts dazu', () => {
+  const single = { kind: 'return', day: '2025-06-04', cents: 85000, who: 2 } as const
+  for (const own of ['name', 'none', 'full'] as const) for (const source of ['053', '052'] as const) for (const items of [[BATCH, single], [single, BATCH], [BATCH, { ...single, who: 1 }]] satisfies Item[][]) {
+    const empty = bothTenants('rental')
+    const file = itemFile(source, '2025-06-10', own, items)
+    const s = by029(apply(empty, plan(readBy029(file), empty)))
+    assert.equal(s.transactions.length, 3)
+    const p = plan(file, s, [], 'neu geladen')
+    assert.deepEqual([p.writes.transactions, p.questions], [[], []], `${own}, ${source}, ${items[0]?.kind}`)
+  }
+})
+
+test('#1512: Steht vom Sammler nur die Summe da, wird eine einzelne Rückgabe daneben nicht aus seinen Posten noch einmal gespeichert', () => {
+  for (const own of ['name', 'none', 'full'] as const) for (const cents of [9000, 85000]) for (const first of ['052', '053'] as const) for (const source of ['052', '053'] as const) {
+    const items: Item[] = [BATCH, { kind: 'return', day: '2025-06-04', cents, who: 1 }]
+    const empty = bothTenants('rental')
+    const s = by029(apply(empty, plan(readBy029(itemFile(first, '2025-06-10', own, items.map((x) => ({ ...x, sumOnly: true })))), empty)))
+    const p = plan(itemFile(source, '2025-06-10', own, items), s, [], 'mit Posten')
+    const total = (list: BankStock) => amountsOf(list).reduce((a, c) => a + c, 0)
+    assert.equal(total(apply(s, p)), total(s), `${own}, ${cents}, ${first} dann ${source}`)
+  }
+})
+
+test('#1512: Eine Rückgabe aus 0.29.0 ist auch in MT940 und CSV bekannt, beim zweiten wie beim dritten Einlesen', () => {
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1 }
+  const shop: Item = { kind: 'shop', day: '2025-06-04', cents: 9000 }
+  for (const own of ['name', 'none', 'full'] as const) for (const source of ['MT940', 'CSV'] as const) {
+    const empty = bothTenants('rental')
+    let s = by029(apply(empty, plan(readBy029(itemFile('052', '2025-06-04', own, [back])), empty)))
+    const file = itemFile(source, '2025-06-10', own, [back, shop])
+    const first = plan(file, s, [], 'zwei')
+    s = apply(s, plan(file, s, first.questions.flatMap((q): ImportDecision[] => (q.type === 'line' ? [{ type: 'line', key: q.key, separate: q.counterpartyName === 'Laden' }] : [])), 'zwei'))
+    assert.deepEqual(amountsOf(s), [-85000, -9000], `${own}, ${source}, zweites`)
+    const again = plan(file, s, [], 'drei')
+    assert.deepEqual([again.writes.transactions, again.questions], [[], []], `${own}, ${source}, drittes`)
+  }
+})
+
+test('#1512: Die Rückfrage nennt den gespeicherten Umsatz, wie er im Bestand steht', () => {
+  const empty = bothTenants('rental')
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1 }
+  const s = by029(apply(empty, plan(readBy029(itemFile('052', '2025-06-04', 'name', [back])), empty)))
+  const p = plan(itemFile('052', '2025-06-10', 'name', [{ ...back, purpose: 'Miete Juni' }]), s, [], 'zwei')
+  assert.deepEqual(p.questions.map((q) => (q.type === 'line' ? [q.counterpartyName, q.other?.counterpartyName, q.other?.counterpartyIban] : q.type)), [['Erika Beispiel', 'Vermieter', null]])
+})
+
+test('#1512: Eine Kartenzahlung ohne IBAN und eine gleich hohe Rückgabe werden nicht verwechselt', () => {
+  const card: Item = { kind: 'shop', day: '2025-06-04', cents: 85000, card: true }
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1 }
+  const empty = bothTenants('rental')
+  const olds: readonly Item[] = [card, back]
+  const orders: readonly (readonly Item[])[] = [[card, back], [back, card]]
+  const missing = (own: 'full' | 'name' | 'none', source: Source, to: string, old: Item, items: readonly Item[]): (string | null)[] => {
+    const s = by029(apply(empty, plan(readBy029(itemFile('053', to, own, [old])), empty)))
+    const p = plan(itemFile(source, '2025-06-10', own, items), s, [], 'zwei')
+    return [...p.writes.transactions, ...p.questions.flatMap((q) => (q.type === 'line' ? [q] : []))].map((x) => x.counterpartyName).sort()
+  }
+  for (const own of ['name', 'none', 'full'] as const) for (const source of ['053', 'MT940', 'CSV'] as const) for (const old of olds) for (const items of orders) {
+    const at = `${own}, ${source}, ${old.kind}, ${items[0]?.kind}`
+    assert.deepEqual(missing(own, source, '2025-06-04', old, items), [old === card ? 'Erika Beispiel' : 'Laden'], at)
+    // Zeigte schon der frühere Auszug den ganzen Tag, gilt, was bei einer Bank gilt, die beide Seiten nennt
+    assert.deepEqual(missing(own, source, '2025-06-10', old, items), missing('full', source, '2025-06-10', old, items), `ganzer Tag, ${at}`)
+  }
+  // Nennt die Bank niemanden, gehört die gespeicherte Zeile zur Rückgabe: Gefragt wird nach ihr, der Einkauf ist neu
+  const s = by029(apply(empty, plan(readBy029(itemFile('053', '2025-06-10', 'none', [back])), empty)))
+  for (const items of orders) {
+    const p = plan(itemFile('053', '2025-06-10', 'none', items), s, [], 'zwei')
+    assert.deepEqual(p.writes.transactions.map((t) => t.counterpartyName), ['Laden'])
+  }
+})
+
+test('#1512: Eine Rückgabe ohne Mieter, die schon als Rückgabe gelesen wurde, ist keine aus 0.29.0: keine Rückfrage beim nächsten Tagesbericht', () => {
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1 }
+  const empty = bothTenants('rental')
+  const file = itemFile('052', '2025-06-04', 'full', [back])
+  const nameless = { ...file, statements: file.statements.map((x) => ({ ...x, entries: x.entries.map((e) => { const y = { ...e, counterpartyName: null, counterpartyIban: null }; return { ...y, fingerprint: fingerprintOf(y) } }) })) }
+  const s = apply(empty, plan(nameless, empty))
+  assert.deepEqual(s.transactions.map((t) => [t.reversal, t.counterpartyIban]), [[true, null]])
+  for (const source of ['052', 'CSV'] as const) {
+    const p = plan(itemFile(source, '2025-06-10', 'full', [{ ...back, purpose: 'Miete Juni' }]), s, [], 'zwei')
+    assert.deepEqual([p.writes.transactions, p.questions], [[], []], source)
+  }
+})
+
+test('#1512: Rückgabe und gleich hohe Auszahlung an denselben Mieter aus 0.29.0: Neu geladen kommt nichts dazu', () => {
+  // Die Auszahlung als Ausgang an den Mieter, dazu die Rückgabe, die 0.29.0 beim Vermieter führte
+  const both: Item[] = [{ kind: 'return', day: '2025-06-04', cents: 85000, who: 1, purpose: 'Miete Juni' }, { kind: 'shop', day: '2025-06-04', cents: 85000, purpose: 'Guthaben' }]
+  const toTenant = (r: BankReadResult): BankReadResult => ({ ...r, statements: r.statements.map((x) => ({ ...x, entries: x.entries.map((e) => {
+    if (e.purpose !== 'Guthaben') return e
+    const paid = { ...e, counterpartyName: 'Erika Beispiel', counterpartyIban: TENANT }
+    return { ...paid, fingerprint: fingerprintOf(paid) }
+  }) })) })
+  const empty = bothTenants('rental')
+  for (const own of ['name', 'none'] as const) for (const items of [both, both.toReversed()]) for (const later of [items, items.toReversed()]) {
+    const s = by029(apply(empty, plan(readBy029(toTenant(itemFile('053', '2025-06-10', own, items))), empty)))
+    nothingNew(plan(toTenant(itemFile('053', '2025-06-10', own, later)), s, [], 'neu geladen'), `${own}, ${items[0]?.kind}, ${later[0]?.kind}`)
+  }
+})
+
+// Eine Abhebung: Die Bank nennt niemanden
+const nameless = (r: BankReadResult): BankReadResult => ({ ...r, statements: r.statements.map((x) => ({ ...x, entries: x.entries.map((e) => {
+  if (e.purpose !== 'Abhebung') return e
+  const bare = { ...e, counterpartyName: null, counterpartyIban: null }
+  return { ...bare, fingerprint: fingerprintOf(bare) }
+}) })) })
+const CASH: Item = { kind: 'shop', day: '2025-06-04', cents: 85000, purpose: 'Abhebung' }
+
+test('#1512: Zu einer Rückgabe aus 0.29.0 kommt eine gleich hohe Abhebung ohne Namen: Genau sie kommt dazu, auch beim nächsten Mal', () => {
+  const empty = bothTenants('rental')
+  for (const own of ['name', 'none'] as const) for (const refs of [true, false]) for (const order of [0, 1]) {
+    const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1, purpose: 'Miete', ref: refs ? 'B' : null }
+    const cash = { ...CASH, ref: refs ? 'C' : null }
+    let s = by029(apply(empty, plan(readBy029(itemFile('053', '2025-06-04', own, [back])), empty)))
+    for (const sha of ['zwei', 'drei']) {
+      const p = plan(nameless(itemFile('053', '2025-06-10', own, order === 0 ? [back, cash] : [cash, back])), s, [], sha)
+      s = apply(s, p)
+      assert.deepEqual([s.transactions.map((t) => t.purpose).sort(), p.questions], [['Abhebung', 'Miete'], []], `${own}, ${refs}, ${order}, ${sha}`)
+    }
+  }
+})
+
+test('#1512: Ohne Bestand aus 0.29.0 gilt eine Abhebung ohne Namen nicht als die gleich hohe Rückgabe der nächsten CSV-Datei', () => {
+  const empty = bothTenants('rental')
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1, purpose: 'Miete' }
+  const s = apply(empty, plan(nameless(itemFile('CSV', '2025-06-04', 'full', [CASH])), empty))
+  for (const items of [[CASH, back], [back, CASH]]) {
+    const p = plan(nameless(itemFile('CSV', '2025-06-04', 'full', items)), s, [], 'zwei')
+    assert.deepEqual([p.writes.transactions.map((t) => t.purpose), p.questions], [['Miete'], []])
+  }
+})
+
+test('#1512: Kommt an einem abweichenden Tag etwas dazu, sagt die Vorschau nicht, der frühere Stand sei übernommen', () => {
+  const empty = bothTenants('mixed')
+  const back: Item = { kind: 'return', day: '2025-06-04', cents: 85000, who: 1, purpose: 'Miete Juni', ref: 'R1' }
+  const s = by029(apply(empty, plan(readBy029(itemFile('053', '2025-06-04', 'name', [back])), empty)))
+  const p = plan(itemFile('053', '2025-06-04', 'name', [back, { ...back, who: 2, purpose: 'Miete', ref: 'R2' }]), s, [], 'zwei')
+  const said = p.findings.filter((f) => /sieht in dieser Datei anders aus/.test(f.message)).map((f) => f.message)
+  assert.ok(p.writes.transactions.length > 0)
+  assert.equal(said.length, 1)
+  assert.match(said[0] ?? '', /Was schon eingelesen ist, bleibt; dazu kommt nur, was Mietfuchs noch nicht kannte;/)
+})
+
+// Mehrere Auszüge nacheinander, wie sie über die Monate zusammenkommen; jede Rückfrage wird nach dem beantwortet, was dasteht.
+// Maßstab ist dieselbe Folge bei einer Bank, die beide Seiten nennt.
+test('#1512 Invariante: Auch nach drei bis fünf Einlesungen mit Sammlern, Teilen, MT940, CSV und Rücknahme steht nie mehr da und fehlt nie still mehr', () => {
+  const rnd = randomOf(Number(process.env.INV_SEED ?? 23))
+  const pick = <T>(list: readonly T[]): T => list[rnd(list.length)] ?? assert.fail()
+  // Je Tag und Richtung die Summe: Ein Sammler steht mal als Summe da, mal in Posten
+  const sums = (list: readonly { bookingDate: string; amountCents: number }[]) => { const out = new Map<string, number>(); for (const { bookingDate, amountCents } of list) { const k = `${bookingDate}|${amountCents > 0}`; out.set(k, (out.get(k) ?? 0) + Math.abs(amountCents)) } return out }
+  const over = (a: Map<string, number>, b: Map<string, number>) => [...a].some(([k, n]) => n > (b.get(k) ?? 0))
+  const rowOf = (x: Item) => ({ bookingDate: x.day, amountCents: totalOf(x) })
+  const lookOf = (x: Item) => `${x.day}|${totalOf(x)}|${x.kind === 'batch' ? '' : `${x.kind === 'shop' ? 'Laden' : PEOPLE[x.who ?? 1][0]}|${x.purpose ?? 'Einkauf'}`}`
+  const seen = { old: 0, batch: 0, table: 0, undone: 0, asked: 0 }
+  for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 1000); round++) {
+    const [refs, before029, kind] = [rnd(2) === 0, rnd(4) > 0, pick(['mixed', 'rental', 'rental'] as const)]
+    const all = Array.from({ length: 2 + rnd(4) }, (_, n): Item => {
+      const base = { day: pick(['2025-06-03', '2025-06-04']), ref: refs ? `R${n}` : null }
+      if (rnd(3) === 0) return { kind: 'batch', ...base, parts: [{ cents: 85000, who: 1, purpose: 'Miete' }, { cents: pick([85000, 9000]), who: 2, purpose: 'Miete' }] }
+      const what = pick(['rent', 'return', 'return', 'return', 'shop'] as const)
+      return { kind: what, ...base, cents: pick([85000, 85000, 9000]), who: pick([1, 2] as const), purpose: what === 'shop' ? 'Einkauf' : pick(['Miete', 'Miete Juni']), ...(what === 'shop' && rnd(2) === 0 ? { card: true } : {}) }
+    }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+    const count = 3 + rnd(3)
+    const steps = Array.from({ length: count }, (_, n) => {
+      const last = n === count - 1
+      const shape = last ? 'all' : pick(['all', 'until', 'some', 'some'] as const)
+      const cut = shape === 'until' ? pick(['2025-06-03', '2025-06-04']) : '2025-06-10'
+      const items = shape === 'all' ? all : all.filter((x) => (shape === 'some' ? rnd(2) === 0 : x.day < cut || (x.day === cut && rnd(2) === 0)))
+      const source: Source = last ? '053' : shape === 'some' ? '052' : n === 0 ? pick(['052', '053'] as const) : pick(['052', '053', 'MT940', 'CSV'] as const)
+      const sumOnly = source === 'MT940' || source === 'CSV' || rnd(4) === 0
+      return { source, cut, items: items.map((x): Item => (x.kind === 'batch' && sumOnly ? { ...x, sumOnly } : x)) }
+    }).filter((x) => x.items.length > 0)
+    const undoAt = rnd(4) === 0 ? 1 + rnd(count - 1) : -1
+    // Auf dem Mischkonto gilt als privat, was keinen Mieter nennt: ein Einkauf, ein Sammler nur als Summe
+    const shows = (x: Item) => kind === 'rental' || (x.kind !== 'shop' && !(x.kind === 'batch' && x.sumOnly))
+    const run = (own: 'full' | 'name' | 'none') => {
+      let s = bothTenants(kind)
+      let [silent, tooMany] = [false, false]
+      let early: readonly Item[] = [] // was 0.29.0 las
+      const summed = new Set<readonly Part[]>() // Sammler, von denen ein Auszug nur die Summe nannte
+      const log: string[] = []
+      steps.forEach((step, n) => {
+        const undone = n === undoAt ? s.imports.at(-1) : undefined
+        if (undone) {
+          s = { ...s, imports: s.imports.filter((i) => i !== undone), days: s.days.filter((d) => d.importId !== undone.id), transactions: s.transactions.filter((t) => t.importId !== undone.id) }
+          if (s.imports.length === 0) early = []
+        }
+        const early029 = n === 0 && before029
+        const file = itemFile(step.source, step.cut, own, step.items)
+        const read = early029 ? readBy029(file) : file
+        let p = plan(read, s, [], `s${n}`)
+        // Auf dem Mischkonto steht eine Rückgabe ohne IBAN nur in der Tagessumme, die Vorschau hat darauf hingewiesen: bekannt
+        const hidden = kind === 'mixed' ? all.filter((x) => (x.kind === 'batch' && summed.has(x.parts))
+          || (own !== 'full' && isCamt(steps[0]?.source) && x.kind !== 'rent' && x.kind !== 'shop' && early.some((h) => h === x || (h.kind === 'batch' && x.kind === 'batch' && h.parts === x.parts)))) : []
+        const known = [...hidden]
+        const expected = step.items.filter((x) => {
+          const at = known.findIndex((h) => lookOf(h) === lookOf(x) && h.ref === x.ref)
+          if (at >= 0) known.splice(at, 1)
+          return shows(x) && at < 0
+        })
+        const missing = over(sums(expected.map(rowOf)), sums(apply(s, p).transactions))
+        silent ||= !early029 && missing && p.questions.length === 0 && p.findings.length === 0
+        if (p.questions.length > 0) seen.asked++
+        // Ehrliche Antwort: So viele fehlen von genau diesem Umsatz. Einer Zeile ohne den Mieter sieht niemand an, wessen sie ist:
+        // Sie zählt für den, nach dem gefragt wird.
+        const there = hidden.map(lookOf)
+        const unnamed: string[] = []
+        const batches = new Map<string, number>()
+        for (const t of apply(s, p).transactions) {
+          const bare = `${t.bookingDate}|${t.amountCents}|`
+          if (t.batchTotalCents !== null) { const k = `${t.bookingDate}|${t.batchTotalCents}|`; batches.set(k, (batches.get(k) ?? 0) + 1 / (t.batchParts ?? 1)) }
+          else if (t.purpose.startsWith('Miete') && (t.counterpartyName === null || t.counterpartyName === 'Vermieter')) unnamed.push(`${bare}${t.purpose}`)
+          else there.push(t.counterpartyName === null ? bare : `${bare}${t.counterpartyName}|${t.purpose}`)
+        }
+        const answers = p.questions.map((q): ImportDecision => {
+          if (q.type !== 'line') return assert.fail(q.type)
+          const bare = `${q.bookingDate}|${q.amountCents}|`
+          const look = q.counterpartyName === null ? bare : `${bare}${q.counterpartyName}|${q.purpose}`
+          let extra = Math.min(q.count, step.items.filter((x) => lookOf(x) === look).length - there.filter((x) => x === look).length - Math.round(batches.get(look) ?? 0))
+          for (; extra > 0 && unnamed.includes(`${bare}${q.purpose}`); extra--) unnamed.splice(unnamed.indexOf(`${bare}${q.purpose}`), 1)
+          return extra > 0 ? { type: 'line', key: q.key, separate: true, extra } : { type: 'line', key: q.key, separate: false }
+        })
+        if (answers.length > 0) p = plan(read, s, answers, `s${n}`)
+        s = apply(s, p)
+        if (early029) {
+          s = by029(s)
+          early = step.items
+        }
+        for (const x of step.items) if (x.kind === 'batch' && x.sumOnly) summed.add(x.parts)
+        tooMany ||= over(sums(s.transactions), sums(all.filter(shows).map(rowOf)))
+        log.push(`${n} ${early029 ? '0.29.0 ' : ''}${step.source}${undone ? ' nach Rücknahme' : ''}: ${step.items.map((x) => `${all.findIndex((y) => y.ref === x.ref && lookOf(y) === lookOf(x))}${x.kind === 'batch' && x.sumOnly ? 's' : ''}`).join(' ')} | ${answers.map((a, i) => { const q = p.questions[i]; return `${q?.type === 'line' ? `${q.amountCents} ${q.counterpartyName}` : ''}=${'extra' in a ? a.extra : 0}` }).join(', ')} | ${s.transactions.map((t) => `${t.bookingDate.slice(8)}:${t.amountCents}${t.counterpartyName?.[0] ?? '?'}${t.batchTotalCents ? 'S' : ''}`).join(' ')}`)
+      })
+      return { silent, tooMany, log }
+    }
+    const own = pick(['name', 'none'] as const)
+    const [bare, full] = [run(own), run('full')]
+    if (before029) seen.old++
+    if (all.some((x) => x.kind === 'batch')) seen.batch++
+    if (steps.some((x) => x.source === 'MT940' || x.source === 'CSV')) seen.table++
+    if (undoAt > 0) seen.undone++
+    const at = () => `${round}, ${own}, ${kind}\n${all.map((x, n) => `${n}: ${x.kind} ${lookOf(x)} ${x.ref}`).join('\n')}\n${bare.log.join('\n')}\n-- beide Seiten\n${full.log.join('\n')}`
+    assert.ok(!bare.tooMany || full.tooMany, `zu viel: ${at()}`)
+    if (!(before029 && (kind === 'mixed' || own === 'none') && twinOfHidden(all, steps[0]?.items ?? []))) assert.ok(!bare.silent || full.silent, `still weniger: ${at()}`)
+  }
+  assert.ok(Object.values(seen).every((n) => n > 50), JSON.stringify(seen))
+})
+
+test('#1512 Invariante: Was gespeichert und was gefragt wird, hängt nicht an der Reihenfolge der Umsätze im Auszug', () => {
+  const rnd = randomOf(Number(process.env.INV_SEED ?? 7))
+  const pick = <T>(list: readonly T[]): T => list[rnd(list.length)] ?? assert.fail()
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((x) => [rnd(1e6), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x)
+  let stored = 0
+  for (let round = 0; round < 250; round++) {
+    const own = pick(['full', 'name', 'none'] as const)
+    const refs = rnd(2) === 0
+    const all = Array.from({ length: 3 + rnd(4) }, (_, n): Event => ({ kind: pick(['rent', 'return', 'shop'] as const), day: pick(['2025-06-04', '2025-06-05']), cents: pick([85000, 85000, 9000]), who: pick([1, 2] as const), ref: refs ? `R${n}` : null }))
+    const early = all.filter((e) => e.day === '2025-06-04').filter(() => rnd(2) === 0)
+    for (const kind of ['mixed', 'rental'] as const) for (const format of ['053', '052'] as const) {
+      const empty = bothTenants(kind)
+      const base = apply(empty, plan(eventFile(format, '2025-06-04', own, early), empty))
+      const old = kind === 'rental' ? base : { ...base, transactions: base.transactions.filter((t) => own === 'full' || t.amountCents > 0) }
+      const results = [all, shuffled(all), shuffled(all)].map((list) => {
+        list = [...list].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) // nur innerhalb eines Tages vertauscht
+        const p = plan(eventFile('053', '2025-06-30', own, list), old, [], 'zwei')
+        stored += p.writes.transactions.length
+        return JSON.stringify([p.writes.transactions.map((t) => [t.bookingDate, t.amountCents]).sort(), p.questions.map((q) => (q.type === 'line' ? [q.amountCents, q.count] : q.type)).sort()])
+      })
+      assert.deepEqual(new Set(results).size, 1, `${round}, ${kind}, ${format}, ${own}: ${results.join(' / ')}\n${JSON.stringify({ early, all })}`)
+    }
+  }
+  assert.ok(stored > 1000)
 })

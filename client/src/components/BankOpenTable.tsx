@@ -4,7 +4,7 @@
 import { Fragment } from 'react'
 import { fmtDate, fmtEuro, parseEuro } from '../api'
 import { formatIban } from '../../../shared/iban.ts'
-import { addPart, ambiguousTenancies, BANK_MONTH_HINT, changePart, isUntouched, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
+import { addPart, ambiguousTenancies, BANK_MONTH_HINT, changePart, isUntouched, showsAmounts, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
 import type { BankSetAside } from '../types'
 import type { TenancyOption } from './BankImportDrawer'
 import { FieldMessage } from './Field'
@@ -76,7 +76,7 @@ function PartFields({ row, part, index, tenancies, claims, preferred, onChange, 
           value={part.month ?? ''} placeholder="kein Monat" start={row.tx.bookingDate} hint={part.month !== undefined ? BANK_MONTH_HINT : undefined}
           onChange={(month) => onChange({ month: month === '' ? undefined : month })} />
       )}
-      {row.parts.length > 1 && (
+      {showsAmounts(row) && (
         <label className="field">
           <span>Betrag</span>
           <input inputMode="decimal" aria-label={`Betrag Teil ${index + 1}`} aria-invalid={part.amountText !== undefined || undefined}
@@ -172,7 +172,7 @@ export default function BankOpenTable({ rows, tenancies, claims = [], problems, 
                     {row.setAside === null && (
                       <button type="button" className="btn small secondary" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
                     )}
-                    {row.parts.length > 1 && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
+                    {showsAmounts(row) && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
                     <label className="field">
                       <span><Term id="bankSetAside">Beiseitelegen</Term></span>
                       <select aria-label="Beiseitelegen" value={row.setAside ?? ''} onChange={(e) => onChange(tx.id, { ...row, setAside: (e.target.value || null) as BankSetAside | null })}>

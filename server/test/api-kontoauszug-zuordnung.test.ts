@@ -194,6 +194,7 @@ test('Zuordnen: veraltete Marke ergibt 409, nichts wird gebucht', () => withServ
   assert.equal((await payments(s)).length, 2)
 }))
 
+const OWN_PAYMENT = 'Diese Zahlung stand schon im Mietkonto, als Sie den Umsatz mit ihr verknüpft haben. Löschen Sie sie bitte im Mietkonto unter „Zahlungen“.'
 test('Zuordnen: Lösen behält die Zahlung oder löscht sie; eine selbst erfasste wird nicht gelöscht', () => withServer(async (s) => {
   const t = await tenancy(s)
   const hand = await s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2025-06-01', amountCents: 85000 }) })
@@ -204,7 +205,7 @@ test('Zuordnen: Lösen behält die Zahlung oder löscht sie; eine selbst erfasst
   const own = linkOf(hand.id)
   const refused = await json(s, 'DELETE', `/api/bank/links/${own.id}?payment=delete`)
   assert.equal(refused.status, 400)
-  assert.equal(await errorFrom(refused), 'Diese Zahlung haben Sie selbst erfasst. Löschen Sie sie bitte im Mietkonto.')
+  assert.equal(await errorFrom(refused), OWN_PAYMENT)
   assert.equal((await json(s, 'DELETE', `/api/bank/links/${own.id}`)).status, 200)
   assert.equal((await newest(s)).description, 'Zuordnung gelöst')
   assert.equal((await payments(s)).length, 2, 'mit keep bleibt die Zahlung')
@@ -819,6 +820,8 @@ test('#763: die Antwort beim Einlesen bleibt als Vorschlag erhalten, auch ohne �
   assert.equal(open?.noSuggestion, undefined)
   assert.deepEqual([open?.suggestion?.tenancyId, open?.suggestion?.target, open?.suggestion?.light], [t.id, { type: 'newPayment', kind: 'rent' }, 'yellow'])
   assert.deepEqual(await s.api('/api/bank/payers'), [], 'kein gemerkter Zahler')
+  // #1524: Die IBAN steht bei keinem Mietverhältnis, und die Antwort kann ein nur bestätigter Vorschlag gewesen sein
+  assert.equal(open?.suggestion?.reason, 'Aus der Rückfrage beim Einlesen. Betrag wie Monatsmiete. Bitte prüfen Sie.')
   // Gebucht wie vorgeschlagen.
   await book(s, asSuggested(await transactions(s)))
   assert.deepEqual((await payments(s)).map((p) => [p.tenancyId, p.amountCents, p.kind]), [[t.id, 85000, 'rent']])
@@ -1304,4 +1307,112 @@ test('#1374: die Rückfrage beim Einlesen belegt kein anderes Mietverhältnis vo
   const asked = preview.questions.filter((q) => q.type === 'entry' && q.counterpartyName === 'Erika Schmidt' && q.amountCents === 85000)
   assert.ok(asked.length > 0, JSON.stringify(preview.questions))
   assert.deepEqual(asked.map((q) => q.suggestion), asked.map(() => undefined))
+}))
+
+// #1512: Miete, Rücklastschrift und neue Zahlung in einem Auszug, wie vorgeschlagen gebucht.
+test('#1512: Rücklastschrift nur am Zweck: der Juni ist danach genau einmal bezahlt; lösen und neu buchen ergibt dasselbe', () => withEnv({ NKA_TEST_TODAY: '2025-06-25' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2025-05')
+  const file = [
+    { date: '2025-06-02', cents: 85000, purpose: 'Miete Juni' }, { date: '2025-06-04', cents: -85350, purpose: 'Ruecklastschrift Miete Juni' }, { date: '2025-06-20', cents: 85000, purpose: 'Miete Juni zweiter Versuch' },
+  ]
+  await importEntries(s, file)
+  const bookAll = async () => {
+    const open = (await transactions(s)).filter((x) => x.suggestion)
+    await book(s, open.map((x) => ({ transactionId: x.id, parts: (x.suggestion?.parts ?? [{ amountCents: x.openCents, target: x.suggestion?.target }]).map((p) => ({ tenancyId: t.id, ...p })) })))
+  }
+  await bookAll()
+  const state = async () => {
+    const row = (await s.api<RentLedger>('/api/rentledger/2025')).rows[0]
+    return [row?.months.slice(4, 7).map((m) => m.paidCents), (await payments(s)).filter((p) => p.date >= '2025-06').map((p) => [p.date, p.amountCents, p.kind]).sort()]
+  }
+  const expected = [[85000, 85000, 0], [['2025-06-02', 85000, 'rent'], ['2025-06-04', -85000, 'rent'], ['2025-06-20', 85000, 'rent']]]
+  assert.deepEqual(await state(), expected)
+  const [rest, ...others] = await transactions(s)
+  assert.deepEqual([rest?.openCents, rest?.suggestion, rest?.noSuggestion, others], [-350, null, { reason: 'returned', tenancyIds: [t.id], rest: true }, []])
+
+  // Rücklastschrift lösen, die Zahlung löschen: der Vorschlag kommt wieder
+  const res = await json(s, 'DELETE', `/api/bank/links/${rest?.links[0]?.id}?payment=delete`)
+  assert.equal(res.status, 200, await res.clone().text())
+  await bookAll()
+  assert.deepEqual(await state(), expected)
+
+  // Rest beiseitelegen, denselben Auszug noch einmal einlesen: nichts Neues, nichts wieder offen
+  await book(s, [{ transactionId: rest?.id, setAside: 'other' }])
+  await importEntries(s, file)
+  assert.deepEqual([await transactions(s), await state()], [[], expected])
+
+  // Zuordnungen lösen, Auszug zurücknehmen und neu einlesen: Die Zahlungen bleiben und werden wieder verknüpft, keine entsteht doppelt
+  for (const l of (await transactions(s, 'done')).flatMap((x) => x.links)) assert.equal((await json(s, 'DELETE', `/api/bank/links/${l.id}`)).status, 200)
+  const [account] = await s.api<{ imports: { id: string }[] }[]>('/api/bank/accounts')
+  for (const i of account?.imports ?? []) assert.equal((await json(s, 'DELETE', `/api/bank/imports/${i.id}`)).status, 200)
+  await importEntries(s, file)
+  assert.equal((await transactions(s)).length, 3)
+  await bookAll()
+  assert.deepEqual(await state(), expected)
+  await book(s, [{ transactionId: (await transactions(s))[0]?.id, setAside: 'other' }])
+  assert.deepEqual([await transactions(s), await state()], [[], expected])
+}))
+
+// #1517: Kaution 850 € wie die Monatsmiete. Beispiel aus dem Issue, einmal mit und einmal ohne das Wort im Zweck.
+for (const [purpose, expected] of [
+  ['Kaution', [[{ type: 'deposit', kind: 'received' }, 'yellow'], [RENT_TARGET, 'green']]],
+  ['Ueberweisung', [[RENT_TARGET, 'yellow'], [RENT_TARGET, 'yellow']]],
+] as const) test(`#1517: Kaution in Höhe der Monatsmiete, Zweck „${purpose}“: nie grün als Miete, die nächste Miete bleibt grün`, () => withServer(async (s) => {
+  const t = await tenancy(s)
+  const changed = await json(s, 'PUT', `/api/tenancies/${t.id}`, { ...t, depositCents: 85000, depositForm: 'cash' })
+  assert.equal(changed.status, 200, await changed.clone().text())
+  const { start } = t
+  const on = (day: string) => `${start.slice(0, 7)}-${day}`
+  const later = new Date(Date.parse(`${start}T00:00:00Z`) + 32 * 86_400_000).toISOString().slice(0, 7)
+  await importEntries(s, [{ date: on('02'), cents: 85000, purpose }, { date: on('03'), cents: 85000, purpose: 'Miete' }, { date: `${later}-02`, cents: 85000, purpose: 'Miete' }])
+  assert.deepEqual((await transactions(s)).map((x) => [x.suggestion?.target, x.suggestion?.light]).sort(), [...expected, [RENT_TARGET, 'green']].sort())
+}))
+
+// #1522: Eine Zahlung aus dem Auszug, gelöst, behalten und wieder verknüpft, hat niemand „selbst erfasst“.
+test('#1522: nach Lösen und erneutem Verknüpfen stimmt der Satz beim Löschen, und die Zahlung bleibt', () => withServer(async (s) => {
+  await tenancy(s)
+  await importJune(s)
+  await book(s, asSuggested(await transactions(s)))
+  const linkOf = async () => (await transactions(s, 'done')).flatMap((d) => d.links).find((l) => l.paymentId !== null) ?? assert.fail('kein Link')
+  const first = await linkOf()
+  const before = (await payments(s)).map((p) => p.id).sort()
+  assert.equal((await json(s, 'DELETE', `/api/bank/links/${first.id}`)).status, 200)
+  await book(s, asSuggested((await transactions(s)).filter((x) => x.suggestion)))
+  const again = (await transactions(s, 'done')).flatMap((d) => d.links).find((l) => l.paymentId === first.paymentId) ?? assert.fail('nicht wieder verknüpft')
+  const refused = await json(s, 'DELETE', `/api/bank/links/${again.id}?payment=delete`)
+  assert.deepEqual([refused.status, await errorFrom(refused)], [400, OWN_PAYMENT])
+  assert.deepEqual((await payments(s)).map((p) => p.id).sort(), before)
+}))
+
+// Fachliche Durchsicht zu #1512: Der Satz nennt die Miete desselben Tages, auch wenn sie in der Datei danach steht. Der Rechenkern
+// nimmt am selben Tag zuerst zurück: offen ist ein früherer Monat, insgesamt genau eine Miete.
+for (const order of [[0, 1], [1, 0]] as const) test(`#1512: Miete und Rückgabe am selben Tag, ${order[0] === 0 ? 'Miete' : 'Rückgabe'} zuerst in der Datei: genannt ist diese Miete, insgesamt bleibt eine offen`, () => withEnv({ NKA_TEST_TODAY: '2025-06-25' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2025-05')
+  const both = [{ date: '2025-06-02', cents: 85000, purpose: 'Miete Juni' }, { date: '2025-06-02', cents: -85000, purpose: 'Ruecklastschrift Miete Juni' }] as const
+  await importEntries(s, order.map((i) => both[i]))
+  const open = await transactions(s)
+  assert.match(open.find((x) => x.amountCents < 0)?.suggestion?.reason ?? '', /^Rückgabe der Miete vom 02\.06\.2025.* am selben Tag /)
+  await book(s, asSuggested(open))
+  assert.deepEqual((await s.api<RentLedger>('/api/rentledger/2025')).rows[0]?.months.reduce((a, m) => a + m.paidCents, 0), 5 * 85000)
+}))
+
+test('#1517: zwei Eingänge nennen die Kaution: Kaution und Miete je 850 €, zusammen nie 1.700 € Kaution', () => withServer(async (s) => {
+  const t = await tenancy(s)
+  assert.equal((await json(s, 'PUT', `/api/tenancies/${t.id}`, { ...t, depositCents: 85000, depositForm: 'cash' })).status, 200)
+  const on = (day: string) => `${t.start.slice(0, 7)}-${day}`
+  await importEntries(s, [{ date: on('02'), cents: 85000, purpose: 'Miete Januar, Kaution folgt' }, { date: on('03'), cents: 85000, purpose: 'Kaution' }, { date: on('04'), cents: 85000, purpose: 'Kaution' }])
+  assert.deepEqual((await transactions(s)).map((x) => [x.bookingDate, x.suggestion?.target, x.suggestion?.light]).sort(), [[on('02'), RENT_TARGET, 'yellow'], [on('03'), { type: 'deposit', kind: 'received' }, 'yellow'], [on('04'), RENT_TARGET, 'yellow']])
+}))
+
+test('#1517: Miete und Kaution in einer Überweisung werden wie vorgeschlagen als beides gebucht', () => withServer(async (s) => {
+  const t = await tenancy(s)
+  assert.equal((await json(s, 'PUT', `/api/tenancies/${t.id}`, { ...t, depositCents: 85000, depositForm: 'cash' })).status, 200)
+  await importEntries(s, [{ date: `${t.start.slice(0, 7)}-02`, cents: 170000, purpose: 'Miete und Kaution' }])
+  const [x] = await transactions(s)
+  assert.ok(x?.suggestion?.parts)
+  await book(s, [{ transactionId: x.id, parts: x.suggestion.parts.map((p) => ({ tenancyId: t.id, ...p })) }])
+  assert.deepEqual((await payments(s)).map((p) => [p.amountCents, p.kind]), [[85000, 'rent']])
+  assert.deepEqual((await s.api<{ amountCents: number; kind: string }[]>('/api/deposit-entries')).map((d) => [d.amountCents, d.kind]), [[85000, 'received']])
 }))
