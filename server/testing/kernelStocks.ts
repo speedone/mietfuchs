@@ -527,13 +527,15 @@ export function ownGapStock(): CompareStock {
 //   - `hot` (#1474): „e“ hat 40 m³ kalt und 20 m³ warm, das Warmwasser abgelesen nur bis 30.06.;
 //   - `boiler` (#1473): alles abgelesen, der Hauptzähler zeigt 100 m³, „m“ misst dazu 20 m³ warm hinter dem Boiler.
 //   - `unread` (#1471): alles abgelesen, „e“ hat einen zweiten Zähler ohne jede Ablesung;
-//   - `swapped` (#1496): Zählertausch bei „e“ zum Jahresende.
-export function meterGapHouse(gap: 'tenant' | 'shifted' | 'own' | 'hot' | 'boiler' | 'mainShort' | 'unread' | 'forgotten' | 'swapped' | 'late'): CompareStock {
+//   - `swapped` (#1496): Zählertausch bei „e“ zum Jahresende;
+//   - `dent` (#1510): der Stand bei „m“ steigt bis 30.06. auf 80 m³ und fällt bis zum Jahresende auf 60.
+export function meterGapHouse(gap: 'tenant' | 'shifted' | 'own' | 'hot' | 'boiler' | 'mainShort' | 'unread' | 'forgotten' | 'swapped' | 'late' | 'dent'): CompareStock {
   const meter = (id: string, unitId: string | null, type = 'kaltwasser') => ({ id, propertyId: 'h', unitId, type, name: id, unit: 'm³' })
   const [start, end, half] = ['2024-12-31', '2025-12-31', '2025-06-30']
   const own = gap !== 'tenant' && gap !== 'shifted'
   const rows: [string, string, number][] = [['hz', start, 0], ['hz', gap === 'mainShort' ? '2025-12-30' : end, gap === 'boiler' ? 100 : 300],
     ['zm', gap === 'tenant' ? '2025-01-01' : gap === 'shifted' ? '2025-03-31' : start, 0], ['zm', end, 60],
+    ...(gap === 'dent' ? [['zm', half, 80]] as [string, string, number][] : []),
     ...(own ? [['ze', start, 0], ['ze', gap === 'own' || gap === 'mainShort' ? half : end, 40]] as [string, string, number][] : []),
     ...(gap === 'hot' ? [['we', start, 0], ['we', half, 20]] as [string, string, number][] : gap === 'boiler' ? [['wm', start, 0], ['wm', end, 20]] as [string, string, number][] : []),
     // Ein Zähler im Bad, beide am 15.12.2024 abgelesen, danach nur der andere.

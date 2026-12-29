@@ -205,3 +205,25 @@ test('Ausgetauscht oder vergessen (#1496): eine gelbe Zeile mit dem Weg zum Zäh
   // Ohne Umlage nach Zähler fragt niemand.
   expect(of(false, []).some((c) => c.title === 'Ausgetauschter Zähler')).toBe(false)
 })
+
+test('Zählerfragen, die schon eine Zeile nennt, stehen nicht noch einmal unter „Hinweise der Berechnung“ (#1496, #1510)', () => {
+  const at = periodView(rulesOf(property), { anchor: null, calendarYear: null }, TODAY).period.key
+  const item = { id: 'w', propertyId: 'haus', category: 'Wasser', description: 'Wasser', amountCents: 10000, key: 'meter', meterType: 'kaltwasser', period: at } as unknown as CostItem
+  const meters = [{ id: 'k1', propertyId: 'haus', unitId: 'u1', type: 'kaltwasser', name: 'Küche' }] as unknown as ChecklistInput['meters']
+  const notice = (code: string, level: Notice['level'], subject: Notice['subject']): Notice => ({ code, level, title: code, text: `${code} x`, subject })
+  const calc = (notices: Notice[], row: Partial<ChecklistInput['consumption'][number]>) => {
+    const list = checklist(notices, [shop], false, undefined, undefined, undefined, { costItems: [item], meters, consumption: [{ meterId: 'k1', consumption: 1, readingCount: 2, periodCovered: true, warnings: [], notices: [], ...row }] })
+    return [list.find((c) => c.title === 'Zählerstände')?.level, list.find((c) => c.title === 'Hinweise der Berechnung')?.lines]
+  }
+  const k1 = { kind: 'meter', id: 'k1' } as const
+  const swapped = { notices: [notice('meter.replaced-late', 'warning', k1)], warnings: ['x'] }
+  expect(calc([notice('meter.replaced-assumed', 'hint', k1)], swapped)).toEqual(['gruen', undefined])
+  // Ohne eigene Zeile bleibt die Frage der Berechnung.
+  expect(calc([notice('meter.replaced-assumed', 'hint', k1)], {})).toEqual(['gruen', ['meter.replaced-assumed']])
+  const gap = { periodCovered: false, periodGap: { from: '2025-07-01', to: '2025-12-31' } }
+  const partial = notice('meter.unit-partial', 'warning', { kind: 'unit', id: 'u1' })
+  expect(calc([partial], gap)).toEqual(['rot', undefined])
+  expect(calc([partial], {})).toEqual(['gruen', ['meter.unit-partial']])
+  // Die Lücke einer anderen Wohnung bleibt stehen.
+  expect(calc([notice('meter.unit-partial', 'warning', { kind: 'unit', id: 'u2' })], gap)).toEqual(['rot', ['meter.unit-partial']])
+})

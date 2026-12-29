@@ -64,14 +64,19 @@ export type Check = {
   followUp?: true
 }
 
-// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3) und ohne `meter.replaced-late` der Zähler
-// darin, die eine eigene Zeile haben (#1496). Ausgeblendet wird nach
-// Mietverhältnis, nie nach Text (Geldprüfung S1-6a, K3): Ein beendetes und ein laufendes mit gleichem Namen und Betrag haben
+// Welche Hinweise eine eigene Zeile des Cockpits schon sagen kann, und woran sie hängen.
+const SAID_ELSEWHERE: Partial<Record<string, string>> = {
+  'vat.staffel-convert': 'tenancy', 'meter.replaced-late': 'meter', 'meter.replaced-assumed': 'meter', 'meter.unit-not-read': 'meter', 'meter.former': 'meter', 'meter.negative': 'meter', 'meter.unit-partial': 'unit',
+}
+
+// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3) und ohne die Fragen zu
+// Zählern und Wohnungen darin, die schon eine Zeile nennt („Zählerstände“, „Ausgetauschter Zähler“; #1496, #1510). Ausgeblendet wird nach
+// Mietverhältnis, Zähler oder Wohnung, nie nach Text (Geldprüfung S1-6a, K3): Ein beendetes und ein laufendes mit gleichem Namen und Betrag haben
 // denselben Text. Aus `warnings` fällt deshalb je ausgeblendetem Hinweis genau ein Eintrag mit seinem Text.
 function withoutCovered(settlement: Pick<Settlement, 'notices' | 'warnings'>, covered: ReadonlySet<string>): Pick<Settlement, 'notices' | 'warnings'> {
   const notices = settlement.notices
   if (!notices || covered.size === 0) return settlement
-  const hidden = notices.filter((n) => ((n.code === 'vat.staffel-convert' && n.subject?.kind === 'tenancy') || (n.code === 'meter.replaced-late' && n.subject?.kind === 'meter')) && covered.has(n.subject.id))
+  const hidden = notices.filter((n) => n.subject !== undefined && SAID_ELSEWHERE[n.code] === n.subject.kind && covered.has(n.subject.id))
   if (hidden.length === 0) return settlement
   const drop = new Map<string, number>()
   for (const n of hidden) drop.set(n.text, (drop.get(n.text) ?? 0) + 1)
@@ -220,6 +225,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const heatingIds = new Set(heatingWithoutConsumption(settlement))
   const heatingWithout = yearItems.filter((c) => heatingIds.has(c.id))
   const selfReadings = selfHeatingReadings(settlement)
+  const saidMeters = new Set<string>()
   // Durchsicht von #721 (S7): Eine unvollständige eigene Heizkostenabrechnung (rot) geht vor der gelben Zeile #140.
   if (meterTypes.size === 0 && heatingWithout.length > 0 && selfReadings?.state !== 'incomplete') {
     // #140: Heizung ohne Verbrauchsschlüssel. Ablesungen wären nötig, nicht entbehrlich.
@@ -242,6 +248,8 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     // #762: abgeschlossen ändert ein Stand die Abrechnung nicht mehr; die Zeile ist dann nur eine Hilfe
     const meterHint = settlement.closed ? { hint: true as const } : {}
     if (incomplete.length > 0) {
+      // Ein Zähler der Wohnung steht auch für ihre Zimmer.
+      for (const m of incomplete) for (const id of [m.id, m.unitId, ...units.filter((u) => u.parentUnitId && u.parentUnitId === m.unitId).map((u) => u.id)]) if (id) saidMeters.add(id)
       list.push({ title: 'Zählerstände', level: 'rot', ...meterHint, tab: 'zaehler', focus: soleSubject('meter', incomplete.map((m) => m.id)), cta: 'Stände erfassen',
         detail: `${incompleteDetail(incomplete, consumption)}${selfOpen ? `. ${selfOpen.detail}` : ''}`, ...(selfOpen && selfOpen.lines.length > 0 ? { lines: selfOpen.lines } : {}) })
     } else if (selfOpen && selfJump) {
@@ -339,7 +347,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   // Geldprüfung S1-6a, K3: `vat.staffel-convert` eines Mietverhältnisses, das die Zeile zum Umstieg schon nennt, steht nicht
   // noch einmal hier. Die Zeile trägt den Weg („Beträge umstellen“ in die Stammdaten) und gilt unabhängig vom Zeitraum; die
   // Seite Abrechnung nennt den Hinweis beziffert. Ein beendetes Mietverhältnis nennt die Zeile nicht, sein Hinweis bleibt.
-  const calc = withoutCovered(settlement, new Set([...(staffelConvert?.tenancyIds ?? []), ...swapped.map((m) => m.id)]))
+  const calc = withoutCovered(settlement, new Set([...(staffelConvert?.tenancyIds ?? []), ...swapped.map((m) => m.id), ...saidMeters]))
   if (calc.warnings.length > 0) {
     const lines = attentionLines(calc)
     // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu

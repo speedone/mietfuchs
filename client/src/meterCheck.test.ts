@@ -249,5 +249,5 @@ test('Ausgetauscht oder vergessen (#1496): Zählerstände vollständig, der Zäh
   const verbrauch = [mitHinweisen('k1', [late]), ok('k2')]
   expect(meterReadiness(zaehler, verbrauch, new Set(['kaltwasser'])).incomplete).toEqual([])
   expect(lateSwapMeters(zaehler, verbrauch).map((m) => m.id)).toEqual(['k1'])
-  expect(lateSwapDetail([{ ...meter('k1', 'u1'), name: 'Küche' }])).toBe('Gilt als ausgetauscht, weil später ein neuer Zähler beginnt: Küche. Hängt er noch, tragen Sie seinen Stand nach; sonst ist nichts zu tun.')
+  expect(lateSwapDetail([{ ...meter('k1', 'u1'), name: 'Küche' }])).toBe('Gilt als ausgetauscht, weil dort ein neuer Zähler beginnt: Küche. Hängt er noch, tragen Sie seinen Stand nach; ist er ausgebaut, steht am Zähler, was die Frage erledigt.')
 })

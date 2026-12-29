@@ -4,7 +4,8 @@
    "ablesungsfrage-flaeche": 2,
    "ablesungsfrage-schaetzung": 8,
    "anlage-v-besitzzeit": 135,
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 10,
+   "boiler-nicht-doppelt": 15,
+   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 123,
    "fehlende-staende-nur-flaeche": 9,
    "guthaben-nach-auszug": 1,
    "heizinfo-nur-abgerechnete": 55,
@@ -15,14 +16,16 @@
    "hinweis-heizposition-ohne-anlage": 1,
    "hinweis-monatliche-information": 10,
    "hinweis-tarife-gemischt": 4,
-   "hinweis-zimmer-ohne-personenzahl": 1,
+   "hinweis-zimmer-ohne-personenzahl": 3,
+   "hinweise-zu-zaehlerstaenden": 9,
    "kaltmiete-fehlt": 18,
-   "leeres-zimmer-leerstand": 36,
+   "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 4,
+   "leeres-zimmer-leerstand": 42,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
    "mietverhaeltnis-ohne-abrechnung": 40,
    "personen-tage-ohne-einheit": 44,
    "rest-nach-den-zaehlern": 68,
-   "rest-nach-flaeche-und-tagen": 1,
+   "rest-nach-flaeche-und-tagen": 9,
    "rueckstand-evtl-mehr": 7,
    "vorschlag-anlage-endet": 19,
    "vorschlag-eigene-heizperiode": 14,
@@ -35,7 +38,11 @@
    "vorschlag-ohne-heizung": 3,
    "vorschlag-rumpf-vorrat": 1,
    "vorschlag-zwei-heizperioden": 1,
-   "weiterer-zaehler-misst-noch-nicht": 3
+   "weiterer-zaehler-misst-noch-nicht": 13,
+   "zaehler-luecke-eigene-wohnung": 6,
+   "zaehler-nach-frueherem-nutzungswechsel": 1,
+   "zaehlerluecke-nach-lage": 10,
+   "zaehlertausch-in-der-uebersicht": 6
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {
@@ -109,12 +116,13 @@
  "Fehlende Messwerte hinter dem Hauptzähler": {
   "1": {
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 60,
+   "hinweise-zu-zaehlerstaenden": 1,
    "mietverhaeltnis-ohne-abrechnung": 9,
    "rest-nach-flaeche-und-tagen": 36,
    "rueckstand-evtl-mehr": 14,
    "zaehler-luecke-eigene-wohnung": 30,
    "zaehler-lueckenlos-bei-ueberschneidung": 63,
-   "zaehlerluecke-nach-lage": 1,
+   "zaehlerluecke-nach-lage": 2,
    "zaehlertausch-in-der-uebersicht": 2
   },
   "2": {
@@ -133,7 +141,7 @@
    "mietverhaeltnis-ohne-abrechnung": 11,
    "rueckstand-evtl-mehr": 13,
    "zaehler-luecke-eigene-wohnung": 23,
-   "zaehler-lueckenlos-bei-ueberschneidung": 39
+   "zaehler-lueckenlos-bei-ueberschneidung": 40
   },
   "4": {
    "boiler-nicht-doppelt": 34,
@@ -170,16 +178,16 @@
    "rest-nach-flaeche-und-tagen": 1,
    "rueckstand-evtl-mehr": 9,
    "zaehler-luecke-eigene-wohnung": 23,
-   "zaehler-lueckenlos-bei-ueberschneidung": 24,
+   "zaehler-lueckenlos-bei-ueberschneidung": 26,
    "zaehlertausch-in-der-uebersicht": 4
   },
   "8": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 14,
+   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 15,
    "eigene-zaehlerluecke-nicht-an-mieter": 57,
    "mietverhaeltnis-ohne-abrechnung": 7,
    "rueckstand-evtl-mehr": 16,
    "zaehler-luecke-eigene-wohnung": 38,
-   "zaehler-lueckenlos-bei-ueberschneidung": 56,
+   "zaehler-lueckenlos-bei-ueberschneidung": 57,
    "zaehlerluecke-nach-lage": 2
   }
  },
@@ -347,11 +355,11 @@
    "eigene-warmwasserluecke-nicht-an-mieter": 76,
    "rueckstand-evtl-mehr": 5,
    "verbrauch-vergessener-zaehler": 2,
-   "weiterer-zaehler-misst-noch-nicht": 1,
+   "weiterer-zaehler-misst-noch-nicht": 2,
    "zaehler-luecke-eigene-wohnung": 38,
    "zaehler-nach-frueherem-nutzungswechsel": 2,
    "zaehlerluecke-nach-lage": 2,
-   "zaehlertausch-in-der-uebersicht": 12
+   "zaehlertausch-in-der-uebersicht": 13
   },
   "5": {
    "hinweis-zimmer-ohne-personenzahl": 4,
@@ -375,11 +383,11 @@
    "eigene-zaehlerluecke-nicht-an-mieter": 38,
    "rueckstand-evtl-mehr": 5,
    "verbrauch-vergessener-zaehler": 3,
-   "weiterer-zaehler-misst-noch-nicht": 1,
+   "weiterer-zaehler-misst-noch-nicht": 2,
    "zaehler-luecke-eigene-wohnung": 19,
    "zaehler-nach-frueherem-nutzungswechsel": 1,
    "zaehlerluecke-nach-lage": 1,
-   "zaehlertausch-in-der-uebersicht": 12
+   "zaehlertausch-in-der-uebersicht": 14
   }
  },
  "Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl": {
@@ -498,6 +506,7 @@
    "vorschlag-gradtage": 147,
    "vorschlag-nicht-verteilt": 7,
    "zaehler-lueckenlos-bei-ueberschneidung": 43,
+   "zaehlerluecke-nach-lage": 6,
    "zwei-tarife-verbrauch": 17
   },
   "2": {
@@ -505,6 +514,7 @@
    "personentage-vor-einzug": 1620,
    "vorschlag-gradtage": 133,
    "vorschlag-nicht-verteilt": 7,
+   "zaehlerluecke-nach-lage": 2,
    "zwei-tarife-verbrauch": 19
   },
   "3": {
@@ -520,12 +530,14 @@
    "vorschlag-nicht-verteilt": 7,
    "zaehler-luecke-eigene-wohnung": 17,
    "zaehler-lueckenlos-bei-ueberschneidung": 8,
+   "zaehlerluecke-nach-lage": 6,
    "zwei-tarife-verbrauch": 19
   },
   "5": {
    "personentage-vor-einzug": 1365,
    "vorschlag-gradtage": 59,
    "vorschlag-nicht-verteilt": 4,
+   "zaehlerluecke-nach-lage": 4,
    "zwei-tarife-verbrauch": 19
   },
   "6": {
@@ -535,6 +547,7 @@
    "vorschlag-nicht-verteilt": 4,
    "zaehler-luecke-eigene-wohnung": 13,
    "zaehler-lueckenlos-bei-ueberschneidung": 8,
+   "zaehlerluecke-nach-lage": 8,
    "zwei-tarife-verbrauch": 23
   },
   "7": {
@@ -542,7 +555,7 @@
    "vorschlag-gradtage": 90,
    "vorschlag-nicht-verteilt": 16,
    "zaehler-luecke-eigene-wohnung": 42,
-   "zaehlerluecke-nach-lage": 2,
+   "zaehlerluecke-nach-lage": 6,
    "zwei-tarife-verbrauch": 12
   },
   "8": {
@@ -550,6 +563,7 @@
    "rest-nach-den-zaehlern": 112,
    "vorschlag-gradtage": 80,
    "vorschlag-nicht-verteilt": 2,
+   "zaehlerluecke-nach-lage": 2,
    "zwei-tarife-verbrauch": 17
   }
  },
@@ -639,33 +653,36 @@
    "rueckstand-evtl-mehr": 8,
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-eigene-heizperiode": 4,
-   "zaehlerluecke-nach-lage": 2
+   "zaehlerluecke-nach-lage": 3
   },
   "2": {
    "abrechnung-bleibt-bezahlt": 7,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 24,
    "rueckstand-evtl-mehr": 10,
-   "vorschlag-nicht-verteilt": 4
+   "vorschlag-nicht-verteilt": 4,
+   "zaehlerluecke-nach-lage": 1
   },
   "3": {
    "anlage-v-besitzzeit": 81,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
    "rueckstand-evtl-mehr": 7,
-   "zaehlerluecke-nach-lage": 2
+   "zaehlerluecke-nach-lage": 3
   },
   "4": {
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
    "rueckstand-evtl-mehr": 9,
-   "vorschlag-brennstoffvorrat": 2
+   "vorschlag-brennstoffvorrat": 2,
+   "zaehlerluecke-nach-lage": 2
   },
   "5": {
    "anlage-v-besitzzeit": 32,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
-   "rueckstand-evtl-mehr": 6
+   "rueckstand-evtl-mehr": 6,
+   "zaehlerluecke-nach-lage": 1
   },
   "6": {
    "abrechnung-bleibt-bezahlt": 20,
@@ -683,7 +700,8 @@
    "rueckstand-evtl-mehr": 8,
    "vorschlag-keine-heizkosten-erfasst": 2,
    "vorschlag-nicht-verteilt": 4,
-   "vorschlag-ohne-heizung": 4
+   "vorschlag-ohne-heizung": 4,
+   "zaehlerluecke-nach-lage": 2
   },
   "8": {
    "abrechnung-bleibt-bezahlt": 14,
@@ -717,6 +735,7 @@
   },
   "6": {
    "vorschlag-brennstoffvorrat": 2,
+   "zaehlerluecke-nach-lage": 1,
    "zaehlerwechsel-selber-tag": 138
   },
   "7": {
@@ -730,7 +749,9 @@
   }
  },
  "Zählerwechsel am selben Tag, altes Gerät zurück": {
-  "1": {},
+  "1": {
+   "zaehlerluecke-nach-lage": 1
+  },
   "2": {
    "guthaben-nach-auszug": 1,
    "vorschlag-brennstoffvorrat": 4
@@ -765,7 +786,9 @@
    "guthaben-nach-auszug": 1,
    "zaehlerluecke-nach-lage": 1
   },
-  "8": {}
+  "8": {
+   "zaehlerluecke-nach-lage": 1
+  }
  },
  "abgeschlossene Abrechnung mit Brennstoffvorrat": {
   "1": {

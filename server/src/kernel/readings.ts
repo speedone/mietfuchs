@@ -337,12 +337,15 @@ export function mainDoubts(mains: readonly SnapshotReading[][], period: { from: 
 
 // **Tausch mit Abstand** (#1496): Der alte endete vor dem Zeitraum, und der neue begann mehr als `READING_EDGE_DAYS` Tage danach. Das kann ein
 // Tausch sein oder ein vergessener Zähler neben einem neuen; gerechnet wird wie beim Tausch, gesagt wird es immer. `recent`: Der neue misst noch
-// nicht den ganzen Zeitraum davor (`previous`). Dann warnen Abrechnung und Cockpit, später nennt es nur noch die Seite „Zähler“.
-export function lateSwaps(lists: readonly SnapshotReading[][], period: { from: string, to: string }, previous: { from: string }, rule: 'main' | null): { old: number, by: number, recent: boolean }[] {
-  return meterPlaces(lists, period, rule).replaced.flatMap(({ old, by }) => {
+// nicht den ganzen Zeitraum davor (`previous`). Dann warnen Abrechnung und Cockpit, später ist es ein ruhiger Hinweis.
+// `overlap` (#1510): Der alte endet im Zeitraum, aber erst nach dem ersten Stand des neuen. Das gibt es bei einem Tausch kaum, bei einem
+// zweiten Zähler neben einem vergessenen Jahresstand schon.
+export function lateSwaps(lists: readonly SnapshotReading[][], period: { from: string, to: string }, previous: { from: string }, rule: 'main' | null): { old: number, by: number, recent: boolean, overlap: boolean }[] {
+  return meterPlaces(lists, period, rule).replaced.flatMap(({ old, by }): { old: number, by: number, recent: boolean, overlap: boolean }[] => {
     const last = (lists[old] ?? []).reduce((a, r) => (compareText(r.date, a) > 0 ? r.date : a), '')
     const first = (lists[by] ?? []).reduce((a, r) => (a === '' || compareText(r.date, a) < 0 ? r.date : a), '')
-    return compareText(last, period.from) < 0 && dayNumber(first) - dayNumber(last) > READING_EDGE_DAYS ? [{ old, by, recent: compareText(first, previous.from) >= 0 }] : []
+    if (compareText(last, period.from) >= 0) return compareText(last, period.to) < 0 && compareText(first, last) < 0 ? [{ old, by, recent: true, overlap: true }] : []
+    return dayNumber(first) - dayNumber(last) > READING_EDGE_DAYS ? [{ old, by, recent: compareText(first, previous.from) >= 0, overlap: false }] : []
   })
 }
 

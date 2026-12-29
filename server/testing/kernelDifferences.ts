@@ -452,9 +452,20 @@ const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | und
 const METER_ISSUES = [1429, 1448, 1469, 1471, 1473, 1474, 1475, 1483, 1495]
 const gapsOf = (v: Verified, item: SnapshotCostItem): ReadonlyMap<string, MeterGapDays> | null => {
   const plain = asWithoutRest(item)
-  // Zwei Ablesungen an einem Tag rechnet er nicht; welche Tage gemessen sind, hängt nicht an der zweiten.
+  // Zwei Ablesungen an einem Tag rechnet er nicht; welche Tage gemessen sind, hängt nicht an der zweiten. Ebenso einen Wechsel ohne Endstand:
+  // Die Tage davor sind nicht gemessen, und das neue Gerät steht hier als eigener Zähler, der das alte ablöst.
   const seen = new Set<string>()
   const readings = v.snapshot.readings.filter((r) => { const key = `${r.meterId} ${r.date}`; const fresh = !seen.has(key); seen.add(key); return fresh })
+  const openSwaps = readings.filter((r) => r.replacement && r.oldEndValue == null)
+  if (openSwaps.length > 0) {
+    const idOn = (meterId: string, date: string): string => { const n = openSwaps.filter((r) => r.meterId === meterId && r.date <= date).length; return n === 0 ? meterId : `${meterId}~${n}` }
+    const split: Snapshot = {
+      ...v.snapshot, readings: readings.map((r) => ({ ...r, meterId: idOn(r.meterId, r.date), ...(openSwaps.includes(r) ? { replacement: false } : {}) })),
+      meters: v.snapshot.meters.flatMap((m) => [m, ...openSwaps.filter((r) => r.meterId === m.id).map((_, i) => ({ ...m, id: `${m.id}~${i + 1}` }))]),
+    }
+    const counted = item.key === 'meter' && supports(split, plain) ? dayByDay(split, plain) : null
+    return counted?.kind === 'shares' ? counted.gaps ?? null : null
+  }
   const snapshot = readings.length === v.snapshot.readings.length ? v.snapshot : { ...v.snapshot, readings }
   const own = item.key === 'meter' && supports(snapshot, plain) ? dayByDay(snapshot, plain) : null
   return own?.kind === 'shares' ? own.gaps ?? null : null
@@ -2154,11 +2165,40 @@ function silentMeterChange(d: Difference, stock: CompareStock, c: DifferenceCont
   const shown = c.at.startsWith('verbrauch/')
   if (shown || notice?.[1] === 'replaced-late') {
     const recent = notice?.[1] === 'replaced-late'
+    // Überschneiden sich die Ablesungen im Zeitraum (#1510), fragt die Übersicht ebenso.
+    if (shown && recent && last !== undefined && last >= span.from) return beside.some((list) => (list[0] ?? last) < last && replacesMeter(mine, list, span.from, span.to))
     return (recent || notice?.[1] === 'replaced-assumed') && last !== undefined && last < span.from
       && beside.some((list) => list[0] !== undefined && apart(last, list[0]) > 14 && list[0] < span.to && (list[0] >= previousPeriod(rules, span).from) === recent)
   }
   if (notice?.[1] === 'replaced-assumed') return last !== undefined && beside.some((list) => list.length > 1 && replacesMeter(mine, list, span.from, span.to))
   return mine.length === 0 && eachDay(span.from, span.to).some((day) => beside.some((list) => (list[0] ?? day) < day && day <= (list.at(-1) ?? '')))
+}
+
+// Hinweise der Abrechnung zu Angaben, die an der Verteilung nach Verbrauch hängen (#1510), jede Bedingung aus dem Bestand gelesen: ein Zähler
+// ohne gemessenen Tag an einer Einheit ohne Mietverhältnis hinter einem Hauptzähler, ein im Zeitraum fallender Stand, eine eigene Wohnung ohne
+// Personenzahl am Allgemeinverbrauch nach Personen.
+function readingNoticeChange(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const notice = /^\.notices\{\+(meter\.unit-not-read|meter\.negative|basis\.self-no-persons)@(?:meter|unit):([^}#]+)(?:#\d+)?\}$/.exec(c.inner.replace(/^\[\d+\]/, ''))
+  const key = parsePeriodKey(c.at.split('/').at(-1) ?? '')
+  const span = key === null ? null : periodOfKey(rulesOf((stock.properties ?? []).find((p) => p.id === propertyOf(c))), key)
+  if (!notice || span === null || d.old !== undefined) return false
+  const items = listOf(stock, 'costItems').filter((x) => x.key === 'meter' && x.propertyId === propertyOf(c))
+  if (notice[1] === 'basis.self-no-persons') {
+    const unit = listOf(stock, 'units').find((u) => u.id === notice[2])
+    return unit !== undefined && !(Number(unit.selfPersons ?? 0) > 0) && items.some((x) => isRecord(x.meterRest) && x.meterRest.key === 'persons')
+  }
+  const meter = listOf(stock, 'meters').find((m) => m.id === notice[2])
+  if (!meter || !items.some((x) => x.meterType === meter.type || meter.type === 'warmwasser')) return false
+  const rows = (id: unknown): Loose[] => listOf(stock, 'readings').filter((r) => r.meterId === id).sort((a, b) => (String(a.date) < String(b.date) ? -1 : 1))
+  const mine = rows(meter.id)
+  if (notice[1] === 'meter.negative') {
+    return mine.some((r, i) => i > 0 && String(r.date) >= span.from && String(mine[i - 1]?.date) < span.to && Number(r.replacement ? r.oldEndValue : r.value) < Number(mine[i - 1]?.value))
+  }
+  const measures = (list: readonly Loose[]): boolean => eachDay(span.from, span.to).some((day) => String(list[0]?.date ?? day) < day && day <= String(list.at(-1)?.date ?? ''))
+  // Ein Mietverhältnis an einer durchgehend selbst genutzten Einheit bekommt keine Abrechnung und zählt nicht.
+  const rooms = listOf(stock, 'units').filter((u) => (u.id === meter.unitId || u.parentUnitId === meter.unitId) && !(u.selfUsed === true && records(u.usageChanges).length === 0)).map((u) => u.id)
+  const rented = listOf(stock, 'tenancies').some((t) => rooms.includes(t.unitId) && String(t.start) <= span.to && String(t.end ?? span.to) >= span.from)
+  return meter.unitId != null && !rented && !measures(mine) && listOf(stock, 'meters').some((m) => !m.unitId && m.type === meter.type && measures(rows(m.id)))
 }
 
 // Die Übersicht der Zähler und der Bericht „Verbrauch je Wohnung“ nach einem Tausch (#1496): Der alte endet mit dem ersten Stand des neuen
@@ -2175,7 +2215,9 @@ function swapShownChange(d: Difference, stock: CompareStock, c: DifferenceContex
     if (first === undefined || last === undefined) return []
     const swaps = (a: readonly string[], b: readonly string[]): boolean => {
       const [end, start] = [a.at(-1) ?? '', b[0] ?? '']
-      return replacesMeter(a, b, from, to) || (end >= from && end < to && start >= end && start < to)
+      // Ein Hauptzähler, der den letzten Tag misst, gilt als an ihm beendet: Beginnt der nächste in den 14 Tagen davor, löst er ihn ab.
+      const mainEnds = !m.unitId && end >= to && start > (a[0] ?? start) && start < to && Date.parse(to) - Date.parse(start) <= 14 * 86400000
+      return replacesMeter(a, b, from, to) || mainEnds || (end >= from && end < to && start >= end && start < to)
     }
     return all.filter((o) => o.id !== m.id && o.type === m.type && (o.unitId ?? null) === (m.unitId ?? null)).flatMap((o) => {
       const other = dates(o.id)
@@ -3036,7 +3078,8 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     issue: 1470,
     kernel: 'kern029',
     kinds: ['abrechnung'],
-    path: /^abrechnung\/[^/]+\/[^/.]+\.notices\{\+meter\.unit-partial@unit:[^}]+\}$/,
+    // Auch in der getrennten Heizkostenabrechnung einer Anlage.
+    path: /^abrechnung\/[^/]+\/(?:anlage:[^/]+\/)?[^/.]+\.notices\{\+meter\.unit-partial@unit:[^}]+\}$/,
     // Nur der Hinweis, und nur an einer Einheit mit bewohnten Tagen ohne Messwert, vom unabhängigen Rechner Tag für Tag gezählt.
     when: (d, stock, c) => meterChange(1470, d, stock, c),
     sentence: 'Kosten nach Verbrauch: Fehlt im Zähler einer Wohnung ein Messwert für einen Teil der bewohnten Zeit, nennt die Abrechnung das jetzt auch, wenn der Zähler dafür in leeren Monaten abgelesen war oder die Lücke bei Ihnen liegt (#1470). Bitte tragen Sie die fehlende Ablesung nach.',
@@ -3082,8 +3125,19 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     path: /^(?:verbrauch\/[^[]+\[\d+\]\.(?:period(?:Covered|Gap|Slack).*|longUnread|notices\{\+meter\.replaced-(?:late|assumed)@meter:[^}]+\})|verbrauch-wohnung\/.+\.rows\[\d+\]\.(?:current|previous)\.(?:full|unread|gaps|slack).*)$/,
     // Nur Anzeige, und nur an einem Zähler, der einen anderen am selben Platz ablöst oder von ihm abgelöst wird.
     when: (d, stock, c) => (c.inner.includes('.notices{') ? silentMeterChange(d, stock, c) : swapShownChange(d, stock, c)),
-    sentence: 'Zähler: Nach einem Zählertausch nannte Version 0.29.0 beim alten Zähler eine Lücke, wenn der neue schon vor dessen letzter Ablesung eingetragen war oder der Tausch vor dem Zeitraum lag. Jetzt gilt dieselbe Regel wie in der Abrechnung; genannt werden nur Tage, die keiner der beiden misst. Beginnt der neue mehr als 14 Tage nach dem letzten Stand des alten, fragt ein Hinweis, ob der alte noch hängt (#1496).',
+    sentence: 'Zähler: Nach einem Zählertausch nannte Version 0.29.0 beim alten Zähler eine Lücke, wenn der neue schon vor dessen letzter Ablesung eingetragen war oder der Tausch vor dem Zeitraum lag. Jetzt gilt dieselbe Regel wie in der Abrechnung; genannt werden nur Tage, die keiner der beiden misst. Beginnt der neue mehr als 14 Tage nach dem letzten Stand des alten, fragt ein Hinweis, ob der alte noch hängt (#1496); ebenso, wenn sich die Ablesungen beider überschneiden (#1510).',
     example: () => meterGapHouse('swapped'),
+  },
+  {
+    id: 'hinweise-zu-zaehlerstaenden',
+    issue: 1510,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf'],
+    path: /^(?:abrechnung|export|probelauf)\/.+\.notices\{\+(?:meter\.(?:unit-not-read|negative)@meter|basis\.self-no-persons@unit):[^}]+\}$/,
+    // Kein Betrag, nur der Hinweis.
+    when: (d, stock, c) => readingNoticeChange(d, stock, c),
+    sentence: 'Kosten nach Verbrauch: Die Abrechnung nennt jetzt auch einen Zählerstand, der im Zeitraum fällt, einen Zähler Ihrer eigenen Wohnung ohne Ablesung und eine fehlende Personenzahl, wenn der Allgemeinverbrauch nach Personen geht. An den Beträgen ändert das nichts (#1510).',
+    example: () => meterGapHouse('dent'),
   },
   {
     id: 'boiler-nicht-doppelt',
