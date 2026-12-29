@@ -540,6 +540,14 @@ test('G-A3 (F13): Messdienst ohne Aufteilung, Gasrechnung als Lieferung; Entlast
   assert.match(textOf(r, 'co2.share-approximated'), /weist den Brennstoffanteil je Nutzer nicht aus/)
   assert.ok(!codes(r).includes('co2.service-fuel-mismatch'))
   assert.match(textOf(settle('2025-05', ueber({ serviceFuelGrossCents: 320000 })), 'co2.service-fuel-mismatch'), /Brennstoffkosten von 3\.200,00 € angesetzt, die Rechnungen, die Sie als angesetzt gekennzeichnet haben, ergeben 3\.117,47 €/)
+  // Beim Messdienst zählen nur seine Beträge, nie der ganze Topf: weniger als die CO₂-Kosten oder eine Gutschrift neben einer anderen Position.
+  const betrag = (amountCents: number) => position({ id: 'hz', description: 'Messdienst', amountCents, key: 'amounts', tenancyAmounts: { ta: amountCents, tb: 0 }, fuelDeliveryId: null })
+  const daneben = position({ id: 'neben', description: 'Daneben', amountCents: 800000, fuelDeliveryId: null })
+  for (const cents of [50000, -10000]) {
+    const zuWenig = settle('2025-05', { ...ueber(), costItems: [betrag(cents), daneben] })
+    assert.deepEqual([abzugVon(zuWenig, 'ta'), abzugVon(zuWenig, 'tb')], [0, 0], String(cents))
+    assert.doesNotMatch(textOf(zuWenig, 'co2.exceeds-heating'), /fehlt die Angabe/, String(cents))
+  }
   // Ohne angesetzte Rechnung bleibt es bei der Warnung aus PR 6.
   const nicht = settle('2025-05', { ...ueber(), fuelDeliveries: [lieferung({ amountCents: 311747, emissionsKg: 2950, co2CostCents: 60000, usedByService: false })] })
   assert.ok(codes(nicht).includes('co2.service-unsplit'))

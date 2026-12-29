@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1123,9 +1123,9 @@ test('Heizkosten anders verteilt und daneben Leerstand ohne Personenzahl der eig
   }
 })
 
-test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426, #1436, #1456 und #1464 bis #1466, #1477, #1478, #1480, #1481, #1484, #1485, #1491, #1492, #1500 geht ungeprüft durch', () => {
+test('Eigene Heizkostenabrechnung: Kein Zahlenfeld der Einträge zu #1425, #1426, #1436, #1456 und #1464 bis #1466, #1477, #1478, #1480, #1481, #1484, #1485, #1491, #1492, #1500, #1504 bis #1506 geht ungeprüft durch', () => {
   // Jedes abweichende Zahlenfeld einmal je Form des Pfads um 5 € (Prozent: 5) verfälscht, alles andere bleibt richtig.
-  for (const id of ['heizung-ueberschneidung', 'vermieterzeile-ueber-null', 'vorschlag-eigene-heizperiode', 'vorschlag-gradtage', 'vorschlag-zwei-heizperioden', 'vorschlag-ohne-heizung', 'vorschlag-brennstoffvorrat', 'vorschlag-rumpf-vorrat', 'vorschlag-kesseltausch', 'vorschlag-tausch-getrennt', 'vorschlag-anlage-endet', 'vorschlag-nicht-verteilt', 'ablesungsfrage-anderer-topf', 'ablesungsfrage-nur-flaeche', 'fehlende-staende-nur-flaeche']) {
+  for (const id of ['heizung-ueberschneidung', 'vermieterzeile-ueber-null', 'vorschlag-eigene-heizperiode', 'vorschlag-gradtage', 'vorschlag-zwei-heizperioden', 'vorschlag-ohne-heizung', 'vorschlag-brennstoffvorrat', 'vorschlag-rumpf-vorrat', 'vorschlag-kesseltausch', 'vorschlag-tausch-getrennt', 'vorschlag-tausch-neue-getrennt', 'vorschlag-rumpf-ohne-kennzeichen', 'co2-nur-gutschrift-gekennzeichnet', 'co2-etage-ohne-angaben', 'vorschlag-anlage-endet', 'vorschlag-nicht-verteilt', 'ablesungsfrage-anderer-topf', 'ablesungsfrage-nur-flaeche', 'fehlende-staende-nur-flaeche']) {
     const stock = allowed(id).example()
     const options = allowed(id).exampleOptions?.() ?? {}
     const asOf = options.asOf ?? COMPARE_TODAY
@@ -1165,6 +1165,28 @@ test('Getrennte Heizkostenabrechnung nach einem Tausch: auch die Schlussrechnung
   }
 })
 
+test('Nur eine Gutschrift gekennzeichnet: Ein falscher Vorschlag, eine falsche Bezeichnung und ein fehlender oder falscher Hinweis fallen auf (#1505)', () => {
+  for (const stock of [creditOnlyStock(), smallMarkedStock()]) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const key = Object.keys(now).find((k) => k.startsWith('abrechnung/') && JSON.stringify(now[k]).includes('co2.share-approximated')) ?? assert.fail()
+    const caught = (change: (x: Loose, notices: Loose[]) => void): number => {
+      const broken = structuredClone(now)
+      const side = broken[key] as Loose
+      change(side, side.notices as Loose[])
+      return judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length
+    }
+    const first = (x: Loose): Loose => (x.statements as Loose[])[0] ?? assert.fail()
+    const hint = (list: Loose[]): Loose => list.find((n) => n.code === 'co2.share-approximated') ?? assert.fail()
+    assert.equal(caught(() => undefined), 0)
+    assert.ok(caught((x) => { first(x).suggestedMonthlyCents = Number(first(x).suggestedMonthlyCents) + 1 }) > 0, 'Vorschlag')
+    assert.ok(caught((x) => { const row = ((x.landlord as Loose).rows as Loose[])[0] ?? assert.fail(); row.shareCents = Number(row.shareCents) + 100 }) > 0, 'Vermieterzeile')
+    assert.ok(caught((x) => { x.suggestionWithoutHeating = x.suggestionWithoutHeating !== true }) > 0, 'ohne Heizung')
+    assert.ok(caught((x) => { x.suggestionIncludesHeating = true }) > 0, 'mit Heizung')
+    assert.ok(caught((_, list) => { list.splice(list.indexOf(hint(list)), 1) }) > 0, 'Hinweis fehlt')
+    assert.ok(caught((_, list) => { hint(list).text = 'Unsinn' }) > 0, 'Hinweis falsch')
+  }
+})
+
 test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede Abweichung im Vorschlag ist erklärt (#1499)', () => {
   let changed = 0
   for (let seed = 1; seed <= 12; seed++) {
@@ -1178,4 +1200,22 @@ test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede
     changed += result.differences.filter((d) => d.path.includes('.suggested')).length
   }
   assert.ok(changed > 0)
+})
+
+test('Teils gekennzeichnete Heizkosten und ein Tausch, nach dem nur eine Anlage getrennt abrechnet: Jede Abweichung ist erklärt (#1504, #1505, #1506, #1540)', () => {
+  for (const [name, stock, ids] of [
+    ['nur die neue getrennt', halfSeparateSwapStock('new'), ['vorschlag-tausch-neue-getrennt']], ['nur die alte getrennt', halfSeparateSwapStock('old'), ['vorschlag-tausch-alte-getrennt']],
+    ['Trennung beendet', separateEndedStock(false), ['vorschlag-tausch-alte-getrennt']], ['Trennung beendet und getauscht', separateEndedStock(true), ['vorschlag-tausch-alte-getrennt']],
+    ['Rumpf', shortUnmarkedStock(), ['vorschlag-rumpf-ohne-kennzeichen']], ['nur die Gutschrift', creditOnlyStock(), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['kleine Rechnung', smallMarkedStock(), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['nur die Gutschrift, ohne § 43', withoutGmodg(creditOnlyStock()), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['kleine Rechnung, ohne § 43', withoutGmodg(smallMarkedStock()), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['kleine Rechnung verknüpft', smallLinkedStock(), []], ['kleine Rechnung verknüpft, ohne § 43', withoutGmodg(smallLinkedStock()), []],
+    ['Etage ohne CO₂-Angaben 2', flatWithoutCo2Stock(2), ['co2-etage-ohne-angaben']], ['Etage ohne CO₂-Angaben 3', flatWithoutCo2Stock(3), ['co2-etage-ohne-angaben']],
+  ] as const) {
+    const asOf = name.startsWith('Etage') ? '2029-03-15' : COMPARE_TODAY
+    const result = judge('kern029', stock, outputsOf(KERNELS.kern029, stock, asOf), currentOutputs(stock, { asOf }), asOf)
+    assert.deepEqual(result.unexplained.map((d) => `${d.path}: ${JSON.stringify(d.old)?.slice(0, 80)} -> ${JSON.stringify(d.now)?.slice(0, 80)}`), [], name)
+    for (const id of ids) assert.ok(result.used.has(id), `${name}: ${id}`)
+  }
 })

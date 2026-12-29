@@ -4598,13 +4598,11 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
   const stepClosed = closed
   const stand = openFrozen(closed.settlement) ?? {}
   const allTenancies = await readTenancies(db)
-  const separateHeating: unknown = Reflect.get(stand, 'separateHeating')
-  const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
   return {
     scope,
     // Integrationsdurchsicht 0.13.0 (#435): Endet in P eine getrennt abgerechnete Heizperiode, ist der Vorschlag ohne ihre
     // Heizung, auch wenn ein vorher eingefrorener Stand `suggestionWithoutHeating: false` trägt (Weg d endete nach P).
-    separate: scope === 'all' && (without === true || (Array.isArray(separateHeating) && separateHeating.length > 0)),
+    separate: scope === 'all' && frozenWithoutHeating(closed.settlement),
     heatingSeparateAt,
     periodTo,
     nextPeriodTo,

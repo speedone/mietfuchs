@@ -2875,6 +2875,9 @@ export type Settlement = {
   // Zeitraum getrennt abgerechnet wird? Dann heißt er „für die übrigen Nebenkosten (ohne Heizung)“. Fehlt bei einer
   // vorher abgeschlossenen Abrechnung und in der Heizkostenabrechnung.
   suggestionWithoutHeating?: boolean
+  // Nur gesetzt, wenn eine getrennte Heizkostenabrechnung in diesem Zeitraum endet und der Vorschlag die Heizung trotzdem enthält
+  // (#1506: nur die alte Anlage rechnete getrennt ab, oder sie heizte darin nicht mehr). Abgeschlossene Abrechnungen von früher tragen es nicht.
+  suggestionIncludesHeating?: true
   scope?: HeatingScopeRef
   statements: Statement[]
   landlord: { rows: SettlementRow[]; totalCents: number }

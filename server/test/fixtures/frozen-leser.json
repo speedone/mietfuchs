@@ -138,6 +138,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 11,
@@ -1107,6 +1108,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -2220,6 +2222,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -2745,6 +2748,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -3191,6 +3195,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -3863,6 +3868,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -4402,6 +4408,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -4841,6 +4848,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -5958,6 +5966,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -6487,6 +6496,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -6935,6 +6945,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -7609,6 +7620,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -8152,6 +8164,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -8593,6 +8606,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -9710,6 +9724,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -10239,6 +10254,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -10687,6 +10703,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -11361,6 +11378,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -11904,6 +11922,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -12345,6 +12364,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -13462,6 +13482,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -13991,6 +14012,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -14439,6 +14461,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -15113,6 +15136,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -15656,6 +15680,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -16097,6 +16122,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -17214,6 +17240,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -17743,6 +17770,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -18191,6 +18219,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -18865,6 +18894,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -19408,6 +19438,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -19849,6 +19880,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -20966,6 +20998,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -21495,6 +21528,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -21943,6 +21977,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -22617,6 +22652,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -23160,6 +23196,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -23601,6 +23638,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -24718,6 +24756,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -25247,6 +25286,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -25695,6 +25735,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -26369,6 +26410,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -26912,6 +26954,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -27353,6 +27396,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -28470,6 +28514,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -28999,6 +29044,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -29447,6 +29493,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -30121,6 +30168,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -30664,6 +30712,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -31105,6 +31154,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -32222,6 +32272,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -32751,6 +32802,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -33199,6 +33251,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -33873,6 +33926,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -34416,6 +34470,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,
@@ -34857,6 +34912,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 4,
    "landlordRows": 12,
@@ -35982,6 +36038,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -36511,6 +36568,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": true,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 0,
@@ -36959,6 +37017,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 3,
@@ -37633,6 +37692,7 @@
     "coversWater": true
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 13,
@@ -38176,6 +38236,7 @@
     "heatingCents": null
    }
   ],
+  "frozenWithoutHeating": false,
   "frozenExportable": {
    "statements": 2,
    "landlordRows": 1,

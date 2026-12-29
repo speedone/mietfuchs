@@ -5,6 +5,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { frozenWithoutHeating } from '../src/prepaymentSteps.ts'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { heatingSnapshotFor, snapshotFor, type SnapshotReading } from '../src/snapshot.ts'
 import { piecesOf, strandsOf } from '../src/kernel/strands.ts'
@@ -1361,7 +1362,7 @@ test('#1500: Nach einem Kesseltausch schlägt die getrennte Heizkostenabrechnung
   const later = [plant({ ...own, endsOn: '2020-06-30' }), plant({ ...own, id: 'hp2', replacesPlantId: 'hp1', endsOn: '2025-12-31' })]
   assert.match(reason(run('hp2', '2025-05', later, items.slice(1, 2))), /seit dem 31\.12\.2025 außer Betrieb\./)
   // Was der Vermieter beheben kann, geht vor.
-  assert.match(reason(run('hp1', '2025-05', swap, [items[0], heating('mess', '2025-05', 5000, { key: 'amounts', tenancyAmounts: {} })])), /(?:Heizkosten sind noch nicht verteilt|fehlt der Betrag des Messdienstes).+ Auch danach gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend\. [^;]+$/)
+  assert.match(reason(run('hp1', '2025-05', swap, [items[0], heating('mess', '2025-05', 5000, { key: 'amounts', tenancyAmounts: {} })])), /(?:Heizkosten sind noch nicht verteilt|fehlt der Betrag des Messdienstes).+ Auch wenn das behoben ist, gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend\. [^;]+$/)
   // Die Schlussrechnung einer Anlage, die schon vor der Heizperiode endete.
   const final = run('hp1', '2025-05', [plant({ ...own, endsOn: '2025-04-30' }), swap[1]], items.slice(0, 1))
   assert.equal(statement(final).suggestedMonthlyCents, 0)
@@ -1398,4 +1399,106 @@ test('#1499: Etagenheizungen nach § 5a: Auch dieser Abzug geht mit den Position
   assert.equal(half.reliefOf(run('2020-01-01'), 'tb', 'gmodgRelief'), -26500)
   // (3.000 - 265) / 12 = 227,92 €
   for (const start of ['2020-01-01', '2027-11-01']) assert.equal(run(start).statements.find((x) => x.tenancyId === 'tb')?.suggestedMonthlyCents, 22800, start)
+})
+
+test('#1504: Im Rumpf gibt es keinen Vorschlag, wenn an den Heizkosten des Mieters kein Brennstoff gekennzeichnet ist, auch wenn es die Rechnung der anderen ist', () => {
+  const rules = { startMonth: 1, changes: ['2025-07'] }
+  const span = { serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }
+  const free = { fuelDeliveryId: null, heatingPart: undefined }
+  type Over = { own?: Record<string, unknown>, extra?: unknown[], supply?: string, base?: unknown[], plants?: unknown[], full?: boolean }
+  const run = ({ own = {}, extra = [], supply = 'perUnit', base, plants, full = false }: Over) => {
+    const periodRules = { ...rules, changes: full ? [] : rules.changes }
+    return computeSettlement(snapshotFor({
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules }],
+      units: ['u1', 'u2'].map((id) => ({ id, propertyId: 'objekt-1', name: id, areaM2: 60, participates: true })),
+      tenancies: [{ ...tenant('2020-01-01'), id: 'M', tenantName: 'M' }, tenant('2020-01-01', { unitId: 'u2' })], meters: [], readings: [], payments: [], closedSettlements: [],
+      heatingPlants: plants ?? [plant({ supply })], landlordVatStatus: [],
+      costItems: [...(base ?? [heating('g1', '2025-01', 170000, { key: 'direct', directUnitId: 'u1', fuelDeliveryId: 'd9', ...span }), heating('g2', '2025-01', 170000, { key: 'direct', directUnitId: 'u2', fuelDeliveryId: 'd1', ...span, ...own })]), ...extra],
+      fuelDeliveries: plants ? [] : ['d1', 'd9'].map((id) => ({ id, plantId: 'hp1', label: 'Gas', invoiceDate: null, deliveredAt: null, invoiceFrom: '2025-01-01', invoiceTo: '2025-06-30', unitId: id === 'd1' ? 'u2' : 'u1', amountCents: 170000, quantity: null, quantityUnit: null, energyKwh: null, gasBasis: null, heatingValue: null, fuelGrade: null, emissionsKg: 6000, co2CostCents: 39270, emissionFactor: null, gridFeeCents: null, bioCostCents: null, sharePermille: null, fixedCents: null, estimated: false, usedByService: true, parts: [], creditNoteKind: null })),
+    } as unknown as Source, 'objekt-1', periodOfKey(periodRules, periodKey('2025-01')) ?? assert.fail()))
+  }
+  const both = (s: ComputedSettlement) => ['M', 'N'].map((id) => s.statements.find((x) => x.tenancyId === id)?.suggestedMonthlyCents)
+  // Alles gekennzeichnet: 190 € für beide. Fehlt es nur bei N, ging sein Gas nach Tagen aufs Jahr (223 €); M behält seinen Betrag.
+  assert.deepEqual([both(run({})), reason(run({}))], [[19000, 19000], ''])
+  const open = run({ own: free })
+  assert.deepEqual(both(open), [19000, 0])
+  assert.match(reason(open), /^Für N schlägt Mietfuchs .+„g2“.+keine Rechnung als Brennstoff gekennzeichnet.+Kennzeichnen Sie .+ „Brennstoff\/Energie“/)
+  // Eine gekennzeichnete Gutschrift ist kein Verbrauch, weder bei der Wohnung noch bei einer zentralen Heizung.
+  const credit = heating('gut', '2025-01', -5000, { key: 'direct', directUnitId: 'u2', ...span })
+  assert.deepEqual(both(run({ own: free, extra: [credit] })), [19000, 0])
+  const central = [heating('z', '2025-01', 340000, { ...free, ...span }), heating('gut', '2025-01', -5000, span)]
+  assert.deepEqual(both(run({ supply: 'central', base: central })), [0, 0])
+  // Zwei zentrale Anlagen, nur eine gekennzeichnet: Auch das Gas der anderen ging nach Tagen aufs Jahr.
+  const two = [plant({ units: [{ unitId: 'u1', heatedAreaM2: null }] }), plant({ id: 'hp2', units: [{ unitId: 'u2', heatedAreaM2: null }] })]
+  const twoItems = (part: Record<string, unknown>) => [heating('z1', '2025-01', 170000, { ...span, participantUnitIds: ['u1'] }), heating('z2', '2025-01', 170000, { ...span, heatingPlantId: 'hp2', participantUnitIds: ['u2'], ...part })]
+  assert.deepEqual(both(run({ plants: two, base: twoItems({}) })), [24300, 24300])
+  assert.deepEqual(both(run({ plants: two, base: twoItems(free) })), [24300, 0])
+  // Neben dem gekennzeichneten Gas darf eine Position ohne Angabe stehen, und eine Heizposition ohne Anlage braucht keine.
+  const service = { ...free, serviceFrom: '2025-01-01', serviceTo: '2025-12-31' }
+  assert.ok((both(run({ extra: [heating('w', '2025-01', 12000, { key: 'direct', directUnitId: 'u2', ...service })] }))[1] ?? 0) > 19000)
+  assert.ok((both(run({ extra: [heating('kamin', '2025-01', 12000, { heatingPlantId: null, ...service })] }))[1] ?? 0) > 19000)
+  // Trägt er nur eine Wartung ohne Angabe, ist „Brennstoff/Energie“ falsch: Der Hinweis nennt auch „Betrieb“, und damit steht der Vorschlag wieder da.
+  const upkeep = (part: Record<string, unknown>) => run({ base: [heating('g1', '2025-01', 170000, { key: 'direct', directUnitId: 'u1', fuelDeliveryId: 'd9', ...span }), position('steuer', '2025-01', 36500, span),
+    heating('wartung', '2025-01', 12000, { key: 'direct', directUnitId: 'u2', ...service, ...part })] })
+  assert.equal(both(upkeep({}))[1], 0)
+  assert.match(reason(upkeep({})), /Bei einer Wartung .+ „Betrieb, Wartung, Strom der Heizung“/)
+  assert.ok((both(upkeep({ heatingPart: 'operating' }))[1] ?? 0) > 0)
+  // Ein volles Jahr rechnet nichts hoch: unverändert.
+  assert.ok((both(run({ own: free, full: true }))[1] ?? 0) > 0)
+})
+
+test('#1506: Rechnet nach dem Kesseltausch nur die neue Anlage getrennt ab, enthält der Vorschlag „ohne Heizung“ auch die alte nicht; umgekehrt heißt er nicht so', () => {
+  const own = { periodStartMonth: 5, periodChanges: [] }
+  const separate = (from: string) => ({ separateSettlement: true, separateSpans: [{ from, until: null }] })
+  const run = (year: string, first: Record<string, unknown>, second: Record<string, unknown>, costItems: unknown[], start = '2020-01-01', more: unknown[] = []) => computeSettlement(snapshotFor({
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }], units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true }],
+    tenancies: [tenant(start)], costItems, meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [plant({ ...own, endsOn: '2025-12-31', ...first }), plant({ ...own, id: 'hp2', replacesPlantId: 'hp1', ...second }), ...more],
+  } as unknown as Source, 'objekt-1', periodOfKey(CALENDAR_RULES, periodKey(`${year}-01`)) ?? assert.fail()))
+  const seen = (s: ComputedSettlement) => [statement(s).suggestedMonthlyCents, s.suggestionWithoutHeating, s.suggestionIncludesHeating]
+  const old = heating('alt', '2025-05', 86000, { taxYear: 2026 })
+  const tax = position('steuer', '2026-01', 36500)
+  // Ohne Heizung bleiben 365 € Grundsteuer, 30 € im Monat; ohne sie 0 €. Vorher 152 und 72 €.
+  assert.deepEqual(seen(run('2026', {}, separate('2025-05'), [old])), [0, true, undefined])
+  assert.deepEqual(seen(run('2026', {}, separate('2026-05'), [old])), [0, true, undefined])
+  assert.deepEqual(seen(run('2026', {}, separate('2025-05'), [old, tax])), [3000, true, undefined])
+  // Nur die alte getrennt: Die Kosten der neuen stehen hier und im Vorschlag, also heißt er nicht „ohne Heizung“.
+  const next = heating('neu', '2025-05', 60000, { heatingPlantId: 'hp2', taxYear: 2026 })
+  const reverse = run('2026', separate('2025-05'), {}, [old, next])
+  assert.deepEqual([reverse.separateHeating?.length, ...seen(reverse)], [1, 9400, false, true]) // 600 € für 530 ‰: 1.132 € im Jahr
+  assert.equal(reason(reverse), '')
+  // Zog er erst nach dem Tausch ein, trug er nur einen Teil der Zeit: kein Betrag, der als ganze Vorauszahlung gälte.
+  const moved = run('2026', separate('2025-05'), {}, [old, next, tax], '2026-02-01')
+  assert.deepEqual([statement(moved).suggestedMonthlyCents, /Die Heizungsanlage wurde getauscht/.test(reason(moved))], [0, true])
+  // Ohne Kosten der neuen fehlt die Heizung wirklich.
+  assert.deepEqual(seen(run('2026', separate('2025-05'), {}, [old, tax])).slice(1), [true, undefined])
+  // Im Jahr des Tauschs endet hier noch keine Heizperiode: 30 € nur für die Grundsteuer, und so heißen sie weiter.
+  const before = run('2025', separate('2025-05'), {}, [old, next, position('steuer', '2025-01', 36500)])
+  assert.deepEqual([...seen(before), before.separateHeating ?? []], [3000, true, undefined, []])
+  // Eine Wartung oder eine Rechnung, die ihre Gutschrift aufhebt, sind keine Heizkosten der neuen: Der Vorschlag gälte sonst ohne Brennstoff als ganze Vorauszahlung.
+  const upkeep = { ...next, id: 'wartung', amountCents: 12000, heatingPart: 'operating' }
+  assert.deepEqual(seen(run('2026', separate('2025-05'), {}, [old, upkeep, tax])), [4000, true, undefined])
+  assert.deepEqual(seen(run('2026', separate('2025-05'), {}, [old, next, { ...next, id: 'gut', amountCents: -60000 }, tax])), [3000, true, undefined])
+  // Tausch erst kurz nach dem Zeitraum (15.01.2027): Die neue rechnet dann schon getrennt ab, also ohne die 1.460 € der alten.
+  const whole = { ...old, amountCents: 146000 }
+  for (const endsOn of ['2026-12-31', '2027-01-14', '2027-03-31']) assert.deepEqual(seen(run('2026', { endsOn }, separate('2026-05'), [whole, tax])), [3000, true, undefined], endsOn)
+  // Beginnt die getrennte Abrechnung erst mit einem späteren Tausch, läuft die Heizung bis dahin über diese Vorauszahlung.
+  assert.deepEqual(seen(run('2026', { endsOn: '2027-09-30' }, separate('2027-10'), [whole, tax])).slice(1), [false, undefined])
+  // Umgekehrt heizt die getrennte alte bis dahin weiter: ohne Heizung.
+  assert.deepEqual(seen(run('2026', { ...separate('2026-05'), endsOn: '2027-01-14' }, {}, [whole, tax])).slice(1), [true, undefined])
+  // Drei Anlagen: Es zählt die letzte.
+  const third = plant({ ...own, id: 'hp3', replacesPlantId: 'hp2', ...separate('2026-05') })
+  assert.deepEqual(seen(run('2026', {}, { endsOn: '2026-06-30' }, [old, next, tax], '2020-01-01', [third])), [3000, true, undefined])
+  // Ein Jahr später heizt nur noch die neue. Ist nichts erfasst, sagt der Hinweis, dass die Heizung fehlt, wie ohne die alte Angabe.
+  for (const first of [separate('2025-05'), {}]) {
+    const later = run('2027', first, {}, [position('steuer', '2027-01', 36500)])
+    assert.deepEqual([...seen(later), later.notices.some((n) => n.code === 'prepayment.without-heating')], [3000, false, 'separateSpans' in first ? true : undefined, true])
+  }
+  // Ohne Nachfolger zählt eine beendete Anlage weiter mit ihrer getrennten Abrechnung.
+  assert.deepEqual(seen(run('2027', separate('2025-05'), { replacesPlantId: null }, [position('steuer', '2027-01', 36500)])), [3000, true, undefined])
+  // Im Anschreiben und in der Übernahme in die Staffel.
+  const frozen = (s: ComputedSettlement) => frozenWithoutHeating(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual([frozen(reverse), frozen(run('2026', {}, separate('2025-05'), [old, tax]))], [false, true])
+  // Ein vorher abgeschlossener Stand ohne die neue Angabe gilt weiter als „ohne Heizung“ (#435).
+  assert.equal(frozenWithoutHeating({ ...JSON.parse(JSON.stringify(reverse)), suggestionIncludesHeating: undefined }), true)
 })

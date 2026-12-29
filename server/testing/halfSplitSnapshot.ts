@@ -49,8 +49,8 @@ export function three(over: Partial<Quelle> = {}): Quelle {
   }
 }
 
-export function settle(key: string, over: Partial<Quelle> = {}): ComputedSettlement {
-  const p = periodOfKey(MAI, periodKey(key)) ?? assert.fail(`kein Zeitraum ${key}`)
+export function settle(key: string, over: Partial<Quelle> = {}, rules: PeriodRules = MAI): ComputedSettlement {
+  const p = periodOfKey(rules, periodKey(key)) ?? assert.fail(`kein Zeitraum ${key}`)
   return computeSettlement(snapshotFor(three(over), 'objekt-1', p))
 }
 export const reliefOf = (r: ComputedSettlement, tenancyId: string, kind: 'co2Relief' | 'gmodgRelief'): number =>

@@ -150,7 +150,7 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
   hin) und wenn der Teil des Vorschlags über 0 und unter dem Vorschlag liegt (ohne Heizkosten beim Mieter oder ohne Rest für
   die übrigen Betriebskosten fehlt das Feld; „0 €“ für einen Teil wäre geraten und setzte seine Staffel bei der Übernahme auf
   0). **Zwei Anlagen im Objekt**: Ob der Vorschlag „ohne Heizung“ gilt, entscheidet die Abrechnung, nicht das
-  Mietverhältnis (`suggestionWithoutHeating`, sobald eine Anlage getrennt abrechnet). Hängt eine Wohnung an einer anderen,
+  Mietverhältnis (`suggestionWithoutHeating`, sobald eine Anlage getrennt abrechnet und keine derselben Folge hier Brennstoff hat, #1506). Hängt eine Wohnung an einer anderen,
   aufgeteilten Anlage, enthält ihr Betrag die eigene Heizung, heißt im Brief aber „ohne Heizung“ (bekannte Grenze, schon
   vor #704); die Übernahme sperrt dann, statt den Betrag neben die Heizstaffel zu schreiben (`planPrepaymentSteps`,
   `heatingSeparateAt(month, tenancyId)`). Ein Speichern der eigenen Anpassung ohne `heatingCents`
@@ -1151,6 +1151,9 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   (Auslegung). Nachstufung des Messdienstes über `adjust` von `restage`. Etagenheizung je Wohnung.
   Ausnahme des § 5d Abs. 3 (selbst bewohnt, höchstens zwei Wohnungen) nur bei festgestellten
   Voraussetzungen. Contracting eingeschlossen; ob Gas, entscheidet `generatorEnergy`.
+- **Teils gekennzeichnete Positionen** (#1505, #1540): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
+  als die CO₂-Kosten, während eine Lieferung an keiner Position hängt und eine Position ohne Angabe danebensteht, zählt
+  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
 - Zeilen `gmodgRelief` unter `gmodg:<Anlage>:<Heizperiode>` (Grund `gmodgShare`); **jede Stelle, die
   die CO₂-Abzugszeile an `reliefKey` erkennt, fragt `reliefKeysOf`**. Fehlende Netzentgelte oder
   Biobrennstoff: `co2.half-split-missing` mit 3 %; Biobrennstoff aus dem Vorrat rechnet Mietfuchs nicht.
