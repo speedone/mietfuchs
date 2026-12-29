@@ -30,7 +30,7 @@ import { compareText } from '../apportion.ts'
 import { ownRestShare, planMeterRest, type MeterGap, type OwnRest } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
 import { conflictOf, daysOf, livedSpans, occupancyOf, tenantSpans, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
-import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, lateSwaps, mainCoverage, mainDoubts, measuredUnitIds, READING_ROUNDING, readingsByMeter, meterPlaces, restOverGaps, typeUseIn, type TypeUse } from './readings.ts'
+import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, lateSwaps, mainCoverage, mainDoubts, readingSlackDays, measuredUnitIds, READING_ROUNDING, readingsByMeter, meterPlaces, restOverGaps, typeUseIn, type TypeUse } from './readings.ts'
 
 // ---------- Personen ----------
 
@@ -122,8 +122,9 @@ export type SettlementContext = {
 export type UnitGap = { unit: SnapshotUnit, spans: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
 // Zähler, zu denen die Abrechnung etwas fragt, ohne dass eine Lücke daraus wird (`meterPlaces`): `former` haben seit einem ganzen Zeitraum
 // keinen Stand; `replaced` gelten als abgelöst; `strict`: die Lücken, wenn sie es nicht sind;
-// `late`: kürzlich mit Abstand abgelöst (`lateSwaps`).
-export type DoubtfulMeters = { former: SnapshotMeter[], replaced: { old: SnapshotMeter, by: SnapshotMeter }[], late: { old: SnapshotMeter, by: SnapshotMeter }[], strict: UnitGap[] }
+// `late`: mit Abstand abgelöst (`lateSwaps`), `recent` erst kürzlich, `overlap`
+// im Zeitraum, obwohl beide eine Weile nebeneinander abgelesen sind.
+export type DoubtfulMeters = { former: SnapshotMeter[], replaced: { old: SnapshotMeter, by: SnapshotMeter }[], late: { old: SnapshotMeter, by: SnapshotMeter, recent: boolean, overlap: boolean }[], strict: UnitGap[] }
 // Die als abgelöst geltenden Zähler, ohne deren Ablösung dem Vermieter ein Messwert fehlte, am alten oder am neuen.
 export const assumedIn = (d: DoubtfulMeters): DoubtfulMeters['replaced'] => d.replaced.filter((r) => d.strict.some((g) => g.landlordDays > 0 && (g.meters.includes(r.old) || g.meters.includes(r.by))))
 // **Dem Vermieter fehlt ein Messwert** (#1471), in eigener Zeit oder außerhalb der Abrechnung, und der Haupt- oder Bezugszähler zeigt mehr
@@ -156,8 +157,10 @@ export type ConsumptionByTypeEntry = {
   mainProjected: { meterId: string, days: number } | null
   // Was `main` ist, für den Rechenweg des Mieters.
   mainLabel: string
-  // Lücken auf der Seite des Vermieters, deren Verbrauch in den Anteilen der übrigen steckt.
+  // Lücken, deren Verbrauch in den Anteilen der übrigen steckt, die des Vermieters zuerst.
   openGaps: UnitGap[]
+  // Was der Hauptzähler mehr zeigt als die übrigen Zähler, obwohl nach ihnen verteilt wird; `null` ohne brauchbaren Hauptzähler.
+  openRest: number | null
   mainBelowUnits: { main: number, units: number } | null
   mainGap: { main: number, units: number } | null
   // #761: Alle bewohnten Einheiten gemessen, der Hauptzähler deckt den Zeitraum und zeigt mehr: Die Differenz geht ohne
@@ -646,12 +649,12 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   // sind, sagt `meterPlaces`, für jede Einheit und Art getrennt.
   const lateOf = (group: readonly SnapshotMeter[], rule: 'main' | null): DoubtfulMeters['late'] => lateSwaps(group.map((m) => readingsOf(m.id)), period, snapshot.previousPeriod, rule).flatMap((x) => {
     const [old, by] = [group[x.old], group[x.by]]
-    return x.recent && old && by ? [{ old, by }] : []
+    return old && by ? [{ old, by, recent: x.recent, overlap: x.overlap }] : []
   })
   const partialIn = (asked: readonly SnapshotUnit[], measured: (u: SnapshotUnit) => boolean, type: string, list: readonly SnapshotMeter[], behindCold: TypeUse['behindCold']): { partial: UnitGap[], doubtful: DoubtfulMeters } => {
     const former = new Set<SnapshotMeter>()
     const replaced = new Map<SnapshotMeter, { old: SnapshotMeter, by: SnapshotMeter }>()
-    const late = new Map<SnapshotMeter, { old: SnapshotMeter, by: SnapshotMeter }>()
+    const late = new Map<SnapshotMeter, DoubtfulMeters['late'][number]>()
     const gapsOf = (strict: boolean): UnitGap[] => asked.flatMap((u) => {
       if (!occupied.has(u.id) || !measured(u)) return []
       const homes = [u.id, ...[flatIdOfRoom.get(u.id)].filter((id) => id !== undefined)]
@@ -852,15 +855,24 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
         // schließt nur den Rest der Gleitkommarechnung aus (wie `NEGATIVE_NOISE` weiter unten).
         mainShared = { main, units: basis }
       }
-      // **Eine Lücke des Vermieters, deren Größe niemand kennt** (#1483): kein Hauptzähler, oder er hat die Tage nicht gemessen. Verteilt
-      // wird nach den Zählern, die Mieter tragen den fehlenden Verbrauch also mit, und der Hinweis sagt es. Fehlen dieselben Tage allen
+      // **Eine Lücke, deren Größe niemand kennt** (#1483, bei einem Mieter #1510): kein Hauptzähler, oder er hat die Tage nicht gemessen. Verteilt
+      // wird nach den Zählern, die übrigen tragen den fehlenden Verbrauch also mit, und der Hinweis sagt es. Fehlen dieselben Tage allen
       // Zählern (alle erst am 1. Januar abgelesen), ist das Verhältnis richtig.
-      const openGaps = mainBasis !== null || (mainOfType.length > 0 && mainUsable) ? [] : partial.filter((p) => p.landlordDays > 0
-        && meters.some((m) => m.unitId !== p.unit.id && m.unitId !== flatIdOfRoom.get(p.unit.id) && p.spans.some((x) => coveredDays(readingsOf(m.id), x.from, x.to) > 0)))
-      if (openGaps.length > 0 && mainShort) mainPartial = mainShort
+      // Beim Mieter bleiben die wenigen Tage um Einzug, Auszug und Stichtag still, die auch das Cockpit hinnimmt (`readingSlackDays`), und
+      // eine Lücke, neben der sonst niemand etwas verbraucht hat: Dann ändert sie keinen Anteil.
+      const slack = readingSlackDays(diy)
+      const seenBeside = (p: UnitGap): number => Math.max(0, ...meters.filter((m) => m.unitId !== p.unit.id && m.unitId !== flatIdOfRoom.get(p.unit.id) && (p.landlordDays > 0 || use(m, yFrom, yTo) > 0))
+        .map((m) => p.spans.reduce((a, x) => a + coveredDays(readingsOf(m.id), x.from, x.to), 0)))
+      // Ein brauchbarer Hauptzähler, nach dem hier nicht verteilt wird (Lücke nur bei Mietern, oder mit Teilnehmern): Zeigt er nicht mehr als
+      // die übrigen, fehlt nichts.
+      const openRest = mainOfType.length > 0 && mainUsable ? main - basis : null
+      const nothingOpen = openRest !== null && openRest <= READING_ROUNDING * (meters.length + mainOfType.length)
+      const openGaps = mainBasis !== null || nothingOpen ? [] : partial.filter((p) => seenBeside(p) > (p.landlordDays > 0 ? 0 : slack))
+        .sort((a, b) => Number(b.landlordDays > 0) - Number(a.landlordDays > 0))
+      if (openGaps.length > 0 && mainShort && !mainUsable) mainPartial = mainShort
       const mainAsked = doubtfulMains(mainOfType, unmetered.length > 0 || partial.some((p) => p.landlordDays > 0))
       byType[type] = {
-        meters, basis, useOf: (m, from, to) => use(m, from, to), mainProjected, openGaps,
+        meters, basis, useOf: (m, from, to) => use(m, from, to), mainProjected, openGaps, openRest,
         mainLabel: `Hauptzähler${othersYear !== 0 ? ' ohne die nicht beteiligten Wohnungen' : ''}${mainProjected ? ', fehlende Tage hochgerechnet' : ''}`, perUnit, selfConsumption, outsidePhased, mainOwn, unmetered, limited: only !== null,
         hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainRestSelf, mainPartial, mainBelowUnits, mainGap, mainShared, partial, former: [...doubtful.former, ...mainAsked.former], replacedAssumed: [...replacedAssumed, ...mainAsked.replaced],
         // Ein vergessener Zähler verschiebt Anteile, sobald sein Verbrauch mit einem anderen verglichen wird.

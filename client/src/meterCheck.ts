@@ -131,7 +131,7 @@ export const overdueMeters = (meters: Meter[], consumption: MeterConsumption[]):
 // Zähler, die als ausgetauscht gelten, aber vergessen sein können.
 export const lateSwapMeters = (meters: Meter[], consumption: MeterConsumption[]): Meter[] => metersWith(LATE_SWAP_CODE, meters, consumption)
 export const lateSwapDetail = (late: Meter[]): string =>
-  `${late.length === 1 ? 'Gilt' : 'Gelten'} als ausgetauscht, weil später ein neuer Zähler beginnt: ${andList(late.map((m) => m.name))}. ${late.length === 1 ? 'Hängt er noch, tragen Sie seinen Stand' : 'Hängen sie noch, tragen Sie ihre Stände'} nach; sonst ist nichts zu tun.`
+  `${late.length === 1 ? 'Gilt' : 'Gelten'} als ausgetauscht, weil dort ein neuer Zähler beginnt: ${andList(late.map((m) => m.name))}. ${late.length === 1 ? 'Hängt er noch, tragen Sie seinen Stand nach; ist er ausgebaut, steht am Zähler, was die Frage erledigt.' : 'Hängen sie noch, tragen Sie ihre Stände nach; sind sie ausgebaut, steht am Zähler, was die Frage erledigt.'}`
 
 // Positionen „Heizung und Warmwasser“, bei denen ein Mieter mangels Verbrauchsanteil kürzen darf
 // (#140). Für sie sind Ablesungen sehr wohl nötig. Gelesen wird der Hinweis der Berechnung und

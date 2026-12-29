@@ -849,7 +849,7 @@
  },
  {
   "code": "meter.replaced-late",
-  "text": "„Wasser“: Der Zähler „Wasser Bad“ (Wohnung C), zuletzt abgelesen am 31.12.2022, gilt als durch „Wasser Küche“ abgelöst, dessen Ablesungen erst am 01.06.2024 beginnen. Hängt er noch, fehlt sein Verbrauch in der Verteilung. Ist er ausgebaut, ist nichts zu tun. Misst er noch, tragen Sie seinen Stand zum 31.12.2025 nach."
+  "text": "„Wasser“: Der Zähler „Wasser Bad“ (Wohnung C), zuletzt abgelesen am 31.12.2022, gilt als durch „Wasser Küche“ abgelöst, dessen Ablesungen erst am 01.06.2024 beginnen. Hängt er noch, fehlt sein Verbrauch in der Verteilung. Ist er ausgebaut, tragen Sie seinen Endstand zum Tag des Einbaus (01.06.2024) ein; dann ist die Frage erledigt. Misst er noch, tragen Sie seinen Stand zum 31.12.2025 nach."
  },
  {
   "code": "devices.common",

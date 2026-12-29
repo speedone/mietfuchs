@@ -494,8 +494,23 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   14 Tage danach begann. Jetzt gilt dieselbe Regel wie in der Abrechnung. Liegen im Zeitraum Tage ohne Ablesung zwischen beiden, nennt
   die Seite nur diese Tage; beim Hauptzähler auch wenige, denn dort fehlen sie der Abrechnung. Beginnt der neue mehr als 14 Tage nach dem
   letzten Stand des alten, fragt ein gelber Hinweis auf der Seite „Zähler“, im Cockpit und, wenn der Betrag daran hängt, in der Abrechnung,
-  ob der alte Zähler vielleicht nur vergessen wurde. Misst der neue schon seit mehr als einem Abrechnungszeitraum, steht der Hinweis nur
-  noch auf der Seite „Zähler“. An Beträgen ändert sich nichts. Betroffen ist auch Version 0.29.0 ([#1496](https://github.com/speedone/mietfuchs/issues/1496)).
+  ob der alte Zähler vielleicht nur vergessen wurde, und sagt, welcher Stand die Frage beendet. Misst der neue schon seit mehr als einem
+  Abrechnungszeitraum, bleibt es bei einem ruhigen Hinweis. An Beträgen ändert sich nichts. Betroffen ist auch Version 0.29.0 ([#1496](https://github.com/speedone/mietfuchs/issues/1496)).
+- **Kosten nach Verbrauch: Die Abrechnung sagt jetzt, wenn Zählerstände fehlen oder nicht zusammenpassen.** Bisher blieb sie in diesen
+  Lagen still, und die übrigen Mieter trugen womöglich etwas mit:
+  - Dem Zähler eines Mieters fehlt ein Teil des Zeitraums. Das steht auch da, wenn es einen Hauptzähler gibt, die Kosten aber nach den
+    Wohnungszählern verteilt werden. Ein paar Tage um Einzug, Auszug und Jahreswechsel bleiben ohne Hinweis.
+  - Zwei Zähler derselben Wohnung gelten als Tausch, obwohl beide eine Weile nebeneinander abgelesen sind.
+  - Ein Zählerstand ist niedriger als der davor. Der Hinweis nennt den Zähler und beide Stände.
+  - Der Zähler Ihrer eigenen Wohnung hinter dem Hauptzähler hat keine Ablesung.
+  - Der Allgemeinverbrauch wird nach Personen verteilt, und bei Ihrer eigenen Wohnung fehlt die Personenzahl.
+  - Der Rest des Hauptzählers geht an gewählte Empfänger, und Ihrer eigenen Wohnung fehlen Stände. Der Hinweis sagt jetzt, dass die Mieter
+    davon einen Teil mittragen.
+
+  Jeder Hinweis nennt, was zu tun ist; fehlt ein Stand, können Sie ihn nachtragen oder schätzen. Das Cockpit nennt dieselbe Lage nicht
+  doppelt. Der Hinweis zum Wechsel der Nutzung sagt außerdem richtig, dass beim Schlüssel nach Personen die Personentage des ganzen
+  Zeitraums zählen. An Beträgen ändert sich nichts, auch nicht an abgeschlossenen Abrechnungen. Betroffen ist auch Version 0.29.0
+  ([#1510](https://github.com/speedone/mietfuchs/issues/1510)).
 - **Vorwegabzug für Gewerbe: Mieter trugen Tage mit, an denen keine Einheit zur Abrechnung gehörte, wenn im selben Zeitraum
   eine Einheit zwischen Wohnen und Gewerbe wechselte.** Betroffen sind Kostenpositionen mit Vorwegabzug nach Fläche, Einheiten
   oder Personen, wenn beides zusammenkommt: ein solcher Wechsel und eine Einheit, die einen Teil des Zeitraums außerhalb der

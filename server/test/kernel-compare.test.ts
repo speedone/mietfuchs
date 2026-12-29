@@ -602,6 +602,65 @@ test('Tausch mit Abstand (#1496): Die Frage nach dem alten Zähler ist nur an ih
   }
 })
 
+test('Hinweise zu Zählerständen (#1510): gedeckt nur am richtigen Zähler und nur in der richtigen Lage', () => {
+  const invent = (stock: CompareStock, code: string, subject: Loose) => mustNotCover('hinweise-zu-zaehlerstaenden', stock, (now) => firstOf(now, 'abrechnung', (value, key) => {
+    if (!Array.isArray(value.notices) || !key.endsWith('/2025-01')) return undefined
+    value.notices = [...value.notices, { code, level: 'warning', title: 'x', text: 'erfunden', subject }]
+    return `${key}: erfunden an ${String(subject.id)}`
+  }) ?? null)
+  const meter = (id: string): Loose => ({ kind: 'meter', id })
+  // Der Stand fällt nur bei „zm“; abgelesen sind alle; die Zahl der Personen spielt hier keine Rolle.
+  invent(meterGapHouse('dent'), 'meter.negative', meter('ze'))
+  invent(meterGapHouse('dent'), 'meter.unit-not-read', meter('ze'))
+  invent(meterGapHouse('dent'), 'basis.self-no-persons', { kind: 'unit', id: 'e' })
+  // Ohne Ablesung an der eigenen Wohnung ist der Hinweis gedeckt, an der vermieteten nicht.
+  const dent = meterGapHouse('dent')
+  const without = (meterId: string): CompareStock => ({ ...dent, readings: dent.readings.filter((r) => r.meterId !== meterId && r.date !== '2025-06-30') })
+  assert.deepEqual(compareStock(KERNELS.kern029, 'kern029', without('ze')).unexplained, [])
+  invent(without('zm'), 'meter.unit-not-read', meter('zm'))
+  // Nach Personen verteilter Allgemeinverbrauch: gedeckt ohne Personenzahl, sonst nicht.
+  const byPersons = (selfPersons: number | null): CompareStock => ({
+    ...dent, readings: dent.readings.filter((r) => r.date !== '2025-06-30'),
+    units: dent.units.map((u) => (u.id === 'e' ? { ...u, participates: true, selfPersons } : u)),
+    costItems: dent.costItems.map((x) => ({ ...x, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'persons', unitIds: null, subMeters: [] } })),
+  }) as CompareStock
+  assert.deepEqual(compareStock(KERNELS.kern029, 'kern029', byPersons(null)).unexplained, [])
+  invent(byPersons(2), 'basis.self-no-persons', { kind: 'unit', id: 'e' })
+})
+
+test('Überschnittene Ablesungen (#1510): Die Frage in der Übersicht ist nur am abgelösten Zähler gedeckt', () => {
+  const late = meterGapHouse('late')
+  const stock = {
+    ...late, readings: late.readings.flatMap((r) => (r.meterId === 'zn' && r.date === '2024-06-30' ? [r, { ...r, id: 'halb', date: '2025-06-30', value: 60 }] : r.meterId === 'ze' ? (r.date === '2025-12-31' ? [r, { ...r, id: 'neu', date: '2025-06-20', value: 0 }] : []) : [r])),
+  } as CompareStock
+  assert.deepEqual(compareStock(KERNELS.kern029, 'kern029', stock).unexplained, [])
+  mustNotCover('zaehlertausch-in-der-uebersicht', stock, (now) => {
+    const key = Object.keys(now).find((k) => k.startsWith('verbrauch/') && k.endsWith('/2025-01'))
+    const row = key === undefined ? undefined : records(now[key]).find((r) => r.meterId === 'ze')
+    if (!row) return null
+    row.notices = [...records(row.notices), { code: 'meter.replaced-late', level: 'warning', title: 'x', text: 'erfunden', subject: { kind: 'meter', id: 'ze' } }]
+    return `${key}: erfunden an ze`
+  })
+})
+
+test('Neuer Hauptzähler wenige Tage vor dem Ende (#1496): Dass ihm die Zeit davor nicht fehlt, ist gedeckt, eine verschwiegene Lücke an einem Wohnungszähler nicht', () => {
+  const stock = (unitId: string | null): CompareStock => {
+    const base = meterGapHouse('dent')
+    return {
+      ...base, meters: [...base.meters, { ...base.meters[0], id: 'zneu', unitId, name: 'zneu' }],
+      readings: [...base.readings.filter((r) => r.date !== '2025-06-30'), { id: 'n0', meterId: 'zneu', date: '2025-12-28', value: 0 }, { id: 'n1', meterId: 'zneu', date: '2026-12-31', value: 50 }],
+    } as CompareStock
+  }
+  assert.deepEqual(compareStock(KERNELS.kern029, 'kern029', stock(null)).unexplained.filter((d) => d.path.startsWith('verbrauch')), [])
+  mustNotCover('zaehlertausch-in-der-uebersicht', stock('m'), (now) => {
+    const key = Object.keys(now).find((k) => k.startsWith('verbrauch/') && k.endsWith('/2025-01'))
+    const row = key === undefined ? undefined : records(now[key]).find((r) => r.meterId === 'zneu')
+    if (!row) return null
+    Object.assign(row, { periodCovered: true, periodGap: null })
+    return `${key}: Lücke an zneu verschwiegen`
+  })
+})
+
 test('Überschneidung im Zimmer (#1495): Ein erfundener Hinweis auf fehlende Messwerte ist nicht gedeckt', () => {
   mustNotCover('ueberschneidung-im-zimmer-am-allgemeinverbrauch', overlappingRoomStock(), (now) => firstOf(now, 'abrechnung', (value, key) => {
     if (!Array.isArray(value.notices)) return undefined

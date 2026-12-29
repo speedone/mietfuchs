@@ -29,7 +29,7 @@ const noticeKinds = {
   'meter.tariff-negative': { level: 'warning', title: 'Negativer Verbrauch in einem Tarif', terms: ['meterReading'] },
   'meter.same-day': { level: 'warning', title: 'Mehrere Ablesungen am selben Tag', terms: ['meterReading'] },
   // Systemprüfung: Geht ein negativer Verbrauch in den Verteilschlüssel einer Position ein, steht das an der Abrechnung
-  // (eigener Code, weil die Stufe am Code hängt; `meter.negative` bleibt die Warnung der Zähler-Seite).
+  // (eigener Code, weil die Stufe am Code hängt; `meter.negative` bleibt die Warnung, wenn er sich aufhebt).
   'meter.negative-in-key': { level: 'error', title: 'Negativer Verbrauch im Verteilschlüssel', terms: ['meterReading', 'consumptionKey'] },
   // Eine benutzte Ablesung mit Datum nach dem Stichtag: gerechnet wird wie erfasst (tagesanteilig), deshalb Warnung.
   // #1363: krumm gespeicherter Tag aus altem Bestand, gelesen (Warnung) oder weggelassen (Fehler: die Beträge stimmen dann nicht).
