@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, importBlockText, importDecisionsOf, lineHintOf, lineQuestionView, prefilledText, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, importDecisionsOf, lineHintOf, lineQuestionView, questionProblems, removePart, rowProblem, greenKinds, showsAmounts, untouchedWithoutSuggestion, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText, importBlockText, prefilledText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankImportQuestion, BankSuggestion, BankTransactionView } from './types'
@@ -228,6 +228,12 @@ describe('Sätze', () => {
 })
 
 describe('Durchsicht Teil 3', () => {
+  test('#1512: nach dem Entfernen eines Teils steht bei einer Rückgabe mit Entgelt wieder der vorgeschlagene Betrag', () => {
+    const target = { type: 'newPayment', kind: 'rent' } as const
+    const row = initialRow(tx('a', -85350, { tenancyId: 't1', target, light: 'yellow', reason: '', parts: [{ amountCents: -85000, target }] }))
+    expect(row.parts.map((p) => p.amountCents)).toEqual([-85000])
+    expect(removePart(addPart(row, 'a:1'), 1).parts.map((p) => p.amountCents)).toEqual([-85000])
+  })
   test('W1: nach dem Entfernen eines Teils trägt der übrige wieder den ganzen offenen Betrag', () => {
     const row: BankRow = { tx: tx('a', 85000), selected: true, setAside: null, parts: [
       { key: 'a:0', tenancyId: 't1', target: 'rent', amountCents: 60000 }, { key: 'a:1', tenancyId: 't2', target: 'rent', amountCents: 25000 },
@@ -470,6 +476,41 @@ describe('Rückfrage zu gleichen Zahlungen (#1449)', () => {
     expect(view.places).toEqual([place, 'Auszug 1: Erika Beispiel, Miete'])
     expect(view.options).toHaveLength(2)
   })
+})
+
+describe('Rückgabe einer Zahlung (#1512)', () => {
+  const list = [{ id: 't1', label: 'Erika Beispiel, EG' }]
+  const returned = (cents: number, rest?: true): BankTransactionView => ({ ...tx('r', cents), noSuggestion: { reason: 'returned', tenancyIds: ['t1'], ...(rest ? { rest } : {}) } })
+  test('Rückfrage statt Vorschlag: Satz, vorgewähltes Mietverhältnis, Art offen', () => {
+    expect(noSuggestionText(returned(-85000), list)).toMatch(/ging vermutlich zurück, aber keine erfasste Miete passt eindeutig/)
+    expect(noSuggestionText(returned(-350, true), list)).toMatch(/^Rest einer Rückgabe, vermutlich das Entgelt der Bank/)
+    expect(noSuggestionText(returned(85000), list)).toMatch(/Das ist keine Miete.*Kam ein Guthaben zurück, wählen Sie danach im Mietkonto bei der Zahlung unter „Für Abrechnung“ die Abrechnung/)
+    expect(noSuggestionText({ ...tx('r', 85000), noSuggestion: { reason: 'returned', tenancyIds: ['t1'], recordedRentOn: '2025-06-05' } }, list)).toMatch(/Am 05\.06\.2025 ist eine Miete über denselben Betrag erfasst/)
+    expect(noSuggestionText({ ...tx('r', -85000), reversal: true, noSuggestion: { reason: 'unknownIban' } }, list)).toMatch(/ging vermutlich zurück/)
+    const row = initialRow(returned(-85000))
+    expect([row.parts[0]?.tenancyId, row.parts[0]?.target, rowProblem(row)]).toEqual(['t1', null, 'Bitte wählen Sie Mietverhältnis und Art.'])
+  })
+  test('„Alle Ausgänge ohne Vorschlag beiseitelegen“ nimmt keine Rückgabe mit', () => {
+    const plain: BankTransactionView = { ...tx('p', -5000), noSuggestion: { reason: 'unknownIban' } }
+    // Nur im Zweck genannt und ohne IBAN: Das Kennzeichen kommt vom Server
+    const named: BankTransactionView = { ...tx('n', -85000), noSuggestion: { reason: 'noIban', returned: true } }
+    expect(untouchedWithoutSuggestion([initialRow(named)])).toEqual([])
+    expect(noSuggestionText(named, list)).toMatch(/^Eine Zahlung an Sie ging vermutlich zurück, ihre IBAN fehlt oder steht bei keinem Mietverhältnis\./)
+    expect(untouchedWithoutSuggestion([returned(-85000), { ...plain, id: 'q', reversal: true }, plain].map(initialRow)).map((r) => r.tx.id)).toEqual(['p'])
+  })
+  test('Entgelt der Bank: Gebucht wird nur die Miete, der Betrag steht da', () => {
+    const target = { type: 'newPayment', kind: 'rent' } as const
+    const row = initialRow(tx('r', -85350, { tenancyId: 't1', target, light: 'yellow', reason: 'x', parts: [{ amountCents: -85000, target }] }))
+    expect(showsAmounts(row)).toBe(true)
+    expect(decisionsOf([{ ...row, selected: true }])).toEqual([{ transactionId: 'r', parts: [{ tenancyId: 't1', amountCents: -85000, target }] }])
+    expect(showsAmounts(initialRow(tx('a', 85000, green)))).toBe(false)
+  })
+})
+
+test('#1517: Die Rückfrage zu „Alle grünen“ nennt je Art Anzahl und Betrag', () => {
+  const linked: BankSuggestion = { tenancyId: 't1', target: { type: 'existingDeposit', depositEntryId: 'd' }, light: 'green', reason: 'x' }
+  expect(greenKinds([tx('a', 85000, green), tx('b', 85000, linked), tx('c', 90000, green)].map(initialRow)).map((s) => s.replace(/\s/g, ' ')))
+    .toEqual(['Miete: 2 Umsätze, 1.750,00 €', 'mit erfasster Kautionsbuchung verknüpfen: 1 Umsatz, 850,00 €'])
 })
 
 // #1524: Was vor „Einlesen“ noch fehlt, und was Mietfuchs schon eingetragen hat

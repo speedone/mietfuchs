@@ -7,7 +7,7 @@
 // 4. Sonst sind verschiedene Zeilen verschiedene Umsätze und gelten alle. Können zwei dieselbe sein, wird gefragt.
 // **Nie fällt eine Zeile still weg.** Neue Aufteilungen brauchen deshalb keine neue Regel; im Zweifel fragt es.
 import { compareText } from '../apportion.ts'
-import { match, netOf, otherReference, samePayment, sameLine, sumsOf, type Compare, type Line, type LineSums } from './lines.ts'
+import { doubtOfEarly, match, netOf, otherReference, samePayment, sameLine, sumsOf, type Compare, type Line, type LineSums } from './lines.ts'
 import { createdOn, type BankEntry, type BankStatement } from './statement.ts'
 
 type Format = BankStatement['format']
@@ -731,6 +731,12 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
       const of = (how: Relation): DaySeg<T>[] => related.filter((r) => r.how === how).map((r) => r.x)
       const cross = others.filter((s) => s.format !== y.format)
       const copies = of('copy')
+      // Eine Rückgabe aus 0.29.0 (#1512): Eine neu vergebene Kennung wiegt der Saldo dieses Auszugs auf, einen anderen Zweck nur
+      // derselbe Saldo in beiden
+      const doubtful = (line: Line, other: Line, among: readonly DaySeg<T>[]): boolean => {
+        const doubt = doubtOfEarly(line, other)
+        return doubt !== null && (y.start === null || (doubt === 'purpose' && among.some((x) => x.lines.includes(other) && x.start !== y.start)))
+      }
       // Zeigt ein anderer Auszug dieser Datei den Umsatz unter derselben Kennung, ist er nicht der mit einer anderen Kennung hier
       const elsewhere = (l: Line): boolean => { const id = l.reference; return id !== null && y.ids.size > 0 && !y.ids.has(id) && inBase.has(l) && list.some((z) => z.format === y.format && z.ids.has(id)) }
       let whole = false // Alles aus den Kopien steht auch hier: `y` zeigt mehr vom selben Abschnitt
@@ -742,7 +748,7 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
         // Vergibt eine Bank ihre Kennungen je Abruf neu, gehen beide Fassungen trotzdem ganz ineinander auf. Sonst sind zwei
         // Umsätze mit verschiedenen Kennungen eher zwei.
         const renamed = whole && left.length === 0
-        for (const [line, other] of pairs) if ((!renamed && otherReference(line, other)) || (!sameLine(line, other) && copies.some((x) => x.lines.includes(other) && loose(x, y)))) open.push({ line, source: y.source, other })
+        for (const [line, other] of pairs) if ((!renamed && otherReference(line, other)) || (!sameLine(line, other) && copies.some((x) => x.lines.includes(other) && loose(x, y))) || doubtful(line, other, copies)) open.push({ line, source: y.source, other })
         whole &&= copies.every((x) => !x.inner && ((x.start !== null && y.start !== null) || !x.whole))
         rest = copies.reduce((lines, x) => intoSum(lines, x), left)
       }
@@ -760,7 +766,7 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
         const unlike = (line: Line, other: Line, x: DaySeg<T>): boolean => !samePayment(line, other, true) && (x.start === null || x.start !== y.start)
         // Zeigt der andere Auszug dieselbe Zahlung öfter, zeigt dieser den Tag nicht ganz: Seine kann eine nachgebuchte sein
         const fewer = (line: Line, x: DaySeg<T>): boolean => (x.start === null || x.start !== y.start) && x.lines.filter((l) => samePayment(l, line, true)).length > y.lines.filter((l) => l.cents === line.cents).length
-        for (const [line, other] of pairs) if (none || cross.some((x) => x.lines.includes(other) && (unclear(x) || unlike(line, other, x) || fewer(line, x)))) open.push({ line, source: y.source, other })
+        for (const [line, other] of pairs) if (none || doubtful(line, other, cross) || cross.some((x) => x.lines.includes(other) && (unclear(x) || unlike(line, other, x) || fewer(line, x)))) open.push({ line, source: y.source, other })
         rest = left
         for (const x of cross) rest = intoSum(rest, x, !unclear(x))
         for (const line of rest) open.push({ line, source: y.source, other: null })

@@ -714,7 +714,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Betrag: genau die Miete von einem ist grün wie bei einer eindeutigen IBAN, aber nur, wenn er zu keinem anderen
    Mietverhältnis mit dieser IBAN gehören kann (auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder
    Rückstand, auch bei einem, das erst beginnt oder eben endete); genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
-   demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
+   demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Geht eine Miete zurück (Rücklastschrift), schlägt die Seite gelb vor, sie
+   zurückzunehmen; ein Entgelt der Bank im selben Betrag bleibt als Rest stehen. Passt keine erfasste Miete eindeutig oder keine zum genannten
+   Monat, fragt sie nach, statt ein Guthaben vorzuschlagen. Auf einem Mischkonto speichert Mietfuchs eine Rückgabe ohne bekannte
+   IBAN nicht, nennt sie aber in der Vorschau mit Tag und Betrag; war es eine Miete, erfasst du sie im Mietkonto mit Minus. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
    aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist und welche Umsätze noch auf eine Antwort warten; über die
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge
    gehen nie an eine KI: Der Eingang der Belege weist sie ab.

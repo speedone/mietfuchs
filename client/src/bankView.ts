@@ -79,7 +79,7 @@ export function suggestedMonth(tx: BankTransactionView, part: Pick<RowPart, 'key
 
 // Warum eine Zeile keinen Vorschlag hat (#769), je Grund ein Satz. Fehlt die Angabe, gilt ein neutraler Satz. Nennt nur
 // vorhandene Wege: die Auswahl der Zeile und das Feld „Mieter-IBAN“ in den Stammdaten.
-export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 'amountCents'>, tenancies: readonly { id: string; label: string }[]): string {
+export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 'amountCents'> & Partial<Pick<BankTransactionView, 'reversal'>>, tenancies: readonly { id: string; label: string }[]): string {
   const why = tx.noSuggestion
   if (why === undefined) return 'Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.'
   if (why.reason === 'ambiguous') {
@@ -101,6 +101,13 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     const label = tenancies.find((t) => t.id === why.tenancyIds[0])?.label
     return `Kein Vorschlag: Die IBAN steht bei ${label ?? 'einem Mietverhältnis'}, und für dessen Objekt lässt sich nichts berechnen, weil bei einem Mietverhältnis der Einzug fehlt oder kein Datum ist. Tragen Sie ihn in den Stammdaten ein, oder wählen Sie das Mietverhältnis selbst.`
   }
+  // #1512: eine Rückgabe ohne eindeutige Miete
+  if (why.reason === 'returned') {
+    if (tx.amountCents > 0) return `Eine Überweisung an den Mieter kam vermutlich zurück. Das ist keine Miete.${why.recordedRentOn ? ` Am ${germanDay(why.recordedRentOn)} ist eine Miete über denselben Betrag erfasst. Ist es diese Zahlung, löschen Sie sie im Mietkonto unter „Zahlungen“, bevor Sie den Umsatz buchen.` : ''} Wählen Sie die Art der Zahlung, die zurückkam, etwa „Nachzahlung oder Guthaben“ oder Kaution. Kam ein Guthaben zurück, wählen Sie danach im Mietkonto bei der Zahlung unter „Für Abrechnung“ die Abrechnung, sonst gilt es weiter als ausgezahlt.`
+    if (why.rest) return 'Rest einer Rückgabe, vermutlich das Entgelt der Bank. Er ist keine Miete: Legen Sie ihn unter „Beiseitelegen“ beiseite. Tragen Sie es selbst, erfassen Sie es auf der Seite Kosten als „Nicht umlagefähig“. Verlangen Sie es vom Mieter, erfassen Sie dafür eine Forderung im Mietkonto.'
+    return 'Eine Zahlung des Mieters ging vermutlich zurück, aber keine erfasste Miete passt eindeutig. Ging eine Miete zurück, wählen Sie „Miete“, bei einer Nachzahlung „Nachzahlung oder Guthaben“ mit der Abrechnung. Haben Sie selbst Geld ausgezahlt, wählen Sie, wofür.'
+  }
+  if (tx.amountCents < 0 && isReturned(tx)) return 'Eine Zahlung an Sie ging vermutlich zurück, ihre IBAN fehlt oder steht bei keinem Mietverhältnis. War es eine Miete, wählen Sie das Mietverhältnis und die Art „Miete“.'
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
   if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'
@@ -146,7 +153,9 @@ export function initialRow(tx: BankTransactionView): BankRow {
     const parts = s.parts.map((p, i): RowPart => ({ key: i === 0 ? key : `${tx.id}:v${i}`, tenancyId: p.tenancyId ?? s.tenancyId, ...rowTargetOf(p.target), amountCents: p.amountCents }))
     return { tx, parts, selected: false, setAside: null }
   }
-  const part: RowPart = s ? { key, tenancyId: s.tenancyId, ...rowTargetOf(s.target), amountCents: tx.openCents } : { key, tenancyId: null, target: null, amountCents: tx.openCents }
+  // #1512: Bei einer Rückgabe steht das Mietverhältnis fest, offen ist nur die Art
+  const returned = tx.noSuggestion?.reason === 'returned' ? tx.noSuggestion.tenancyIds[0] ?? null : null
+  const part: RowPart = s ? { key, tenancyId: s.tenancyId, ...rowTargetOf(s.target), amountCents: tx.openCents } : { key, tenancyId: returned, target: null, amountCents: tx.openCents }
   return { tx, parts: [part], selected: false, setAside: null }
 }
 
@@ -174,14 +183,18 @@ export function decisionsOf(rows: readonly BankRow[]): BankLinkDecision[] {
   })
 }
 
-// Einen Teil entfernen; bleibt nur einer, trägt er wieder den ganzen offenen Betrag (Durchsicht Teil 3, W1): Sonst sähe die
+// Mit mehreren Teilen, und wo der Vorschlag nur einen Teil des Umsatzes nimmt (#1512, Rückgabe mit Entgelt der Bank)
+export const showsAmounts = (row: BankRow): boolean => row.parts.length > 1 || (row.tx.suggestion?.parts?.length === 1)
+
+// Einen Teil entfernen; bleibt nur einer, trägt er wieder den ganzen offenen Betrag (Durchsicht Teil 3, W1), bei einer Rückgabe
+// mit Entgelt wieder den vorgeschlagenen: Sonst sähe die
 // Zeile aus wie vor dem Aufteilen und buchte doch nur einen Teil.
 export function removePart(row: BankRow, index: number): BankRow {
   const parts = row.parts.filter((_, k) => k !== index)
   const only = parts.length === 1 ? parts[0] : undefined
   if (only) {
     const { amountText: _drop, ...rest } = only
-    return { ...row, parts: [{ ...rest, amountCents: row.tx.openCents }] }
+    return { ...row, parts: [{ ...rest, amountCents: (showsAmounts({ ...row, parts: [] }) ? row.tx.suggestion?.parts?.[0]?.amountCents : undefined) ?? row.tx.openCents }] }
   }
   return { ...row, parts: withFollowerRest(row, parts) }
 }
@@ -226,15 +239,30 @@ export function changePart(row: BankRow, index: number, patch: Partial<RowPart>)
 // Ob eine Zeile noch genau so steht, wie der Server sie vorschlägt.
 export const isUntouched = (row: BankRow): boolean => row.setAside === null && JSON.stringify(row.parts) === JSON.stringify(initialRow(row.tx).parts)
 
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
 // „Alle grünen übernehmen“ nimmt nur grüne Zeilen, die noch wie vorgeschlagen stehen (Durchsicht Teil 3, W3): Eine
 // abweichende Wahl, etwa „gehört nicht zur Vermietung“, übergeht der Sammelknopf nie.
 export const untouchedGreen = (rows: readonly BankRow[]): BankRow[] => rows.filter((r) => r.tx.suggestion?.light === 'green' && isUntouched(r))
 
+// Was die Rückfrage dazu nennt: je Art eine Zeile mit Anzahl und Betrag (#1517), damit keine Kaution unbemerkt als Miete gilt.
+export function greenKinds(rows: readonly BankRow[]): string[] {
+  const parts = rows.flatMap((r) => r.parts)
+  return BANK_TARGET_OPTIONS.flatMap((o) => {
+    const own = parts.filter((p) => p.target === o.value)
+    return own.length === 0 ? [] : [`${o.label}: ${plural(own.length, 'Umsatz', 'Umsätze')}, ${fmtEuro(own.reduce((a, p) => a + p.amountCents, 0))}`]
+  })
+}
+
+const isReturned = (tx: Partial<Pick<BankTransactionView, 'noSuggestion' | 'reversal'>>): boolean =>
+  tx.reversal === true || tx.noSuggestion?.reason === 'returned' || (tx.noSuggestion !== undefined && 'returned' in tx.noSuggestion)
+
 // „Alle Ausgänge ohne Vorschlag beiseitelegen“ (Nachtrag 13.11.): nur Ausgänge ohne Vorschlag, die noch unberührt und
 // nicht teilweise zugeordnet sind. Gedacht für das Konto nur für die Vermietung, auf dem jeder Ausgang einzeln steht. Ein
-// Eingang ohne Vorschlag (etwa die erste Miete eines neuen Zahlers) bleibt offen, den soll jemand ansehen (Durchsicht).
+// Eingang ohne Vorschlag (etwa die erste Miete eines neuen Zahlers) bleibt offen, den soll jemand ansehen (Durchsicht). Ebenso
+// eine Rückgabe (#1512): Beiseitegelegt gälte die zurückgegangene Miete weiter als bezahlt.
 export const untouchedWithoutSuggestion = (rows: readonly BankRow[]): BankRow[] =>
-  rows.filter((r) => r.tx.suggestion === null && r.tx.openCents < 0 && r.tx.links.length === 0 && isUntouched(r))
+  rows.filter((r) => r.tx.suggestion === null && r.tx.openCents < 0 && r.tx.links.length === 0 && !isReturned(r.tx) && isUntouched(r))
 
 export const greenRows = (txs: readonly BankTransactionView[]): BankTransactionView[] => txs.filter((t) => t.suggestion?.light === 'green')
 

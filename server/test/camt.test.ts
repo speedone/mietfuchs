@@ -570,3 +570,43 @@ test('#1324 Zwischensalden einer Seite gelten nur, wenn sie mit den Umsätzen au
   assert.deepEqual(read(bal('OPBD', '10.00'), bal('CLBD', '860.00')), [1000, 86000, undefined, 0])
   assert.deepEqual(read(), [null, null, undefined, 0])
 })
+
+// ---------- Rückgabe ohne RvslInd (#1512) ----------
+test('#1512 camt: Rückgabe an Geschäftsvorfall, Rückgabegrund oder Buchungstext; Beteiligte wie in der ursprünglichen Zahlung', () => {
+  const back = (o: { entry?: string; tx?: string; end?: string; ind?: string }): BankEntry => onlyEntry(readCamt(camt053([`<Ntry><Amt Ccy="EUR">850.00</Amt><CdtDbtInd>${o.ind ?? 'DBIT'}</CdtDbtInd><Sts>BOOK</Sts>
+    <BookgDt><Dt>2025-06-04</Dt></BookgDt>${o.entry ?? ''}<NtryDtls><TxDtls>${o.tx ?? ''}<RltdPties>
+      <Dbtr><Nm>Erika Beispiel</Nm></Dbtr><DbtrAcct><Id><IBAN>DE00500105170000000001</IBAN></Id></DbtrAcct><Cdtr><Nm>Vermieter</Nm></Cdtr>
+    </RltdPties><RmtInf><Ustrd>Miete Juni</Ustrd></RmtInf>${o.end ?? ''}</TxDtls></NtryDtls></Ntry>`])))
+  const dk = (code: string) => `<BkTxCd><Prtry><Cd>${code}</Cd><Issr>DK</Issr></Prtry></BkTxCd>`
+  const iso = (family: string, sub: string) => `<BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>${family}</Cd><SubFmlyCd>${sub}</SubFmlyCd></Fmly></Domn></BkTxCd>`
+  const returned = { gvc: { entry: dk('109') }, posten: { tx: dk('NRTI+109++901') }, firmen: { tx: dk('NRTI+108') }, ueberweisung: { entry: dk('159') }, iso: { tx: iso('IDDT', 'UPDD') }, isoUeberweisung: { tx: iso('RCDT', 'RRTN') },
+    grund: { end: '<RtrInf><Rsn><Cd>AC04</Cd></Rsn></RtrInf>' }, text: { entry: '<AddtlNtryInf>SEPA RUECKLASTSCHRIFT</AddtlNtryInf>' } }
+  for (const [name, o] of Object.entries(returned)) {
+    const e = back(o)
+    assert.deepEqual([e.reversal, e.counterpartyIban, e.counterpartyName], [true, 'DE00500105170000000001', 'Erika Beispiel'], name)
+  }
+  for (const gvc of ['108', '109', '159', '160', '181', '184', '193']) assert.equal(back({ entry: dk(gvc) }).reversal, true, gvc)
+  for (const sub of ['UPDD', 'RRTN', 'RCDD', 'RPCR', 'XRTN']) assert.equal(back({ tx: iso('RCDT', sub) }).reversal, true, sub)
+  assert.equal(back({ tx: iso('RCDT', 'XRTN').replace('PMNT', 'CARD') }).reversal, false, 'anderer Bereich')
+  // Der Code am Posten geht dem der Buchung vor
+  assert.deepEqual([back({ entry: dk('109'), tx: dk('116') }).reversal, back({ entry: dk('116'), tx: dk('109') }).reversal], [false, true])
+  for (const o of [{}, { entry: dk('116') }, { tx: dk('NTRF+116+9002/405') }, { tx: iso('ICDT', 'ESCT') }, { entry: '<AddtlNtryInf>Kautionsrückgabe</AddtlNtryInf>' }]) assert.equal(back(o).reversal, false, JSON.stringify(o))
+  assert.equal(back({ ind: 'CRDT', tx: dk('NDDT+171') }).reversal, false, 'eine eingezogene Miete')
+})
+
+test('#1512 camt: Nur bei einer Rückgabe tritt die andere Seite an die Stelle einer ohne IBAN, und nie das eigene Konto', () => {
+  const T = 'DE00500105170000000001'
+  const side = (role: string, name: string, iban: string | null) => `<${role}><Nm>${name}</Nm></${role}>${iban ? `<${role}Acct><Id><IBAN>${iban}</IBAN></Id></${role}Acct>` : ''}`
+  const of = (gvc: string, parties: string, flag = '') => {
+    const e = onlyEntry(readCamt(camt053([`<Ntry><Amt Ccy="EUR">850.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2025-06-04</Dt></BookgDt><BkTxCd><Prtry><Cd>${gvc}</Cd></Prtry></BkTxCd>${flag}
+      <NtryDtls><TxDtls><RltdPties>${parties}</RltdPties><RmtInf><Ustrd>Miete</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`])))
+    return [e.counterpartyName, e.counterpartyIban, e.formerParty]
+  }
+  // Gedreht: Zahler ist der Vermieter ohne IBAN. So las es auch 0.29.0, eine frühere Gegenseite gibt es nicht
+  assert.deepEqual(of('109', side('Dbtr', 'Vermieter', null) + side('Cdtr', 'Erika Beispiel', T)), ['Erika Beispiel', T, undefined])
+  assert.deepEqual(of('109', side('Dbtr', 'Erika Beispiel', null) + side('Cdtr', 'Vermieter', ACCOUNT)), ['Erika Beispiel', null, { name: null, iban: null }])
+  assert.deepEqual(of('116', side('Dbtr', 'Vermieter', T) + side('Cdtr', 'Laden', null)), ['Laden', null, undefined])
+  assert.deepEqual(of('109', side('Dbtr', 'Erika Beispiel', T) + side('Cdtr', 'Vermieter', null)), ['Erika Beispiel', T, { name: 'Vermieter', iban: null }])
+  // `RvslInd` las schon 0.29.0 als Rückgabe
+  assert.deepEqual(of('109', side('Dbtr', 'Erika Beispiel', T) + side('Cdtr', 'Vermieter', null), '<RvslInd>true</RvslInd>'), ['Erika Beispiel', T, undefined])
+})

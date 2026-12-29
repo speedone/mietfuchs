@@ -191,9 +191,10 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   gelb; Kaution, Nachzahlung, beiseitegelegt, Teilbuchung oder verschiedene Ziele verhindern es; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
   beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
-  Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder
-  „Kaution“ im Zweck, in den ersten 100 Tagen, solange Kaution laut Buchungen offen und nicht laut Stammdaten erhalten,
-  Betrag ungleich dem Soll dieses und des Folgemonats, nicht bei Bürgschaft oder Verpfändung) wird gelb als Kaution vorgeschlagen. Ein
+  Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel, in den ersten 100 Tagen, solange Kaution laut Buchungen offen und nicht laut
+  Stammdaten erhalten, Betrag ungleich dem Soll dieses und des Folgemonats, nicht bei Bürgschaft oder Verpfändung) wird gelb
+  als Kaution vorgeschlagen, mit „Kaution“ im Zweck in derselben Zeit jeder Betrag bis zur offenen Kaution, in Höhe der Miete
+  jederzeit (#1517, Regel 10); ohne das Wort machen zwei gleiche Eingänge nahe dem Beginn eine Miete in Höhe der offenen Kaution gelb. Ein
   **Ausgang mit „Kaution“ im Zweck** ist bei vereinbarter Geldkaution gelb „Kaution zurückgezahlt“, auch ohne Buchung,
   aber nicht, wenn laut Buchungen nichts mehr beim Vermieter liegt
   (sonst griffe der allgemeine Rest „Auszahlung an den Mieter, etwa ein Guthaben“). Eine **Überweisung der Kaution an den
@@ -241,6 +242,26 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Kaution, Mietverhältnis), steht am Umsatz (`answer_tenancy_id`, `answer_as`, ohne Fremdschlüssel) und wird unter
   „Offene Umsätze“ zum gelben Vorschlag (`answeredSuggestion` in bank/match.ts, vor Stufe 2 und 3; „Miete“ über
   `suggestInner`, nie grün). Eine CSV-Datei liest `bank/table.ts` (#1018).
+  **Rückgabe** (#1512, `bank/returns.ts`, dort die Quelle der Kennungen: Anlage 3 des DFÜ-Abkommens): `reversal` am Umsatz ist
+  nur, was die Bank sagt (camt `RvslInd`, `RtrInf`, Geschäftsvorfall; MT940 R-Kennzeichen, `NRTI`, Geschäftsvorfallcode;
+  Buchungstext auch in CSV). Das Wort im Zweck liest erst `bank/match.ts` (Regel 9), so wirkt es auch bei Umsätzen aus
+  älteren Einlesungen. Vorschlag ist die negative Mietzahlung über genau die frühere Miete, ein Mehrbetrag bis 20 €
+  bleibt offen (`parts` mit einem Teil); sonst `noSuggestion` mit `returned`. Eine negative Miete nimmt im Mietkonto die
+  zuletzt getilgten Monate zurück und trägt keinen Monat; welche von mehreren gleichen Mieten gemeint ist, ändert deshalb
+  keinen Betrag. Miete und Rückgabe stehen oft im selben Auszug, daher `proposedPayments` aus `readBankState`,
+  dort am selben Tag die Rückgabe zuletzt. **Bekannte Grenze:** Der Rechenkern bucht am selben Tag die Rücknahme zuerst, sie
+  trifft dann einen früheren Monat; der Vorschlag sagt es. **Bestand aus 0.29.0:** camt nannte dort die Seite ohne IBAN als
+  Gegenseite. `formerParty` am gelesenen Umsatz hält sie fest, sonst stünde jede solche Rückgabe nach erneutem Einlesen doppelt
+  da. Die Zeile der Datei trägt beide Lesarten (`former` in lines.ts), und die eine Paarung lässt beide gelten: gleiche Kennung,
+  dann die heutige, dann die frühere, ein Sammler nur als Ganzes. **Kein eigener Durchgang vorab**: Zwei Paarungen nacheinander
+  vergaben dieselbe Zeile zweimal oder ließen eine übrig. Die frühere Lesart zählt nur gegenüber Importen vor Fassung 3
+  (`RETURN_PARTY_VERSION`); nennt die Bank beide Seiten, ist das Ergebnis ohne sie dasselbe wie vor #1512. MT940 und CSV kennen `formerParty` nicht, dort
+  zählt eine Zeile ohne IBAN, die nicht als Rückgabe galt. Sprechen Kennung oder Zweck dagegen und belegt es kein Saldo, wird
+  gefragt (`doubtOfEarly`). Wächter: invariant-kontoauszug-folgen.test.ts. **Bekannte Grenzen:** Auf dem Mischkonto steht eine
+  solche Rückgabe nur in der Tagessumme; eine gleich hohe eines anderen Mieters am selben Tag gilt dann als sie und wird nicht
+  gemeldet. Nennt die Bank niemanden, sehen gleiche Rückgaben zweier Mieter gleich aus.
+  „Alle Ausgänge ohne Vorschlag beiseitelegen“ lässt Rückgaben stehen, sonst gälte die Miete weiter als bezahlt; ohne Mietverhältnis
+  sagt es `returned` an `noSuggestion`. Nennt ein Ausgang die Kaution und kennzeichnet ihn die Bank nicht, bleibt er deren Rückzahlung.
   **Nachzahlung und Guthaben am Betrag** (#308, `bank/settlementMatch.ts`, rein; was offen ist, rechnet seit #763
   settlementClaims.ts, siehe Mietkonto): offen ist je Mietverhältnis und
   **aktuellem** Abschluss (Objekt und getrennte Heizkostenabrechnung, nie `closed_settlement_history`, nie die

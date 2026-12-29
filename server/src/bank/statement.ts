@@ -30,6 +30,9 @@ export type BankEntry = {
   // gleicht solche Umsätze deshalb nur mit Rückfrage ab.
   bookingDateEstimated: boolean
   batch: BankBatch | null // gesetzt, wenn der Umsatz ein Posten einer zerlegten Sammelbuchung ist
+  // Nur, wo eine Rückgabe seit #1512 eine andere Gegenseite nennt: die Gegenseite, unter der derselbe Umsatz vorher gelesen und
+  // gespeichert wurde. Der Import erkennt ihn daran wieder (`former` in lines.ts), sonst stünde er nach dem Update doppelt da.
+  formerParty?: { name: string | null; iban: string | null }
   // Fingerabdruck aus Buchungstag, Betrag, IBAN der Gegenseite und Verwendungszweck. Hängt nur an
   // der Buchung selbst, nicht an der Datei, dem Konto oder anderen Buchungen. Ob ein Umsatz schon
   // bekannt ist, entscheidet der Import gegen den Bestand, nicht der Leser (siehe camt.ts).
@@ -107,12 +110,13 @@ const PURPOSE_KEY_LENGTH = 100
 // Die Normierung gehört zum gespeicherten Fingerabdruck; wer sie ändert, entwertet alle
 // gespeicherten. Deshalb trägt sie eine Fassung (FINGERPRINT_VERSION), die der Import mitspeichert.
 // Auch die Lesart der Gegenseite geht in den gespeicherten Fingerabdruck ein (Beispiel: MT940 liest „IBAN+“ bei Eingängen, #769).
-// Heute vergleicht nichts den Fingerabdruck mit dem Bestand (ein gespeicherter Tag wird nach Anzahl und Summen, dieselbe Datei
-// nach der Prüfsumme erkannt); solange das so ist, braucht eine geänderte Lesart keine neue Fassung.
 // 2 (#1324): Die Normierung ist die von 1, aber jeder Tag kommt aus genau einem Auszug der Datei. Nach doppelten Umsätzen sucht
 // duplicates.ts nur in Importen davor.
-export const FINGERPRINT_VERSION = 2
+// 3 (#1512): Eine Rückgabe nennt den Mieter, auch wenn die Bank die Seite des Vermieters nicht ganz nennt. Nur Umsätze aus Importen
+// davor vergleicht lines.ts auch unter der früheren Gegenseite.
+export const FINGERPRINT_VERSION = 3
 export const SINGLE_SOURCE_VERSION = 2
+export const RETURN_PARTY_VERSION = 3
 
 export function purposeKey(purpose: string): string {
   return purpose.toLowerCase()
@@ -245,6 +249,7 @@ export function clipEntry(e: BankEntry): BankEntry {
     bankReference: clipOrNull(e.bankReference, TEXT_LIMITS.reference),
     endToEndId: clipOrNull(e.endToEndId, TEXT_LIMITS.reference),
     batch: e.batch && { ...e.batch, reference: clipOrNull(e.batch.reference, TEXT_LIMITS.reference) },
+    ...(e.formerParty ? { formerParty: { name: clipOrNull(e.formerParty.name, TEXT_LIMITS.name), iban: ibanOrNull(e.formerParty.iban) } } : {}),
   }
 }
 

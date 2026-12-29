@@ -11,6 +11,8 @@ import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
 import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
+import { monthInPurpose } from '../bank/purposeMonth.ts'
+import { namesReturn } from '../bank/returns.ts'
 import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
@@ -251,7 +253,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   }
   // #769, Stufe 3: wohin frühere Umsätze gebucht sind, aus denselben Verknüpfungen; nichts wird dafür gespeichert.
   ctx.bookedHistory = stock.transactions.map((tx) => ({
-    id: tx.id, bookingDate: tx.bookingDate, counterpartyIban: tx.counterpartyIban, amountCents: tx.amountCents, setAside: tx.setAside !== null,
+    id: tx.id, bookingDate: tx.bookingDate, counterpartyIban: tx.counterpartyIban, amountCents: tx.amountCents, setAside: tx.setAside !== null, purpose: tx.purpose,
     links: (linksOf.get(tx.id) ?? []).map((l) => ({ tenancyId: l.tenancyId, rent: l.paymentId !== null && paymentById.get(l.paymentId)?.kind === 'rent', cents: l.cents })),
   }))
   // In zeitlicher Folge: Eine erfasste Zahlung, die ein Umsatz schon vorschlägt, schlägt kein späterer noch einmal vor;
@@ -327,7 +329,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       const sg = decided.get(o.id)
       if (sg) return [sg.tenancyId, ...(sg.parts ?? []).flatMap((p) => (p.tenancyId ? [p.tenancyId] : []))]
       const why = whyNone.get(o.id)
-      return why?.reason === 'ambiguous' ? why.tenancyIds : []
+      return why?.reason === 'ambiguous' || why?.reason === 'returned' ? why.tenancyIds : []
     }
     const found = lookupTenancy(o, { ...ctx, linkedPaymentIds: reserved })
     return found.tenancy ? [found.tenancy.id] : found.why.reason === 'ambiguous' ? found.why.tenancyIds : []
@@ -338,7 +340,9 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       return before.every((o) => o.amountCents > 0 && plainRent(decided.get(o.id)))
         && changes(tenancyId, t, month, before.map((o) => ({ date: o.bookingDate, amountCents: o.amountCents })))
     }
-  const ordered = [...stock.transactions].sort((a, b) => compareText(a.bookingDate, b.bookingDate))
+  // Rückgaben (#1512) am selben Tag zuletzt: Ihre Miete kann in der Datei danach stehen
+  const isReturn = (tx: BankTransaction): boolean => tx.amountCents < 0 && (tx.reversal || namesReturn(tx.purpose ?? ''))
+  const ordered = [...stock.transactions].sort((a, b) => compareText(a.bookingDate, b.bookingDate) || Number(isReturn(a)) - Number(isReturn(b)))
   // Der Vorlauf für `namedClaims`: nur Mietverhältnisse, deren Forderung ein offener Umsatz mit ihrer IBAN nennt, dort aber jeder
   // offene Umsatz, denn auch einer ohne Nennung kann eine erfasste Zahlung nehmen (`reserved`), die ein nennender sonst bekäme.
   if (allClaims) {
@@ -372,6 +376,9 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
     const aimed = suggestion ? [suggestion.tenancyId, ...(suggestion.parts ?? []).flatMap((p) => (p.tenancyId ? [p.tenancyId] : []))] : []
     return [...new Set([...byIban, ...aimed])].filter((id) => blocked.has(id))
   }
+  // #1512: Was die bisherigen Umsätze als neue Zahlung vorschlagen; eine Rückgabe im selben Auszug findet hier ihre Miete
+  const proposedPayments: NonNullable<MatchContext['proposedPayments']>[number][] = []
+  const proposedDeposits = new Map<string, number>()
   const views = ordered
     .map((tx) => {
       const links = linksOf.get(tx.id) ?? []
@@ -379,7 +386,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       const monthChangesNothing = monthChangesNothingFor(tx.id)
       const openTenantClaims = claimsFor(tx)
       const suggested: { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } = open !== 0
-        ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(openTenantClaims ? { openTenantClaims } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
+        ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, proposedPayments, proposedDepositCents: (id) => proposedDeposits.get(id) ?? 0, ...(openSettlements ? { openSettlements } : {}), ...(openTenantClaims ? { openTenantClaims } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
         : { suggestion: null, settlementKey: null, noSuggestion: null }
       const unreadable = open !== 0 ? blockedFor(tx, suggested.suggestion) : []
       const { suggestion, settlementKey, noSuggestion } = unreadable.length > 0 ? { suggestion: null, settlementKey: null, noSuggestion: { reason: 'unreadableStart' as const, tenancyIds: unreadable } } : suggested
@@ -388,6 +395,11 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       decided.set(tx.id, suggestion)
       if (noSuggestion !== null) whyNone.set(tx.id, noSuggestion)
       if (settlementKey !== null) takenSettlements.add(settlementKey)
+      if (suggestion !== null) for (const p of suggestion.parts ?? [{ amountCents: open, target: suggestion.target, tenancyId: suggestion.tenancyId }]) {
+        const tenancyId = p.tenancyId ?? suggestion.tenancyId
+        if (p.target.type === 'deposit' && p.target.kind === 'received') proposedDeposits.set(tenancyId, (proposedDeposits.get(tenancyId) ?? 0) + p.amountCents)
+        if (p.target.type === 'newPayment') proposedPayments.push({ tenancyId, date: tx.bookingDate, amountCents: p.amountCents, kind: p.target.kind, month: p.target.designatedMonth ?? monthInPurpose(tx.purpose, tx.bookingDate) })
+      }
       for (const p of claimPartsOf(suggestion, open)) {
         const key = `${p.tenancyId}|${p.designation}`
         if (!namedClaims.some((n) => n.txId === tx.id && n.key === key)) takenClaims.set(key, (takenClaims.get(key) ?? 0) + p.cents)
@@ -426,8 +438,10 @@ export async function applyBankLinks(db: Database, writes: LinkWrite, newId: () 
   }))
 }
 
-export const OWN_PAYMENT_TEXT = 'Diese Zahlung haben Sie selbst erfasst. Löschen Sie sie bitte im Mietkonto.'
-export const OWN_DEPOSIT_TEXT = `Diese Kautionsbuchung haben Sie selbst erfasst. Löschen Sie sie bitte ${DEPOSIT_WAY}.`
+// Gilt für eine von Hand erfasste und für eine, deren Zuordnung gelöst und neu verknüpft wurde (#1522): `created` sagt nur,
+// ob diese Verknüpfung sie anlegte, nicht, woher sie stammt.
+export const OWN_PAYMENT_TEXT = 'Diese Zahlung stand schon im Mietkonto, als Sie den Umsatz mit ihr verknüpft haben. Löschen Sie sie bitte im Mietkonto unter „Zahlungen“.'
+export const OWN_DEPOSIT_TEXT = `Diese Kautionsbuchung gab es schon, als Sie den Umsatz mit ihr verknüpft haben. Löschen Sie sie bitte ${DEPOSIT_WAY}.`
 
 // Löst eine Zuordnung; der Umsatz ist danach wieder offen. Mit `deleteTarget` fällt auch die Zahlung bzw. Kautionsbuchung,
 // aber nur, wenn sie aus dem Umsatz entstand: Eine selbst erfasste gehört ins Mietkonto.

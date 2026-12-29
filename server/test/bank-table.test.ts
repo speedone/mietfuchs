@@ -137,6 +137,9 @@ test('#1018 eigene Zuordnung, doppelte und fehlende Spalten, alles ohne Minus, e
 })
 
 test('#1018 Rücklastschrift im Buchungstext, IBAN des Zahlers im Zweck', () => {
+  // #1512: Als Kennzeichen der Bank zählt nur der Buchungstext; das Wort im Zweck wertet der Vorschlag aus (bank/match.ts)
+  const inPurpose = read(CAMT_HEAD + camtRow('04.02.26', '-850,00', { purpose: 'Rücklastschrift Miete' }), yes('2026-02-04'))
+  assert.equal(inPurpose.read?.statements[0]?.entries[0]?.reversal, false)
   const back = read(CAMT_HEAD + camtRow('04.02.26', '-850,00', { text: 'RÜCKLASTSCHRIFT' }), yes('2026-02-04'))
   assert.equal(back.read?.statements[0]?.entries[0]?.reversal, true)
   const csv = (zweck: string, amount = '850,00') => `Buchungstag;Valuta;Verwendungszweck;Betrag;Währung;Auftragskonto\n04.02.2026;04.02.2026;${zweck};${amount};EUR;${OWN}\n`

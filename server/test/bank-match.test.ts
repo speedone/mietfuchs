@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { linkedCents, openCents, suggest, suggestWithSettlement, type MatchContext, type MatchTenancy } from '../src/bank/match.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
 import { closedBalancesOf, openSettlementsOf, type ClosedBalance, type OpenSettlement, type RentAccount } from '../src/bank/settlementMatch.ts'
+import { isReturnBookingText, namesReturn } from '../src/bank/returns.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { DepositEntry, HeatingPlant, Payment, Property } from '../../shared/types.ts'
 import { computeSettlement } from '../src/calc.ts'
@@ -337,7 +338,7 @@ test('Vorschlag: schon erfasst, innerhalb von 7 Tagen und unverknüpft', () => {
 })
 
 test('Vorschlag: Rücklastschrift ist eine negative Mietzahlung, gelb', () => {
-  const s = suggest(tx('2025-03-08', -80000, { reversal: true }), ctx())
+  const s = suggest(tx('2025-03-08', -80000, { reversal: true }), ctx({ payments: [payment('p1', '2025-03-03', 80000)] }))
   assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
   assert.equal(s?.light, 'yellow')
 })
@@ -681,7 +682,7 @@ test('Vorschlag #693: kein Monat, wenn der Betrag nicht die Miete des genannten 
 test('Vorschlag #693: Kaution, Rücklastschrift, erfasste Zahlung und Ausgang bekommen nie einen Monat', () => {
   const deposit = suggest(tx('2025-01-20', 80000, { purpose: 'Kaution 1. Rate Januar' }), ctx({ monthlySollCents: () => 70000 }))
   assert.deepEqual(deposit?.target, { type: 'deposit', kind: 'received' })
-  const reversal = suggest(tx('2026-11-05', -80000, { purpose: 'Miete November', reversal: true }), ctx())
+  const reversal = suggest(tx('2026-11-05', -80000, { purpose: 'Miete November', reversal: true }), ctx({ payments: [payment('p0', '2026-11-02', 80000)] }))
   assert.deepEqual(reversal?.target, RENT)
   const known = suggest(tx('2026-11-03', 80000, { purpose: 'Miete November' }), ctx({ payments: [payment('p1', '2026-11-02', 80000)] }))
   assert.deepEqual(known?.target, { type: 'existingPayment', paymentId: 'p1' })
@@ -696,7 +697,7 @@ test('#763: beim Einlesen beantwortet ergibt einen gelben Vorschlag statt „ohn
   assert.equal(rent.noSuggestion, null)
   assert.equal(rent.suggestion?.tenancyId, 't1')
   assert.equal(rent.suggestion?.light, 'yellow')
-  assert.match(rent.suggestion?.reason ?? '', /^Beim Einlesen so beantwortet\. /)
+  assert.match(rent.suggestion?.reason ?? '', /^Aus der Rückfrage beim Einlesen\. /)
   assert.deepEqual(rent.suggestion?.target, { type: 'newPayment', kind: 'rent' })
   const deposit = suggestWithSettlement(answered('deposit'), ctx())
   assert.deepEqual([deposit.suggestion?.target, deposit.suggestion?.light, deposit.suggestion?.reason], [{ type: 'deposit', kind: 'received' }, 'yellow', 'Beim Einlesen als Kaution beantwortet'])
@@ -897,7 +898,7 @@ test('Rücklastschrift ab dem Monat nur, wenn die zurückgegebene Miete hier erf
   const back = tx('2025-07-08', -80000, { reversal: true })
   const elsewhere = (payments: Payment[]) => ctx({ payments, rentElsewhere: (_id, month) => month >= '2025-07' })
   assert.equal(suggest(back, elsewhere([])), null)
-  assert.equal(suggest(back, elsewhere([payment('p', '2025-06-03', 80000)]))?.reason, 'Rücklastschrift einer Miete')
+  assert.match(suggest(back, elsewhere([payment('p', '2025-06-03', 80000)]))?.reason ?? '', /^Rückgabe der Miete vom 03\.06\.2025/)
 })
 
 // ---------- Kaution an den Erwerber (#1169) ----------
@@ -976,4 +977,317 @@ test('#1220: eine erfasste Miete gleichen Betrags in der Nähe wird nicht verkn�
   }
   const paid: Payment = { ...payment('f', '2026-12-03', 80000), kind: 'tenantClaim', designatedClaim: 'forderung:m' }
   assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose }), withClaims([{ ...CLAIM_RENT, openCents: 0 }], { payments: [paid] }))?.target, { type: 'existingPayment', paymentId: 'f' })
+})
+
+// ---------- Rückgabe (#1512) ----------
+const RETURNED = { reason: 'returned', tenancyIds: ['t1'] }
+const WORD = { purpose: 'Ruecklastschrift Miete Juni' }
+const june = payment('juni', '2025-06-02', 80000)
+const outcome = (t: BankTransaction, c: MatchContext) => {
+  const r = suggestWithSettlement(t, c)
+  return r.suggestion ? [r.suggestion.target.type === 'newPayment' ? r.suggestion.target.kind : r.suggestion.target.type, r.suggestion.light, r.suggestion.parts?.map((p) => p.amountCents)] : r.noSuggestion
+}
+
+test('#1512: Rückgabe laut Bank oder Zweck nimmt die frühere Miete zurück, gebucht oder im selben Auszug vorgeschlagen', () => {
+  const rent = ['rent', 'yellow', undefined]
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, WORD), ctx({ payments: [june] })), rent)
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, { reversal: true }), ctx({ payments: [june] })), rent)
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, WORD), ctx({ proposedPayments: [{ tenancyId: 't1', date: '2025-06-02', amountCents: 80000, kind: 'rent', month: null }] })), rent)
+  for (const purpose of ['RÜCKLASTSCHRIFT', 'RETURN/REFUND Widerspruch', 'REJECT', 'Lastschriftrückgabe', 'Rückbuchung Miete', 'Retoure']) assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose }), ctx({ payments: [june] })), rent, purpose)
+  // Im Folgemonat, mit Monat im Zweck
+  const s = suggest(tx('2025-07-05', -80000, WORD), ctx({ payments: [june, payment('juli', '2025-07-02', 80000)] }))
+  assert.equal(s?.reason, 'Rückgabe der Miete vom 02.06.2025: Der Betrag ist danach im Mietkonto wieder offen, und zwar bei den zuletzt bezahlten Monaten. Bitte prüfen Sie.')
+})
+
+test('#1512: ohne eindeutige Miete die Rückfrage, nie ein Guthaben', () => {
+  for (const over of [WORD, { reversal: true }]) {
+    assert.deepEqual(outcome(tx('2025-06-04', -80000, over), ctx()), RETURNED, 'nichts erfasst')
+    assert.deepEqual(outcome(tx('2025-06-04', -40000, over), ctx({ payments: [june] })), RETURNED, 'Teilbetrag')
+    assert.deepEqual(outcome(tx('2025-06-01', -80000, over), ctx({ payments: [june] })), RETURNED, 'Miete kam erst danach')
+    assert.deepEqual(outcome(tx('2025-06-04', -80000, over), ctx({ payments: [{ ...june, tenancyId: 'anderer' }] })), RETURNED)
+    assert.deepEqual(outcome(tx('2025-06-04', -18000, over), ctx({ payments: [june, { ...payment('n', '2025-06-03', 18000), kind: 'settlement' }] })), RETURNED, 'eine Nachzahlung ging zurück')
+    assert.deepEqual(outcome(tx('2025-06-04', -80500, over), ctx({ payments: [june, payment('garage', '2025-06-02', 79000)] })), RETURNED, 'zwei Beträge möglich')
+  }
+})
+
+test('#1512: Was schon zurückging, geht nicht noch einmal zurück; zwei gleiche Mieten gehen zweimal zurück', () => {
+  const back = tx('2025-06-20', -80000, WORD)
+  const booked = payment('zurueck', '2025-06-04', -80000)
+  const linked = { linkedPaymentIds: new Set(['zurueck']) }
+  assert.deepEqual(outcome(back, ctx({ payments: [june, booked], ...linked })), RETURNED)
+  assert.deepEqual(outcome(back, ctx({ payments: [june, { ...june, id: 'juni2' }, booked], ...linked })), ['rent', 'yellow', undefined])
+  // Erneut gezahlt und erneut zurück
+  assert.deepEqual(outcome(back, ctx({ payments: [june, booked, payment('neu', '2025-06-10', 80000)], ...linked })), ['rent', 'yellow', undefined])
+})
+
+test('#1512: Entgelt der Bank im Betrag: nur die Miete wird zurückgenommen, der Rest ist eine eigene Rückfrage', () => {
+  assert.deepEqual(outcome(tx('2025-06-04', -80350, WORD), ctx({ payments: [june] })), ['rent', 'yellow', [-80000]])
+  assert.deepEqual(outcome(tx('2025-06-04', -82001, WORD), ctx({ payments: [june] })), RETURNED)
+  // Nach einer kleinen Mieterhöhung zählen zuerst die letzten acht Wochen
+  assert.deepEqual(outcome(tx('2025-06-04', -80350, WORD), ctx({ payments: [june, payment('alt', '2025-01-02', 79500)] })), ['rent', 'yellow', [-80000]])
+  const rest = ctx({ payments: [june], bookedHistory: [{ id: 'x', bookingDate: '2025-06-04', counterpartyIban: TENANT, amountCents: -80350, setAside: false, links: [{ tenancyId: 't1', rent: true, cents: -80000 }] }] })
+  assert.deepEqual(suggestWithSettlement(tx('2025-06-04', -350, { ...WORD, id: 'x' }), rest).noSuggestion, { ...RETURNED, rest: true })
+})
+
+test('#1512: eine echte Auszahlung bleibt eine, das Wort im Zweck allein deutet sie nicht um', () => {
+  const payout = ['settlement', 'yellow', undefined]
+  assert.deepEqual(outcome(tx('2025-06-04', -12000, { purpose: 'Guthaben 2024' }), ctx({ payments: [june] })), payout)
+  assert.deepEqual(outcome(tx('2025-06-04', -12000, { purpose: 'Guthaben 2024 abzüglich Rücklastschrift' }), ctx({ payments: [june] })), payout)
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Guthaben 2024 abzüglich Rücklastschrift' }), ctx({ payments: [june] })), RETURNED, 'Betrag wie die Miete: Rückfrage')
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Rückgabe' }), ctx({ payments: [june] })), payout, '„Rückgabe“ allein sagt nichts')
+  assert.match(suggest(tx('2025-06-04', -80000, { purpose: 'Ueberweisung' }), ctx({ payments: [june] }))?.reason ?? '', /Ging eine Miete zurück, wählen Sie die Art „Miete“\.$/)
+})
+
+test('#1512: die eigene Überweisung kam zurück: nie eine Miete, auch nicht grün', () => {
+  assert.deepEqual(outcome(tx('2025-06-04', 80000, { reversal: true }), ctx()), RETURNED)
+  assert.deepEqual(outcome(tx('2025-06-04', 80000), ctx()), ['rent', 'green', undefined])
+})
+
+// ---------- Kaution in Höhe der Monatsmiete (#1517) ----------
+const LIKE_RENT = { tenancies: [tenancy({ depositCents: 80000 })] }
+const history = (id: string, bookingDate: string, over: Partial<NonNullable<MatchContext['bookedHistory']>[number]> = {}) => ({ id, bookingDate, counterpartyIban: TENANT, amountCents: 80000, setAside: false, purpose: 'Ueberweisung', links: [], ...over })
+
+test('#1517: „Kaution“ im Zweck bei offener Kaution ist gelb die Kaution, auch wenn der Betrag der Miete gleicht', () => {
+  const deposit = ['deposit', 'yellow', undefined]
+  const named = { purpose: 'Kaution' }
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx(LIKE_RENT)), deposit)
+  assert.deepEqual(outcome(tx('2025-06-02', 80000, named), ctx(LIKE_RENT)), deposit, 'auch später')
+  // Eine erfasste Miete gleichen Betrags ist nicht dieser Eingang, eine als Miete gebuchte Kaution schon, aber gelb
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx({ ...LIKE_RENT, payments: [payment('p', '2025-01-03', 80000)] })), deposit)
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx({ ...LIKE_RENT, payments: [{ ...payment('p', '2025-01-02', 80000), note: 'Kaution' }] })), ['existingPayment', 'yellow', undefined])
+  // Nicht vereinbart, schon eingegangen oder als Bürgschaft: wie bisher
+  const green = ['rent', 'green', undefined]
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx({ tenancies: [tenancy({ depositCents: undefined })] })), green)
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx({ tenancies: [tenancy({ depositCents: 80000, depositStatus: 'erhalten' })] })), green)
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, named), ctx({ tenancies: [tenancy({ depositCents: 80000, depositForm: 'guarantee' })] })), green)
+})
+
+test('#1517: zwei gleiche Eingänge nahe dem Mietbeginn sind gelb, solange die Kaution offen ist; sonst bleibt die Miete grün', () => {
+  const at = (date: string, over: Partial<MatchContext>) => { const s = suggest(tx(date, 80000, { purpose: 'Ueberweisung' }), ctx({ ...LIKE_RENT, ...over })); return s?.light }
+  assert.equal(at('2025-01-03', { bookedHistory: [history('y', '2025-01-02')] }), 'yellow')
+  assert.equal(at('2025-01-02', { bookedHistory: [history('y', '2025-01-03')] }), 'yellow', 'auch der erste von beiden')
+  assert.equal(at('2025-01-03', { bookedHistory: [history('y', '2025-01-02', { links: [{ tenancyId: 't1', rent: true, cents: 80000 }] })] }), 'yellow', 'einer schon als Miete gebucht')
+  for (const [name, bookedHistory] of Object.entries({
+    allein: [], folgemonat: [history('y', '2025-01-31')], genannt: [history('y', '2025-01-02', { purpose: 'Kaution' })], kaution: [history('y', '2025-01-02', { links: [{ tenancyId: 't1', rent: false, cents: 80000 }] })],
+    beiseite: [history('y', '2025-01-02', { setAside: true })], fremd: [history('y', '2025-01-02', { counterpartyIban: PAYER })], betrag: [history('y', '2025-01-02', { amountCents: 9500 })],
+  })) assert.equal(at('2025-01-03', { bookedHistory }), 'green', name)
+  const twin = { bookedHistory: [history('y', '2025-06-02')] }
+  assert.equal(at('2025-06-03', twin), 'green', 'lange nach dem Beginn')
+  const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-02', kind: 'received', amountCents: 80000 }
+  assert.equal(at('2025-01-03', { bookedHistory: [history('y', '2025-01-02')], depositEntries: [received], linkedDepositEntryIds: new Set(['d']) }), 'green', 'Kaution eingegangen')
+  assert.equal(at('2025-01-03', { ...ctx(), tenancies: [tenancy()], bookedHistory: [history('y', '2025-01-02')] }), 'green', 'Kaution in anderer Höhe')
+})
+
+// ---------- Fachliche Durchsicht zu #1512 und #1517 ----------
+test('#1512: Nennt der Zweck einen Monat ohne passende Miete, kommt die Rückfrage, nie die Rücknahme einer anderen Miete', () => {
+  const may = payment('mai', '2025-05-02', 80000)
+  const back = (over: Partial<MatchContext>, date = '2025-07-10') => outcome(tx(date, -80000, WORD), ctx(over))
+  assert.deepEqual(back({ payments: [may] }), RETURNED, 'Junimiete beiseitegelegt oder nie erfasst')
+  const first = { ...payment('z', '2025-06-04', -80000), note: 'Ruecklastschrift Miete Juni' }
+  assert.deepEqual(back({ payments: [may, june, first], linkedPaymentIds: new Set(['z']) }), RETURNED, 'zweite Rückgabe des Juni')
+  // Die erste kam erst nach der Julimiete: Sie verbraucht den Juni, nicht den Juli
+  const july = payment('juli', '2025-07-02', 80000)
+  assert.deepEqual(back({ payments: [may, june, july, { ...first, date: '2025-07-07' }], linkedPaymentIds: new Set(['z']) }), RETURNED)
+  for (const p of [june, { ...june, date: '2025-05-28' }, { ...june, date: '2025-07-05', note: 'Miete Juni' }]) assert.deepEqual(back({ payments: [may, p] }), ['rent', 'yellow', undefined], p.date)
+  assert.deepEqual(back({ payments: [may, { ...june, date: '2025-07-05', note: 'Miete Juli' }] }), RETURNED)
+})
+
+test('#1512: Eine später von Hand erfasste Rückgabe nennt der Vorschlag', () => {
+  const s = suggest(tx('2025-06-04', -80000, WORD), ctx({ payments: [june, payment('hand', '2025-06-25', -80000)] }))
+  assert.match(s?.reason ?? '', /Am 25\.06\.2025 ist schon eine Rückgabe über denselben Betrag erfasst; ist es dieselbe, buchen Sie diese nicht noch einmal\./)
+})
+
+test('#1512: Miete und Rückgabe am selben Tag: Der Vorschlag sagt, dass ein früherer Monat offen sein kann', () => {
+  const reason = (date: string) => suggest(tx(date, -80000, WORD), ctx({ payments: [june] }))?.reason ?? ''
+  assert.match(reason('2025-06-02'), /wieder offen\. Weil Miete und Rückgabe am selben Tag stehen, kann er dort bei einem früheren Monat offen sein; die Summe stimmt\./)
+  assert.doesNotMatch(reason('2025-06-04'), /selben Tag/)
+})
+
+test('#1517: Miete und Kaution im selben Zweck: in Höhe der Miete gelb die Miete, als Summe gelb die Aufteilung', () => {
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, { purpose: 'Miete Januar, Kaution folgt' }), ctx(LIKE_RENT)), ['rent', 'yellow', undefined])
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, { purpose: 'Mietkaution' }), ctx(LIKE_RENT)), ['deposit', 'yellow', undefined])
+  assert.deepEqual(outcome(tx('2025-01-02', 160000, { purpose: 'Miete und Kaution' }), ctx(LIKE_RENT)), ['rent', 'yellow', [80000, 80000]])
+  // Eine erfasste Miete gleichen Betrags: verknüpfen nur gelb, es kann auch die Kaution sein
+  const linked = suggest(tx('2025-01-02', 80000, { purpose: 'Miete Januar, Kaution folgt' }), ctx({ ...LIKE_RENT, payments: [payment('m', '2025-01-03', 80000)] }))
+  assert.deepEqual([linked?.target, linked?.light], [{ type: 'existingPayment', paymentId: 'm' }, 'yellow'])
+  // Schon vorgeschlagene Kautionen senken den offenen Rest
+  assert.deepEqual(outcome(tx('2025-01-05', 80000, { purpose: 'Kaution' }), ctx({ ...LIKE_RENT, proposedDepositCents: () => 80000 })), ['rent', 'yellow', undefined])
+})
+
+// ---------- Code-Durchsicht zu #1512 ----------
+test('#1512: die zurückgekommene eigene Überweisung wird auch mit einer erfassten Miete nie grün verknüpft', () => {
+  const c = ctx({ payments: [payment('m', '2025-06-03', 80000)] })
+  assert.deepEqual(outcome(tx('2025-06-04', 80000, { reversal: true }), c), { ...RETURNED, recordedRentOn: '2025-06-03' })
+  assert.deepEqual(outcome(tx('2025-06-04', 80000), c), ['existingPayment', 'green', undefined])
+})
+
+test('#1512: Ohne Mietverhältnis kennzeichnet der Server den Ausgang als Rückgabe, eine Auszahlung nur mit Kennzeichen der Bank', () => {
+  const why = (over: Partial<BankTransaction>, cents = -80000, c = ctx()) => suggestWithSettlement(tx('2025-06-04', cents, { counterpartyIban: null, purpose: 'x', ...over }), c).noSuggestion
+  assert.deepEqual(why(WORD), { reason: 'noIban', returned: true })
+  assert.deepEqual(why({ reversal: true }), { reason: 'noIban', returned: true })
+  assert.deepEqual(why({ ...WORD, counterpartyIban: PAYER }), { reason: 'unknownIban', returned: true })
+  for (const over of [{}, { purpose: 'Rücküberweisung Kaution' }]) assert.deepEqual(why(over), { reason: 'noIban' })
+  assert.deepEqual(why(WORD, 80000), { reason: 'noIban' })
+  // Mehrdeutige IBAN: keine Aufteilung und kein gemerkter Betrag, auch nicht für die eigene Überweisung, die zurückkam
+  const two = ctx({ tenancies: [tenancy(), tenancy({ id: 't2' })] })
+  assert.deepEqual(why({ reversal: true, counterpartyIban: TENANT }, 160000, two), { reason: 'ambiguous', tenancyIds: ['t1', 't2'] })
+  assert.deepEqual(suggestWithSettlement(tx('2025-06-04', 160000), two).suggestion?.parts?.length, 2)
+  assert.deepEqual(why({ ...WORD, counterpartyIban: TENANT }, -80000, two), { reason: 'ambiguous', tenancyIds: ['t1', 't2'], returned: true })
+})
+
+test('#1512: Grenzen: 396 Tage, Entgelt genau 20 €, Rest bis 20 €', () => {
+  const back = (date: string, cents: number, over: Partial<MatchContext> = {}) => outcome(tx(date, cents, { reversal: true, purpose: 'x' }), ctx({ payments: [june], ...over }))
+  assert.deepEqual([back('2026-07-03', -80000), back('2026-07-04', -80000)], [['rent', 'yellow', undefined], RETURNED])
+  assert.deepEqual([back('2025-06-04', -82000), back('2025-06-04', -82001)], [['rent', 'yellow', [-80000]], RETURNED])
+  // Der Rest nach dem Buchen, nicht bei einer Kaution und nicht über 20 €; eine Miete über denselben kleinen Betrag ändert nichts
+  const rest = (cents: number, rent = true) => outcome(tx('2025-06-04', cents, { ...WORD, id: 'x' }), ctx({ payments: [june, payment('klein', '2025-06-03', 2000)],
+    bookedHistory: [{ id: 'x', bookingDate: '2025-06-04', counterpartyIban: TENANT, amountCents: -82000, setAside: false, links: [{ tenancyId: 't1', rent, cents: -80000 }] }] }))
+  assert.deepEqual(rest(-2000), { ...RETURNED, rest: true })
+  assert.deepEqual(rest(-2001), ['rent', 'yellow', [-2000]])
+  assert.deepEqual(rest(-2000, false), ['rent', 'yellow', undefined])
+})
+
+test('#1512: eine ohne Entgelt erfasste Rückgabe wird verknüpft, zwei passende nicht', () => {
+  const hand = (id: string) => payment(id, '2025-06-05', -80000)
+  assert.deepEqual(outcome(tx('2025-06-04', -80350, WORD), ctx({ payments: [june, hand('h')] })), ['existingPayment', 'yellow', [-80000]])
+  assert.notDeepEqual(outcome(tx('2025-06-04', -80350, WORD), ctx({ payments: [june, hand('h'), hand('i')] })), ['existingPayment', 'yellow', [-80000]])
+})
+
+test('#1512: Ein Ausgang mit „Kaution“ bleibt ohne Kennzeichen der Bank die Rückzahlung der Kaution, auch in Miethöhe', () => {
+  const c = ctx({ ...LIKE_RENT, payments: [june] })
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Rücküberweisung Kaution' }), c), ['deposit', 'yellow', undefined])
+  assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Kaution', reversal: true }), c), RETURNED)
+})
+
+test('#1512: Betrag wie Kaution nach dem Auszug, Forderung oder Guthaben: das Wort allein führt nur zur Rückfrage, die Bank entscheidet', () => {
+  const back = tx('2025-07-10', -80000, { purpose: 'Rücklastschrift' })
+  const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-02', kind: 'received', amountCents: 80000 }
+  const cases: Record<string, MatchContext> = {
+    kaution: ctx({ tenancies: [tenancy({ depositCents: 80000, end: '2025-06-30' })], depositEntries: [received], linkedDepositEntryIds: new Set(['d']), payments: [june] }),
+    forderung: withClaims([{ designation: 'forderung:1', label: 'Schlüssel', openCents: -80000 }], { payments: [june] }),
+    guthaben: { ...settled([{ dueCents: -80000, openCents: -80000 }], null), payments: [june] },
+  }
+  for (const [name, c] of Object.entries(cases)) {
+    const day = name === 'guthaben' ? '2026-07-10' : back.bookingDate
+    const at = { ...c, payments: [{ ...june, date: name === 'guthaben' ? '2026-07-02' : june.date }] }
+    assert.deepEqual(outcome({ ...back, bookingDate: day }, at), RETURNED, name)
+    assert.deepEqual(outcome({ ...back, bookingDate: day, reversal: true }, at), ['rent', 'yellow', undefined], name)
+  }
+})
+
+test('#1512: Miete in einem anderen Programm: eine hier erfasste Miete geht auch mit Entgelt zurück', () => {
+  const elsewhere = (payments: Payment[]) => ctx({ payments, rentElsewhere: () => true })
+  assert.deepEqual(outcome(tx('2025-06-04', -80350, WORD), elsewhere([june])), ['rent', 'yellow', [-80000]])
+  assert.deepEqual(outcome(tx('2025-06-04', -80350, WORD), elsewhere([])), { reason: 'rentElsewhere', tenancyIds: ['t1'] })
+})
+
+test('#1512: Die Antwort „Mieteingang“ endet nie als Kaution', () => {
+  const answered = (over: Partial<BankTransaction>) => tx('2025-01-02', 80000, { counterpartyIban: PAYER, answerTenancyId: 't1', answerAs: 'rent', ...over })
+  for (const t of [answered({ purpose: 'Kaution' }), answered({ amountCents: 240000 }), answered({ amountCents: 26667 })]) {
+    for (const depositCents of [80000, 240000]) assert.deepEqual(outcome(t, ctx({ tenancies: [tenancy({ depositCents: depositCents === 80000 && t.amountCents === 26667 ? 80001 : depositCents })] })), ['rent', 'yellow', undefined])
+  }
+})
+
+test('#1512: Wörter der Rückgabe: Umlaut in zwei Zeichen, Bindestrich und Abkürzung; ein Druckauftrag nicht', () => {
+  for (const text of ['Ru\u0308cklastschrift', 'Rück-Lastschrift', 'Rück Lastschrift', 'Lastschr.-Rückg.', 'Lastschriftrückgabe', 'SEPA-Lastschriftrueckbuchung']) {
+    assert.deepEqual([namesReturn(text), isReturnBookingText(text)], [true, true], text)
+  }
+  for (const text of ['Druckueberweisung', 'Druckbelastung', 'Lastschrift', 'Rücksendung']) assert.deepEqual([namesReturn(text), isReturnBookingText(text)], [false, false], text)
+})
+
+// ---------- Satz zur Antwort beim Einlesen (#1524) ----------
+test('#1524: „IBAN bekannt“ steht nur da, wenn die IBAN zum gewählten Mietverhältnis gehört', () => {
+  const reason = (counterpartyIban: string | null, over: Partial<MatchContext> = {}, cents = 80000) =>
+    suggestWithSettlement(tx('2025-06-02', cents, { counterpartyIban, answerTenancyId: 't1', answerAs: 'rent' }), ctx(over)).suggestion?.reason
+  const unknown = 'Aus der Rückfrage beim Einlesen. Betrag wie Monatsmiete. Bitte prüfen Sie.'
+  assert.equal(reason(null), unknown)
+  assert.equal(reason(PAYER), unknown)
+  // Die IBAN steht nur bei anderen, dort mehrdeutig
+  assert.equal(reason(PAYER, { tenancies: [tenancy(), tenancy({ id: 't2', iban: PAYER }), tenancy({ id: 't3', iban: PAYER })] }), unknown)
+  // Mehrdeutig, auch beim gewählten; ebenso als gemerkter Zahler
+  const known = 'Aus der Rückfrage beim Einlesen. IBAN bekannt, Betrag wie Monatsmiete. Bitte prüfen Sie.'
+  assert.equal(reason(TENANT, { tenancies: [tenancy(), tenancy({ id: 't2' })] }), known)
+  // Ein getrennt überwiesener Teil
+  assert.equal(reason(null, { monthlySollCents: () => 85950, monthlyParkingCents: () => 5950 }, 5950), 'Aus der Rückfrage beim Einlesen. Betrag wie Stellplatzmiete. Bitte prüfen Sie.')
+})
+
+test('#1524: Jeder andere Grund bleibt wörtlich, Ziel und Ampel ändern sich nicht', () => {
+  const answered = (over: Partial<BankTransaction>, c: Partial<MatchContext> = {}) =>
+    suggestWithSettlement(tx('2025-06-02', 80000, { counterpartyIban: null, answerTenancyId: 't1', answerAs: 'rent', ...over }), ctx(c)).suggestion
+  assert.match(answered({ amountCents: 70000 })?.reason ?? '', /^Aus der Rückfrage beim Einlesen\. Betrag weicht vom Soll ab \(800,00\s€\)$/)
+  const two = [payment('p', '2025-06-01', 80000), payment('q', '2025-06-03', 80000)]
+  assert.equal(answered({}, { payments: two })?.reason, 'Aus der Rückfrage beim Einlesen. Zwei erfasste Zahlungen passen. Bitte wählen Sie.')
+  assert.equal(answered({}, { payments: two.slice(0, 1) })?.reason, 'Aus der Rückfrage beim Einlesen. Zahlung vom 01.06.2025 schon erfasst. Bitte prüfen Sie.')
+  assert.equal(answered({ answerAs: 'deposit' })?.reason, 'Beim Einlesen als Kaution beantwortet')
+  assert.deepEqual([answered({})?.target, answered({})?.light], [RENT_TARGET, 'yellow'])
+  assert.equal(suggest(tx('2025-06-02', 80000), ctx())?.reason, 'IBAN bekannt, Betrag wie Monatsmiete')
+})
+
+test('#1512: eine zurückgekommene Auszahlung, die schon von Hand erfasst ist, wird gelb verknüpft, nie neu gebucht', () => {
+  const back = tx('2025-06-04', 12000, { reversal: true, purpose: 'Rueckueberweisung' })
+  const hand = (over: Partial<Payment> = {}): Payment => ({ ...payment('h', '2025-06-05', 12000), kind: 'settlement', ...over })
+  const linked = ['existingPayment', 'yellow', undefined]
+  const at = (payments: Payment[], over: Partial<MatchContext> = {}) => outcome(back, ctx({ payments, ...over }))
+  assert.deepEqual([at([hand()]), at([hand({ kind: 'tenantClaim' })]), at([hand({ date: '2025-06-19' })])], [linked, linked, linked])
+  assert.match(suggest(back, ctx({ payments: [hand()] }))?.reason ?? '', /^Zahlung vom 05\.06\.2025 über denselben Betrag schon erfasst\. .*Bitte prüfen Sie/)
+  // Eine erfasste Miete liegt näher: verknüpft wird trotzdem die Auszahlung
+  assert.equal((suggest(back, ctx({ payments: [hand({ id: 'm', kind: 'rent', date: '2025-06-04' }), hand()] }))?.target as { paymentId?: string }).paymentId, 'h')
+  for (const [name, p] of Object.entries({ betrag: hand({ amountCents: 12001 }), richtung: hand({ amountCents: -12000 }), fern: hand({ date: '2025-06-20' }), anderer: hand({ tenancyId: 't2' }) })) assert.deepEqual(at([p]), RETURNED, name)
+  assert.deepEqual(at([hand()], { linkedPaymentIds: new Set(['h']) }), RETURNED)
+  assert.deepEqual(at([hand(), hand({ id: 'i', date: '2025-06-03' })]), RETURNED, 'zwei gleich nahe')
+  // Ein Guthaben gilt weiter als ausgezahlt, bis die Zahlung ihrer Abrechnung zugeordnet ist
+  const hinted = (over: Partial<Payment>) => /Für Abrechnung/.test(suggest(back, ctx({ payments: [hand(over)] }))?.reason ?? '')
+  assert.deepEqual([hinted({}), hinted({ designatedSettlement: 'objekt:h|2024-01' }), hinted({ kind: 'tenantClaim' })], [true, false, false])
+  // Die zurückgekommene Rückzahlung der Kaution, als Eingang der Kaution erfasst
+  const entry: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-06-05', kind: 'received', amountCents: 12000 }
+  assert.deepEqual(at([], { depositEntries: [entry] }), ['existingDeposit', 'yellow', undefined])
+  assert.doesNotMatch(suggest(back, ctx({ depositEntries: [entry] }))?.reason ?? '', /Für Abrechnung/)
+  assert.deepEqual(at([], { depositEntries: [{ ...entry, kind: 'refunded' }] }), RETURNED)
+  assert.deepEqual(at([hand()], { depositEntries: [entry] }), RETURNED, 'Zahlung und Kaution gleich nah')
+  assert.deepEqual(at([hand()], { depositEntries: [{ ...entry, date: '2025-06-04' }] }), ['existingDeposit', 'yellow', undefined], 'die nähere')
+  assert.deepEqual(at([hand({ id: 'm', kind: 'rent' })]), { ...RETURNED, recordedRentOn: '2025-06-05' })
+})
+
+test('#1512: Nennt nur der Zweck eines Eingangs die Rückgabe, ist er höchstens gelb, mit Hinweis; eine echte Miete behält ihren Vorschlag', () => {
+  const paid = ctx({ payments: [june], linkedPaymentIds: new Set(['juni']) })
+  for (const purpose of ['RETURN Guthaben Abrechnung', 'Rückzahlung', 'Rueckzahlung Guthaben', 'RÜCKGABE', 'Rückgabe Schlüssel, Miete', 'Retoure', 'Storno Dauerauftrag, Miete neu', 'Rücklastschrift erledigt, Miete', 'Rückerstattung', 'Rückläufer Überweisung', 'Betrag zurück', 'zurückgezahlt', 'Zurueck an Absender']) {
+    const s = suggest(tx('2025-06-10', 80000, { purpose }), paid)
+    assert.deepEqual([s?.target, s?.light], [RENT_TARGET, 'yellow'], purpose)
+    assert.match(s?.reason ?? '', /Der Verwendungszweck nennt eine Rückgabe\. Kam eine eigene Überweisung an den Mieter zurück, ist es keine Miete.*Kam ein Guthaben zurück, .*unter „Für Abrechnung“/)
+  }
+  // Auch eine erfasste Zahlung wird nur gelb verknüpft
+  assert.deepEqual(outcome(tx('2025-06-04', 80000, { purpose: 'RETURN Guthaben Abrechnung' }), ctx({ payments: [june] })), ['existingPayment', 'yellow', undefined])
+  // Beim Ausgang schreibt der Vermieter das Wort selbst: Eine erfasste Zahlung bleibt grün
+  assert.deepEqual(outcome(tx('2025-06-10', -12000, { purpose: 'Rückzahlung Guthaben' }), ctx({ payments: [{ ...payment('g', '2025-06-10', -12000), kind: 'settlement' }] })), ['existingPayment', 'green', undefined])
+  for (const purpose of ['Miete', 'Druckgabe', 'Rücklage', 'Miete, Schlüssel zurückgegeben']) assert.equal(suggest(tx('2025-06-10', 80000, { purpose }), paid)?.light, 'green', purpose)
+})
+
+// ---------- Nachprüfung zu #1512 und #1517: Grenzen der Regeln 9 und 10 ----------
+test('#1517: Miete und Kaution zusammen nur, wenn beides genannt, beides offen und nichts Näheres erfasst ist', () => {
+  const both = { purpose: 'Miete und Kaution' }
+  const parts = (cents: number, purpose: string, over: Partial<MatchContext> = {}) => suggest(tx('2025-01-02', cents, { purpose }), ctx({ ...LIKE_RENT, ...over }))?.parts
+  assert.equal(parts(160000, both.purpose)?.length, 2)
+  assert.equal(parts(160000, 'Kaution'), undefined, 'die Miete ist nicht genannt')
+  assert.equal(parts(160000, both.purpose, { payments: [payment('p', '2025-01-12', 160000)] }), undefined, 'schon erfasst')
+  // Eine genannte Forderung in derselben Höhe geht vor
+  const claim = suggest(tx('2025-01-02', 160000, { purpose: 'Sonstiges: Miete November 2026 vom 03.11.2026, Kaution' }), withClaims([CLAIM_RENT], LIKE_RENT))
+  assert.deepEqual(claim?.parts?.map((p) => p.target), [RENT, onClaim('forderung:m')])
+  // Schlägt ein anderer Umsatz die Kaution schon vor, bleibt kein Teil über 0 €
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, both), ctx({ ...LIKE_RENT, proposedDepositCents: () => 80000 })), ['rent', 'yellow', undefined])
+  // Ein Teilbetrag, der beides nennt, ist in den ersten Monaten die Kaution
+  assert.deepEqual(outcome(tx('2025-01-02', 40000, both), ctx(LIKE_RENT)), ['deposit', 'yellow', undefined])
+  const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-02', kind: 'received', amountCents: 80000 }
+  assert.deepEqual(outcome(tx('2025-06-02', 80000, { purpose: 'Kaution' }), ctx({ ...LIKE_RENT, depositEntries: [received], linkedDepositEntryIds: new Set(['d']) })), ['rent', 'green', undefined], 'ganz eingegangen')
+  // Die Antwort „Mieteingang“ verknüpft auch keine erfasste Kaution
+  assert.deepEqual(outcome(tx('2025-01-02', 80000, { counterpartyIban: PAYER, answerTenancyId: 't1', answerAs: 'rent' }), ctx({ ...LIKE_RENT, depositEntries: [received] })), ['rent', 'yellow', undefined])
+})
+
+test('#1512: Der Hinweis auf eine erfasste Rückgabe gilt nur einer Miete, die nicht verknüpft ist, bis 56 Tage', () => {
+  const hinted = (over: Partial<Payment> = {}, linked: string[] = []) => /schon eine Rückgabe/.test(suggest(tx('2025-06-04', -80000, WORD), ctx({ payments: [june, { ...payment('hand', '2025-06-25', -80000), ...over }], linkedPaymentIds: new Set(linked) }))?.reason ?? '')
+  assert.deepEqual([hinted(), hinted({ kind: 'settlement' }), hinted({}, ['hand']), hinted({ date: '2025-07-30' }), hinted({ date: '2025-07-31' })], [true, false, false, true, false])
+})
+
+test('#1512: Eine Zahlung ohne Monat zählt für den Folgemonat, wenn sie höchstens zehn Tage davor einging', () => {
+  const back = (paid: string) => outcome(tx('2025-06-04', -80000, WORD), ctx({ payments: [payment('p', paid, 80000)] }))
+  assert.deepEqual([back('2025-05-22'), back('2025-05-21')], [['rent', 'yellow', undefined], RETURNED])
 })

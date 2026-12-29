@@ -38,12 +38,22 @@
 //    Sonst bleibt die Art „Forderung“ ohne Auswahl. Wer eine Forderung nennt, bekommt sie vor einem älteren offenen Umsatz,
 //    der nur im Betrag passt (db/bank.ts). Steht im Zweck auch die Miete und geht es nicht auf, gilt Regel 3.
 
+// 9. Rückgabe (#1512, bank/returns.ts): Sagt die Bank, dass ein Ausgang eine Rückgabe ist, nimmt er die passende frühere Miete
+//    zurück, gelb, als negative Mietzahlung; ein Mehrbetrag (Entgelt der Banken) bleibt offen. Passt keine Miete eindeutig, gibt
+//    es keinen Vorschlag, nur die Rückfrage `returned`, nie ein Guthaben. Steht es nur im Zweck, zählt es ebenso, außer der
+//    Betrag oder der Zweck spricht für eine Auszahlung: dann mit passender Miete die Rückfrage, ohne sie die Auszahlung.
+//    Ein Eingang als Rückgabe ist die eigene Überweisung, die zurückkam, nie eine Miete.
+// 10. Kaution in Höhe der Miete (#1517): Nennt der Zweck die Kaution und ist sie vereinbart und offen, ist der Eingang gelb die
+//    Kaution, auch wenn der Betrag dem Soll gleicht. Ohne das Wort sind zwei gleiche Eingänge nahe dem Mietbeginn gelb, solange
+//    die Kaution offen ist: Welcher sie ist, weiß nur der Vermieter.
+
 import { depositState } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { BankLinkTarget, BankNoSuggestion, BankSuggestion, DepositEntry, Payment, Tenancy } from '../../../shared/types.ts'
 import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
+import { creditNamesReturn, namesPayout, namesReturn, returnedPayment, RETURN_FEE_CENTS, type EarlierPayment } from './returns.ts'
 import { claimsInPurpose } from './purposeClaims.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
 import { designationOf, type ClosedBalance } from '../settlementClaims.ts'
@@ -85,6 +95,10 @@ export type MatchContext = {
   // #769, Stufe 3: die gespeicherten Umsätze mit ihren Zuordnungen (`rent`: eine Zahlung der Art Miete), gelesen aus den
   // Verknüpfungen (db/bank.ts). Fehlt die Angabe, merkt sich der Vorschlag nichts.
   bookedHistory?: readonly BookedTransaction[]
+  // Was frühere offene Umsätze schon als Eingang der Kaution vorschlagen (Regel 10), je Mietverhältnis
+  proposedDepositCents?: (tenancyId: string) => number
+  // #1512: Was frühere offene Umsätze als neue Zahlung vorschlagen (db/bank.ts). Miete und Rückgabe stehen oft im selben Auszug.
+  proposedPayments?: readonly (EarlierPayment & { tenancyId: string })[]
   // #1035, #900: sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts) mit dem offenen Rest, für den gelben
   // Vorschlag am Betrag; beglichene stehen mit 0 darin, damit ein Zweck sie noch nennt (#1220). Fehlt die Angabe, gibt es ihn nicht.
   // `proposedCents`: Teil des Offenen, den ein anderer noch nicht gebuchter Umsatz schon vorschlägt (db/bank.ts); in `openCents` fehlt er.
@@ -97,6 +111,7 @@ export type BookedTransaction = {
   counterpartyIban: string | null
   amountCents: number
   setAside: boolean
+  purpose?: string | null
   links: readonly { tenancyId: string | null; rent: boolean; cents: number }[]
 }
 
@@ -105,6 +120,8 @@ export type LinkTarget = BankLinkTarget
 export type Suggestion = BankSuggestion
 
 export const SAME_PAYMENT_DAYS = 7
+// Eine von Hand erfasste Rückgabe in diesem Abstand nennt der Vorschlag; acht Wochen, wie lange ein Widerspruch möglich ist
+const RECORDED_RETURN_DAYS = 56
 export const DEPOSIT_WINDOW_DAYS = 31
 // Eine erfasste Zahlung in diesem Abstand, die nicht schon „dieselbe“ ist, macht einen sonst grünen Vorschlag gelb
 // (Durchsicht I3: Juni-Miete von Hand mit dem 15.06. erfasst, die Bank bucht am 02.06.).
@@ -114,6 +131,9 @@ export const DEPOSIT_WINDOW_DAYS = 31
 export const NEARBY_PAYMENT_DAYS = 15
 // Raten der Kaution kommen mit den ersten Mieten (§ 551 Abs. 2 BGB); etwas Spielraum für späte Raten.
 export const DEPOSIT_RATE_DAYS = 100
+
+// „Miete“, „Monatsmiete“, „Warmmiete“, nicht „Mietkaution“ oder „Mieter“
+const NAMES_RENT = /(?:^|[^a-zäöüß]|monats|kalt|warm)miete(?![a-zäöüß])/i
 
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 // Was der Mieter aus einer Abrechnung schuldet (positiver Rest): meist die Nachzahlung. Ist das Ergebnis ein Guthaben oder 0,
@@ -289,11 +309,11 @@ function isRentElsewhere(tx: BankTransaction, ctx: MatchContext, s: Suggestion):
   const elsewhere = ctx.rentElsewhere
   if (elsewhere === undefined) return false
   const booked = tx.bookingDate.slice(0, 7)
-  const targets = s.parts === undefined ? [{ tenancyId: s.tenancyId, target: s.target }] : s.parts.map((p) => ({ tenancyId: p.tenancyId ?? s.tenancyId, target: p.target }))
-  return targets.some(({ tenancyId, target }) => {
+  const targets = s.parts === undefined ? [{ tenancyId: s.tenancyId, target: s.target, cents: tx.amountCents }] : s.parts.map((p) => ({ tenancyId: p.tenancyId ?? s.tenancyId, target: p.target, cents: p.amountCents }))
+  return targets.some(({ tenancyId, target, cents }) => {
     if (target.type !== 'newPayment' || target.kind !== 'rent') return false
     if (tx.amountCents < 0) {
-      return elsewhere(tenancyId, booked) && !ctx.payments.some((p) => p.tenancyId === tenancyId && p.kind === 'rent' && p.amountCents === -tx.amountCents && p.date <= tx.bookingDate)
+      return elsewhere(tenancyId, booked) && !earlierPayments(ctx, tenancyId).some((p) => p.kind === 'rent' && p.amountCents === -cents && p.date <= tx.bookingDate)
     }
     if (target.designatedMonth !== undefined) return elsewhere(tenancyId, target.designatedMonth)
     const account = ctx.rentAccount?.(tenancyId, booked) ?? null
@@ -312,6 +332,16 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): S
   if (found.suggestion === null || !isRentElsewhere(tx, ctx, found.suggestion)) return found
   return { suggestion: null, settlementKey: null, noSuggestion: { reason: 'rentElsewhere', tenancyIds: [found.suggestion.tenancyId] } }
 }
+// Ein Ausgang, der sich als Rückgabe zu erkennen gibt; eine Auszahlung nur, wenn die Bank ihn kennzeichnet (Regel 9)
+const saysReturned = (tx: BankTransaction): boolean => tx.amountCents < 0 && (tx.reversal || (namesReturn(tx.purpose ?? '') && !namesPayout(tx.purpose ?? '')))
+// Ohne Zuordnung gleicht die zurückgekommene Zahlung das Guthaben nicht wieder aus (settlementClaims.ts). Im Client steht es ebenso (bankView.ts).
+const SETTLEMENT_RETURNED = 'Kam ein Guthaben zurück, wählen Sie danach im Mietkonto bei der Zahlung unter „Für Abrechnung“ die Abrechnung, sonst gilt es weiter als ausgezahlt.'
+// Nennt nur der Zweck eines Eingangs die Rückgabe, kann es eine eigene Überweisung sein, die zurückkam, oder eine Miete: nie grün
+const doubtReturned = (tx: BankTransaction, s: Suggestion | null): Suggestion | null =>
+  s?.light === 'green' && tx.amountCents > 0 && creditNamesReturn(tx.purpose ?? '')
+    ? { ...s, light: 'yellow', reason: `${s.reason}. Der Verwendungszweck nennt eine Rückgabe. Kam eine eigene Überweisung an den Mieter zurück, ist es keine Miete: Wählen Sie dann die passende Art. ${SETTLEMENT_RETURNED} Bitte prüfen Sie.` } : s
+const markReturned = (tx: BankTransaction, why: BankNoSuggestion): BankNoSuggestion =>
+  (why.reason === 'noIban' || why.reason === 'unknownIban' || why.reason === 'ambiguous') && saysReturned(tx) ? { ...why, returned: true } : why
 function suggestAny(tx: BankTransaction, ctx: MatchContext): Suggested {
   let answeredKey: string | null = null
   const found = tenancyOfNamedClaim(tx, ctx) ?? lookupTenancy(tx, ctx)
@@ -319,13 +349,20 @@ function suggestAny(tx: BankTransaction, ctx: MatchContext): Suggested {
     // #763: die Antwort auf die Rückfrage beim Einlesen geht vor, wo die IBAN nichts entscheidet.
     const answered = answeredSuggestion(tx, ctx, (key) => { answeredKey = key })
     if (answered) return { suggestion: answered, settlementKey: answeredKey, noSuggestion: null }
-    const fallback = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : handOverSuggestion(tx, ctx)
-    return fallback ? { suggestion: fallback, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
+    const fallback = found.why.reason === 'ambiguous' && tx.reversal ? null : found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : handOverSuggestion(tx, ctx)
+    return fallback ? { suggestion: fallback, settlementKey: null, noSuggestion: null }
+      : { suggestion: null, settlementKey: null, noSuggestion: markReturned(tx, found.why) }
   }
   let settlementKey: string | null = null
-  const inner = suggestInner(tx, ctx, found.tenancy, (key) => {
+  const inner = doubtReturned(tx, suggestInner(tx, ctx, found.tenancy, (key) => {
     settlementKey = key
-  })
+  }))
+  if (inner === null) {
+    const recordedRent = tx.amountCents > 0 ? nearestTo(tx, unlinkedOf(tx, ctx, found.tenancy.id).filter((p) => p.kind === 'rent')) : null
+    const elsewhere = tx.amountCents < 0 && ctx.rentElsewhere?.(found.tenancy.id, tx.bookingDate.slice(0, 7)) === true
+    return { suggestion: null, settlementKey: null, noSuggestion: elsewhere ? { reason: 'rentElsewhere', tenancyIds: [found.tenancy.id] }
+      : { reason: 'returned', tenancyIds: [found.tenancy.id], ...(recordedRent ? { recordedRentOn: recordedRent.date } : {}), ...(isRestOfReturn(tx, ctx) ? { rest: true as const } : {}) } }
+  }
   // Die IBAN allein entschied hier nicht (#769). Grün bleibt nur, was innen grün ist, als Monatsmiete ohne Monat oder als
   // erfasste Zahlung, und nur ohne Zweifel (Stufe 1); sonst gelb, denn „alle grünen übernehmen“ bucht ohne Blick. Kann
   // der Betrag einem anderen Mietverhältnis mit dieser IBAN gehören, sagt der Grund es, auch wenn nur eines läuft.
@@ -422,10 +459,16 @@ function answeredSuggestion(tx: BankTransaction, ctx: MatchContext, takes: (sett
   if (tx.answerAs === 'deposit') {
     return { tenancyId: t.id, target: { type: 'deposit', kind: tx.amountCents > 0 ? 'received' : 'refunded' }, light: 'yellow', reason: ANSWERED_DEPOSIT }
   }
-  const inner = suggestInner(tx, ctx, t, takes)
-  return { ...inner, light: 'yellow', reason: `${ANSWERED_RENT}. ${inner.reason}` }
+  // #1524: „IBAN bekannt“ nur, wenn sie bei diesem Mietverhältnis steht, selbst oder als gemerkter Zahler
+  const known = ibanHits(tx, ctx).some((x) => x.id === t.id)
+  // Die Antwort „Mieteingang“ steht: ohne die Regeln zur Kaution
+  const { depositCents: _deposit, ...asRent } = t
+  const inner = suggestInner({ ...tx, reversal: false }, { ...ctx, depositEntries: [] }, asRent, takes, known)
+  if (inner === null) return null
+  return { ...inner, light: 'yellow', reason: `${ANSWERED_RENT}. ${inner.reason}${inner.light === 'green' ? '. Bitte prüfen Sie.' : ''}` }
 }
-export const ANSWERED_RENT = 'Beim Einlesen so beantwortet'
+// Die Antwort kann ein nur bestätigter Vorschlag von Mietfuchs gewesen sein (#1524)
+export const ANSWERED_RENT = 'Aus der Rückfrage beim Einlesen'
 export const ANSWERED_DEPOSIT = 'Beim Einlesen als Kaution beantwortet'
 
 // Mehr Mietverhältnisse prüft die Aufteilung nicht (2^n Auswahlen); darüber entscheidet der Vermieter.
@@ -580,21 +623,106 @@ function byAmountReason(inner: Suggestion): string {
   return `${several}. ${inner.reason}`
 }
 
-function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, takes: (settlementKey: string) => void): Suggestion {
+// Die Zahlungen des Mietverhältnisses, gegen die eine Rückgabe geprüft wird (Regel 9): gebuchte und vorgeschlagene. Den Monat
+// nennt die Zahlung selbst oder ihr Zweck (die Notiz).
+const earlierPayments = (ctx: MatchContext, tenancyId: string): EarlierPayment[] => [
+  ...ctx.payments.filter((p) => p.tenancyId === tenancyId).map((p) => ({ date: p.date, amountCents: p.amountCents, kind: p.kind, month: p.designatedMonth ?? monthInPurpose(p.note ?? '', p.date) })),
+  ...(ctx.proposedPayments ?? []).filter((p) => p.tenancyId === tenancyId),
+]
+// Was nach dem Buchen einer Rückgabe offen bleibt: meist das Entgelt der Banken
+const isRestOfReturn = (tx: BankTransaction, ctx: MatchContext): boolean =>
+  tx.amountCents < 0 && -tx.amountCents <= RETURN_FEE_CENTS && (ctx.bookedHistory ?? []).some((b) => b.id === tx.id && b.links.some((l) => l.rent))
+
+// Regel 9. `payout`: Betrag oder Zweck sprechen für eine Auszahlung. `undefined`: keine Rückgabe, `null`: Rückfrage.
+function returnSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, payout: boolean): Suggestion | null | undefined {
+  if (tx.amountCents >= 0 || !(tx.reversal || namesReturn(tx.purpose ?? ''))) return undefined
+  if (isRestOfReturn(tx, ctx)) return null
+  // Schon erfasst ohne das Entgelt, etwa nach dem Zurücknehmen und neuen Einlesen des Auszugs. Den vollen Betrag nimmt Regel 2.
   const day = dayNumber(tx.bookingDate)
+  const recorded = ctx.payments.filter((p) => p.tenancyId === t.id && p.kind === 'rent' && p.amountCents < 0 && !ctx.linkedPaymentIds.has(p.id)
+    && tx.amountCents < p.amountCents && p.amountCents - tx.amountCents <= RETURN_FEE_CENTS && Math.abs(dayNumber(p.date) - day) <= SAME_PAYMENT_DAYS)
+  const [known] = recorded
+  if (known && recorded.length === 1) {
+    const target: LinkTarget = { type: 'existingPayment', paymentId: known.id }
+    return { tenancyId: t.id, target, light: 'yellow', parts: [{ amountCents: known.amountCents, target }],
+      reason: `Rückgabe vom ${germanDate(known.date)} über ${euro(-known.amountCents)} schon erfasst. Die übrigen ${euro(known.amountCents - tx.amountCents)} sind vermutlich das Entgelt der Bank und bleiben offen. Bitte prüfen Sie.` }
+  }
+  const found = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, monthInPurpose(tx.purpose ?? '', tx.bookingDate))
+  if (payout && !tx.reversal) return found === null ? undefined : null
+  if (found === null || /kaution/i.test(tx.purpose ?? '')) return null
+  const { payment, feeCents, laterRent } = found
+  const target: LinkTarget = { type: 'newPayment', kind: 'rent' }
+  // Der Rechenkern bucht am selben Tag die Rücknahme zuerst (rentAllocation.ts), sie trifft also einen früheren Monat
+  const sameDay = payment.date === tx.bookingDate
+  const byHand = ctx.payments.find((p) => p.tenancyId === t.id && p.kind === 'rent' && p.amountCents === -payment.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= RECORDED_RETURN_DAYS)
+  const hint = byHand ? ` Am ${germanDate(byHand.date)} ist schon eine Rückgabe über denselben Betrag erfasst; ist es dieselbe, buchen Sie diese nicht noch einmal.` : ''
+  const reopened = sameDay ? '. Weil Miete und Rückgabe am selben Tag stehen, kann er dort bei einem früheren Monat offen sein; die Summe stimmt' : laterRent ? ', und zwar bei den zuletzt bezahlten Monaten' : ''
+  const reason = `Rückgabe der Miete vom ${germanDate(payment.date)}${payment.month === null ? '' : ` (${purposeMonthLabel(payment.month)})`}: Der Betrag ist danach im Mietkonto wieder offen${reopened}.${hint}`
+  return {
+    tenancyId: t.id, target, light: 'yellow',
+    reason: feeCents === 0 ? `${reason} Bitte prüfen Sie.` : `${reason} Die übrigen ${euro(feeCents)} sind vermutlich das Entgelt der Bank und bleiben offen. Bitte prüfen Sie.`,
+    ...(feeCents === 0 ? {} : { parts: [{ amountCents: -payment.amountCents, target }] }),
+  }
+}
+
+// Der nächste von Hand erfasste Eintrag, höchstens 15 Tage entfernt; `null`, wenn keiner oder zwei gleich nahe
+function nearestTo<T extends { date: string }>(tx: BankTransaction, list: readonly T[]): T | null {
+  const distance = (x: T): number => Math.abs(dayNumber(x.date) - dayNumber(tx.bookingDate))
+  const [first, second] = list.filter((x) => distance(x) <= NEARBY_PAYMENT_DAYS).sort((a, b) => distance(a) - distance(b))
+  return first === undefined || (second !== undefined && distance(second) === distance(first)) ? null : first
+}
+const unlinkedOf = (tx: BankTransaction, ctx: MatchContext, tenancyId: string): Payment[] =>
+  ctx.payments.filter((p) => p.tenancyId === tenancyId && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
+
+// Regel 9: Die zurückgekommene eigene Überweisung ist schon von Hand erfasst (nicht als Miete): gelb verknüpfen, sonst stünde sie
+// nach dem Buchen doppelt da. `null`: Rückfrage
+function recordedReturnOfPayout(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy): Suggestion | null {
+  const linked = (target: LinkTarget, what: string, date: string, more = ''): Suggestion => ({ tenancyId: t.id, target, light: 'yellow',
+    reason: `${what} vom ${germanDate(date)} über denselben Betrag schon erfasst. Der Umsatz ist vermutlich eine eigene Überweisung, die zurückkam.${more} Bitte prüfen Sie, ob es dieselbe ist.` })
+  const payments = unlinkedOf(tx, ctx, t.id).filter((p) => p.kind !== 'rent').map((p) => ({ date: p.date,
+    suggestion: linked({ type: 'existingPayment', paymentId: p.id }, 'Zahlung', p.date, p.kind === 'settlement' && !p.designatedSettlement ? ` ${SETTLEMENT_RETURNED}` : '') }))
+  const deposits = ctx.depositEntries.filter((d) => d.tenancyId === t.id && d.kind === 'received' && d.amountCents === tx.amountCents && !ctx.linkedDepositEntryIds.has(d.id))
+    .map((d) => ({ date: d.date, suggestion: linked({ type: 'existingDeposit', depositEntryId: d.id }, 'Kautionsbuchung', d.date) }))
+  return nearestTo(tx, [...payments, ...deposits])?.suggestion ?? null
+}
+
+// `null`: eine Rückgabe ohne eindeutige Miete (Regel 9), der Vermieter entscheidet
+function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, takes: (settlementKey: string) => void, ibanKnown = true): Suggestion | null {
+  const amountLike = ibanKnown ? 'IBAN bekannt, Betrag wie' : 'Betrag wie'
+  const day = dayNumber(tx.bookingDate)
+  const sinceStart = day - dayNumber(t.start)
+  const soll = ctx.monthlySollCents(t.id, tx.bookingDate.slice(0, 7))
   const { suggestion: byPurpose, withRent, named: namedClaims } = namedClaimSuggestion(tx, ctx, t)
   // Nennt der Zweck eine Forderung (Regel 8), ist nur eine erfasste Zahlung auf genau diese dieselbe, keine Miete und keine
   // auf eine andere Forderung (Durchsicht zu PR #1229). Nennt er keine einzelne, jede Zahlung auf eine Forderung.
   const mayBeSame = (p: Payment): boolean => byPurpose === null
     || (p.kind === 'tenantClaim' && (namedClaims.size === 0 || (typeof p.designatedClaim === 'string' && namedClaims.has(p.designatedClaim))))
+  const entries = ctx.depositEntries.filter((d) => d.tenancyId === t.id)
+  // Eine Kaution als Bürgschaft oder verpfändetes Sparbuch kommt nie als Geld aufs Konto (Durchsicht 642/2).
+  const moneyDeposit = t.depositCents !== undefined && t.depositCents > 0 && t.depositForm !== 'pledged' && t.depositForm !== 'guarantee'
+  const depositMissingCents = (t.depositCents ?? 0) - depositState({ depositCents: t.depositCents }, entries).receivedCents
+  const depositOpenCents = Math.max(0, depositMissingCents - (ctx.proposedDepositCents?.(t.id) ?? 0))
+  const settledInStock = entries.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'zurückgezahlt')
+  // Regel 10: Der Zweck nennt die Kaution, und sie ist noch offen. In den ersten Monaten jeder Betrag, danach nur die Höhe der Miete.
+  const depositDue = byPurpose === null && tx.amountCents > 0 && moneyDeposit && !settledInStock && depositMissingCents > 0
+  const depositOpen = depositDue && tx.amountCents <= depositOpenCents
+  const saysDeposit = depositDue && /kaution/i.test(tx.purpose ?? '')
+  const saysRent = NAMES_RENT.test(tx.purpose ?? '')
+  const namedDeposit = depositOpen && saysDeposit && !(saysRent && soll === tx.amountCents) && (soll === tx.amountCents || (sinceStart >= -DEPOSIT_WINDOW_DAYS && sinceStart <= DEPOSIT_RATE_DAYS))
+  // Regel 9: Die eigene Überweisung kam zurück, Rückfrage oder gelb verknüpfen. Vor Regel 2, sonst stünde sie grün mit einer erfassten Miete verknüpft da
+  if (tx.amountCents > 0 && tx.reversal) return recordedReturnOfPayout(tx, ctx, t)
   // Regel 2: schon erfasst.
   const candidates = ctx.payments
-    .filter((p) => mayBeSame(p) && p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
+    // Regel 10: eine Miete über denselben Betrag ist nicht dieser Eingang, außer sie nennt selbst die Kaution (als Miete gebucht)
+    .filter((p) => mayBeSame(p) && p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id) && !(namedDeposit && !/kaution/i.test(p.note ?? '')))
     .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
     .filter((c) => c.distance <= SAME_PAYMENT_DAYS)
     .sort((a, b) => a.distance - b.distance)
   const [nearest, second] = candidates
   const tie = nearest !== undefined && second !== undefined && second.distance === nearest.distance
+  if (nearest && !tie && saysDeposit) {
+    return { tenancyId: t.id, target: { type: 'existingPayment', paymentId: nearest.p.id }, light: 'yellow', reason: `Zahlung vom ${germanDate(nearest.p.date)} schon erfasst, der Verwendungszweck nennt aber die Kaution. Bitte prüfen Sie.` }
+  }
   if (nearest && !tie) {
     return { tenancyId: t.id, target: { type: 'existingPayment', paymentId: nearest.p.id }, light: 'green', reason: `Zahlung vom ${germanDate(nearest.p.date)} schon erfasst` }
   }
@@ -612,12 +740,6 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     return { tenancyId: t.id, target: { type: 'existingDeposit', depositEntryId: nearestDeposit.d.id }, light: 'green', reason: `Kautionsbuchung vom ${germanDate(nearestDeposit.d.date)} schon erfasst` }
   }
   // Regel 3: Art.
-  if (tx.amountCents < 0 && tx.reversal) return yellow({ type: 'newPayment', kind: 'rent' }, 'Rücklastschrift einer Miete')
-  const soll = ctx.monthlySollCents(t.id, tx.bookingDate.slice(0, 7))
-  const entries = ctx.depositEntries.filter((d) => d.tenancyId === t.id)
-  // Eine Kaution als Bürgschaft oder verpfändetes Sparbuch kommt nie als Geld aufs Konto (Durchsicht 642/2).
-  const moneyDeposit = t.depositCents !== undefined && t.depositCents > 0 && t.depositForm !== 'pledged' && t.depositForm !== 'guarantee'
-  const depositOpenCents = (t.depositCents ?? 0) - depositState({ depositCents: t.depositCents }, entries).receivedCents
   if (byPurpose === null && tx.amountCents > 0 && moneyDeposit && tx.amountCents === t.depositCents && soll !== tx.amountCents
     && tx.amountCents <= depositOpenCents && Math.abs(day - dayNumber(t.start)) <= DEPOSIT_WINDOW_DAYS) {
     return yellow({ type: 'deposit', kind: 'received' }, 'Betrag wie die vereinbarte Kaution, nahe dem Mietbeginn')
@@ -637,6 +759,14 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     if (!nearby) return byPurpose
     const recorded = `Am ${germanDate(nearby.p.date)} ist schon eine ${mayBeSame(nearby.p) ? '' : 'andere '}Zahlung über denselben Betrag erfasst.`
     return { ...byPurpose, reason: `${byPurpose.reason} ${recorded}${mayBeSame(nearby.p) ? ' Bitte prüfen Sie, ob es dieselbe ist.' : ''}` }
+  }
+  if (saysDeposit && saysRent && !withRent && !nearby && soll !== null && soll > 0 && depositOpenCents > 0 && tx.amountCents === soll + depositOpenCents) {
+    return { ...yellow({ type: 'newPayment', kind: 'rent' }, 'Der Verwendungszweck nennt Miete und Kaution, und der Betrag ist beides zusammen. Bitte prüfen Sie die Aufteilung.'),
+      parts: [{ amountCents: soll, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: depositOpenCents, target: { type: 'deposit', kind: 'received' } }] }
+  }
+  if (namedDeposit && !withRent) {
+    const why = '„Kaution“ im Verwendungszweck, und die vereinbarte Kaution ist noch nicht ganz eingegangen'
+    return yellow({ type: 'deposit', kind: 'received' }, nearby ? `${why}. Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.` : why)
   }
   if (nearby) {
     // Durchsicht S-a: Eine erfasste Erstattung auf eine Forderung wird verknüpft (gelb); eine neue Zahlung derselben Art
@@ -660,6 +790,16 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   // die noch beim Vermieter liegt.
   const refundBalance = depositState({ depositCents: t.depositCents }, entries).balanceCents
   const depositFirst = /kaution/i.test(tx.purpose ?? '') || (t.end !== null && tx.bookingDate > t.end && refundBalance === -tx.amountCents)
+  // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
+  // die Stammdaten die Kaution führen. Der Stand wird beim Buchen geprüft (linkPlan.ts nennt dann den Weg zum Eingang).
+  // Wie beim Eingang entscheidet der Zweck nur über die Art, und nur bei einer vereinbarten Geldkaution.
+  // Nicht, wenn laut Buchungen nichts mehr beim Vermieter liegt (Durchsicht): Das Buchen lehnte dann nur ab.
+  // Geht der Regel 9 vor, solange nicht die Bank die Rückgabe kennzeichnet („Rücküberweisung Kaution“, auch in Miethöhe).
+  const refundsDeposit = moneyDeposit && /kaution/i.test(tx.purpose ?? '') && (entries.length === 0 || refundBalance > 0)
+  if (tx.amountCents < 0 && (tx.reversal || !refundsDeposit)) {
+    const returned = returnSuggestion(tx, ctx, t, namesPayout(tx.purpose ?? '') || depositFirst || oneClaim !== null || settlementMatch(null)?.type === 'settlement')
+    if (returned !== undefined) return returned
+  }
   if (tx.amountCents < 0 && oneClaim && !depositFirst) {
     return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: oneClaim.designation }, `Betrag wie die Erstattung zur zu viel gezahlten Forderung „${oneClaim.label}“. Bitte prüfen Sie.`)
   }
@@ -680,25 +820,19 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
             : s.dueCents === 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (zu viel gezahlt)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
     }
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
-    // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
-    // die Stammdaten die Kaution führen. Der Stand wird beim Buchen geprüft (linkPlan.ts nennt dann den Weg zum Eingang).
-    // Wie beim Eingang entscheidet der Zweck nur über die Art, und nur bei einer vereinbarten Geldkaution.
-    // Nicht, wenn laut Buchungen nichts mehr beim Vermieter liegt (Durchsicht): Das Buchen lehnte dann nur ab.
-    if (moneyDeposit && /kaution/i.test(tx.purpose ?? '') && (entries.length === 0 || balance > 0)) return yellow({ type: 'deposit', kind: 'refunded' }, '„Kaution“ im Verwendungszweck')
-    return yellow({ type: 'newPayment', kind: 'settlement' }, 'Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung')
+    if (refundsDeposit) return yellow({ type: 'deposit', kind: 'refunded' }, '„Kaution“ im Verwendungszweck')
+    // Nennt weder Bank noch Zweck die Rückgabe (auch Umsätze, die vor #1512 eingelesen sind), bleibt der Betrag als Hinweis
+    const likeRent = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, null)?.feeCents === 0
+    return yellow({ type: 'newPayment', kind: 'settlement' }, `Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung${likeRent ? '. Ging eine Miete zurück, wählen Sie die Art „Miete“.' : ''}`)
   }
   // Eine Rate der Kaution (Praxistest vor 0.18.0): Eine Geldkaution darf in drei Raten kommen (§ 551 Abs. 2 BGB). Nur in
   // den ersten Monaten, nur solange die vereinbarte nicht ganz eingegangen ist (laut Buchungen; ohne Buchung nicht, wenn die
   // Stammdaten sie schon als erhalten führen) und nur, wenn der Betrag weder dem Soll dieses noch dem des Folgemonats
-  // gleicht (ohne Soll vor dem Beginn, anteilig im ersten Monat; Durchsicht 642/1). Dann ist ein Drittel oder „Kaution“
-  // im Zweck ein Vorschlag „Kaution erhalten“, gelb. Der Zweck entscheidet nur über die Art, nie über das Mietverhältnis.
-  const sinceStart = day - dayNumber(t.start)
-  const settledInStock = entries.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'zurückgezahlt')
-  if (tx.amountCents > 0 && moneyDeposit && !settledInStock
+  // gleicht (ohne Soll vor dem Beginn, anteilig im ersten Monat; Durchsicht 642/1). Dann ist ein Drittel
+  // ein Vorschlag „Kaution erhalten“, gelb. „Kaution“ im Zweck steht oben (Regel 10).
+  if (depositOpen
     && sinceStart >= -DEPOSIT_WINDOW_DAYS && sinceStart <= DEPOSIT_RATE_DAYS
-    && soll !== tx.amountCents && ctx.monthlySollCents(t.id, nextMonth(tx.bookingDate)) !== tx.amountCents
-    && tx.amountCents <= depositOpenCents) {
-    if (/kaution/i.test(tx.purpose ?? '')) return yellow({ type: 'deposit', kind: 'received' }, '„Kaution“ im Verwendungszweck, und die vereinbarte Kaution ist noch nicht ganz eingegangen')
+    && soll !== tx.amountCents && ctx.monthlySollCents(t.id, nextMonth(tx.bookingDate)) !== tx.amountCents) {
     if (Math.abs(tx.amountCents * 3 - (t.depositCents ?? 0)) <= 2) return yellow({ type: 'deposit', kind: 'received' }, 'Betrag wie eine Rate der vereinbarten Kaution (ein Drittel)')
   }
   // #308: Nachzahlung am Betrag, nur mit bekanntem Mietkonto (sonst lässt sich „sonst ausgeglichen“ nicht sagen).
@@ -735,10 +869,18 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: oneClaim.designation }, `Betrag wie die offene Forderung „${oneClaim.label}“. Bitte prüfen Sie.`)
   }
   if (soll === null) return yellow({ type: 'newPayment', kind: 'rent' }, 'Für diesen Monat kennt das Mietkonto kein Soll')
-  if (soll === tx.amountCents) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete' }
+  // Regel 10, ohne das Wort. Ein Eingang, der die Kaution nennt oder anders gebucht ist, ist kein Zwilling.
+  const twin = soll === tx.amountCents && depositOpen && tx.amountCents === t.depositCents && Math.abs(sinceStart) <= DEPOSIT_WINDOW_DAYS && (ctx.bookedHistory ?? []).some((b) =>
+    b.id !== tx.id && b.amountCents === tx.amountCents && !b.setAside && b.counterpartyIban !== null && tx.counterpartyIban !== null && normalizeIban(b.counterpartyIban) === normalizeIban(tx.counterpartyIban)
+    && Math.abs(dayNumber(b.bookingDate) - day) <= NEARBY_PAYMENT_DAYS && !/kaution/i.test(b.purpose ?? '') && b.links.every((l) => l.rent && l.tenancyId === t.id))
+  if (soll === tx.amountCents && saysDeposit) {
+    return yellow({ type: 'newPayment', kind: 'rent' }, 'Der Verwendungszweck nennt eine Kaution, und die vereinbarte ist noch nicht vollständig eingegangen. Bitte prüfen Sie, ob es die Miete oder die Kaution ist.')
+  }
+  if (twin) return yellow({ type: 'newPayment', kind: 'rent' }, 'Zwei gleiche Eingänge nahe dem Mietbeginn, und die Kaution in dieser Höhe ist noch offen. Bitte prüfen Sie, ob dieser die Kaution ist.')
+  if (soll === tx.amountCents) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: `${amountLike} Monatsmiete` }
   // Regel 7 (#890): genau ein getrennt überwiesener Teil. Sind beide Teile gleich, sagt der Grund beides.
   const parts = sollParts(ctx, t.id, tx.bookingDate.slice(0, 7)).filter((x) => x.cents === tx.amountCents)
-  if (parts.length > 0) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: `IBAN bekannt, Betrag wie ${parts.map((x) => x.label).join(' oder ')}` }
+  if (parts.length > 0) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: `${amountLike} ${parts.map((x) => x.label).join(' oder ')}` }
   return yellow({ type: 'newPayment', kind: 'rent' }, `Betrag weicht vom Soll ab (${euro(soll)})`)
 }
 

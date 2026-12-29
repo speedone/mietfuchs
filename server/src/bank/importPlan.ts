@@ -19,7 +19,8 @@ import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpe
 import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf } from './coverage.ts'
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, inPrivateSum, FORMAT_RANK, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, samePayment, sumsOf, textOf, type Line, type LineSums } from './lines.ts'
-import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
+import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, RETURN_PARTY_VERSION, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
+import { namesReturn } from './returns.ts'
 import type { BankAccount, BankDay, BankImport, BankOpenLine, BankRefused, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
 
 export type ImportDecision = BankImportDecision
@@ -362,12 +363,6 @@ export function planBankImport(
       (l) => isPrivate(account, l),
       (a, b) => (a && b ? compareParts(a, b) : 0),
       (l) => unknownPayer(account, l))
-    // Bleiben Ein- und Ausgänge gleich, fehlt nur eine Zeile über 0 €
-    if (differs && (differs.sums.creditCents !== differs.total.creditCents || differs.sums.debitCents !== differs.total.debitCents)) {
-      warn(whereOf(differs.source?.s ?? first.s, differs.source?.index ?? first.index), rows.length > 0
-        ? `Der ${germanDate(date)} sieht in dieser Datei anders aus (${dayDifference(differs.sums, differs.total)}). Übernommen ist der frühere Stand; nehmen Sie den früheren Import unter „Konten“ zurück, wenn dieser Auszug gelten soll.`
-        : `Der ${germanDate(date)} steht in dieser Datei in zwei Auszügen, die nicht übereinstimmen: Dieser zeigt ${dayDifference(differs.sums, differs.total)}. Übernommen ist der Auszug mit mehr Umsätzen; bitte vergleichen Sie ihn mit Ihrem Konto.`)
-    }
     const news = [...added]
     // Was zu dieser Datei schon beantwortet ist, je Stelle und Import der anderen Zeile
     const before = storedOpen.get(dk) ?? []
@@ -441,6 +436,12 @@ export function planBankImport(
       news.push(...inOrder.slice(0, answer))
       settled += same.length - answer
       for (const x of inOrder.slice(answer)) keep(x, 1, (x.other && importOf.get(x.other)) ?? rows[0]?.importId ?? (added[0] && importOf.get(added[0].line)) ?? null)
+    }
+    // Bleiben Ein- und Ausgänge gleich, fehlt nur eine Zeile über 0 €
+    if (differs && (differs.sums.creditCents !== differs.total.creditCents || differs.sums.debitCents !== differs.total.debitCents)) {
+      warn(whereOf(differs.source?.s ?? first.s, differs.source?.index ?? first.index), rows.length > 0
+        ? `Der ${germanDate(date)} sieht in dieser Datei anders aus (${dayDifference(differs.sums, differs.total)}). ${news.length === 0 ? 'Übernommen ist der frühere Stand' : 'Was schon eingelesen ist, bleibt; dazu kommt nur, was Mietfuchs noch nicht kannte'}; nehmen Sie den früheren Import unter „Konten“ zurück, wenn dieser Auszug gelten soll.`
+        : `Der ${germanDate(date)} steht in dieser Datei in zwei Auszügen, die nicht übereinstimmen: Dieser zeigt ${dayDifference(differs.sums, differs.total)}. Übernommen ist der Auszug mit mehr Umsätzen; bitte vergleichen Sie ihn mit Ihrem Konto.`)
     }
     stillOpen += asking
     if (news.length === 0 && asking === 0 && !differs) unchanged.add(dk)
@@ -651,8 +652,10 @@ export function planBankImport(
     const segs = rows.flatMap((row): DaySeg<StatementPart | null>[] => {
       const i = importById.get(row.importId)
       if (!i) return []
-      const lines = linesOf(transactionsOf(row), `schon eingelesen aus „${i.fileName}“`, (t) => ({ e: t, batch: t.batchTotalCents === null ? null : { reference: t.batchReference, totalCents: t.batchTotalCents } }))
+      const booked = transactionsOf(row)
+      const lines = linesOf(booked, `schon eingelesen aus „${i.fileName}“`, (t) => ({ e: t, batch: t.batchTotalCents === null ? null : { reference: t.batchReference, totalCents: t.batchTotalCents } }))
       for (const l of lines) importOf.set(l, i.id)
+      if (i.fingerprintVersion < RETURN_PARTY_VERSION) lines.flatMap((l) => (l.parts.length > 0 ? l.parts : [l])).forEach((l, n) => { l.early = { reversal: booked[n]?.reversal === true } })
       const seen = sumsOf(lines)
       const hidden = { entryCount: row.entryCount - seen.entryCount, creditCents: Math.max(0, row.creditCents - seen.creditCents), debitCents: Math.max(0, row.debitCents - seen.debitCents) }
       // Gehen die Salden des Imports mit und ohne die Tage der anderen auf, bleibt offen, welcher Saldo vor dem Tag stand
@@ -756,6 +759,10 @@ export function planBankImport(
     const own = iban !== null && ownIbans.has(iban)
     if (account.kind === 'rental') return own ? 'transfer' : 'store'
     if (iban !== null && counterpartIbans.has(iban)) return 'store'
+    // Auf dem Mischkonto fiele eine zurückgegangene Miete ohne bekannte IBAN sonst still weg (#1512)
+    if (e.amountCents < 0 && !own && (e.reversal || namesReturn(e.purpose))) {
+      warn(file.name, `Am ${germanDate(e.bookingDate)} ging eine Zahlung über ${euro(-e.amountCents)} zurück; ihre IBAN fehlt oder steht bei keinem Mietverhältnis. Auf diesem Konto gilt sie deshalb als privat und wird nicht einzeln gespeichert. War es eine Miete, erfassen Sie die Rückgabe im Mietkonto als Zahlung der Art „Miete“ mit Minus.`)
+    }
     if (e.amountCents < 0 || own) return 'private'
     const answer = entryDecision.get(entryKey)
     if (!answer) {

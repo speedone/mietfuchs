@@ -222,6 +222,8 @@ test('Offene Umsätze: Zeile mit Ampel und Grund als Text, „Alle grünen über
   // Neunte Durchsicht (#991): Die Rückfrage bestätigt mit dem Verb ihres Knopfs
   const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 850,00\s€/)
+  // #1517: Die Rückfrage nennt die Art
+  expect(dialog.textContent).toMatch(/Miete: 1 Umsatz, 850,00\s€/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })
 })

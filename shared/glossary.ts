@@ -1108,7 +1108,7 @@ export const GLOSSARY = {
     short: `Zu jedem offenen Umsatz schlägt Mietfuchs Mietverhältnis und Art vor und sagt mit einer Ampel, wie sicher der Vorschlag ist. Gebucht wird nichts ohne Ihr „Buchen“.`,
     points: [
       `Grün: Zahlung oder Kautionsbuchung schon erfasst, oder Betrag genau das Soll; bei IBAN mehrerer Mietverhältnisse strenger.`,
-      `Gelb: bitte prüfen, etwa bei abweichendem Betrag, möglicher Kaution oder Rücklastschrift.`,
+      `Gelb: bitte prüfen, etwa bei abweichendem Betrag, möglicher Kaution oder einer zurückgegangenen Miete.`,
       `Ohne Vorschlag: Die Zeile nennt den Grund.`,
     ],
     more: [

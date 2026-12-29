@@ -6,7 +6,7 @@ import { useTabRevisit } from '../components/Tabs'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
-import { decisionsOf, initialRow, isUntouched, untouchedGreen, untouchedWithoutSuggestion, type BankRow } from '../bankView'
+import { decisionsOf, greenKinds, initialRow, isUntouched, untouchedGreen, untouchedWithoutSuggestion, type BankRow } from '../bankView'
 import type { BankAccountInfo, BankLinkPreview, BankPayerView, BankTransactionView } from '../types'
 import BankAccountsCard from '../components/BankAccountsCard'
 import BankImportDrawer, { type TenancyOption } from '../components/BankImportDrawer'
@@ -136,7 +136,7 @@ export default function Kontoauszug() {
     const sum = chosen.reduce((a, r) => a + r.tx.openCents, 0)
     const ok = await confirm({
       title: 'Alle grünen übernehmen?',
-      message: `${plural(chosen.length, 'Umsatz', 'Umsätze')} über ${fmtEuro(sum)} ${chosen.length === 1 ? 'wird' : 'werden'} wie vorgeschlagen gebucht.`,
+      message: `${plural(chosen.length, 'Umsatz', 'Umsätze')} über ${fmtEuro(sum)} ${chosen.length === 1 ? 'wird' : 'werden'} wie vorgeschlagen gebucht:\n\n${greenKinds(chosen).join('\n')}`,
       confirmLabel: 'Alle grünen übernehmen',
     })
     if (ok) await book(chosen.map((r) => initialRow(r.tx)))

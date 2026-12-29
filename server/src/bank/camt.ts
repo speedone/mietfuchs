@@ -25,6 +25,7 @@
 //   Bestand, und wo es offen bleibt, der Vermieter: Ein Umsatz wird nie still als Doppel verworfen.
 
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
+import { isReturnBookingText, isReturnProprietary, isReturnSubFamily } from './returns.ts'
 import { all, at, decodeXml, isNode, list, makeParser, refuseUnsafe, text } from '../xml.ts'
 import {
   addBookings, checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, foreignAccountText, ibanOrNull, normalizeIban, problemOnly, squash, TEXT_LIMITS,
@@ -121,11 +122,25 @@ function partyName(parties: unknown, role: string): string | null {
   return name ? squash(name) : null
 }
 
+// Ist der Umsatz eine Rückgabe (#1512)? `RvslInd` setzt nicht jede Bank; der Geschäftsvorfall steht am Umsatz und am Posten, der
+// des Postens geht vor (ein Sammler trägt mitunter seinen eigenen). Quelle der Kennungen: returns.ts.
+const hasReversalFlag = (ntry: unknown): boolean => ['true', '1'].includes(text(at(ntry, 'RvslInd')) ?? '')
+function isReturn(tx: unknown, ntry: unknown): boolean {
+  if (hasReversalFlag(ntry) || at(tx, 'RtrInf') !== undefined) return true
+  const code = at(tx, 'BkTxCd') ?? at(ntry, 'BkTxCd')
+  const domain = at(code, 'Domn')
+  return isReturnProprietary(text(at(code, 'Prtry', 'Cd')) ?? '')
+    || isReturnSubFamily(text(at(domain, 'Cd')) ?? '', text(at(domain, 'Fmly', 'SubFmlyCd')) ?? '')
+    || isReturnBookingText(text(at(ntry, 'AddtlNtryInf')) ?? '')
+}
+
+type Party = { name: string | null; iban: string | null; ultimate: string | null }
 // Die Gegenseite ist bei einem Eingang der Zahler (Dbtr), bei einem Ausgang der Empfänger (Cdtr).
 // Ein Storno und eine Rücklastschrift behalten die Rollen der ursprünglichen Zahlung: Bei einer
 // zurückgegebenen Lastschrift bleibt der Mieter Dbtr, obwohl das Geld jetzt abfließt. Steht auf
 // der gewählten Seite trotzdem das eigene Konto, ist es die andere.
-function counterpartyOf(tx: unknown, sign: 1 | -1, reversal: boolean, accountIban: string | null) {
+// `otherSide`: ohne IBAN auf der gewählten Seite die andere nehmen
+function counterpartyOf(tx: unknown, sign: 1 | -1, reversal: boolean, accountIban: string | null, otherSide = reversal): Party {
   const parties = at(tx, 'RltdPties')
   const read = (role: 'Dbtr' | 'Cdtr') => ({
     name: partyName(parties, role),
@@ -134,6 +149,11 @@ function counterpartyOf(tx: unknown, sign: 1 | -1, reversal: boolean, accountIba
   })
   const primary: 'Dbtr' | 'Cdtr' = (sign > 0) !== reversal ? 'Dbtr' : 'Cdtr'
   const chosen = read(primary)
+  // Manche Bank nennt bei einer Rückgabe nur die IBAN der anderen Seite, das eigene Konto ohne (#1512)
+  if (otherSide && chosen.iban === null) {
+    const other = read(primary === 'Dbtr' ? 'Cdtr' : 'Dbtr')
+    if (other.iban !== null && accountIban !== null && other.iban !== accountIban) return other
+  }
   if (accountIban && chosen.iban === accountIban) {
     const other = read(primary === 'Dbtr' ? 'Cdtr' : 'Dbtr')
     if (other.iban && other.iban !== accountIban) return other
@@ -216,14 +236,14 @@ function readEntry(ntry: unknown, ctx: EntryContext): ReadBooking | null {
     return null
   }
   const valueDate = civilDate(at(ntry, 'ValDt'))
-  // `RvslInd` ist ein XML-Boolean: `true` oder `1`.
-  const reversalText = text(at(ntry, 'RvslInd'))
-  const reversal = reversalText === 'true' || reversalText === '1'
   const entryRef = reference(at(ntry, 'AcctSvcrRef'))
   const txs = all(ntry, 'NtryDtls', 'TxDtls')
 
   const one = (tx: unknown, amountCents: number, txSign: 1 | -1, bankReference: string | null, batch: BankBatch | null): BankEntry => {
+    const reversal = isReturn(tx, ntry)
     const party = counterpartyOf(tx, txSign, reversal, ctx.accountIban)
+    // Bis 0.29.0 zählte nur `RvslInd` als Rückgabe
+    const former = reversal ? counterpartyOf(tx, txSign, hasReversalFlag(ntry), ctx.accountIban, false) : party
     const base = {
       bookingDate,
       amountCents,
@@ -240,6 +260,7 @@ function readEntry(ntry: unknown, ctx: EntryContext): ReadBooking | null {
       reversal,
       bookingDateEstimated: false,
       batch,
+      ...(former.iban !== party.iban || former.name !== party.name ? { formerParty: { name: former.name, iban: former.iban } } : {}),
       fingerprint: fingerprintOf(base),
     })
   }

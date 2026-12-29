@@ -277,3 +277,9 @@ test('MT940: „IBAN+“ gilt nur bei Eingängen und nicht als eigene Konto-IBAN
   assert.equal(ibanOf('166?00UEBERWEISUNG?20SVWZ+Einkauf?21IBAN+DE02120300000000202051?32Laden', 'DR'), null, 'bei Ausgängen nie')
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete?21IBAN+DE02120300000000202051?32Erika Beispiel'), 'DE02120300000000202051', 'Eingang eines Mieters bleibt erkannt')
 })
+
+test('#1512 MT940: Rückgabe an Buchungsschlüssel, Geschäftsvorfallcode oder Buchungstext, auch ohne RC', () => {
+  const of = (key: string, info: string) => readMt940(statement(':60F:C250610EUR850,00', `:61:2506100610D850,00${key}NONREF`, `:86:${info}`, ':62F:C250610EUR0,00')).statements[0]?.entries[0]?.reversal
+  assert.deepEqual([of('NRTI', '109?20SVWZ+Miete'), of('NTRF', '109?20SVWZ+Miete'), of('NTRF', '159?20SVWZ+Miete'), of('NMSC', '820?00RÜCKLASTSCHRIFT?20Miete'), of('NRTI', 'Miete')], [true, true, true, true, true])
+  assert.deepEqual([of('NTRF', '116?00UEBERWEISUNG?20SVWZ+Guthaben'), of('NTRF', '109 EUR Guthaben')], [false, false])
+})

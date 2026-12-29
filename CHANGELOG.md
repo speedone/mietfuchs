@@ -157,6 +157,38 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Kontoauszug: Eine zurückgegangene Miete wurde als Guthaben-Auszahlung vorgeschlagen.** Kennzeichnet die Bank eine
+  Rücklastschrift nur im Geschäftsvorfall, im Buchungstext oder im Verwendungszweck, schlug Mietfuchs „Nachzahlung oder
+  Guthaben“ vor. So gebucht, galt die Miete weiter als bezahlt. Beispiel: 850 € Miete am 02.06., am 04.06. gehen 850 €
+  zurück, der Mieter zahlt nicht noch einmal: Der Juni stand als bezahlt da, obwohl 850 € fehlen. Jetzt schlägt Mietfuchs gelb vor, diese
+  Miete zurückzunehmen, auch wenn die Bank ein Entgelt mit abzieht (853,50 €: 850 € Miete, 3,50 € bleiben als Rest). Passt
+  keine Miete eindeutig, fragt die Zeile nach, auch wenn für den genannten Monat keine offen ist; ein echtes Guthaben bleibt
+  ein Guthaben. Auf einem Mischkonto fiel eine Rückgabe ohne bekannte IBAN still weg; die Vorschau nennt sie jetzt mit Tag
+  und Betrag. Kam eine eigene Überweisung an den Mieter zurück, war sie grün mit einer erfassten Miete verknüpft; jetzt fragt
+  die Zeile nach, und nennt nur der Verwendungszweck die Rückgabe, ist der Vorschlag gelb. Haben Sie sie schon anders als Miete von Hand erfasst, schlägt Mietfuchs gelb vor, sie damit zu verknüpfen. „Alle Ausgänge ohne Vorschlag beiseitelegen“ lässt auch Rückgaben ohne IBAN stehen. **Zu tun:** Sehen Sie im Mietkonto nach, ob eine Rücklastschrift aus dem
+  Kontoauszug als „Nachzahlung oder Guthaben“ gebucht ist. Lösen Sie sie dann unter „Erledigte Umsätze zeigen“ mit „Lösen
+  und Zahlung löschen“ und buchen Sie den Ausgang neu als „Miete“. Früher weggefallene Rückgaben auf einem Mischkonto holt
+  erneutes Einlesen nicht verlässlich nach: Meist gilt der Tag als schon eingelesen, manchmal kommt die Rückgabe dazu oder die
+  Vorschau fragt nach ihr. Haben Sie sie schon von Hand erfasst, verknüpfen Sie den Umsatz mit dieser Zahlung, statt ihn neu
+  zu buchen. Vergleichen Sie auf diesem Konto die Rücklastschriften Ihrer Bank mit dem Mietkonto und erfassen Sie eine
+  fehlende als Zahlung der Art „Miete“ mit Minus. Bei schon mit 0.29.0 eingelesenen Rücklastschriften fehlt das Kennzeichen
+  der Bank: Nennt auch der Verwendungszweck sie nicht, legt „Alle Ausgänge ohne Vorschlag beiseitelegen“ sie mit beiseite. Prüfen
+  Sie vorher die offenen Ausgänge
+  ([#1512](https://github.com/speedone/mietfuchs/issues/1512)).
+- **Kontoauszug: Eine Kaution in Höhe der Monatsmiete wurde grün als Miete vorgeschlagen**, auch mit „Kaution“ im
+  Verwendungszweck. Beispiel: Miete und Kaution je 850 €, Eingänge am 02.01. („Kaution“) und am 03.01. („Miete“): Mit „Alle grünen
+  übernehmen“ galt der Februar als bezahlt und die Kaution als offen. Jetzt ist der erste Eingang gelb als Kaution
+  vorgeschlagen. Fehlt das Wort, sind beide gelb, und Sie wählen.
+  Nennen mehrere Eingänge die Kaution, wird zusammen nie mehr als die vereinbarte vorgeschlagen; 1.700 € „Miete und Kaution“ in
+  einer Überweisung teilt der Vorschlag auf. Die Rückfrage zu „Alle grünen übernehmen“ nennt
+  außerdem Anzahl und Betrag je Art. **Zu tun:** Betroffen sind Sie nur, wenn eine Kaution genau so hoch ist wie die Monatsmiete mit Vorauszahlung.
+  Sehen Sie dann im Mietkonto nach, ob die Kaution als Miete gebucht ist. Lösen Sie sie in dem Fall unter „Erledigte Umsätze
+  zeigen“ mit „Lösen und Zahlung löschen“ und buchen Sie den Eingang neu als „Kaution erhalten“
+  ([#1517](https://github.com/speedone/mietfuchs/issues/1517)).
+- Kontoauszug: Haben Sie eine Zuordnung gelöst, die Zahlung behalten und den Umsatz wieder mit ihr verknüpft, hieß es beim
+  Löschen „Diese Zahlung haben Sie selbst erfasst“, obwohl sie aus dem Auszug stammt. Der Satz stimmt jetzt und nennt den Weg:
+  im Mietkonto unter „Zahlungen“ löschen. Beträge waren nicht betroffen
+  ([#1522](https://github.com/speedone/mietfuchs/issues/1522)).
 - **Nach einem abgebrochenen Update nennt Mietfuchs jetzt die richtige Sicherung.** Blieb das Update der Datenbank mittendrin
   stecken, etwa weil die Festplatte voll war, stand in der Meldung „an Ihren Daten ist nichts verändert“. Daten fehlten
   auch nicht, die vorige Version konnte die Datenbank aber nicht mehr lesen. Jetzt sagt Mietfuchs, dass das Update angefangen
@@ -849,7 +881,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wohnung das ganze Jahr nicht zur Abrechnung gehört; die Mieter trugen zu viel. Jetzt rechnet beides gleich. Auch ohne solches
   Zimmer kann sich ein Betrag dadurch um einen Cent ändern ([#1371](https://github.com/speedone/mietfuchs/issues/1371)).
 - Kontoauszug einlesen: Hatte Mietfuchs die Rückfrage zu einem Eingang schon mit einem Vorschlag beantwortet, war „Einlesen“ frei,
-  ohne dass das dastand. Jetzt sagt das Fenster, wie viele Eingänge es schon beantwortet hat; gebucht wird dabei nichts. Der Hinweis
+  ohne dass das dastand. Jetzt sagt das Fenster, wie viele Eingänge es schon beantwortet hat; gebucht wird dabei nichts. Unter „Offene
+  Umsätze“ hieß es danach „Beim Einlesen so beantwortet. IBAN bekannt“, auch wenn Sie nichts geändert hatten und die IBAN bei keinem
+  Mietverhältnis steht; der Satz nennt sie jetzt nur noch, wenn sie bekannt ist. Der Hinweis
   am Ende des Fensters nennt die Frage, die noch offen ist, und bei der Frage zum Konto steht, worin sich die Antworten
   unterscheiden ([#1524](https://github.com/speedone/mietfuchs/issues/1524)).
 - Zählerstände einlesen: Mietfuchs fragt nicht mehr nach dem Zähler, wenn alle seine Zeilen ohnehin abgelehnt sind
