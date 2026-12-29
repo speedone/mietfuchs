@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { backupTempPrefix, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import { beginExchange, clearRestoreNote, exchangeDatabase, readRestoreNote, resumeRestore, type RestoreNote } from './restoreExchange.ts'
+import { beginExchange, clearPreparation, clearRestoreNote, exchangeDatabase, markPreparation, readRestoreNote, resumeRestore, takeUnfinishedPreparation, type RestoreNote } from './restoreExchange.ts'
 import type { Payment, DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
@@ -8372,6 +8372,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   // sonst greift seine Regel „steht schon etwas darin, passiert nichts“, und genau die soll
   // hier nicht weich werden. Danach die neue an ihren Platz, alles in restoreExchange.ts, damit der
   // nächste Start nach einem harten Ende dort weitermacht (#1533).
+  // Vorher geht der Vermerk über die Vorbereitung (#1562): Ab jetzt führt der nächste Start das Einspielen zu Ende.
+  await clearPreparation(DATA_DIR)
   const at = new Date()
   const note = beginExchange(DATA_DIR, staged, {
     at: at.toISOString(), barrier, barrierText: barrierText ?? null,
@@ -8630,40 +8632,49 @@ app.post('/api/restore', restoreGate, restoreUpload.single('file'), inRequest, a
     // Die Marke steht schon vor dem Lesen, denn das Lesen ist jetzt ein Vorgang mit Pausen
     // (ausgepackt wird als Strom), und eine zweite Anfrage dazwischen packte sonst in dieselbe
     // Zeit ein zweites Archiv aus.
-    restoreRunning = true
-    try {
+    const reply = await inPreparation(async () => {
       let backup: ReadBackup
       try {
         fs.mkdirSync(staging)
         backup = await readBackup(archive, staging)
       } catch (err) {
-        return res.status(400).json({ error: messageOf(err) })
+        return { status: 400, body: { error: messageOf(err) } }
       }
-      await runRestore(backup, res)
-    } finally {
-      restoreRunning = false
-    }
+      return runRestore(backup)
+    })
+    res.status(reply.status).json(reply.body)
   } finally {
     fs.rmSync(archive, { force: true })
     fs.rmSync(staging, { recursive: true, force: true })
   }
 })
 
-// Der eigentliche Vorgang, ab dem Augenblick, in dem das Archiv gelesen und für brauchbar
-// befunden ist. Eigene Funktion, damit die Marke oben in einem `finally` zurückgesetzt wird und
-// nicht an jedem einzelnen Rückweg von Hand.
-async function runRestore(backup: ReadBackup, res: Response): Promise<void> {
-  const prepared = await stageArchiveDatabase(backup)
-  if ('error' in prepared) {
-    res.status(prepared.status).json({ error: prepared.error })
-    return
+// **Geantwortet wird erst, wenn der Vermerk über die Vorbereitung weg ist** (#1562): Mit der Antwort kennt der Nutzer das
+// Ergebnis, und endete Mietfuchs zwischen ihr und dem Löschen, behauptete der nächste Start, es sei nichts eingespielt worden.
+// Deshalb gibt der Vorgang seine Antwort zurück, statt sie selbst zu senden. Ein Fehler geht nach dem Löschen weiter.
+type Reply = { status: number, body: unknown }
+async function inPreparation(work: () => Promise<Reply>): Promise<Reply> {
+  restoreRunning = true
+  try {
+    markPreparation(DATA_DIR)
+    return await work()
+  } finally {
+    await clearPreparation(DATA_DIR)
+    restoreRunning = false
   }
+}
+
+// Der eigentliche Vorgang, ab dem Augenblick, in dem das Archiv gelesen und für brauchbar
+// befunden ist.
+async function runRestore(backup: ReadBackup): Promise<Reply> {
+  const prepared = await stageArchiveDatabase(backup)
+  if ('error' in prepared) return { status: prepared.status, body: { error: prepared.error } }
   const notes = await applyBackup(backup, prepared.staged, 'now')
   const days = await readData(impossibleDays).then(impossibleDaysNote).catch(() => null)
   if (days) notes.push(days)
   const missing = backup.missing
   if (missing) notes.push(`${namedFiles(missing.names, missing.count)} ${missing.count === 1 ? 'fehlte' : 'fehlten'} schon, als dieses Backup entstand: Im Datenordner ${missing.count === 1 ? 'war die Datei' : 'waren die Dateien'} nicht da oder nicht zu lesen.`)
-  res.json({ ok: true, notes })
+  return { status: 200, body: { ok: true, notes } }
 }
 
 // Erster Teil des Wiederherstellens: die Datenbank des Archivs ablegen und prüfen, bevor irgendetwas ersetzt ist. Der
@@ -8760,7 +8771,11 @@ async function applyBackup(backup: ReadBackup, stagedDatabase: string | null, co
   }
   // Führt das Archiv keine db.json, wird auch keine angelegt. Eine leere wäre schlimmer als
   // keine: Der Umstieg beim nächsten Start hielte sie für einen zu übernehmenden Bestand.
-  if (backup.dbText !== null) fs.writeFileSync(current, backup.dbText, 'utf8')
+  if (backup.dbText !== null) {
+    // Ab hier kann der nächste Start aus ihr aufbauen; „nichts eingespielt“ wäre dann falsch (#1562)
+    await clearPreparation(DATA_DIR)
+    fs.writeFileSync(current, backup.dbText, 'utf8')
+  }
   // Bringt es eine Datenbank mit, geht die bisherige erst, wenn jene liegt (`dropLegacyJson` in restoreExchange.ts): Nach einem
   // gescheiterten Umstieg ist sie der ganze Bestand, und ein hartes Ende dazwischen ließe eine leere Datenbank zurück.
   else if (!stagedDatabase) fs.rmSync(current, { force: true })
@@ -9053,21 +9068,22 @@ app.post('/api/relocation/restore-backup', async (req, res) => {
   if (!choice || !('backup' in choice)) return res.status(400).json({ error: 'Das ist kein Backup.' })
   if (shuttingDown) return res.status(503).json({ error: SHUTTING_DOWN })
   if (restoreRunning) return res.status(409).json({ error: 'Es läuft gerade eine Übernahme, oder ein Backup wird eingespielt. Bitte warten Sie, bis das fertig ist.' })
-  restoreRunning = true
   const staging = path.join(DATA_DIR, `restore-${newId()}`)
   try {
-    let backup: ReadBackup
-    try {
-      fs.mkdirSync(staging)
-      backup = await readBackup(choice.backup, staging)
-    } catch (err) {
-      // Ohne eigenen Bestand (der Regelfall beim Umzug) gibt es hier keine „bisherigen Daten“; gesagt wird, was stimmt.
-      const text = messageOf(err)
-      return void res.status(400).json({ error: (await hasOwnStock()) ? text : text.replace(NOTHING_CHANGED, RELOCATION_NOTHING_TAKEN) })
-    }
-    await runRestore(backup, res)
+    const reply = await inPreparation(async () => {
+      let backup: ReadBackup
+      try {
+        fs.mkdirSync(staging)
+        backup = await readBackup(choice.backup, staging)
+      } catch (err) {
+        // Ohne eigenen Bestand (der Regelfall beim Umzug) gibt es hier keine „bisherigen Daten“; gesagt wird, was stimmt.
+        const text = messageOf(err)
+        return { status: 400, body: { error: (await hasOwnStock()) ? text : text.replace(NOTHING_CHANGED, RELOCATION_NOTHING_TAKEN) } }
+      }
+      return runRestore(backup)
+    })
+    res.status(reply.status).json(reply.body)
   } finally {
-    restoreRunning = false
     fs.rmSync(staging, { recursive: true, force: true })
   }
 })
@@ -9158,6 +9174,7 @@ async function runAdopt(res: Response, folder: string, mode: AdoptMode): Promise
   if (shuttingDown) return void res.status(503).json({ error: SHUTTING_DOWN })
   if (restoreRunning) return void res.status(409).json({ error: 'Es läuft gerade eine Übernahme, oder ein Backup wird eingespielt. Bitte warten Sie, bis das fertig ist.' })
   restoreRunning = true
+  markPreparation(DATA_DIR)
   adoptCancel = false
   const staging = path.join(DATA_DIR, `restore-${newId()}`)
   const stagedDatabase = stagedCopyName(databaseFile(DATA_DIR), newId())
@@ -9165,7 +9182,7 @@ async function runAdopt(res: Response, folder: string, mode: AdoptMode): Promise
   // Geantwortet wird erst nach dem Aufräumen unten: Sonst sah der Aufrufer die Antwort, während die Zwischenablage noch
   // dalag (das Löschen wiederholt bei ENOTEMPTY bis zu fünfmal), und ein sofortiger Blick in den Ordner fand sie noch
   // (api-umzug.test.ts, „scheitert etwas …“, in der CI an #553 gesehen)
-  let reply: { status: number, body: unknown }
+  let reply: Reply
   try {
     const result = await adoptFolder(folder, staging, stagedDatabase, () => { switched = true }, mode)
     reply = { status: result.ok ? 200 : 500, body: result }
@@ -9178,6 +9195,7 @@ async function runAdopt(res: Response, folder: string, mode: AdoptMode): Promise
           ? `Beim Übernehmen ist ein Fehler aufgetreten: ${full ?? messageOf(err)}. Ihre bisherigen Daten im alten Ordner sind unverändert. Arbeiten Sie bitte vorerst dort weiter und melden Sie den Fehler.`
           : copyErrorText(err) } }
   } finally {
+    await clearPreparation(DATA_DIR)
     restoreRunning = false
     adoptCancel = false
     adoptProgress = { phase: 'idle', files: 0, totalFiles: 0, bytes: 0, totalBytes: 0 }
@@ -9750,19 +9768,18 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
       preview: await previewSnapshot(DATA_DIR, found, stockDatabase(), blocked),
     })
   }
-  restoreRunning = true
-  const staged = stagedCopyName(databaseFile(DATA_DIR), newId())
-  try {
+  const reply = await inPreparation(async () => {
+    const staged = stagedCopyName(databaseFile(DATA_DIR), newId())
     try {
       copyDatabase(source, staged)
     } catch (err) {
       fs.rmSync(staged, { force: true })
-      return res.status(500).json({ error: `Die Sicherung ließ sich nicht kopieren: ${messageOf(err)} ${NOTHING_CHANGED}` })
+      return { status: 500, body: { error: `Die Sicherung ließ sich nicht kopieren: ${messageOf(err)} ${NOTHING_CHANGED}` } }
     }
     const problem = await archiveDatabaseProblem(staged, 'priorVersion', await serialNow())
     if (problem) {
       fs.rmSync(staged, { force: true })
-      return res.status(400).json({ error: problem })
+      return { status: 400, body: { error: problem } }
     }
     let notes: string[]
     try {
@@ -9798,10 +9815,9 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
     } catch {
       // Nur eine Auskunft.
     }
-    res.json({ ok: true, notes })
-  } finally {
-    restoreRunning = false
-  }
+    return { status: 200, body: { ok: true, notes } }
+  })
+  res.status(reply.status).json(reply.body)
 })
 
 // Adressen für die Suche, falls die eingestellte nicht erreichbar ist (siehe defaultCandidates).
@@ -10558,7 +10574,17 @@ if ((RUNTIME === 'desktop' || RUNTIME === 'store') && !MOVED_AWAY) {
     }
   }
 }
-if (!MOVED_AWAY) cleanRestoreLeftovers(DATA_DIR)
+if (!MOVED_AWAY) {
+  cleanRestoreLeftovers(DATA_DIR)
+  // Endete ein Einspielen sicher vor dem Austausch (#1562), gilt der bisherige Bestand weiter, und das sagt der Start.
+  if (await takeUnfinishedPreparation(DATA_DIR) && resumed.finish === null && resumed.blocked === null) {
+    const message = 'Das Einspielen eines Backups, einer Sicherung oder Ihrer bisherigen Daten wurde beim letzten Mal unterbrochen, ' +
+      'bevor Mietfuchs den Bestand ausgetauscht hatte. Es hat nicht stattgefunden: Es gilt weiter der bisherige Bestand, verloren ' +
+      'ist nichts. Bitte spielen Sie es noch einmal ein, wenn Sie es weiterhin wollen.'
+    console.log(message)
+    if (!IN_WINDOW) notifyDesktop(message)
+  }
+}
 // Liegengebliebene Ausweichordner eines abgebrochenen Backups im Ordner für Zwischendateien (restoreFiles.ts)
 cleanBackupTempDirs(os.tmpdir())
 

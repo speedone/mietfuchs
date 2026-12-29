@@ -76,6 +76,11 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Zeitpunkt des Vermerks schon im Verlauf, ist er erledigt und tut nichts mehr. Hält ein anderes Programm eine Datei fest,
   rät die Meldung zum Neustart statt die Datei unbrauchbar zu nennen. Test: `einspielen-abbruch.test.ts` mit
   `server/testing/killAt.mjs`: Kopie des Ordners vor jeder Handlung, je Zustand ein Start, dazu zwei Stellen mit SIGKILL.
+- **Hartes Ende vor dem Austausch** (#1562): Vom Beginn des Auspackens oder Kopierens bis unmittelbar vor dem Austausch (bei einem Archiv
+  mit `db.json` bis vor dem Schreiben der `db.json`) liegt `einspielen-vorbereitung.json` im Datenordner (`markPreparation`,
+  `clearPreparation` in restoreExchange.ts). Liegt sie beim Start noch da, sagt er in der Konsole, dass nichts eingespielt wurde.
+  Reste wie `restore-<id>/` beweisen das nicht: Sie bleiben auch nach einem fertigen oder abgelehnten Einspielen liegen, wenn
+  ein anderes Programm sie festhält. Im Zweifel kein Satz; ein Abbruch schon beim Hochladen hinterlässt deshalb keinen.
 - Wiederherstellen setzt **keinen vorhandenen Stand voraus** (siehe server/src/CLAUDE.md, API).
 - **Letztes Backup** ([../backupMark.ts](../../server/src/backupMark.ts)): Wann zuletzt ein Archiv **vollständig gesendet** wurde
   (`sendZip` meldet es; nur bei `GET`, ein `HEAD` sendet keinen Rumpf), steht in `letztes-backup.json` im Datenordner (Zwischendatei und Umbenennen wie secrets.json),

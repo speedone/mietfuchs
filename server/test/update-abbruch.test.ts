@@ -369,6 +369,111 @@ test('Lässt sich der Vermerk nicht schreiben, beginnt das Update nicht, und es 
   }
 })
 
+// ---------- Ein anderes Programm hält die Sicherung fest (#1561) ----------
+// Unter Windows hält ein Virenscanner oder der Abgleich mit einem Online-Speicher eine frisch geschriebene Datei kurz fest.
+// Das Umbenennen ist hineingereicht, weil sich das unter Linux nicht herstellen lässt.
+const heldError = (code: string): Error => Object.assign(new Error(`${code}: operation not permitted, rename`), { code })
+const freeDir = (): Promise<{ dir: string, before: number }> => stuckDir('SELECT 1')
+
+test('Sicherung kurz festgehalten: Das Umbenennen wird wiederholt, das Update läuft durch', async () => {
+  const { dir, before } = await freeDir()
+  try {
+    let calls = 0
+    const opened = await openDatabase({ dataDir: dir, rename: (from, to) => {
+      calls++
+      if (calls <= 3) throw heldError(calls === 1 ? 'EPERM' : 'EBUSY')
+      fs.renameSync(from, to)
+    } })
+    opened.close()
+    assert.equal(calls, 4, 'drei vergebliche Versuche, der vierte gelingt')
+    assert.deepEqual(backupsIn(dir), [BACKUP])
+    assert.ok(await inFile(databaseFile(dir), stepsIn) > before, 'umgestellt')
+    assert.equal(await inFile(path.join(dir, BACKUP), stepsIn), before, 'die Sicherung trägt den Stand von vorher')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Sicherung bleibt festgehalten: Die Meldung nennt das andere Programm und den Neustart, nicht den Speicherplatz', async () => {
+  const { dir, before } = await freeDir()
+  try {
+    let calls = 0
+    const rename = (): void => {
+      calls++
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, rename '${dir}/a' -> '${dir}/b'`), { code: 'EBUSY' })
+    }
+    await assert.rejects(openDatabase({ dataDir: dir, rename }), (err: Error) => {
+      assert.match(err.message, /ein anderes Programm/)
+      assert.match(err.message, /Virenscanner/)
+      assert.match(err.message, /starten Sie Mietfuchs neu/)
+      assert.match(err.message, /an Ihren Daten ist nichts verändert/)
+      assert.doesNotMatch(err.message, /Speicherplatz/)
+      assert.match(err.message, /Technischer Befund: EBUSY/)
+      assert.ok(!err.message.includes(dir), 'kein Pfad in der Meldung')
+      return true
+    })
+    assert.equal(calls, 5, 'so oft wie replaceFile')
+    assert.equal(await inFile(databaseFile(dir), stepsIn), before, 'kein Schritt ohne Sicherung')
+    assert.deepEqual(backupsIn(dir), [], 'keine Datei unter dem Namen einer Sicherung')
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes(PARTIAL_BACKUP) || n === UPDATE_START_NAME), [], 'weder Teil-Datei noch Vermerk')
+    // Der nächste Start, bei dem nichts mehr festhält, stellt um
+    ;(await openDatabase({ dataDir: dir })).close()
+    assert.deepEqual(backupsIn(dir), [BACKUP])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Nicht jede Umgebung erlaubt das Warten im Hauptstrang; dann darf der eigentliche Fehler nicht verloren gehen
+test('Sicherung festgehalten, und Atomics.wait ist nicht erlaubt: Wiederholt wird trotzdem, genannt wird der erste Fehler', async (t) => {
+  t.mock.method(Atomics, 'wait', () => {
+    throw new TypeError('Atomics.wait cannot be called in this context')
+  })
+  for (const failures of [2, 99]) {
+    const { dir } = await freeDir()
+    try {
+      let calls = 0
+      const opening = openDatabase({ dataDir: dir, rename: (from, to) => {
+        if (++calls <= failures) throw heldError('EBUSY')
+        fs.renameSync(from, to)
+      } })
+      if (failures === 2) (await opening).close()
+      else await assert.rejects(opening, /ein anderes Programm.*Technischer Befund: EBUSY/s)
+      assert.equal(calls, failures === 2 ? 3 : 5)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+test('Sicherung: Der Rat zum Speicherplatz steht nur da, wenn der Datenträger voll ist', async () => {
+  const messageFor = async (error: Error): Promise<string> => {
+    const { dir } = await freeDir()
+    try {
+      const rename = (): void => {
+        throw error
+      }
+      await openDatabase({ dataDir: dir, rename })
+      return assert.fail('das Öffnen hätte scheitern müssen')
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  // Den zweiten Text meldet SQLite, wenn die Platte beim Schreiben der Sicherung voll wird
+  const full = [await messageFor(heldError('ENOSPC')), await messageFor(new Error('database or disk is full'))]
+  for (const text of full) {
+    assert.match(text, /schaffen Sie freien Speicherplatz/)
+    assert.doesNotMatch(text, /Virenscanner/)
+  }
+  const other = await messageFor(heldError('EIO'))
+  assert.doesNotMatch(other, /Speicherplatz/)
+  assert.doesNotMatch(other, /Virenscanner/)
+  assert.match(other, /starten Sie Mietfuchs neu/)
+  for (const text of [...full, other]) assert.match(text, /an Ihren Daten ist nichts verändert/)
+})
+
 // ---------- Ein liegengebliebenes Journal (#1530) ----------
 
 const intact = (file: string): Promise<unknown[][]> => inFile(file, (c) => c.rows('PRAGMA integrity_check'))

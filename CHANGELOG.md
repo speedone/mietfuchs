@@ -229,6 +229,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ende. Ist die neue Datenbank dafür nicht brauchbar, legt er keine leere an, sondern nennt die Dateien mit den beiden Ständen und was zu
   tun ist. Das gilt auch beim Einspielen einer Sicherung und beim Übernehmen der Daten aus einem bisherigen Mietfuchs
   ([#1533](https://github.com/speedone/mietfuchs/issues/1533)).
+- **Update unter Windows: Hielt ein anderes Programm die Sicherung fest, riet Mietfuchs, den Speicherplatz zu prüfen.** Vor einem
+  Update der Datenbank legt Mietfuchs eine Sicherung an. Hielt ein Virenscanner oder der Abgleich mit einem Online-Speicher
+  die frisch geschriebene Datei einen Augenblick fest, startete Mietfuchs ohne Daten und nannte den Speicherplatz als Grund,
+  obwohl genug frei war. Jetzt versucht Mietfuchs es einige Male; bleibt die Datei fest, nennt die Meldung diese Ursache und
+  rät zum Neustart. Der Hinweis auf den Speicherplatz steht nur noch da, wenn der Datenträger voll ist. Verloren ging in
+  keinem Fall etwas ([#1561](https://github.com/speedone/mietfuchs/issues/1561)).
+- **Stromausfall oder Absturz beim Einspielen eines Backups, bevor der Bestand ausgetauscht war: Mietfuchs sagte nicht, dass
+  nichts eingespielt wurde.** Der nächste Start räumte auf und zeigte den bisherigen Bestand, als wäre nichts gewesen. Jetzt
+  steht beim Start in der Konsole, unter Linux auch als Mitteilung des Systems, dass das Einspielen nicht stattgefunden hat und
+  der bisherige Bestand weiter gilt. Das gilt auch beim Einspielen einer Sicherung und beim Übernehmen der Daten aus einem
+  bisherigen Mietfuchs. Im Programmfenster sehen Sie diese Zeile noch nicht
+  ([#1565](https://github.com/speedone/mietfuchs/issues/1565)); prüfen Sie nach einem Absturz beim Einspielen dort bitte
+  selbst, ob der Bestand der erwartete ist ([#1562](https://github.com/speedone/mietfuchs/issues/1562)).
 - **Eigene Heizkostenabrechnung: Der Mieter trug Heizkosten auch für Tage, an denen Sie die Wohnung schon selbst nutzten.**
   Läuft ein Mietverhältnis laut Ihren Angaben weiter, obwohl die Wohnung laut Nutzungswechsel schon selbst genutzt oder
   „ausgenommen“ ist, trägt der Mieter jetzt auch die Heizkosten nur für die vermietete Zeit, wie schon bisher alle übrigen
