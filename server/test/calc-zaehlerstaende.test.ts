@@ -516,3 +516,50 @@ test('Verbrauchsanteil: trägt nur ein Teil der Mieter die Position nach Zähler
   assert.ok(s.statements.some((st) => st.rows.every((r) => r.costItemId !== 'V' || r.shareCents === 0)))
   assert.deepEqual(notice(s, 'heating.consumption-share').map((n) => n.text), [shareText('„V“ und „G“', '80', true)])
 })
+
+// ---------- Tausch nach derselben Regel wie die Abrechnung (#1496) ----------
+
+test('Übersicht nach einem Zählertausch: Der neue darf bis zu 14 Tage vor dem letzten Stand des alten beginnen (#1496)', () => {
+  const rows = (oldLast: string, newFirst: string, unitId: string | null = 'a') => overview({
+    units: [unit('a')], tenancies: [tenancy('A', 'a')], meters: [meter('alt', unitId), meter('neu', unitId)],
+    readings: [{ meterId: 'alt', date: '2020-12-31', value: 0 }, { meterId: 'alt', date: '2024-06-30', value: 80 }, { meterId: 'alt', date: oldLast, value: 100 }, { meterId: 'neu', date: newFirst, value: 0 }, { meterId: 'neu', date: '2025-12-31', value: 40 }],
+  }).map((r) => r.periodGap)
+  for (const unitId of ['a', null]) {
+    assert.deepEqual(rows('2024-12-31', '2024-12-20', unitId), [null, null])
+    assert.deepEqual(rows('2025-06-10', '2025-06-05', unitId), [null, null])
+    // Endet der alte vor dem Zeitraum, ist der Abstand gleich.
+    assert.deepEqual(rows('2024-11-15', '2024-12-10', unitId), [null, null])
+    // Im Zeitraum fehlen die Tage dazwischen, und nur sie.
+    assert.deepEqual(rows('2025-11-15', '2025-12-10', unitId), [{ from: '2025-11-16', to: '2025-12-10' }, null])
+    // Laufen beide länger zugleich, sind es zwei Zähler, und beiden fehlt etwas.
+    assert.deepEqual(rows('2025-06-30', '2025-03-31', unitId), [{ from: '2025-07-01', to: '2025-12-31' }, { from: '2025-01-01', to: '2025-03-31' }])
+  }
+})
+
+test('Übersicht: Beginnt der neue Zähler lange nach dem letzten Stand des alten, kann der alte vergessen sein (#1496)', () => {
+  const of = (oldLast: string, newFirst: string, y = 2025, unitId: string | null = 'a', type: 'kaltwasser' | 'hkv' = 'kaltwasser') => row(overview({
+    units: [unit('a')], tenancies: [tenancy('A', 'a')], meters: [{ ...meter('alt', unitId), type }, { ...meter('neu', unitId), type }],
+    readings: [{ meterId: 'alt', date: '2020-12-31', value: 0 }, { meterId: 'alt', date: oldLast, value: 100 }, { meterId: 'neu', date: newFirst, value: 0 }, { meterId: 'neu', date: '2025-12-31', value: 50 }, { meterId: 'neu', date: '2026-12-31', value: 90 }],
+  }, y, '2027-03-01'), 'alt')
+  for (const unitId of ['a', null]) for (const type of ['kaltwasser', 'hkv'] as const) {
+    const r = of('2022-12-31', '2024-06-01', 2025, unitId, type)
+    assert.deepEqual([r.periodGap, r.longUnread, r.notices.map((n) => [n.code, n.level])], [null, false, [['meter.replaced-late', 'warning']]])
+    assert.match(r.warnings.join(), /„Wasser alt“: zuletzt abgelesen am 31\.12\.2022, gilt als durch „Wasser neu“ abgelöst, dessen Ablesungen erst am 01\.06\.2024 beginnen.*Misst er noch, tragen Sie seinen Stand zum 31\.12\.2025 nach\./)
+    // Misst der neue schon den ganzen Zeitraum davor, bleibt ein ruhiger Hinweis.
+    assert.deepEqual(of('2022-12-31', '2024-06-01', 2026, unitId, type).notices.map((n) => [n.code, n.level]), [['meter.replaced-assumed', 'hint']])
+  }
+  // Bis 14 Tage Abstand ist es ein gewöhnlicher Tausch.
+  assert.deepEqual([of('2024-06-01', '2024-06-15'), of('2024-06-01', '2024-06-16')].map((r) => r.notices.length), [0, 1])
+})
+
+test('Übersicht: Ein zweiter Hauptzähler nimmt dem vollen keinen Tag, ein neuer kurz nach dem Zeitraum erklärt nur die Zeit nach dem letzten Stand (#1496)', () => {
+  const rows = (oldLast: string, newFirst: string, unitId: string | null) => overview({
+    units: [unit('a')], tenancies: [tenancy('A', 'a')], meters: [meter('alt', unitId), meter('neu', unitId)],
+    readings: [{ meterId: 'alt', date: '2024-12-31', value: 0 }, { meterId: 'alt', date: oldLast, value: 100 }, { meterId: 'neu', date: newFirst, value: 0 }, { meterId: 'neu', date: '2026-12-31', value: 50 }],
+  }).map((r) => [r.periodGap, r.periodSlack])
+  assert.deepEqual(rows('2025-12-31', '2025-12-28', null), [[null, []], [null, []]])
+  // An einer Wohnung sind beide Messstellen (Küche und Bad): Dem zweiten fehlt die Zeit davor.
+  assert.deepEqual(rows('2025-12-31', '2025-12-28', 'a'), [[null, []], [{ from: '2025-01-01', to: '2025-12-28' }, []]])
+  // Der alte endet am 20.12., der neue beginnt am 02.01. danach: Bis zum letzten Stand ist gemessen, und mehr verlangt niemand vom alten.
+  for (const unitId of [null, 'a']) assert.deepEqual(rows('2025-12-20', '2026-01-02', unitId)[0], [null, []])
+})

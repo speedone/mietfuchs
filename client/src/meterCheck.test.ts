@@ -2,7 +2,7 @@
 // kann er die Verteilbasis des Verbrauchsschlüssels sein.
 import { expect, test } from 'vitest'
 import type { CostItem, Meter, Notice } from './types'
-import { calibrationDetail, gapNotice, heatingWithoutConsumption, incompleteDetail, meterReadiness, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings, heatingDeviceMeter } from './meterCheck'
+import { calibrationDetail, gapNotice, heatingWithoutConsumption, incompleteDetail, meterReadiness, lateSwapDetail, lateSwapMeters, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings, heatingDeviceMeter } from './meterCheck'
 import { meterTypesInUse } from './cockpitChecks'
 
 const meter = (id: string, unitId: string | null, type: Meter['type'] = 'kaltwasser'): Meter =>
@@ -241,4 +241,13 @@ test('#761: heatingDeviceMeter: Gerät der versorgten Wohnungen, das unvollstän
   expect(heatingDeviceMeter('hp', plants, units, meters, new Set())).toBe('hkv-a')
   expect(heatingDeviceMeter('hp2', plants, units, meters, new Set())).toBeNull()
   expect(heatingDeviceMeter('fehlt', plants, units, meters, new Set())).toBeNull()
+})
+
+test('Ausgetauscht oder vergessen (#1496): Zählerstände vollständig, der Zähler steht in der eigenen gelben Liste', () => {
+  const late: Notice = { code: 'meter.replaced-late', level: 'warning', title: 'Ausgetauscht oder vergessen?', text: 'x', subject: { kind: 'meter', id: 'k1' } }
+  const zaehler = [meter('k1', 'u1'), meter('k2', 'u1')]
+  const verbrauch = [mitHinweisen('k1', [late]), ok('k2')]
+  expect(meterReadiness(zaehler, verbrauch, new Set(['kaltwasser'])).incomplete).toEqual([])
+  expect(lateSwapMeters(zaehler, verbrauch).map((m) => m.id)).toEqual(['k1'])
+  expect(lateSwapDetail([{ ...meter('k1', 'u1'), name: 'Küche' }])).toBe('Gilt als ausgetauscht, weil später ein neuer Zähler beginnt: Küche. Hängt er noch, tragen Sie seinen Stand nach; sonst ist nichts zu tun.')
 })

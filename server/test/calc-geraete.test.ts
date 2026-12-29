@@ -128,6 +128,12 @@ test('Geräte (Lücke): ein Abschnitt der Basis ohne Geräte geht mit eigenem Gr
   assert.match(n.text, /01\.01\.–30\.06\.2025/)
   assert.match(n.text, /29,75 €/)
   assert.ok(!codes(s).includes('devices.none'))
+  // Eine Gutschrift steht ohne Minusbetrag im Satz (#1472).
+  const credit = settle(haus({
+    units: [U('a'), U('b'), U('c', { usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] })],
+    devices: [{ unitId: 'a', quantity: 3, installedOn: '2025-07' }, { unitId: 'b', quantity: 1, installedOn: '2025-07' }], items: [{ amountCents: -6000 }],
+  }))
+  assert.match((credit.notices ?? []).find((x) => x.code === 'devices.gap')?.text ?? '', /Von der Gutschrift bleiben 29,75 € für diese Zeit beim Vermieter\./)
   // Ohne Wechsel der Basis trägt eine Zeit ohne Geräte nichts (Durchsicht M1): kein Grund, kein Hinweis.
   const plain = settle(haus({ devices: [{ unitId: 'a', quantity: 3, installedOn: '2025-07' }, { unitId: 'b', quantity: 3, installedOn: '2025-07' }] }))
   assert.deepEqual(parts(plain), [])
@@ -391,6 +397,51 @@ test('Invariante (#801): ohne Position nach Geräten ändert die Ausstattung kei
 // ohne Gewerbe: A 4 Melder × 181 Tage (Januar bis Juni) = 724, W 3 Melder × 365 = 1.095, davon Z1 2/3 = 730, Z2 1/3 = 365;
 // zusammen 1.819. A 700 × 724 / 1.819 = 278,61462, Z1 280,92358, Z2 140,46179; abgerundet 699,99 €, der Restcent an A.
 // A trägt also 100,55 € + 278,62 € = 379,17 € in einer Zeile mit beiden Teilen.
+// 365 €, 40 % vorweg: 146 € nach Fläche an das Gewerbe, 219 € (0,60 € je Tag) nach Geräten an die übrigen, je Einheit ein Melder.
+test('Geräte mit Vorwegabzug und Umbau: Zeit ohne Gerät und Zeit außerhalb bleiben beim Vermieter, wie ohne Umbau (#1447)', () => {
+  const run = (units: ReturnType<typeof U>[], tenancies: TenancyOver[], ids: string[]) => {
+    const s = settle(haus({ units, tenancies, devices: ids.map((unitId) => ({ unitId, quantity: 1 })), items: [{ amountCents: 36500, commercialShare: { mode: 'percent', basisPoints: 4000 } }] }))
+    return [Object.fromEntries(tenancies.map((t) => [t.id, share(s, t.id)])), Object.fromEntries(parts(s).map((p) => [p.reason, p.cents]))]
+  }
+  const gone = { usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' as const }] }
+  const flatThenShop = (from: string) => ({ kind: 'wohnung' as const, kindChanges: [{ from, kind: 'gewerbe' as const }] })
+  const ta = { id: 'ta', unitId: 'a', end: '2025-06-30' }
+  // Wohnung a ab 01.07. außerhalb, Laden g am 31.12. Wohnung. a 181 × 0,60 = 108,60 €, 183 Tage beim Vermieter = 109,80 €, tg 146 € +
+  // 0,60 €. Bisher tg 256,40 €, Vermieter 0 €.
+  assert.deepEqual(run([U('a', gone), U('g', { kind: 'gewerbe', kindChanges: [{ from: '2025-12-31', kind: 'wohnung' }] })], [ta, { id: 'tg', unitId: 'g' }], ['a', 'g']), [{ ta: 10860, tg: 14660 }, { vacancy: 10980 }])
+  // Beide ab 01.07. außerhalb, g bis 31.01. Wohnung: wie bei Fläche, Einheiten und Personen (#1422).
+  assert.deepEqual(run([U('a', gone), U('g', { ...gone, ...flatThenShop('2025-02-01') })], [ta, { id: 'tg', unitId: 'g', end: '2025-06-30' }], ['a', 'g']), [{ ta: 9272, tg: 8828 }, { vacancy: 18400 }])
+  // a ist ab Februar Laden, Wohnung x hat kein Gerät: 334 Tage ohne Gerät, 200,40 €; a im Januar 18,60 €. Genauso, wenn a ab Februar
+  // außerhalb liegt und g der Laden ist (ohne Umbau). Bisher ta 219 €.
+  const early = { id: 'ta', unitId: 'a', end: '2025-01-31' }
+  const same = [{ ta: 1860, tg: 14600, tx: 0 }, { noDevices: 20040 }]
+  assert.deepEqual(run([U('a', flatThenShop('2025-02-01')), U('x')], [early, { id: 'tg', unitId: 'a', start: '2025-02-01' }, { id: 'tx', unitId: 'x' }], ['a']), same)
+  assert.deepEqual(run([U('a', { usageChanges: [{ from: '2025-02-01', usage: 'ausgenommen' }] }), U('x'), U('g', { kind: 'gewerbe' })], [early, { id: 'tg', unitId: 'g' }, { id: 'tx', unitId: 'x' }], ['a']), same)
+  // Nur Umbau, jede Zeit mit Gerät oder ohne jede Wohnung: unverändert der eine Topf (Entwurf 3.1).
+  assert.deepEqual(run([U('a', flatThenShop('2025-02-01'))], [{ id: 'ta', unitId: 'a' }], ['a']), [{ ta: 36500 }, {}])
+})
+
+test('Geräte mit Vorwegabzug: Kommt ein Laden in die Abrechnung und ist am letzten Tag Wohnung, trägt dieser Tag nur seinen Teil (#1468)', () => {
+  const run = (g: Partial<Unit>, removedOn: string | null = '2025-06-30') => {
+    const s = settle(haus({
+      units: [U('a'), U('g', { participates: false, kind: 'gewerbe', usageChanges: [{ from: '2025-07-01', usage: 'vermietet' as const }], ...g })],
+      tenancies: [{ id: 'ta', unitId: 'a' }, { id: 'tg', unitId: 'g', start: '2025-07-01' }],
+      devices: [{ unitId: 'a', quantity: 1, removedOn }, { unitId: 'g', quantity: 1 }],
+      items: [{ amountCents: 36500, commercialShare: { mode: 'percent', basisPoints: 4000 } }],
+    }))
+    return [[share(s, 'ta'), share(s, 'tg')], Object.fromEntries(parts(s).map((p) => [p.reason, p.cents]))]
+  }
+  // Rest 219 €, vorweg 146 €. Ohne Umbau: Nur Wohnung a zählt beim Rest, 181 Gerätetage, ta 219 €; der Laden ist 184 Tage dabei, tg
+  // 146 × 184/365 = 73,60 €, der Rest davon bleibt beim Vermieter.
+  assert.deepEqual(run({}), [[21900, 7360], { vacancy: 7240 }])
+  // g ist am 31.12. Wohnung: 181 Gerätetage von a und einer von g. ta 219 × 181/182 = 217,80 €. Vorweg fehlt der 31.12. durch den
+  // Umbau, tg weiter 73,60 €, dazu 219/182 = 1,20 €: 74,80 €. Bisher ta 108,60 €, tg 184,00 €.
+  const lastDay = { kindChanges: [{ from: '2025-12-31', kind: 'wohnung' as const }] }
+  assert.deepEqual(run(lastDay), [[21780, 7480], { vacancy: 7240 }])
+  // Ab Oktober Wohnung und ohne Ausbau in a: 365 Gerätetage von a, 92 von g. ta 219 × 365/457 = 174,91 €.
+  assert.deepEqual((run({ kindChanges: [{ from: '2025-10-01', kind: 'wohnung' }] }, null)[0] as number[])[0], 17491)
+})
+
 test('Geräte mit Vorwegabzug und Umbau im Zeitraum (#1015): Rest nur nach Gerätetagen ohne Gewerbe, Zimmer nach Fläche', () => {
   const units = [
     U('g', { kind: 'gewerbe' }), U('a', { kind: 'wohnung', kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' }] }),

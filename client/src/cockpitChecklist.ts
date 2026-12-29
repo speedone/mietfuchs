@@ -26,7 +26,7 @@ import { hkvCutNotByConsumption } from '../../shared/law/heizkostenv.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
 import { inheritedForOther } from '../../shared/landlord.ts'
-import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdueMeters, reportedMeters, selfHeatingReadings, slackDetail, type MeterConsumption } from './meterCheck'
+import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, lateSwapDetail, lateSwapMeters, overdueMeters, reportedMeters, selfHeatingReadings, slackDetail, type MeterConsumption } from './meterCheck'
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
@@ -64,13 +64,14 @@ export type Check = {
   followUp?: true
 }
 
-// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3). Ausgeblendet wird nach
+// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3) und ohne `meter.replaced-late` der Zähler
+// darin, die eine eigene Zeile haben (#1496). Ausgeblendet wird nach
 // Mietverhältnis, nie nach Text (Geldprüfung S1-6a, K3): Ein beendetes und ein laufendes mit gleichem Namen und Betrag haben
 // denselben Text. Aus `warnings` fällt deshalb je ausgeblendetem Hinweis genau ein Eintrag mit seinem Text.
 function withoutCovered(settlement: Pick<Settlement, 'notices' | 'warnings'>, covered: ReadonlySet<string>): Pick<Settlement, 'notices' | 'warnings'> {
   const notices = settlement.notices
   if (!notices || covered.size === 0) return settlement
-  const hidden = notices.filter((n) => n.code === 'vat.staffel-convert' && n.subject?.kind === 'tenancy' && covered.has(n.subject.id))
+  const hidden = notices.filter((n) => ((n.code === 'vat.staffel-convert' && n.subject?.kind === 'tenancy') || (n.code === 'meter.replaced-late' && n.subject?.kind === 'meter')) && covered.has(n.subject.id))
   if (hidden.length === 0) return settlement
   const drop = new Map<string, number>()
   for (const n of hidden) drop.set(n.text, (drop.get(n.text) ?? 0) + 1)
@@ -258,6 +259,12 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     list.push({ title: 'Eichfrist', level: 'gelb', tab: 'zaehler', focus: soleSubject('meter', overdue.map((m) => m.id)), cta: 'Zähler prüfen', detail: calibrationDetail(overdue) })
   }
 
+  // 3c. Tausch mit Abstand (#1496): Der alte Zähler kann vergessen sein, die Stände gelten trotzdem als vollständig.
+  const swapped = lateSwapMeters(meters.filter((m) => meterTypes.has(m.type)), consumption)
+  if (swapped.length > 0) {
+    list.push({ title: 'Ausgetauschter Zähler', level: 'gelb', ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }), tab: 'zaehler', focus: soleSubject('meter', swapped.map((m) => m.id)), cta: 'Zähler prüfen', detail: lateSwapDetail(swapped) })
+  }
+
   // 4. Verteilbasis: ausgenommene Wohnungen mit Wohnfläche sind fast immer ein Versehen.
   // Kosten für das ganze Haus dürfen nur anteilig auf die Mieter umgelegt werden - eine
   // selbstgenutzte Wohnung gehört deshalb als „Eigennutzung“ in die Basis.
@@ -332,7 +339,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   // Geldprüfung S1-6a, K3: `vat.staffel-convert` eines Mietverhältnisses, das die Zeile zum Umstieg schon nennt, steht nicht
   // noch einmal hier. Die Zeile trägt den Weg („Beträge umstellen“ in die Stammdaten) und gilt unabhängig vom Zeitraum; die
   // Seite Abrechnung nennt den Hinweis beziffert. Ein beendetes Mietverhältnis nennt die Zeile nicht, sein Hinweis bleibt.
-  const calc = withoutCovered(settlement, new Set(staffelConvert?.tenancyIds ?? []))
+  const calc = withoutCovered(settlement, new Set([...(staffelConvert?.tenancyIds ?? []), ...swapped.map((m) => m.id)]))
   if (calc.warnings.length > 0) {
     const lines = attentionLines(calc)
     // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu

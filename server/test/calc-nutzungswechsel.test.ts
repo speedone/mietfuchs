@@ -187,10 +187,10 @@ test('Hauptzähler: der Rest einer nur teilweise selbstgenutzten Einheit ohne Z�
   assert.match(n.text, /nach Tagen/)
 })
 
-test('Hauptzähler: mehrere Einheiten ohne Zähler, Eigenanteil nur an Tagen, an denen alle selbstgenutzt sind (Nachprüfung S-b)', () => {
-  const s = settle(source({
+test('Hauptzähler: mehrere Einheiten ohne Zähler, Eigenanteil ist der Rest für die Tage, an denen dort kein Mieter wohnt (Nachprüfung S-b, #1469)', () => {
+  const run = (more: ReturnType<typeof tenancy>[]) => settle(source({
     units: [unit('a'), unit('b', { ...eigen, selfPersons: 1 }), unit('c', { ...eigen, selfPersons: 1, usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] })],
-    tenancies: [tenancy('t-a', 'a')],
+    tenancies: [tenancy('t-a', 'a'), ...more],
     meters: [{ id: 'ma', unitId: 'a', type: 'kaltwasser' }, { id: 'mm', unitId: null, type: 'kaltwasser' }],
     readings: [
       { meterId: 'ma', date: '2024-12-31', value: 0 }, { meterId: 'ma', date: '2025-12-31', value: 100 },
@@ -198,11 +198,12 @@ test('Hauptzähler: mehrere Einheiten ohne Zähler, Eigenanteil nur an Tagen, an
     ],
     costItems: [item({ key: 'meter', meterType: 'kaltwasser' })],
   }))
-  // Rest 50.000: Januar bis Juni sind b und c selbstgenutzt (181/365 = 24.794,52 Eigenanteil), ab Juli liegt c außerhalb,
-  // und ihr Verbrauch gehört nicht in den Eigenanteil (#116): der Rest bleibt beim Vermieter.
-  assert.equal(shareOf(s, 't-a'), 50000)
-  assert.equal(s.selfUsedShareCents, 24795)
-  assert.equal(partOf(s, 'mainMeterRest'), 25205)
+  // Rest 50.000. Ab Juli liegt c außerhalb und steht leer: Dort verbraucht niemand etwas, der Rest ist eigener Verbrauch.
+  const s = run([])
+  assert.deepEqual([shareOf(s, 't-a'), s.selfUsedShareCents, partOf(s, 'mainMeterRest')], [50000, 50000, 0])
+  // Wohnt dort ab Juli jemand, gehören seine 184 Tage nicht in den Eigenanteil (#116): 365 + 181 von 730 Tagen, 37.397,26.
+  const let_ = run([tenancy('t-c', 'c', '2025-07-01')])
+  assert.deepEqual([shareOf(let_, 't-a'), let_.selfUsedShareCents, partOf(let_, 'mainMeterRest')], [50000, 37397, 12603])
   // Ganzjährig beide selbstgenutzt: alles Eigenanteil, wie vor #259.
   const fest = settle(source({
     units: [unit('a'), unit('b', { ...eigen, selfPersons: 1 }), unit('c', { ...eigen, selfPersons: 1 })],

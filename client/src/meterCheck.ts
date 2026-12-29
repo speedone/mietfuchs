@@ -26,9 +26,11 @@ const uncovered = (c: MeterConsumption): boolean => (c.periodCovered === undefin
 // geschätzte Ablesung (#98) nennt nur etwas, Anfang und Ende sind da. Warnungen und Fehler zu den Ständen (negativer
 // Verbrauch, zwei Ablesungen am selben Tag, Wechsel ohne Endstand) verschieben Geld zwischen Mietern und bleiben rot.
 const CALIBRATION_CODE = 'meter.calibration-overdue'
+// Ein abgelöster Zähler, der vergessen sein kann (#1496): ebenso eine eigene gelbe Zeile, denn die Stände gelten als vollständig.
+const LATE_SWAP_CODE = 'meter.replaced-late'
 const readingProblems = (c: MeterConsumption): number =>
   c.notices
-    ? c.notices.filter((n) => (n.level === 'warning' || n.level === 'error') && n.code !== CALIBRATION_CODE).length
+    ? c.notices.filter((n) => (n.level === 'warning' || n.level === 'error') && n.code !== CALIBRATION_CODE && n.code !== LATE_SWAP_CODE).length
     : c.warnings.length
 
 // Welche Zähler für die verbrauchsabhängige Umlage zählen und welchen davon Anfang oder Ende
@@ -120,10 +122,16 @@ export function slackDetail(relevant: Meter[], consumption: MeterConsumption[]):
 }
 
 // Zähler, deren Eichfrist laut Angabe des Vermieters vor einer Ablesung des Zeitraums abgelaufen ist.
-export function overdueMeters(meters: Meter[], consumption: MeterConsumption[]): Meter[] {
-  const ids = new Set(consumption.filter((c) => (c.notices ?? []).some((n) => n.code === CALIBRATION_CODE)).map((c) => c.meterId))
+const metersWith = (code: string, meters: Meter[], consumption: MeterConsumption[]): Meter[] => {
+  const ids = new Set(consumption.filter((c) => (c.notices ?? []).some((n) => n.code === code)).map((c) => c.meterId))
   return meters.filter((m) => ids.has(m.id))
 }
+export const overdueMeters = (meters: Meter[], consumption: MeterConsumption[]): Meter[] => metersWith(CALIBRATION_CODE, meters, consumption)
+
+// Zähler, die als ausgetauscht gelten, aber vergessen sein können.
+export const lateSwapMeters = (meters: Meter[], consumption: MeterConsumption[]): Meter[] => metersWith(LATE_SWAP_CODE, meters, consumption)
+export const lateSwapDetail = (late: Meter[]): string =>
+  `${late.length === 1 ? 'Gilt' : 'Gelten'} als ausgetauscht, weil später ein neuer Zähler beginnt: ${andList(late.map((m) => m.name))}. ${late.length === 1 ? 'Hängt er noch, tragen Sie seinen Stand' : 'Hängen sie noch, tragen Sie ihre Stände'} nach; sonst ist nichts zu tun.`
 
 // Positionen „Heizung und Warmwasser“, bei denen ein Mieter mangels Verbrauchsanteil kürzen darf
 // (#140). Für sie sind Ablesungen sehr wohl nötig. Gelesen wird der Hinweis der Berechnung und

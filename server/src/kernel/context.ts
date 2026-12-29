@@ -27,10 +27,10 @@ import { baseUsage, usageFlags, type UsageSpan } from '../../../shared/unitUsage
 import type { UnitScale } from '../../../shared/meterUnits.ts'
 import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, UnitUsage } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
-import { planMeterRest, selfRestShare } from '../meterRest.ts'
+import { ownRestShare, planMeterRest, type MeterGap, type OwnRest } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
 import { conflictOf, daysOf, livedSpans, occupancyOf, tenantSpans, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
-import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuredUnitIds, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
+import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, lateSwaps, mainCoverage, mainDoubts, measuredUnitIds, READING_ROUNDING, readingsByMeter, meterPlaces, restOverGaps, typeUseIn, type TypeUse } from './readings.ts'
 
 // ---------- Personen ----------
 
@@ -114,6 +114,23 @@ export type SettlementContext = {
 // Zählertyp ohne Zähler gibt es keinen Eintrag, und `data` unten ist dann `undefined` statt
 // eines für den Übersetzer immer vorhandenen Werts. Nur so bleibt die folgende Prüfung
 // `if (!data || data.basis <= 0)` sichtbar nötig statt totem Code.
+// Eine bewohnte Einheit und die Tage, für die ihr ein Messwert fehlt (`gapOf`). `spans`: diese Tage; `needed`: Tage, an denen
+// dort jemand wohnt, `covered` die davon gemessenen; `ownDays` in eigener Zeit, `otherDays` die übrigen (dort wohnt ein Mieter);
+// `landlordDays` in eigener Zeit oder außerhalb der Abrechnungseinheit.
+// `meters`: welche Zähler an diesen Tagen fehlen; `forgotten`: einer davon hat seit dem Zeitraum davor keinen Stand mehr.
+// `added`: die, deren Stände erst im Zeitraum beginnen, neben einem, der schon vorher lief.
+export type UnitGap = { unit: SnapshotUnit, spans: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
+// Zähler, zu denen die Abrechnung etwas fragt, ohne dass eine Lücke daraus wird (`meterPlaces`): `former` haben seit einem ganzen Zeitraum
+// keinen Stand; `replaced` gelten als abgelöst; `strict`: die Lücken, wenn sie es nicht sind;
+// `late`: kürzlich mit Abstand abgelöst (`lateSwaps`).
+export type DoubtfulMeters = { former: SnapshotMeter[], replaced: { old: SnapshotMeter, by: SnapshotMeter }[], late: { old: SnapshotMeter, by: SnapshotMeter }[], strict: UnitGap[] }
+// Die als abgelöst geltenden Zähler, ohne deren Ablösung dem Vermieter ein Messwert fehlte, am alten oder am neuen.
+export const assumedIn = (d: DoubtfulMeters): DoubtfulMeters['replaced'] => d.replaced.filter((r) => d.strict.some((g) => g.landlordDays > 0 && (g.meters.includes(r.old) || g.meters.includes(r.by))))
+// **Dem Vermieter fehlt ein Messwert** (#1471), in eigener Zeit oder außerhalb der Abrechnung, und der Haupt- oder Bezugszähler zeigt mehr
+// als die Zähler dahinter (`rest`). Darunter bleibt, was drei Nachkommastellen je Zähler (`count`) an Unterschied ergeben.
+export const landlordMisses = (partial: readonly UnitGap[], rest: number, count: number): boolean => rest > READING_ROUNDING * count && partial.some((p) => p.landlordDays > 0)
+export const meterGapOf = (g: UnitGap): MeterGap => ({ unitId: g.unit.id, areaM2: g.unit.areaM2, ownDays: g.ownDays, otherDays: g.otherDays })
+
 // Zum Hauptzähler (#116): `unmetered` sind bewohnte Einheiten ohne abgelesenen Zähler dieses
 // Typs. `main` ist sein Verbrauch, wenn er die Basis ist, sonst null. Die übrigen Felder sagen,
 // warum er es nicht ist, oder dass er weit mehr zeigt als die Wohnungszähler.
@@ -124,8 +141,8 @@ export type ConsumptionByTypeEntry = {
   selfConsumption: number
   // Was die Zähler von Einheiten der Verteilbasis in ihren Tagen außerhalb der Abrechnungseinheit messen (#259).
   outsidePhased: number
-  // Der Rest des Hauptzählers ist nach Tagen teils Eigenanteil (#259, S2).
-  mainSelfByDays: boolean
+  // Welcher Teil des Rests am Hauptzähler Eigenanteil ist (`ownRestShare`); `null`, wenn es keinen Rest gibt.
+  mainOwn: OwnRest | null
   unmetered: SnapshotUnit[]
   limited: boolean
   hasMain: boolean
@@ -135,16 +152,28 @@ export type ConsumptionByTypeEntry = {
   // Der Teil davon, der Eigenanteil ist und schon in `selfConsumption` steckt (#1331).
   mainRestSelf: number
   mainPartial: { meterId: string, days: number } | null
+  // Dem Hauptzähler fehlen Tage, der Rest ist trotzdem bestimmt (`restOverGaps`).
+  mainProjected: { meterId: string, days: number } | null
+  // Was `main` ist, für den Rechenweg des Mieters.
+  mainLabel: string
+  // Lücken auf der Seite des Vermieters, deren Verbrauch in den Anteilen der übrigen steckt.
+  openGaps: UnitGap[]
   mainBelowUnits: { main: number, units: number } | null
   mainGap: { main: number, units: number } | null
   // #761: Alle bewohnten Einheiten gemessen, der Hauptzähler deckt den Zeitraum und zeigt mehr: Die Differenz geht ohne
   // Angabe im Verhältnis der Wohnungszähler an die Wohnungen (`meter.main-rest-shared`).
   mainShared: { main: number, units: number } | null
   // Bewohnte Einheiten, deren Zähler nur einen Teil ihrer Zeit abdecken (Befund der Durchsicht).
-  partial: { unit: SnapshotUnit, covered: number, needed: number }[]
+  partial: UnitGap[]
+  // Frühere Zähler, die nicht mehr mitzählen, und die als abgelöst geltenden, an denen ein Betrag hängt (`DoubtfulMeters`).
+  former: SnapshotMeter[]
+  replacedAssumed: DoubtfulMeters['replaced']
+  replacedLate: DoubtfulMeters['late']
   // Die gemeinsame Einheit der Zähler samt Hauptzähler (#342): womit der Verbrauch eines Zählers malzunehmen
   // ist. `unitProblem`: eine unbekannte Einheit (Warnung, Faktor 1) oder verschiedene Größen (nicht verteilt).
   scaleOf: (meterId: string) => number
+  // Was ein Zähler der Position in einer Spanne zählt, umgerechnet (`typeUseIn`).
+  useOf: (m: SnapshotMeter, from: string, to: string) => number
   unitProblem: UnitScale['problem']
   // Die Einheit, in der `basis` steht (umgerechnet die Grundeinheit), für die Verteilbasis auf der Abrechnung (N4 aus #341);
   // leer bei einer unbekannten Einheit, denn dann ist mit Faktor 1 über verschiedene Größen gezählt
@@ -163,6 +192,10 @@ export type ContextMeters = {
   readonly house: SnapshotMeter[]
   main(type: MeterType): string[]
   neededDays(u: SnapshotUnit): number
+  // Die bewohnten Tage einer Einheit ohne Zähler der Sparte: alle.
+  unmeteredGap(u: SnapshotUnit): UnitGap
+  partialIn(asked: readonly SnapshotUnit[], measured: (u: SnapshotUnit) => boolean, type: string, list: readonly SnapshotMeter[], behindCold: TypeUse['behindCold']): { partial: UnitGap[], doubtful: DoubtfulMeters }
+  doubtfulMains(mains: readonly SnapshotMeter[], asked: boolean): Omit<DoubtfulMeters, 'strict'>
   // Verbrauch je Zählertyp. `only`: die Teilnehmer einer Position (#94), ohne sie alle Wohnungszähler; `basisOnes`: die
   // Wohnungen der Verteilbasis.
   consumptionFor(selfOnes: SnapshotUnit[], only: Set<string> | null, basisOnes: SnapshotUnit[]): ConsumptionByType
@@ -194,7 +227,6 @@ export type ContextUnits = {
   readonly dwellers: SnapshotUnit[]
   selfDays(u: { id: string }): number
   wholeSelf(u: { id: string }): boolean
-  daysAllSelf(us: readonly SnapshotUnit[]): number
   // Die gewählte Art einer Einheit an einem Tag (#316); ein Zimmer fragt seine Wohnung.
   kindOn(u: SnapshotUnit, day: string): UnitKind | null
   // Zimmer (#573): je Wohnung ihre Zimmer, je Zimmer die Kennung seiner Wohnung, Gewicht im Einheiten-Schlüssel.
@@ -279,16 +311,7 @@ function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number, usag
   // die an jedem Tag des Zeitraums selbstgenutzt ist. Eine mit Wechsel im Zeitraum zählt nicht, auch wenn sie an
   // keinem Tag vermietet ist; die Ausnahmen greifen nur, wenn ihre Voraussetzung den ganzen Zeitraum besteht.
   const dwellerUnits: SnapshotUnit[] = periodUnits.map((u) => (usageIn(u).phased && u.selfUsed ? { ...u, selfUsed: false } : u))
-  // Die Tage, an denen alle diese Einheiten selbstgenutzt sind (Schnitt ihrer Abschnitte der Eigennutzung).
-  const daysAllSelf = (us: readonly SnapshotUnit[]): number => {
-    let common: Span[] = [{ from: yFrom, to: yTo }]
-    for (const u of us) {
-      const own = usageIn(u).spans.filter((x) => x.usage === 'eigen')
-      common = common.flatMap((c) => own.flatMap((x) => cutSpan(c, x) ?? []))
-    }
-    return common.reduce((a, c) => a + spanDays(c), 0)
-  }
-  // Ganz selbstgenutzt im Zeitraum: Nur dann wird der Rest des Hauptzählers Eigenanteil (#116).
+  // An jedem Tag des Zeitraums selbstgenutzt.
   const wholeSelf = (u: { id: string }): boolean => usageIn(u).self >= diy
   const unitById = unitsById(periodUnits)
   // **Zimmer einer Wohnung (#573).** Je Wohnung mit Zimmern ihre Zimmer (mit den Kennzeichen dieses Zeitraums) und je
@@ -324,7 +347,7 @@ function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number, usag
   const kindOn = (u: SnapshotUnit, day: string): UnitKind | null => kindAt(u, day, snapshot.rooms?.flatOf.get(u.id))
   return {
     all: periodUnits, byId: unitById, usageIn, share: { in: inShare, self: selfShare, outside: outsideShare },
-    basis: basisUnits, self: selfUnits, basisArea, selfArea, dwellers: dwellerUnits, selfDays: selfDaysOf, wholeSelf, daysAllSelf, kindOn,
+    basis: basisUnits, self: selfUnits, basisArea, selfArea, dwellers: dwellerUnits, selfDays: selfDaysOf, wholeSelf, kindOn,
     rooms: { ofFlat: roomsOfFlat, flatIdOf: flatIdOfRoom, weight: unitWeight },
   }
 }
@@ -408,13 +431,21 @@ function buildTenancies(period: BillingPeriod, units: ContextUnits, occupancy: O
 // ---------- Personentage und Leerstand ----------
 
 // **Bewohnt, Wohnung, Garage: eine Regel, wer in einer Einheit mit wie vielen Personen wohnt.** Gefragt werden die eigenen
-// Personen bei Eigennutzung und die Personentage der Mietverhältnisse der Einheit: mit Nutzungswechsel im Zeitraum die mit
-// Kostentagen (in ihren Kostentagen), ohne Wechsel alle im Zeitraum.
+// Personen bei Eigennutzung und die Personentage aller Mietverhältnisse der Einheit im Zeitraum, **auch in der Zeit außerhalb der
+// Abrechnung** (#1428): Ob dort jemand wohnt, sagt etwas über die Einheit, nicht darüber, wer Kosten trägt. Ohne Wechsel galt das
+// immer; mit einem Wechsel fehlte sonst der Leerstand einer Wohnung ohne eingetragene Fläche, sobald ihr Mieter nur vor dem
+// Wechsel dort wohnte. In der Zeit der Eigennutzung zählen, wie ohne Wechsel, nur die eigenen Personen.
 function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies): { isDwelling: (u: SnapshotUnit) => boolean, presumedGarage: (u: SnapshotUnit) => boolean } {
   const yFrom = period.from
   const yTo = period.to
-  const tenantsOf = (u: SnapshotUnit): TenancyWithUnit[] => (units.usageIn(u).phased ? tenancies.cost : tenancies.inPeriod).filter((t) => t.unitId === u.id)
-  const withPersons = (t: TenancyWithUnit): boolean => personDaysInPeriod(t, yFrom, yTo) > 0
+  // Die Tage der Einheit ohne Eigennutzung; ohne Wechsel der ganze Zeitraum (die ganzjährige Eigennutzung fragen die Regeln
+  // unten vorher ab).
+  const notSelf = (u: SnapshotUnit): readonly Span[] => (units.usageIn(u).phased ? units.usageIn(u).spans.filter((s) => s.usage !== 'eigen') : [{ from: yFrom, to: yTo }])
+  const tenantsOf = (u: SnapshotUnit): TenancyWithUnit[] => {
+    const spans = notSelf(u)
+    return tenancies.inPeriod.filter((t) => t.unitId === u.id && spans.some((s) => clipSpan(tenancySpan(t), s) !== null))
+  }
+  const withPersons = (t: TenancyWithUnit): boolean => notSelf(t.unit).some((s) => personDaysInPeriod(t, s.from, s.to) > 0)
   // Wohnung ist, was Fläche hat oder im Jahr bewohnt ist; eine Einheit ohne Fläche und ohne
   // Bewohner (Garage, Stellplatz) ist keine. Eine Regel für zwei Fragen: ob das Gebäude unter § 2
   // HeizkostenV fällt und ob eine leere Einheit beim Personenschlüssel Leerstand ist (#177).
@@ -503,19 +534,27 @@ function personDaysOf(period: BillingPeriod, units: ContextUnits, tenancies: Con
 // selben Tag zu gleichen Teilen (`unitIds`). Trägt an dem Tag sonst jemand Personen, bleibt es bei der bisherigen Rechnung und
 // beim Hinweis `basis.self-no-persons`: Die Mieter tragen dann den Anteil der Einheit ohne Personenzahl mit.
 // Alle übrigen Tage sind Tage ohne Einheit; ihr Teil steht unter „Leerstand“.
+// **Fehlt die Personenzahl der eigenen Wohnung, gilt der Leerstand daneben als Eigenanteil (#1424):** Wie viel auf den eigenen
+// Haushalt entfiele, weiß niemand, und für die Tage der Eigennutzung soll die fehlende Angabe nicht zu einem Abzug in der Anlage V
+// führen (an den übrigen Tagen bleibt Leerstand abziehbar, der private Teil kann also unter dem mit Angabe liegen). `missing` sind die
+// Tage solcher Einheiten, `vacantOwn` der Leerstand an diesen Tagen (Personen je Tag, an welche Einheiten er geht). Nur eine
+// Wohnung ohne Angabe: Eine eingetragene 0 ist eine Angabe, Garage und Gewerbe haben keinen Haushalt. Kein Mieterbetrag ändert sich.
 // `only`: die Einheiten der Basis der Position (Teilnehmerliste, Seite beim Vorwegabzug); `null` heißt alle.
 // Eine Stelle für die Abrechnung (`keyRaws`) und die Besitzzeit (`keyUsageOf`).
-export type PersonDayCover = { carrying: Spans, selfOnly: { span: Span, unitIds: string[] }[] }
+export type SelfPiece = { span: Span, unitIds: string[] }
+export type PersonDayCover = { carrying: Spans, selfOnly: SelfPiece[], missing: SelfPiece[], vacantOwn: (SelfPiece & { persons: number })[] }
 // `without`: dasselbe, als bestünde ein Mietverhältnis in einer Spanne nicht (für den Mehrbetrag einer Überschneidung: Die
 // Wohnung bleibt dort bewohnt, vom anderen Mietverhältnis).
-export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string> | null, without?: { tenancyId: string, span: Span }): PersonDayCover {
+// `daysOfUnit`: nur diese Tage einer Einheit zählen (beim Vorwegabzug mit Umbau die Tage, an denen sie zur Seite gehört, #1422).
+export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string> | null, without?: { tenancyId: string, span: Span }, daysOfUnit?: (unitId: string) => readonly Span[]): PersonDayCover {
   const takes = (unitId: string): boolean => only === null || only.has(unitId)
   // **Wer eine Einheit an welchem Tag hält, sagt die Belegung** (kernel/occupancy.ts): Kostentage der Mietverhältnisse,
   // Leerstand, Eigennutzung. Hier kommt nur dazu, was der Personenschlüssel braucht: die Personenzahl am Tag und ob eine
   // leere Einheit als Wohnung zählt (`persons().vacancies`).
   const held = (unitId: string) => ctx.occupancy.byUnit.get(unitId)
   const found: Span[] = []
-  const selfSpans = (u: SnapshotUnit): readonly Span[] => held(u.id)?.self ?? []
+  const counted = (unitId: string, spans: readonly Span[]): readonly Span[] => (daysOfUnit ? spans.flatMap((s) => daysOfUnit(unitId).flatMap((d) => cutSpan(s, d) ?? [])) : spans)
+  const selfSpans = (u: SnapshotUnit): readonly Span[] => counted(u.id, held(u.id)?.self ?? [])
   const silent = ctx.units.self.filter((u) => takes(u.id) && !(selfPersonsOf(u) > 0))
   for (const u of ctx.units.self) if (takes(u.id) && selfPersonsOf(u) > 0) found.push(...selfSpans(u))
   // Nur Mietverhältnisse, die für die Kosten zählen (`tenancies.costIds`): in einer Einheit, die es gibt.
@@ -525,20 +564,26 @@ export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string>
     const first = h[0]
     if (first === undefined) continue
     const carried = where(timeline(stay.cost, first.persons, h.slice(1).map((x) => ({ from: x.from, value: x.persons }))), (persons) => persons > 0)
-    found.push(...(without && without.tenancyId === stay.tenancy.id ? minus(carried, without.span) : carried))
+    found.push(...counted(stay.tenancy.unitId, without && without.tenancyId === stay.tenancy.id ? minus(carried, without.span) : carried))
   }
-  for (const v of ctx.persons().vacancies) if (takes(v.unit.id)) found.push(...(held(v.unit.id)?.vacant ?? []))
+  const vacant = ctx.persons().vacancies.flatMap((v) => (takes(v.unit.id) ? counted(v.unit.id, held(v.unit.id)?.vacant ?? []).map((span) => ({ span, persons: v.persons })) : []))
+  found.push(...vacant.map((v) => v.span))
   const carrying = union(found)
-  // Die Tage nur mit Eigennutzung ohne Personenzahl, an jeder Grenze einer solchen Eigennutzung geschnitten, damit je Stück
-  // feststeht, welche Einheiten es sind.
-  const open = minus(union(silent.flatMap(selfSpans)), carrying)
-  const starts = [...new Set(silent.flatMap((u) => selfSpans(u).flatMap((x) => [x.from, dayAfter(x.to)])))].sort(compareText)
-  const selfOnly = open.flatMap((piece) => {
-    const edges = [piece.from, ...starts.filter((d) => d > piece.from && d <= piece.to)]
-    return edges.map((from, i): Span => ({ from, to: i + 1 < edges.length ? dayBefore(edges[i + 1] ?? from) : piece.to }))
-      .map((span) => ({ span, unitIds: silent.filter((u) => selfSpans(u).some((x) => x.from <= span.from && span.to <= x.to)).map((u) => u.id) }))
-  })
-  return { carrying, selfOnly }
+  // Tage der Eigennutzung, an jeder Grenze einer solchen Eigennutzung geschnitten, damit je Stück feststeht, welche Einheiten es sind.
+  const piecesOf = (days: Spans, units: readonly SnapshotUnit[]): SelfPiece[] => {
+    const starts = [...new Set(units.flatMap((u) => selfSpans(u).flatMap((x) => [x.from, dayAfter(x.to)])))].sort(compareText)
+    return days.flatMap((piece) => {
+      const edges = [piece.from, ...starts.filter((d) => d > piece.from && d <= piece.to)]
+      return edges.map((from, i): Span => ({ from, to: i + 1 < edges.length ? dayBefore(edges[i + 1] ?? from) : piece.to }))
+        .map((span) => ({ span, unitIds: units.filter((u) => selfSpans(u).some((x) => x.from <= span.from && span.to <= x.to)).map((u) => u.id) }))
+    })
+  }
+  const selfOnly = piecesOf(minus(union(silent.flatMap(selfSpans)), carrying), silent)
+  // Einen Haushalt hat eine Wohnung; ausdrücklich als Wohnung gewählt ist sie das auch ohne eingetragene Fläche.
+  const asked = silent.filter((u) => u.selfPersons == null && u.kind !== 'gewerbe' && (u.kind === 'wohnung' || ctx.isDwelling(u)))
+  const missing = piecesOf(union(asked.flatMap(selfSpans)), asked)
+  const vacantOwn = missing.flatMap((m) => vacant.flatMap((v) => { const span = cutSpan(v.span, m.span); return span ? [{ span, unitIds: m.unitIds, persons: v.persons }] : [] }))
+  return { carrying, selfOnly, missing, vacantOwn }
 }
 
 // ---------- Zähler und Verbrauch ----------
@@ -546,7 +591,7 @@ export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string>
 function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, units: ContextUnits, tenancies: ContextTenancies, occupancy: Occupancy): ContextMeters {
   const yFrom = period.from
   const yTo = period.to
-  const { usageIn, wholeSelf, daysAllSelf } = units
+  const { usageIn } = units
   const { ofFlat: roomsOfFlat, flatIdOf: flatIdOfRoom } = units.rooms
   // Verbrauch je Zählertyp vorbereiten (nur Wohnungszähler bilden die Verteilbasis)
   // Alle Ablesungen, nicht nur die des Jahres: Der Anfangsstand steht im Vorjahr (siehe
@@ -566,13 +611,72 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   // Mietverhältnis für diese Tage einen Kostenanteil bekommt oder nicht; gleich, ob die Wohnung ganz oder erst ab einem Tag im
   // Zeitraum außerhalb ist.
   // Ohne Wechsel im Zeitraum sagt das Kennzeichen der Einheit selbst, ob sie selbstgenutzt ist (dann jeder Tag), und sonst
-  // zählen nur ihre Mietverhältnisse: so auch, wenn zwei Einheiten eines krummen Bestands dieselbe Kennung tragen und die
+  // zählen nur ihre Mietverhältnisse. `u` ist die Einheit mit ihrer Nutzung im Zeitraum (`units.all`): so auch, wenn zwei Einheiten eines krummen Bestands dieselbe Kennung tragen und die
   // Belegung nur die Nutzung der späteren kennt.
   const neededDays = (u: SnapshotUnit) => {
     if (!usageIn(u).phased && u.selfUsed) return diy
     const held = occupancy.byUnit.get(u.id)
     if (!held) return 0
     return daysOf(usageIn(u).phased ? livedSpans(held) : tenantSpans(held))
+  }
+  // Die bewohnten Tage, für die ein Messwert fehlt (#1470): an welchen Tagen, nicht nur wie viele. Ein Zähler, der leere Tage
+  // misst, ersetzt keinen Tag, an dem jemand wohnte. `places`: was den Messstellen fehlt; `null`: Sie hat keinen Zähler. `landlordDays`: die
+  // davon auf der Seite des Vermieters, also in eigener Zeit oder außerhalb der Abrechnungseinheit.
+  const gapOf = (u: SnapshotUnit, places: readonly { missing: Spans, first: string, last: string, meters: SnapshotMeter[] }[] | null): UnitGap => {
+    const held = occupancy.byUnit.get(u.id)
+    const own = usageIn(u).phased ? held?.self ?? union([]) : union(u.selfUsed ? [period] : [])
+    const lived = union([...own, ...(held ? tenantSpans(held) : [])])
+    const missing = places === null ? union([period]) : union(places.flatMap((p) => [...p.missing]))
+    const both = (a: Spans, b: Spans): Spans => union(a.flatMap((x) => b.flatMap((y) => cutSpan(x, y) ?? [])))
+    const spans = both(lived, missing)
+    const ownDays = daysOf(both(own, missing))
+    const outside = union(usageIn(u).spans.filter((x) => x.usage === 'ausgenommen'))
+    const needed = neededDays(u)
+    const lacking = (places ?? []).filter((p) => both(lived, p.missing).length > 0)
+    return {
+      unit: u, spans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
+      meters: lacking.flatMap((p) => p.meters), forgotten: lacking.some((p) => compareText(p.last, yFrom) < 0),
+      added: lacking.flatMap((p) => (compareText(p.first, yFrom) >= 0 && places?.some((x) => compareText(x.first, yFrom) < 0) ? p.meters.slice(0, 1) : [])),
+    }
+  }
+  // **Gemessen, aber lückenhaft**, eine Regel für den Hauptzähler (`consumptionFor`) und den Bezugszähler mit Restverteilung (calc.ts): die
+  // bewohnten Einheiten unter `asked`, die einen Zähler der Sparte haben (`measured`), denen aber Messwerte fehlen; ihr Verbrauch steckt
+  // im Rest. `list`: die Zähler, die für die Sparte zählen. Ein Zimmer ohne eigenen hängt am Zähler seiner Wohnung, auch am Warmwasserzähler.
+  // Beim Kaltwasser zählen die Warmwasserzähler mit; ein Tag, der dort fehlt, fehlt der Einheit ebenso (#1474). Welche Zähler Messstellen
+  // sind, sagt `meterPlaces`, für jede Einheit und Art getrennt.
+  const lateOf = (group: readonly SnapshotMeter[], rule: 'main' | null): DoubtfulMeters['late'] => lateSwaps(group.map((m) => readingsOf(m.id)), period, snapshot.previousPeriod, rule).flatMap((x) => {
+    const [old, by] = [group[x.old], group[x.by]]
+    return x.recent && old && by ? [{ old, by }] : []
+  })
+  const partialIn = (asked: readonly SnapshotUnit[], measured: (u: SnapshotUnit) => boolean, type: string, list: readonly SnapshotMeter[], behindCold: TypeUse['behindCold']): { partial: UnitGap[], doubtful: DoubtfulMeters } => {
+    const former = new Set<SnapshotMeter>()
+    const replaced = new Map<SnapshotMeter, { old: SnapshotMeter, by: SnapshotMeter }>()
+    const late = new Map<SnapshotMeter, { old: SnapshotMeter, by: SnapshotMeter }>()
+    const gapsOf = (strict: boolean): UnitGap[] => asked.flatMap((u) => {
+      if (!occupied.has(u.id) || !measured(u)) return []
+      const homes = [u.id, ...[flatIdOfRoom.get(u.id)].filter((id) => id !== undefined)]
+      const [own, flat] = homes.map((id) => list.filter((m) => m.type === type && m.unitId === id))
+      const groups = [own?.length ? own : flat ?? [], ...homes.map((id) => list.filter((m) => m.type !== type && !behindCold(type, m) && m.unitId === id))]
+      const places = groups.flatMap((group) => {
+        const found = meterPlaces(group.map((m) => readingsOf(m.id)), period, strict ? 'strict' : null)
+        const at = (i: number): SnapshotMeter[] => { const m = group[i]; return m ? [m] : [] }
+        if (!strict) for (const m of found.former.flatMap(at)) former.add(m)
+        if (!strict) for (const p of lateOf(group, null)) late.set(p.old, p)
+        for (const x of found.replaced) for (const old of at(x.old)) for (const by of at(x.by)) replaced.set(old, { old, by })
+        return found.places.map((p) => ({ missing: p.missing, first: p.first, last: p.last, meters: p.meters.flatMap(at) }))
+      })
+      const gap = gapOf(u, places)
+      return gap.spans.length > 0 ? [gap] : []
+    })
+    const partial = gapsOf(false)
+    return { partial, doubtful: { former: [...former], replaced: [...replaced.values()], late: [...late.values()], strict: replaced.size > 0 ? gapsOf(true) : [] } }
+  }
+  // Dieselben Fragen zu den Hauptzählern (`mainDoubts`), wo `asked`: der Rest des Hauptzählers entscheidet über einen Betrag.
+  const doubtfulMains = (mains: readonly SnapshotMeter[], asked: boolean): Omit<DoubtfulMeters, 'strict'> => {
+    if (!asked) return { former: [], replaced: [], late: [] }
+    const at = (i: number): SnapshotMeter[] => { const m = mains[i]; return m ? [m] : [] }
+    const { former, replaced } = mainDoubts(mains.map((m) => readingsOf(m.id)), period)
+    return { former: former.flatMap(at), replaced: replaced.flatMap((r) => at(r.old).flatMap((old) => at(r.by).map((by) => ({ old, by })))), late: lateOf(mains, 'main') }
   }
   // `only`: die Teilnehmer einer Position (#94); ohne sie alle Wohnungszähler wie bisher.
   // `basisOnes`: die Wohnungen der Verteilbasis.
@@ -584,26 +688,38 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   // der Allgemeinstrom) misst nicht das ganze Haus und ist deshalb nie Hauptzähler; als solcher
   // gelesen, machte er aus jeder Wohnung ohne Zähler einen falschen Rest. Er wirkt nur dort, wo eine
   // Position ihn ausdrücklich als Bezugszähler nennt.
+  const unmeteredGap = (u: SnapshotUnit): UnitGap => gapOf(u, null)
   const houseMeters = allMeters.filter(isHouseMeter)
+  const counted = typeUseIn(snapshot.units, allMeters, (id) => flatIdOfRoom.get(id), readingsOf, period)
   const consumptionFor = (selfOnes: SnapshotUnit[], only: Set<string> | null, basisOnes: SnapshotUnit[]): ConsumptionByType => {
     const byType: ConsumptionByType = {}
     // Der Zähler einer Wohnung mit Zimmern (#573) gehört zur Position, sobald eines ihrer Zimmer teilnimmt.
-    const unitMeters = allMeters.filter((m) => m.unitId && (only === null || only.has(m.unitId) || (roomsOfFlat.get(m.unitId) ?? []).some((r) => only.has(r.id))))
-    // Hauptzähler: Zähler ohne Wohnung. Er misst das ganze Haus und taugt deshalb nicht als
-    // Basis einer Position, die nur für einen Teil der Wohnungen gilt.
-    const mainMeters = only === null ? houseMeters : []
+    const everyUnitMeter = allMeters.filter((m) => m.unitId)
+    const unitMeters = everyUnitMeter.filter((m) => m.unitId && (only === null || only.has(m.unitId) || (roomsOfFlat.get(m.unitId) ?? []).some((r) => only.has(r.id))))
     const selfIds = new Set(selfOnes.map((u) => u.id))
-    // Ein Warmwasserzähler bringt auch den Kaltwasser-Schlüssel mit (siehe `measuresType`).
+    // Ein Warmwasserzähler bringt auch den Kaltwasser-Schlüssel mit (siehe `typeUseIn`).
     const meterTypes = [...new Set(unitMeters.flatMap((m): string[] => (m.type === 'warmwasser' ? ['warmwasser', 'kaltwasser'] : [m.type])))]
     for (const type of meterTypes) {
-      const meters = unitMeters.filter((m) => measuresType(type, m)) as (SnapshotMeter & { unitId: string })[]
-      const mainOfType = mainMeters.filter((m) => m.type === type)
+      const meters = unitMeters.filter((m) => counted.measures(type, m)) as (SnapshotMeter & { unitId: string })[]
+      const unconnected = (u: SnapshotUnit): boolean => (u.noConnection ?? []).includes(type as MeterType)
+      // Hauptzähler: Zähler ohne Wohnung. Er misst das ganze Haus. **Gilt die Position nur für einen Teil der Wohnungen**, sagt er
+      // über sie nur etwas, wenn alle übrigen bewohnten vollständig gemessen sind (#1483): Dann ist der Rest nach Abzug ihrer Zähler der
+      // Verbrauch der teilnehmenden. Sonst gilt er dort nicht.
+      const elsewhere = only === null ? [] : everyUnitMeter.filter((m) => counted.measures(type, m) && !unitMeters.includes(m))
+      const measuredElsewhere = only === null ? new Set<string>() : measuredUnitIds(everyUnitMeter, type, yFrom, yTo, readingsOf, roomsOfFlat)
+      // Wer an der Position beteiligt ist; eine Einheit der Liste zählt auch außerhalb der Abrechnungseinheit dazu, denn ihre Zähler zählen mit.
+      const asked = new Set([...basisOnes.map((u) => u.id), ...(only ?? [])])
+      const mainApplies = only === null || units.all.every((u) => asked.has(u.id) || !occupied.has(u.id) || unconnected(u)
+        || (measuredElsewhere.has(u.id) && partialIn([u], () => true, type, everyUnitMeter.filter((m) => counted.measures(type, m)), counted.behindCold).partial.length === 0))
+      const houseOfType = mainApplies ? houseMeters.filter((m) => m.type === type) : []
       // **Eine gemeinsame Einheit (#342).** Haben alle Zähler samt Hauptzähler dieselbe, bleibt es bei ihr und
       // keine Zahl ändert sich; sonst wird in die Grundeinheit der Sparte umgerechnet (MWh in kWh, l in m³), wenn
       // jede Einheit bekannt ist. Gefragt werden nur Zähler, die im Jahr Verbrauch beitragen (Durchsicht M1b).
-      const scale = keyScale([...meters, ...mainOfType], readingsOf, yFrom, yTo)
+      const whole = keyScale([...meters, ...elsewhere, ...houseOfType], readingsOf, yFrom, yTo)
+      const scale = only === null ? whole : keyScale(meters, readingsOf, yFrom, yTo)
       const scaleOf = scale.factorOf
-      const use = (m: SnapshotMeter, from: string, to: string): number => consumptionInPeriod(readingsOf(m.id), from, to) * scaleOf(m.id)
+      const useWith = (factorOf: (id: string) => number) => (m: SnapshotMeter, from: string, to: string): number => counted.use(type, m, from, to) * factorOf(m.id)
+      const use = useWith(scaleOf)
       // Verbrauch je Wohnung, für den Eigenanteil; beim Kaltwasser samt Warmwasser.
       const usage = new Map<string, number>()
       // Wohnungen mit einem abgelesenen Zähler genau dieses Typs und ihre Zimmer (`measuredUnitIds`, #116, G-B8, #573), je mit dem
@@ -622,12 +738,6 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
           if (m.type === type) perUnit.set(m.unitId, (perUnit.get(m.unitId) || 0) + c)
         }
       }
-      // Die Zähler, die den Verbrauch einer Einheit messen: ihre eigenen, beim Zimmer ohne eigenen der Zähler der Wohnung.
-      const metersOfType = (unitId: string) => {
-        const own = meters.filter((m) => m.unitId === unitId && m.type === type)
-        const flatId = flatIdOfRoom.get(unitId)
-        return own.length === 0 && flatId !== undefined ? meters.filter((m) => m.unitId === flatId && m.type === type) : own
-      }
       // Ein Zählerstand belegt Verbrauch innerhalb der abgerechneten Menge und zählt deshalb
       // unabhängig vom Beteiligungs-Kennzeichen in die Basis; der Anteil nicht vermieteter
       // Wohnungen fällt damit ohnehin dem Vermieter zu.
@@ -643,39 +753,60 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
       // wie bisher. Fehlt einer der Zähler, ist ihr Verbrauch der Rest des Hauptzählers, und die
       // Basis ist der Hauptzähler; sonst zahlten die gemessenen Wohnungen ihren Verbrauch mit.
       // Gefragt wird ohne Teilnehmer jede Einheit des Objekts, auch außerhalb der
-      // Abrechnungseinheit, denn der Hauptzähler misst sie alle.
-      const candidates = only === null ? snapshot.units : basisOnes
+      // Abrechnungseinheit, denn der Hauptzähler misst sie alle. Mit ihrer Nutzung im Zeitraum (`units.all`), nicht mit der
+      // gespeicherten Grundnutzung (#1429): Eine früher selbstgenutzte, längst vermietete Wohnung muss ihr Zähler nur für die
+      // Tage ihrer Mieter decken, und wer sie seit einem früheren Jahr selbst nutzt, für jeden Tag.
+      const candidates = only === null ? units.all : [...basisOnes, ...units.all.filter((u) => only.has(u.id) && !basisOnes.some((x) => x.id === u.id))]
       // Ohne Anschluss für diesen Typ (#117) fehlt auch kein Zähler, etwa bei einer Garage ohne Wasser.
-      const unmetered = candidates.filter((u) => occupied.has(u.id) && !perUnit.has(u.id) && !(u.noConnection ?? []).includes(type as MeterType))
-      // Gemessen, aber lückenhaft: Der Verbrauch der Lücke steckt dann im Rest des Hauptzählers.
-      const partial = candidates.flatMap((u) => {
-        if (!occupied.has(u.id) || !perUnit.has(u.id)) return []
-        const covered = unitCoveredDays(metersOfType(u.id).map((m) => readingsOf(m.id)), yFrom, yTo)
-        const needed = neededDays(u)
-        return covered < needed ? [{ unit: u, covered, needed }] : []
-      })
-      const main = mainOfType.reduce((a, m) => a + use(m, yFrom, yTo), 0)
+      const unmetered = candidates.filter((u) => occupied.has(u.id) && !perUnit.has(u.id) && !unconnected(u))
+      const { partial, doubtful } = partialIn(candidates, (u) => perUnit.has(u.id), type, meters, counted.behindCold)
+      const missing = [...unmetered.map(unmeteredGap), ...partial]
+      // Mit Teilnehmern fragt nach dem Hauptzähler nur, wem ein Messwert fehlt; die Einheiten der Zähler müssen dafür zueinander passen.
+      const comparable = only === null || (!whole.problem && !scale.problem && meters.every((m) => whole.factorOf(m.id) === scaleOf(m.id))) ? houseOfType : []
+      const mainOfType = only === null || missing.length > 0 ? comparable : []
+      const houseUse = useWith(only === null ? scaleOf : whole.factorOf)
+      const othersYear = elsewhere.reduce((a, m) => a + houseUse(m, yFrom, yTo), 0)
       // Nur ein Hauptzähler über das ganze Jahr taugt als Basis. Der Versorger liest selten zum
-      // 31.12. ab, und ein Teiljahr gegen ganzjährige Wohnungszähler verschöbe die Anteile.
-      const mainShort = mainOfType
-        .map((m) => ({ meterId: m.id, days: coveredDays(readingsOf(m.id), yFrom, yTo) }))
-        .find((c) => c.days < diy) ?? null
+      // 31.12. ab, und ein Teiljahr gegen ganzjährige Wohnungszähler verschöbe die Anteile. Fehlen ihm nur wenige Tage am Rand, wird
+      // mit denselben Tagen verglichen und der Rest hochgerechnet (`restOverGaps`, #1483).
+      const shortOf = (mains: readonly SnapshotMeter[]): { meterId: string, days: number } | null => {
+        const { days, at } = mainCoverage(mains.map((m) => readingsOf(m.id)), period)
+        const m = mains[at ?? -1]
+        return m ? { meterId: m.id, days } : null
+      }
+      const restIn = (mains: readonly SnapshotMeter[], gaps: readonly UnitGap[]) =>
+        restOverGaps(mains.map((m) => readingsOf(m.id)), gaps.map((g) => g.spans), period, (x) => mains.reduce((a, m) => a + houseUse(m, x.from, x.to), 0), (x) => [...meters, ...elsewhere].reduce((a, m) => a + houseUse(m, x.from, x.to), 0))
+      const wholeMain = (mains: readonly SnapshotMeter[]): number => mains.reduce((a, m) => a + houseUse(m, yFrom, yTo), 0) - othersYear
+      const mainShort = shortOf(mainOfType)
+      const measuredRest = mainShort && missing.length > 0 ? restIn(mainOfType, missing) : null
+      const main = measuredRest ? basis + (measuredRest.rest ?? 0) : wholeMain(mainOfType)
+      const mainUsable = !mainShort || (measuredRest !== null && measuredRest.rest !== null)
       let mainBasis: number | null = null
       let mainPartial: ConsumptionByTypeEntry['mainPartial'] = null
       let mainBelowUnits: ConsumptionByTypeEntry['mainBelowUnits'] = null
       let mainGap: ConsumptionByTypeEntry['mainGap'] = null
       let mainShared: ConsumptionByTypeEntry['mainShared'] = null
-      let mainSelfByDays = false
+      let mainOwn: OwnRest | null = null
+      let mainProjected: ConsumptionByTypeEntry['mainPartial'] = null
       let mainRest: number | null = null
       let mainRestSelf = 0
-      if (mainOfType.length > 0 && unmetered.length > 0) {
+      // **Eine Lücke auf der Seite des Vermieters lädt keinem Mieter etwas auf** (#1471): Haben alle bewohnten Einheiten einen Zähler,
+      // aber fehlen ihm Tage in eigener Zeit oder außerhalb der Abrechnungseinheit, steckt deren Verbrauch in der Differenz zum
+      // Hauptzähler. Dann gilt derselbe Vorwegabzug wie ohne Zähler: Die Mieter zahlen, was ihre Zähler messen, den Rest trägt der
+      // Vermieter. Ohne Differenz fehlt nichts, und es bleibt beim Verhältnis der Zähler.
+      const landlordGap = landlordMisses(partial, main - basis, meters.length + mainOfType.length)
+      // Gälte ein als abgelöst angesehener Zähler nicht als abgelöst, griffe dieser Vorwegabzug erst: Nur dann hängt an der Annahme Geld.
+      const replacedAssumed = comparable.length > 0 && unmetered.length === 0 && !landlordGap
+        && landlordMisses(doubtful.strict, shortOf(comparable) ? restIn(comparable, doubtful.strict)?.rest ?? 0 : wholeMain(comparable) - basis, meters.length + comparable.length)
+        ? assumedIn(doubtful) : []
+      if (mainOfType.length > 0 && (unmetered.length > 0 || landlordGap)) {
         // **Über die Restverteilung (#98, Entwurf „Bestehende Logik“)** mit festem Ziel: Rest beim Vermieter bzw.
         // Eigenanteil, Zahl für Zahl wie vorher (`asMainMeterRest`). Hinter dem Hauptzähler hängen alle Wohnungszähler
         // dieser Sparte, in derselben Reihenfolge wie `basis` oben, damit die Summe dieselbe Gleitkommazahl ist; die
         // Gruppe sind die Einheiten ohne Zähler. Einen Fehler gibt es so nicht: Beim Ziel Eigenanteil prüft der Plan
         // keine Gruppe, Zwischenzähler gibt es keine, und der Rückfall gilt auch mit Einheiten ohne Zähler.
         const plan = planMeterRest({
-          reference: mainShort ? null : main,
+          reference: mainUsable ? main : null,
           behind: meters.map((m) => ({ unitId: m.unitId, inGroup: false, inBasis: true, value: use(m, yFrom, yTo) })),
           subs: [],
           group: unmetered.map((u) => ({ unitId: u.id, measured: false, occupied: true })),
@@ -688,29 +819,20 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
         if (plan.kind === 'fallback' && plan.reason === 'main-partial') {
           mainPartial = mainShort
         } else if (plan.kind === 'fallback') {
-          mainBelowUnits = { main, units: basis }
+          mainBelowUnits = measuredRest ? { main: measuredRest.main, units: measuredRest.others } : { main: main + othersYear, units: basis + othersYear }
         } else if (plan.kind === 'plan' && main > 0) {
+          if (mainShort) mainProjected = mainShort
           mainBasis = main
-          // Der Rest gehört zu den Einheiten ohne Zähler. Sind das nur selbstgenutzte, ist er ihr
-          // Eigenanteil. Ist eine andere dabei, lässt er sich nicht aufteilen und bleibt beim
-          // Vermieter, ohne Eigenanteil zu sein; das sagt eine Warnung. Die Regel steht in `selfRestShare`,
-          // dieselbe wie beim Ziel Eigenanteil eines Bezugszählers.
-          // Durchsicht S2 und Nachprüfung S-b (#259): Mit Nutzungswechsel gilt der Rest je Tag: Sind an dem Tag alle
-          // Einheiten ohne Zähler selbstgenutzt, ist sein Anteil Eigenanteil, sonst bleibt er beim Vermieter (eine Einheit
-          // außerhalb ist dabei nie selbstgenutzt, ihr Verbrauch gehört nicht in den Eigenanteil, #116). Nach Tagen
-          // geteilt, also unter der Annahme gleichmäßigen Verbrauchs; das ist eine Auslegung.
-          const own = selfRestShare({
-            unmeasured: unmetered.map((u) => ({ unitId: u.id, selfUsed: selfIds.has(u.id), wholeSelf: wholeSelf(u) })),
-            partial: partial.length,
-            daysAllSelf: unmetered.every((u) => selfIds.has(u.id)) ? daysAllSelf(unmetered) : 0,
-            days: diy,
-          })
-          if (own.share > 0) selfConsumption += plan.rest * own.share
-          mainSelfByDays = own.notice === 'days'
+          // Der Rest gehört zu den Einheiten ohne Messwert; wie viel davon Eigenanteil ist, sagt `ownRestShare`, dieselbe Regel wie
+          // beim Ziel Eigenanteil eines Bezugszählers.
+          mainOwn = ownRestShare(missing.map(meterGapOf))
           mainRest = plan.rest
-          mainRestSelf = own.share > 0 ? plan.rest * own.share : 0
+          mainRestSelf = plan.rest * mainOwn.share
+          selfConsumption += mainRestSelf
           basis = main
         }
+      } else if (only !== null) {
+        // Mit Teilnehmern sagt der Hauptzähler sonst nichts über die Position.
       } else if (mainOfType.length > 0 && !mainShort && basis - main > READING_ROUNDING * (meters.length + mainOfType.length)) {
         // Durchsicht K3: Ablesungen sind auf drei Nachkommastellen gerundet; ein Überschuss bis zu dieser Rundung je
         // beteiligtem Zähler ist keine falsche Ablesung.
@@ -730,13 +852,23 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
         // schließt nur den Rest der Gleitkommarechnung aus (wie `NEGATIVE_NOISE` weiter unten).
         mainShared = { main, units: basis }
       }
+      // **Eine Lücke des Vermieters, deren Größe niemand kennt** (#1483): kein Hauptzähler, oder er hat die Tage nicht gemessen. Verteilt
+      // wird nach den Zählern, die Mieter tragen den fehlenden Verbrauch also mit, und der Hinweis sagt es. Fehlen dieselben Tage allen
+      // Zählern (alle erst am 1. Januar abgelesen), ist das Verhältnis richtig.
+      const openGaps = mainBasis !== null || (mainOfType.length > 0 && mainUsable) ? [] : partial.filter((p) => p.landlordDays > 0
+        && meters.some((m) => m.unitId !== p.unit.id && m.unitId !== flatIdOfRoom.get(p.unit.id) && p.spans.some((x) => coveredDays(readingsOf(m.id), x.from, x.to) > 0)))
+      if (openGaps.length > 0 && mainShort) mainPartial = mainShort
+      const mainAsked = doubtfulMains(mainOfType, unmetered.length > 0 || partial.some((p) => p.landlordDays > 0))
       byType[type] = {
-        meters, basis, perUnit, selfConsumption, outsidePhased, mainSelfByDays, unmetered, limited: only !== null,
-        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainRestSelf, mainPartial, mainBelowUnits, mainGap, mainShared, partial,
-        scaleOf, unitProblem: scale.problem, unit: scale.problem ? '' : scale.unit,
+        meters, basis, useOf: (m, from, to) => use(m, from, to), mainProjected, openGaps,
+        mainLabel: `Hauptzähler${othersYear !== 0 ? ' ohne die nicht beteiligten Wohnungen' : ''}${mainProjected ? ', fehlende Tage hochgerechnet' : ''}`, perUnit, selfConsumption, outsidePhased, mainOwn, unmetered, limited: only !== null,
+        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainRestSelf, mainPartial, mainBelowUnits, mainGap, mainShared, partial, former: [...doubtful.former, ...mainAsked.former], replacedAssumed: [...replacedAssumed, ...mainAsked.replaced],
+        // Ein vergessener Zähler verschiebt Anteile, sobald sein Verbrauch mit einem anderen verglichen wird.
+        replacedLate: [...(mainOfType.length > 0 || new Set(meters.map((m) => m.unitId)).size > 1 ? doubtful.late : []), ...mainAsked.late],
+        scaleOf, unitProblem: scale.problem, unit: scale.problem ? '' : (mainOfType.length > 0 ? whole : scale).unit,
       }
     }
     return byType
   }
-  return { readingsOf, occupied, anyEstimated, house: houseMeters, main: mainMeterIds, neededDays, consumptionFor, byType: consumptionFor(units.self, null, units.basis) }
+  return { readingsOf, occupied, anyEstimated, house: houseMeters, main: mainMeterIds, neededDays, unmeteredGap, partialIn, doubtfulMains, consumptionFor, byType: consumptionFor(units.self, null, units.basis) }
 }

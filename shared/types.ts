@@ -2324,6 +2324,10 @@ export type SettlementRow = {
   // in den Zeilen des Vermieteranteils, und optional, weil eine vorher abgeschlossene Abrechnung
   // sie nicht kennt; die Oberfläche nennt die Gründe dann pauschal wie zuvor.
   landlordParts?: LandlordPart[]
+  // Nur an der Zeile des Vermieters einer Position nach Personen, die nicht verteilt werden konnte (Grund `noBasis`), wenn für
+  // die selbstgenutzte Wohnung die Personenzahl fehlt (#1424): der Teil für die Zeit der Eigennutzung. Er liest sich nur in der
+  // Anlage V, dort ist er privat; die Abrechnung nennt weiter „keine Verteilbasis“.
+  selfWithoutBasisCents?: number
   // Eine Zeile ohne Kostenposition (Heizung PR 6): `co2Relief` ist der CO₂-Anteil des Vermieters,
   // der dem Mieter als eigene Zeile abgezogen wird (Entwurf 7.5, 9.4). `costItemId` trägt dann die
   // Kennung des Topfs (`co2:<Anlage>:<Heizperiode>`), die keiner Position gehört. `fuelCarry`

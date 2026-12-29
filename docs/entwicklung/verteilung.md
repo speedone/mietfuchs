@@ -153,8 +153,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Auskunft `usage.tenancy-outside`; bei Pauschale und Inklusivmiete schweigen beide. Eine CO₂-Erstattung lässt sich dort nicht
   verrechnen (eigener Satz in db/co2Refunds.ts). Der Vorschlag nach § 560 rechnet
   bei einem Widerspruch auf die Tage mit Kosten hoch (`costDays`), seit #1425 auch die Zeilen der eigenen
-  Heizkostenabrechnung; sonst halbierte er sich bei einem Wechsel zur Jahresmitte. Ohne Widerspruch rechnet er unverändert über die Summe. Der Rest des Hauptzählers
-  ist je Tag Eigenanteil, an dem alle Einheiten ohne Zähler selbstgenutzt sind (`daysAllSelf`, Auslegung). „Selbst bewohnt“ (§ 2 HeizkostenV, § 5d) nur an jedem Tag (`dwellerUnits`). In der eigenen
+  Heizkostenabrechnung; sonst halbierte er sich bei einem Wechsel zur Jahresmitte. Ohne Widerspruch rechnet er unverändert über die Summe.
+  Wem der Rest des Hauptzählers gehört, steht unter „Verbrauchsschlüssel“ (`ownRestShare`). „Selbst bewohnt“ (§ 2 HeizkostenV, § 5d) nur an jedem Tag (`dwellerUnits`). In der eigenen
   Heizkostenabrechnung sind die Halter der Belegung die Nutzer (`usersOf`, § 9b, #1425). Bei „nur Heizung“ nach Gradtagen werden
   Eigenanteil und außerhalb nach demselben Maß gewichtet (`itemSelfShare`). Die Steuer rechnet tagesgenau über
   `taxUsage`, und zwar über den **ganzen Zeitraum des Teils**, nicht nur seinen Schnitt mit dem Steuerjahr (Fläche ×
@@ -164,21 +164,51 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   invariant-0-13-zusammenspiel.test.ts, Bestände in server/testing/integration013.ts.
 - **Verbrauchsschlüssel**: Die Basis bilden **alle** Wohnungszähler, unabhängig vom Kennzeichen.
   **Fehlt einer bewohnten Einheit der Verteilbasis ein Zähler, wird der Hauptzähler zur Basis**
-  (#116, Vorwegabzug): ihr Verbrauch ist der Rest; bei Eigennutzung als Eigenanteil, bei einer
-  vermieteten Wohnung beim Vermieter mit Warnung. Gefragt wird ohne Teilnehmer nach allen Einheiten
+  (#116, Vorwegabzug): ihr Verbrauch ist der Rest, und den trägt der Vermieter. **Wem der Rest gehört** (`ownRestShare`, #1448, #1469):
+  Im Rest steckt der Verbrauch der Tage, an denen in einer Einheit jemand wohnt und ein Messwert fehlt, weil sie keinen Zähler hat
+  oder weil er eine Lücke hat (`gapOf`, #1470: welche Tage, nicht nur wie viele; ein Zähler, der leere Tage misst, ersetzt keinen).
+  Liegen diese Tage alle in eigener Zeit, ist der Rest Eigenanteil; wohnt dort nur ein Mieter, bleibt er abziehbar beim Vermieter.
+  Trifft beides zu, wird er nach Fläche mal Tagen ohne Messwert geteilt, eine Schätzung, die der Hinweis mit beiden Beträgen und der
+  fehlenden Zeit nennt; eine Einheit ohne Fläche zählt mit der durchschnittlichen der übrigen. Kein Mieterbetrag hängt daran.
+  Verworfen: alles oder nichts (ein fehlender Tag kippte den ganzen Rest) und nur Tage, an denen alle Einheiten ohne Zähler
+  selbstgenutzt sind (leere Zeit galt dann als fremder Verbrauch). **Eine Lücke auf
+  der Seite des Vermieters lädt keinem Mieter etwas auf** (#1471, `landlordMisses`): Haben alle bewohnten Einheiten einen Zähler, fehlen ihm
+  aber Tage in eigener Zeit oder außerhalb der Abrechnung, und zeigt der Hauptzähler mehr als die Wohnungszähler, wird er ebenso zur
+  Basis. Ohne Toleranz, schon bei einem Tag: Sonst zahlten die Mieter einen Verbrauch mit, dessen Größe niemand kennt. Gefragt wird ohne Teilnehmer nach allen Einheiten
   des Objekts (auch außerhalb), nur nach **bewohnten**; ein Zähler ohne Ablesung im Zeitraum zählt
-  nicht (`coveredDays`); ein Hauptzähler, der nicht den ganzen Zeitraum deckt, wird nicht zur Basis,
-  sondern ergibt eine Warnung. Mit Teilnehmern gilt der Hauptzähler nie. `noConnection` je Zählertyp
+  nicht (`coveredDays`). **Hauptzähler mit fehlenden Tagen** (#1483, `restOverGaps`): Fehlen ihm höchstens so viele Tage wie am Rand
+  erlaubt (`readingSlackDays`, 14 und 4 %) und hat er drei Viertel der Tage ohne Messwert gemessen, wird an seinen Tagen verglichen
+  und der Rest nach Tagen ohne Messwert hochgerechnet, höchstens um das, was er nach seinem Tagesverbrauch an den fehlenden Tagen mehr
+  gezeigt hätte als die übrigen Zähler (Warnung `meter.main-partial`; auch mit gewähltem Empfänger des Rests, außer im Verhältnis der
+  Zähler); sonst wird er nicht zur Basis und ergibt nur die Warnung. **Mit Teilnehmern** gilt der Hauptzähler nur, wenn einer teilnehmenden
+  Einheit ein Messwert fehlt und alle übrigen bewohnten vollständig gemessen sind; Bezug ist dann, was nach Abzug ihrer Zähler bleibt. Eine
+  Einheit der Liste zählt auch außerhalb der Abrechnung als teilnehmend. **Bleibt eine Lücke des Vermieters
+  unbestimmbar** (kein nutzbarer Hauptzähler), wird nach den Zählern verteilt, und `meter.unit-partial` nennt Wohnung, Zähler und Zeit;
+  nicht, wenn dieselben Tage allen Zählern fehlen. `noConnection` je Zählertyp
   (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
   Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-shared`
   (hint, mit Mengen, #761; ab 20 % weiter `meter.main-gap`), bis eine Verteilung des Rests gewählt ist; auch „wie bisher“
   lässt sich ausdrücklich wählen (Haken „So gewollt“, gespeichert als `standard` ohne Zwischenzähler, Zahl für Zahl gleich;
   über 20 % meldet dann wie bei jeder gewählten Verteilung `meter.rest-high`). Die Antwort heißt
   „wie bisher: nach den Wohnungszählern“ (vorher „tragen Sie (wie bisher)“, das las sich wie „trägt der Vermieter“).
+  Beim Kaltwasser gilt eine Lücke im mitzählenden Warmwasserzähler ebenso (#1474). **Welcher Zähler eine Messstelle ist** (#1471), sagt für
+  Wohnungs-, Warmwasser- und Hauptzähler eine einzige Funktion, `meterPlaces` (kernel/readings.ts), je Einheit und Art: Abgelöst ist einer,
+  wenn ein später begonnener höchstens 14 Tage neben seiner letzten Ablesung anfängt oder, wenn der alte vor dem Zeitraum endete, irgendwann
+  danach (jeder löst nur einen ab, und keinen, der bis zum Ende des Zeitraums abgelesen ist; ein Hauptzähler
+  gilt dann als an diesem Tag beendet). Endet der alte im Zeitraum und beginnt der neue mehr als 14 Tage später, sind sie auch eine
+  Messstelle, und die Tage dazwischen fehlen. Hängt am Ablösen Geld, sagt es `meter.replaced-assumed`. Sonst fehlt der Stand, wenn der letzte
+  weniger als eine Länge des Zeitraums vor dessen Beginn liegt. Ab einer ganzen Länge ist es ein früherer Zähler (nur Hinweis `meter.former`).
+  Die Grenze ist ein einziger Tag: Ist der alte am 30.12. zuletzt abgelesen und läuft neben dem neuen seit höchstens 14 Tagen, gilt er als
+  abgelöst; mit einem Stand vom 31.12. ist er bis zum Ende abgelesen, beide sind Messstellen, und dem neuen fehlt die Zeit davor. Wer erst am Ende
+  des Zeitraums oder danach beginnt, ist keine Messstelle, ebenso wenig einer ohne jede Ablesung (nur Hinweis `meter.unit-not-read`). Haupt-
+  und Bezugszähler fragen dasselbe über `partialIn`, `mainCoverage` und `landlordMisses`.
+  **Boiler in der Wohnung** (#1473, `typeUseIn`): Hat eine Einheit (oder die Wohnung ihres Zimmers) mit Kaltwasserzähler laut
+  Stammdaten keinen Warmwasseranschluss, sitzt ihr Warmwasserzähler hinter dem Kaltwasserzähler und zählt beim Kaltwasser nicht mit,
+  außer an Tagen, für die der Kaltwasserzähler keinen Messwert hat.
 - **Bezugszähler und verteilter Rest** (#98, `server/src/meterRest.ts`, `planMeterRest`): `CostItem.meterRest`
   wählt den Bezugszähler (Voreinstellung der Hauptzähler, sonst jeder Zähler), die Zähler dahinter und den
   Restschlüssel: tragen (wie bisher, #116; mit Zwischenzähler gespeichert als `standard`, Abschlussdurchsicht I2: ganz gemessen nach
-  den Zählern samt der Zähler außerhalb, sonst Vermieter oder Eigenanteil nach `selfRestShare`, kurzer Hauptzähler nach den
+  den Zählern samt der Zähler außerhalb, sonst Vermieter oder Eigenanteil nach `ownRestShare`, kurzer Hauptzähler nach den
   Zählern; nur am Hauptzähler, ohne Empfänger und ohne Teilnehmer, `standardMisplaced` in shared/meterRest.ts: sonst 400 beim
   Speichern, Meldung im Formular und in der Berechnung `meter.rest-unavailable`), im Verhältnis der Zähler, nach Fläche, Personen oder Einheiten,
   wahlweise nur für bestimmte Einheiten. Zwischenzähler haben als Ziel Vermieter, `selfUse` (Eigenanteil, privat),
@@ -188,11 +218,12 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   `meter.sub-incomplete` (Fehler: Position nicht verteilt, der Vermieter trägt sichtbar), `meter.rest-high`
   (Warnung über 20 % des Bezugsverbrauchs bei ganz gemessener Gruppe, Parameter `practice.meter-rest-high`),
   `meter.rest-not-self` (`selfUse` gewählt, Eigenanteil aber nicht erlaubt: absetzbar). Der Eigenanteil über
-  `selfUse` folgt den Regeln von #116 (`selfRestShare`); der Rest des Hauptzählers aus #116 läuft jetzt über
+  `selfUse` folgt den Regeln von #116 (`ownRestShare`); der Rest des Hauptzählers aus #116 läuft jetzt über
   `planMeterRest`, ohne dass sich eine Zahl ändert. **Im Verhältnis der Zähler** nehmen Zähler von Einheiten
   außerhalb der Abrechnung keinen Teil der Differenz mehr auf (nur für neue `meterRest`-Positionen), auch nicht für die Zeit, in
   der eine Einheit oder ein Zimmer nur zeitweise außerhalb ist (#1367): Der gemessene Verbrauch dort ist abgezogen, die Differenz
-  gehört den übrigen (vgl. BGH VIII ZR 69/09). Ohne Angabe und bei `standard` nehmen die Zähler außerhalb weiter teil,
+  gehört den übrigen (vgl. BGH VIII ZR 69/09). Der Zähler einer nach Personen geteilten Wohnung, in der niemand Personen trägt, nimmt
+  seinen Teil dagegen auf, und der Vermieter trägt ihn (#1475). Ohne Angabe und bei `standard` nehmen die Zähler außerhalb weiter teil,
   samt dem Teil ausgenommener Zimmer am Zähler ihrer Wohnung; ohne Zwischenzähler rechnen beide auf den Cent gleich (#1371).
   **Auslegung**: Der Rest folgt den Mengen der beteiligten Zähler im ganzen Zeitraum, jeder m³ bekommt denselben Aufschlag. Er wird nicht
   erst auf Tage gelegt und dort nur den gerade Beteiligten gegeben: Das wäre nicht mehr „nach den Zählern“, und wann der Rest entstand, misst niemand.
@@ -232,7 +263,9 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   VIII ZR 180/12), Hinweis `basis.vacancy-persons` und Lexikon sagen das. `item.no-basis` hängt an
   den Personentagen der Bewohner (`occupantPersonDays`). **Wohnung ist, was Fläche hat oder bewohnt
   ist** (`isDwelling`, wie bei § 2 HeizkostenV): eine leere Garage ohne Fläche ist kein Leerstand
-  (eine ganz leere meldet `basis.vacancy-no-area`).
+  (eine ganz leere meldet `basis.vacancy-no-area`). **Bewohnt** ist sie, wenn an einem Tag des Zeitraums ein
+  Mietverhältnis mit Personen dort ist, auch in der Zeit außerhalb der Abrechnung (#1428), oder in der Zeit der Eigennutzung die
+  eigene Personenzahl eingetragen ist. Mit und ohne Nutzungswechsel dieselbe Regel (`residenceRules`).
 - **Tage, an denen niemand Personen trägt** (#1421): Der Personenschlüssel teilt nach Personentagen über den ganzen
   Zeitraum, ohne Abschnitte. Trägt an einem Tag keine Einheit der Basis der Position Personen, bleibt der Teil des Betrags
   für diesen Tag (nach Tagen, auch bei Heizkosten mit freiem Schlüssel) beim Vermieter unter `vacancy`, mit Warnung
@@ -242,11 +275,26 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Personen eine selbstgenutzte Einheit ohne Personenzahl in der Basis, ist der Teil `selfUse` statt `vacancy` (in der Anlage V
   privat); trägt an dem Tag sonst jemand Personen, tragen die Mieter ihren Anteil wie bisher mit (`basis.self-no-persons`).
   Das gilt je Tag auch, wenn im ganzen Zeitraum niemand Personen trägt und die Position deshalb nichts verteilt.
+- **Eigene Wohnung ohne Personenzahl** (#1424): Wie viel nach Personen auf den eigenen Haushalt entfiele, weiß dann niemand, und
+  für die Tage ihrer Eigennutzung soll die fehlende Angabe nicht zu einem Abzug in der Anlage V führen. An diesen Tagen ist deshalb alles, was
+  nach Personen als Leerstand beim Vermieter bliebe, `selfUse`. Findet die Position keine Verteilbasis (Mieter mit 0 Personen),
+  bleibt es in der Abrechnung bei `noBasis`; den privaten Teil (Betrag mal Tage der Eigennutzung) trägt die Zeile des
+  Vermieters als `selfWithoutBasisCents`, gelesen nur von der Anlage V. Umgebucht wird nach dem Runden und nur zwischen den Zeilen
+  des Vermieters, kein Mieterbetrag ändert sich. Verworfen: nach Fläche oder mit einer angenommenen Person teilen, beides weist
+  ab zwei eigenen Personen zu viel als abziehbar aus. Eine eingetragene 0 ist eine Angabe; Gewerbe und Garagen ohne Fläche haben
+  keinen Haushalt. Mit Einheiten außerhalb der Abrechnung teilt die Anlage V weiter nach der Fläche des Gebäudes.
+  Dieselbe Regel gilt innerhalb einer Wohnung, deren Zähler nach Personen auf die Zimmer geteilt wird (#1450, `moveOwnRooms`):
+  Fehlt beim selbst genutzten Zimmer die Personenzahl, ist der Leerstand der übrigen Zimmer an diesen Tagen Eigenanteil. Hat kein
+  Zimmer Personen (`noBasis`), ist es der Teil dieser Tage an der Menge der Wohnung. `keyUsageOf` zählt für die Besitzzeit gleich.
+  **Nur für diese Tage**: Ist die Wohnung einen Teil des Zeitraums nicht selbst genutzt, bleibt der Leerstand der übrigen Zeit abziehbar,
+  und der private Teil kann unter dem liegen, der sich mit eingetragener Personenzahl ergäbe (365 €, eigen bis 30.06., danach leer, die
+  zweite Wohnung leer: ohne Angabe 120,34 €, mit 2 Personen 145,04 €). Deshalb nennt der Hinweis Zeit, Betrag und Angabe, einmal je Wohnung (#1472).
   **Die Tage stehen an einer Stelle**, `personDaySpans` in
   [kernel/context.ts](../../server/src/kernel/context.ts), für `keyRaws`, den Mehrbetrag einer Überschneidung und die
-  Besitzzeit (`keyUsageOf`). Trägt an jedem Tag jemand Personen, ist der Faktor genau 1 und kein Cent ändert sich. Der
-  Vorwegabzug mit Wechsel der Seite im Zeitraum (`dayKeyRaws`) rechnet bei allen drei Schlüsseln anders und ist davon
-  nicht erfasst.
+  Besitzzeit (`keyUsageOf`). Trägt an jedem Tag jemand Personen, ist der Faktor genau 1 und kein Cent ändert sich. Beim
+  Vorwegabzug mit Umbau im Zeitraum (`dayKeyRaws`) gilt dasselbe je Seite (#1422, #1447); nur wo es an dem Tag wegen des
+  Umbaus keine Einheit dieser Seite gibt, tragen ihn die übrigen Tage der Seite. Das gilt für Fläche, Einheiten, Personen und
+  Geräte, siehe Entwurf zum Vorwegabzug, 3.1.
 - **Überschneidende Mietverhältnisse einer Wohnung** (#204): Die Regel (ein gemeinsamer Tag) steht
   einmal in [shared/tenancyOverlap.ts](../../shared/tenancyOverlap.ts). Gerechnet wird wie erfasst,
   mit `tenancy.overlap` (`error`) und beziffertem Mehrbetrag (`overlapExtra`): je Position, was die
@@ -363,16 +411,21 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   (`installedOn`, oder er ist Nachfolger) oder wenn in der Wohnung vorher niemand wohnte (erstes Mietverhältnis im
   Zeitraum, keine Eigennutzung, kein Nutzungswechsel; wie `neededDays`: neu angelegter Bestand mit Anfangsstand beim
   Einzug). Sie endet früher nur, wenn ein Nachfolger anschließt. Eine späte erste Ablesung allein verschiebt nichts.
-  **Nachfolger** ist nach der Regel von `inUseAt` (monthlyInfo.ts) ein Zähler am selben Platz (dieselbe Wohnung; ohne
-  Wohnung dieselbe Sparte, derselbe `scope`, dieselbe Anlage, also Hauptzähler durch Hauptzähler), dessen Ablesungen
-  alle nicht vor der letzten des alten liegen, und der anschließt (erste Ablesung höchstens `READING_EDGE_DAYS`, 14
-  Tage, danach): Ein Monate später eingebauter zweiter Heizkostenverteiler verdeckt keinen fehlenden Endstand.
+  **Nachfolger** ist, wer nach `meterPlaces` ablöst (#1496, dieselbe Regel wie in der Abrechnung), am selben Platz (dieselbe Wohnung; ohne
+  Wohnung dieselbe Sparte, derselbe `scope`, dieselbe Anlage, also Hauptzähler durch Hauptzähler). Liegen im Zeitraum Tage zwischen
+  der letzten Ablesung des alten und der ersten des neuen, fehlen sie beim alten: Ein Monate später eingebauter zweiter
+  Heizkostenverteiler verdeckt keinen fehlenden Endstand. Nur für einen, der erst am Ende des Zeitraums oder danach beginnt (dort keine
+  Messstelle), gilt hier weiter: höchstens `READING_EDGE_DAYS`, 14 Tage, nach der letzten des alten.
+  **Tausch mit Abstand** (#1496, `lateSwaps`): Endete der alte vor dem Zeitraum und begann der neue mehr als 14 Tage danach, kann der alte auch
+  vergessen sein. Gerechnet wird wie beim Tausch, gesagt wird es: `meter.replaced-late` (Warnung) in Übersicht, eigener gelber Cockpit-Zeile
+  und, wo der Betrag daran hängt, in der Abrechnung, solange der neue erst im vorigen Zeitraum oder später begann. Misst der neue schon den
+  ganzen vorigen Zeitraum, steht nur noch der Hinweis `meter.replaced-assumed` in der Übersicht, sonst käme die Frage jedes Jahr wieder.
   **Spielraum am Rand** (`readingSlackDays`): Einem Wohnungszähler dürfen am Anfang und Ende zusammen höchstens 14
   Tage und höchstens 4 % der Tage des Zeitraums fehlen (Rumpf von vier Monaten: 4 Tage). Die Abrechnung rechnet solche
   Tage ohne Hinweis nicht mit (hochgerechnet wird nichts); das Cockpit bleibt grün und nennt sie als Zusatz
   (`periodSlack`, `slackDetail`). Der Zähler ohne Wohnung hat an keinem Ende Spielraum: Das Cockpit ist nie grün, wo
-  die Abrechnung `meter.main-partial` meldet. Die Zahlen stehen als Konstanten in calc.ts, nicht im Register: An ihnen
-  hängt kein Betrag und kein Hinweis der Abrechnung. Die rote Zeile nennt die fehlenden Tage (`incompleteDetail` in
+  die Abrechnung `meter.main-partial` meldet. Die Zahlen stehen als Konstanten in kernel/readings.ts, nicht im Register: Es sind
+  Schwellen und keine Rechtsregel. In der Abrechnung begrenzen sie nur, wie viele Tage dem Hauptzähler fehlen dürfen (#1483). Die rote Zeile nennt die fehlenden Tage (`incompleteDetail` in
   client/src/meterCheck.ts) und bei `longUnread` (letzte Ablesung weiter als der Spielraum vor dem Zeitraum) den Tag
   und den Weg für einen getauschten Zähler. **Zum Löschen rät sie nie**: Mit dem Zähler gingen seine Ablesungen, und
   eine offene Abrechnung früherer Jahre rechnete die Wohnung ohne Zähler. **Einbaudatum bei jedem Zähler**: Das

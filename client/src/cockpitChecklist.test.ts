@@ -15,7 +15,7 @@ const shop: Tenancy = {
   prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [step],
 }
 
-function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }, sent?: { closed: Settlement['closed']; names: string[]; steps?: ChecklistInput['steps']; commercial?: string; claims?: ChecklistInput['claims']; today?: string }, upcoming: ChecklistInput['upcoming'] = null) {
+function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }, sent?: { closed: Settlement['closed']; names: string[]; steps?: ChecklistInput['steps']; commercial?: string; claims?: ChecklistInput['claims']; today?: string }, upcoming: ChecklistInput['upcoming'] = null, over: Partial<ChecklistInput> = {}) {
   const view = periodView(costs ? { startMonth: 1, changes: costs.changes } : rulesOf(property), { anchor: null, calendarYear: costs?.year ?? null }, TODAY)
   const statement: Statement = {
     tenancyId: 't1', unitId: 'u1', tenantName: shop.tenantName, unitName: 'Laden', persons: 1, days: 365, personDays: 365,
@@ -30,7 +30,7 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
     units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: costs?.plants ?? [], uploadFiles: null, bookedFiles: new Map(),
-    steps: sent?.steps ?? null, claims: sent?.claims ?? null, upcoming, today: sent?.today ?? TODAY,
+    steps: sent?.steps ?? null, claims: sent?.claims ?? null, upcoming, today: sent?.today ?? TODAY, ...over,
   })
 }
 
@@ -189,4 +189,19 @@ test('#699: „Zahlungen aus der Abrechnung“ nennt nur Mieter, denen sie verse
   const row = checklist([], [shop], true, undefined, { closed, names: ['Adler', 'Berger'], claims }).find((c) => c.title === 'Zahlungen aus der Abrechnung') ?? assert.fail('Zeile fehlt')
   expect(row.detail).toContain('Adler')
   expect(row.detail).not.toContain('Berger')
+})
+
+test('Ausgetauscht oder vergessen (#1496): eine gelbe Zeile mit dem Weg zum Zähler, die Zählerstände bleiben grün, und die Berechnung sagt es nicht noch einmal', () => {
+  const late: Notice = { code: 'meter.replaced-late', level: 'warning', title: 'Ausgetauscht oder vergessen?', text: 'x', subject: { kind: 'meter', id: 'k1' } }
+  const item = { id: 'w', propertyId: 'haus', category: 'Wasser', description: 'Wasser', amountCents: 10000, key: 'meter', meterType: 'kaltwasser' } as unknown as CostItem
+  const meters = [{ id: 'k1', propertyId: 'haus', unitId: 'u1', type: 'kaltwasser', name: 'Küche' }] as unknown as ChecklistInput['meters']
+  const of = (closed: boolean, more: CostItem[]) => checklist([late], [shop], closed, undefined, undefined, undefined, { costItems: more, meters, consumption: [{ meterId: 'k1', consumption: 1, readingCount: 2, periodCovered: true, warnings: ['x'], notices: [late] }] })
+  const view = periodView(rulesOf(property), { anchor: null, calendarYear: null }, TODAY)
+  const list = of(false, [{ ...item, period: view.period.key } as CostItem])
+  const row = list.find((c) => c.title === 'Ausgetauschter Zähler') ?? assert.fail('Zeile fehlt')
+  expect([row.level, row.tab, row.focus]).toEqual(['gelb', 'zaehler', { kind: 'meter', id: 'k1' }])
+  expect(list.find((c) => c.title === 'Zählerstände')?.level).toBe('gruen')
+  expect(list.find((c) => c.title === 'Hinweise der Berechnung')).toBeUndefined()
+  // Ohne Umlage nach Zähler fragt niemand.
+  expect(of(false, []).some((c) => c.title === 'Ausgetauschter Zähler')).toBe(false)
 })

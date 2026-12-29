@@ -353,8 +353,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     Mieter der übrigen Zeit alles (im Beispiel: Mieter bis 30.06., ab 01.07. ziehen Sie selbst ein, bisher 365,00 € beim Mieter,
     jetzt 181,00 €). Die 184,00 € sind jetzt Ihr Eigenanteil und in der Anlage V nicht abziehbar.
   Dasselbe gilt für Heizkosten mit dem Personenschlüssel, für den Rest eines Zählers, den Sie nach Personen verteilen, und für
-  den Vorwegabzug für Gewerbe mit Personenschlüssel (dort noch nicht, wenn eine Einheit im Zeitraum zwischen Wohnen und
-  Gewerbe wechselt). Wohnt an jedem Tag in einer beteiligten
+  den Vorwegabzug für Gewerbe mit Personenschlüssel. Wohnt an jedem Tag in einer beteiligten
   Wohnung jemand mit eingetragener Personenzahl, ändert sich nichts; eine leere Wohnung zählt dabei mit einer Person.
   **Für die Anlage V:** Gilt eine Kostenposition nach Personen im ganzen Zeitraum nur für Ihre selbst genutzte Wohnung und fehlt
   dort die Personenzahl, stand der Betrag bisher als Leerstand in Ihrem Vermieteranteil und war abziehbar. Er ist jetzt Ihr
@@ -365,6 +364,179 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   des Mieters auch die Kürzung der Werbungskosten in der Anlage V des Jahres, auch ohne Kauf oder Verkauf; im Jahr eines Kaufs
   oder Verkaufs zählen die Tage ohne Personen jetzt mit ihrer eigenen Zeit. Betroffen ist auch Version 0.29.0
   ([#1421](https://github.com/speedone/mietfuchs/issues/1421)).
+- **Personenschlüssel: Der Leerstand einer Einheit ohne eingetragene Fläche fehlte, wenn ihr Mieter nur in der Zeit außerhalb der
+  Abrechnung dort wohnte.** Eine Einheit ohne Fläche gilt als Wohnung, wenn dort im Zeitraum jemand wohnt. Wechselte ihre Nutzung
+  im Jahr, zählten dafür nur Mieter in der vermieteten Zeit; die leere Einheit galt dann als Garage, und die übrigen Mieter trugen
+  ihren Leerstand mit. Beispiel: Müll 1.200 €, Mieter A mit 2 Personen das ganze Jahr, daneben eine Einheit ohne Fläche, bis
+  30.06. „ausgenommen“ und bewohnt, ab 01.07. zu vermieten und leer: bisher trug A 1.200,00 €, jetzt 958,42 €, und 241,58 €
+  bleiben als Leerstand bei Ihnen. Betroffen sind Sie nur, wenn bei einer Einheit die Fläche fehlt, ihre Nutzung im Zeitraum
+  wechselte und dort in der ausgenommenen Zeit jemand mit mindestens einer Person wohnte. Dasselbe gilt, wenn Sie den Zähler einer
+  Wohnung nach Personen auf ihre Zimmer teilen. Die Einheit zählt jetzt auch bei der Frage mit, ob das Haus höchstens zwei
+  Wohnungen hat. Das kann bei Heizkosten etwas ändern: Verteilen Sie sie nur nach Fläche, erscheint der Hinweis, dass die Mieter
+  um 15 % kürzen dürfen (§ 2, § 12 HeizkostenV). Und für eine nach § 43 GModG eingebaute neue Gas- oder Ölheizung entfällt ab 2028
+  die Ausnahme für das selbst bewohnte Zweifamilienhaus (§ 5d CO2KostAufG): Im Beispiel mit 9.000 € Heizkosten, 773,79 €
+  CO₂-Kosten und 300 € Netzentgelten für 05/2027 bis 04/2028 zahlt der Mieter mit der halben Fläche 4.248,62 € statt 4.267,86 €.
+  Ohne eingetragene Netzentgelte zahlt er mehr, 4.288,37 €. Was zu tun ist: Tragen Sie bei Wohnungen die Fläche ein und sehen Sie
+  offene Abrechnungen mit diesem Fall neu an. Mit eingetragener Fläche ändert sich nichts, abgeschlossene Abrechnungen bleiben,
+  wie sie sind. Betroffen ist auch Version 0.29.0 ([#1428](https://github.com/speedone/mietfuchs/issues/1428)).
+- **Anlage V: Der Rest des Hauptzählers galt nicht als Ihr Eigenverbrauch, wenn eine andere Wohnung früher selbst genutzt war.**
+  Haben Sie eine Wohnung als „selbstgenutzt“ angelegt und in einem früheren Jahr auf „vermietet“ umgestellt, verlangte Mietfuchs
+  von ihrem Zähler weiter alle Tage des Jahres, auch wenn der Mieter erst im Lauf des Jahres einzog. Beispiel: Wasser 2.000 €,
+  Hauptzähler 200 m³, Mieter A 100 m³, Mieter T ab 01.07. mit 30 m³, dazu Ihre eigene Wohnung ohne Zähler. Die übrigen 700,00 €
+  standen bisher als abziehbarer Rest beim Vermieter, mit dem falschen Hinweis, der Zähler decke nur 184 von 365 Tagen ab; jetzt
+  sind sie Ihr Eigenanteil und in der Anlage V nicht abziehbar. Umgekehrt fehlte neben einer vermieteten Wohnung ohne Zähler der
+  Hinweis bei einer Wohnung, die Sie seit einem früheren Jahr selbst nutzen und deren Zähler nur einen Teil des Jahres abgelesen
+  ist: Er erscheint jetzt. Die Anteile der Mieter ändern sich nicht, höchstens um einen Cent durch das Runden. Was zu tun ist:
+  Haben Sie die Nutzung einer Wohnung in einem früheren Jahr umgestellt und einen Hauptzähler, sehen Sie die Anlage V der noch
+  offenen Jahre neu an. Betroffen ist auch Version 0.29.0 ([#1429](https://github.com/speedone/mietfuchs/issues/1429)).
+- **Anlage V: Der Rest des Hauptzählers galt als abziehbar, obwohl nur Verbrauch Ihrer eigenen Wohnungen darin steckte.** Das
+  betraf Häuser mit Hauptzähler und zwei selbst genutzten Wohnungen, eine ohne Zähler und eine mit Zähler, der nicht das ganze
+  Jahr abgelesen ist. Beispiel: Wasser 1.000,00 €, Hauptzähler 300 m³, Mieter 60 m³, Ihre zweite Wohnung 40 m³, abgelesen nur bis
+  30.06. Bisher standen 666,67 € als abziehbarer Rest da, jetzt sind mit den gemessenen 133,33 € zusammen 800,00 € Ihr Eigenanteil
+  und privat. Fehlt auch im Zähler eines Mieters eine Ablesung, wird der Rest geschätzt geteilt (nächster Punkt). Die Anteile der
+  Mieter ändern sich nicht, höchstens um einen Cent durch das Runden. Was zu tun ist: Sehen Sie die Anlage V der noch offenen
+  Jahre neu an, wenn Ihr Haus so aussieht. Betroffen ist auch Version 0.29.0
+  ([#1448](https://github.com/speedone/mietfuchs/issues/1448)).
+- **Anlage V: Eine einzige fehlende Ablesung machte den ganzen Rest des Hauptzählers abziehbar.** Fehlen Messwerte sowohl Ihrer
+  eigenen als auch einer vermieteten Wohnung, teilt Mietfuchs den Rest jetzt für die Anlage V nach Fläche und Tagen ohne Messwert.
+  Beispiel: Wasser 1.000,00 €, Hauptzähler 300 m³, Mieter 60 m³, Ihre gleich große Wohnung ohne Zähler; beim Mieter fehlt nur der
+  1. Januar. Bisher galten die 800,00 € Rest als abziehbar, jetzt sind 797,81 € privat und 2,19 € abziehbar. Hat eine vermietete
+  Wohnung gar keinen Zähler, ist es bei gleicher Fläche je die Hälfte. Haben Sie eine Wohnung bis zum Einzug eines Mieters selbst
+  genutzt und fehlt eine Ablesung nur in Ihrer Zeit, oder stand sie danach leer, ist der Rest ganz privat. Es ist eine Schätzung:
+  Der Hinweis nennt beide Beträge und die Zeit, für die ein Messwert fehlt; genau wird es mit der nachgetragenen Ablesung oder
+  einem Zwischenzähler. Die Anteile der Mieter ändern sich nicht, höchstens um einen Cent durch das Runden. Was zu tun ist: Sehen
+  Sie die Anlage V der noch offenen Jahre neu an, wenn Sie nach Verbrauch umlegen und einen Hauptzähler haben. Betroffen ist auch
+  Version 0.29.0 ([#1469](https://github.com/speedone/mietfuchs/issues/1469)).
+- **Hauptzähler: Eine Lücke im Zähler eines Mieters wurde nicht gemeldet, wenn sein Zähler dafür im Leerstand abgelesen war.**
+  Mietfuchs zählte nur die Tage. Beispiel: Der Mieter wohnt bis 30.06., der Zähler ist vom 31.03. bis 31.12. abgelesen. Für Januar
+  bis März fehlt ein Messwert, der Hinweis erscheint jetzt, und der Verbrauch dieser Zeit gilt in der Anlage V nicht mehr als Ihr
+  eigener. Die Anteile der Mieter ändern sich nicht, höchstens um einen Cent durch das Runden. Betroffen ist auch Version 0.29.0
+  ([#1470](https://github.com/speedone/mietfuchs/issues/1470)).
+- **Hauptzähler: Fehlte im Zähler Ihrer eigenen Wohnung eine Ablesung, zahlten die Mieter Ihren Verbrauch mit.** Beispiel:
+  Wasser 1.000,00 €, Hauptzähler 300 m³, Mieter 60 m³, Ihre Wohnung 40 m³, abgelesen nur bis 30.06. Bisher zahlte der Mieter
+  600,00 €, jetzt 200,00 €, und 800,00 € sind Ihr Eigenanteil und in der Anlage V privat. Dasselbe gilt für eine Wohnung
+  außerhalb der Abrechnung. Ein Hinweis nennt Wohnung, Zähler und die Zeit ohne Messwert; tragen Sie die Ablesung nach, wird
+  wieder nach den Wohnungszählern verteilt. Hat die Wohnung mehrere Zähler, etwa in Küche und Bad, gilt für jeden:
+  Liegt seine letzte Ablesung im Zeitraum davor, fehlt der neue Stand. Als ausgetauscht gilt er, wenn danach oder
+  höchstens 14 Tage davor ein neuer Zähler derselben Art beginnt; jeder neue ersetzt nur einen, und keinen, der bis zum Ende des
+  Zeitraums abgelesen ist. Ein Hinweis sagt es, wenn davon ein Betrag abhängt. Ist er schon einen ganzen Zeitraum nicht mehr abgelesen oder hat er noch gar keine Ablesung, zählt er
+  nicht mit, und ein Hinweis nennt ihn. Beides gilt auch für Hauptzähler, soweit davon ein Betrag abhängt. Beginnt er erst am Ende des Zeitraums oder später, fehlt nichts.
+  Betroffen sind Sie nur, wenn alle bewohnten Wohnungen einen Zähler haben, der Hauptzähler mehr zeigt als sie zusammen und bei
+  der Position keine andere Verteilung des Rests gewählt ist. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu
+  an. Abgeschlossene bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie den Mietern zu viel
+  berechnet haben. Betroffen ist auch Version 0.29.0 ([#1471](https://github.com/speedone/mietfuchs/issues/1471)).
+- **Hauptzähler: Die Lücke Ihrer eigenen Wohnung zahlten die Mieter auch mit, wenn dem Hauptzähler selbst ein Tag fehlte oder
+  die Kostenposition nur für einen Teil der Wohnungen gilt.** Im Beispiel oben, mit dem Hauptzähler nur bis 30.12. abgelesen,
+  zahlte der Mieter 600,00 €, jetzt 199,45 €. Fehlen dem Hauptzähler am Anfang und Ende zusammen höchstens 14 Tage (in kurzen
+  Zeiträumen höchstens 4 % der Tage) und hat er mindestens drei Viertel der Zeit ohne Messwert mitgemessen, rechnet Mietfuchs den
+  Verbrauch ohne Messwert auf den ganzen Zeitraum hoch und sagt es in einem Hinweis. Das gilt auch, wenn Sie für den Verbrauch ohne
+  eigenen Zähler einen Schlüssel oder Empfänger gewählt haben; „im Verhältnis der Zähler“ bleibt wie gewählt. Ein Hauptzähler, der im
+  Jahr getauscht und als neuer Zähler angelegt wurde, zählt mit dem alten zusammen. Gilt die
+  Position nur für ausgewählte Wohnungen, zählt der Hauptzähler nach Abzug der übrigen, wenn diese vollständig gemessen sind.
+  Das gilt auch, wenn einer Wohnung der Zähler ganz fehlt. Lässt sich die Lücke nicht bestimmen, etwa ohne Hauptzähler, bleibt
+  es beim Betrag nach den Wohnungszählern, die Mieter zahlen sie also weiter mit; ein neuer Hinweis nennt Wohnung, Zähler und
+  Zeitraum. Was zu tun ist: Tragen Sie die fehlenden Stände nach, notfalls geschätzt und so gekennzeichnet, und sehen Sie
+  offene Abrechnungen mit dieser Lage neu an; bei verschickten prüfen Sie, ob Sie den Mietern zu viel berechnet haben.
+  Betroffen ist auch Version 0.29.0 ([#1483](https://github.com/speedone/mietfuchs/issues/1483)).
+- **Hauptzähler: Dasselbe galt für eine fehlende Ablesung am Warmwasserzähler Ihrer eigenen Wohnung, und kein Hinweis nannte sie.**
+  Beispiel: Wasser 1.000,00 €, Hauptzähler 300 m³, Mieter 60 m³, Ihre Wohnung 40 m³ kalt und 20 m³ warm, das Warmwasser abgelesen
+  nur bis 30.06. Bisher zahlte der Mieter 500,00 €, jetzt 200,00 €. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage
+  neu an; bei verschickten prüfen Sie, ob Sie den Mietern zu viel berechnet haben. Betroffen ist auch Version 0.29.0
+  ([#1474](https://github.com/speedone/mietfuchs/issues/1474)).
+- **Wasser nach Verbrauch: Warmwasser aus einem Boiler in der Wohnung zählte doppelt.** Es läuft erst durch den
+  Kaltwasserzähler und dann durch den Warmwasserzähler dahinter. Beispiel: Wasser 2.000,00 €, zwei Wohnungen mit je 100 m³ am
+  Kaltwasserzähler, eine davon mit 30 m³ hinter dem Boiler. Bisher 1.130,43 € und 869,57 €, richtig sind je 1.000,00 €. Was zu
+  tun ist: Entfernen Sie bei Wohnungen mit Boiler oder Durchlauferhitzer unter „Weitere Angaben - Anschlüsse“ das Häkchen
+  „Warmwasser“; dann zählt deren Warmwasserzähler beim Kaltwasser nicht mehr mit. Ohne Warmwasserzähler hinter dem Boiler
+  ändert sich nichts. Für Tage, an denen der Kaltwasserzähler nicht abgelesen ist, zählt weiter der Warmwasserzähler. Zahlt ein
+  anderer Mieter jetzt mehr, können Sie das bei einer schon verschickten Abrechnung in der Regel nicht mehr nachfordern, wenn
+  seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Betroffen ist auch Version 0.29.0
+  ([#1473](https://github.com/speedone/mietfuchs/issues/1473)).
+- **Allgemeinverbrauch im Verhältnis der Zähler: Den Teil einer Wohnung mit Zimmern, in der für niemanden eine Person
+  eingetragen ist, zahlten die übrigen Mieter mit.** Betroffen ist nur, wer den Verbrauch dieser Wohnung nach Personen auf ihre
+  Zimmer teilt, und nur, wenn dort kein Zimmer leer steht (ein leeres zählt als eine Person). Beispiel: Wasser 1.200,00 €,
+  Hauptzähler 12 m³, Wohnung A 8 m³, die Wohnung mit Zimmern 2 m³. Bisher zahlte A 1.000,00 €, jetzt 960,00 €; die übrigen
+  240,00 € tragen Sie. Was zu tun ist: Tragen Sie die Personen in den Zimmern ein, und sehen Sie Abrechnungen mit dieser Lage
+  neu an; bei verschickten prüfen Sie, ob Sie den Mietern zu viel berechnet haben. Betroffen ist auch Version 0.29.0
+  ([#1475](https://github.com/speedone/mietfuchs/issues/1475)).
+- **Allgemeinverbrauch im Verhältnis der Zähler: Überschnitten sich in einem Zimmer zwei Mietverhältnisse, zahlten die übrigen Mieter
+  zu wenig.** Betroffen ist nur eine Wohnung mit Zimmern und gemeinsamem Zähler, wenn das Zimmer zeitweise außerhalb der Abrechnung
+  liegt. Beispiel: Wasser 1.000,00 €, zwei Mietverhältnisse zugleich in einem Zimmer, das ab 01.03. außerhalb liegt. Der Mieter der
+  Wohnung daneben zahlte 380,39 €, richtig sind 400,73 €, gleich wie viele Mietverhältnisse dort eingetragen sind; bei einer
+  Gutschrift bekam er zu wenig. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an und prüfen Sie, ob das ältere
+  Mietverhältnis ein Auszugsdatum braucht. Bei verschickten können Sie einen höheren Anteil in der Regel nicht mehr nachfordern, wenn
+  seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Betroffen ist auch Version 0.29.0
+  ([#1495](https://github.com/speedone/mietfuchs/issues/1495)).
+- **Seite „Zähler“ und Cockpit: Nach einem Zählertausch stand beim alten Zähler eine Lücke, die es nicht gibt.** Das geschah, wenn der
+  neue Zähler schon vor der letzten Ablesung des alten eingetragen war oder der alte vor dem Zeitraum endete und der neue mehr als
+  14 Tage danach begann. Jetzt gilt dieselbe Regel wie in der Abrechnung. Liegen im Zeitraum Tage ohne Ablesung zwischen beiden, nennt
+  die Seite nur diese Tage; beim Hauptzähler auch wenige, denn dort fehlen sie der Abrechnung. Beginnt der neue mehr als 14 Tage nach dem
+  letzten Stand des alten, fragt ein gelber Hinweis auf der Seite „Zähler“, im Cockpit und, wenn der Betrag daran hängt, in der Abrechnung,
+  ob der alte Zähler vielleicht nur vergessen wurde. Misst der neue schon seit mehr als einem Abrechnungszeitraum, steht der Hinweis nur
+  noch auf der Seite „Zähler“. An Beträgen ändert sich nichts. Betroffen ist auch Version 0.29.0 ([#1496](https://github.com/speedone/mietfuchs/issues/1496)).
+- **Vorwegabzug für Gewerbe: Mieter trugen Tage mit, an denen keine Einheit zur Abrechnung gehörte, wenn im selben Zeitraum
+  eine Einheit zwischen Wohnen und Gewerbe wechselte.** Betroffen sind Kostenpositionen mit Vorwegabzug nach Fläche, Einheiten
+  oder Personen, wenn beides zusammenkommt: ein solcher Wechsel und eine Einheit, die einen Teil des Zeitraums außerhalb der
+  Abrechnung liegt. Beispiel: 365,00 € mit 40 % Vorwegabzug, eine Wohnung und ein Laden gleicher Größe, beide ab 01.07.
+  außerhalb der Abrechnung, der Laden bis 31.01. noch Wohnung. Bisher zahlten beide Mieter zusammen 365,00 € (186,98 € und
+  178,02 €), jetzt 92,72 € und 88,28 €; die 184,00 € für die Zeit ab 01.07. tragen Sie. Liegt nur ein Teil der Läden oder der
+  Wohnungen außerhalb, verschieben sich Beträge zwischen den Mietern, auch nach oben: Von 600,00 € Vorwegabzug für zwei gleich
+  große Läden, einer davon erst ab 01.07. in der Abrechnung und am 31.12. Wohnung, zahlt der Mieter des bleibenden Ladens jetzt
+  449,38 € statt 399,64 € und der andere 152,26 € statt 202,00 €. Eine Wohnung mit Zimmern zählt beim Schlüssel nach Einheiten
+  an jedem Tag als eine Einheit, auch wenn eines ihrer Zimmer nie zur Abrechnung gehört. Ohne Zeit außerhalb der Abrechnung und
+  ohne Wechsel zwischen Wohnen und Gewerbe ändert sich nichts. Außerdem fragt die Abrechnung bei einem Laden nicht mehr nach
+  der Personenzahl, wenn er bei der Position nur am Vorwegabzug teilnimmt, und nennt ihn dort nicht mehr als Leerstand nach
+  Personen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an. Abgeschlossene bleiben, wie sie sind; haben
+  Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu wenig berechnet haben. Zahlt ein Mieter
+  jetzt mehr, können Sie das bei einer schon verschickten Abrechnung in der Regel nicht mehr nachfordern, wenn seit dem Ende
+  des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Betroffen ist auch Version 0.29.0
+  ([#1422](https://github.com/speedone/mietfuchs/issues/1422)).
+- **Vorwegabzug für Gewerbe: Mieter zahlten Tage mit, an denen auf ihrer Seite niemand etwas trug, wenn im selben Zeitraum eine
+  Einheit zwischen Wohnen und Gewerbe wechselte.** Beispiel: Müll 365,00 € mit 40 % Vorwegabzug, der Rest nach Personen; im Haus
+  ein vermieteter Laden und Ihre eigene Wohnung, bei der die „Personen im eigenen Haushalt“ fehlen. Mit dem Laden das ganze Jahr
+  als Gewerbe zahlte sein Mieter 146,00 €, mit dem Laden ab 31.12. als Wohnung bisher 365,00 €. Jetzt sind es 146,60 €, und 218,40
+  € sind Ihr Eigenanteil. Betroffen sind Kostenpositionen mit Vorwegabzug und einem solchen Wechsel im Zeitraum, wenn an einzelnen
+  Tagen auf einer Seite nur Einheiten ohne eingetragene Personen (Schlüssel nach Personen), ohne Fläche (nach Fläche) oder ohne
+  Geräte (nach Anzahl der Geräte) stehen. Beim Schlüssel nach Anzahl der Geräte blieb außerdem die Zeit nicht bei Ihnen, in der
+  eine Einheit außerhalb der Abrechnung lag. Umgekehrt verteilte eine solche Position nach Personen bisher gar nichts, wenn in den
+  Wohnungen kein Mieter wohnte; jetzt trägt der Mieter des Ladens seinen Vorwegabzug, im Beispiel 146,00 € statt 0,00 €. Auch nach
+  Anzahl der Geräte kann ein Mieter mehr zahlen (Beispiel im nächsten Punkt). Die Abrechnung nennt Zeitraum und Betrag. Was zu tun
+  ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an und tragen Sie fehlende Personenzahlen, Flächen und Geräte ein.
+  Abgeschlossene bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu
+  wenig berechnet haben. Zahlt ein Mieter jetzt mehr, wie hier der Mieter des Ladens, können Sie das bei einer schon verschickten
+  Abrechnung in der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556
+  Abs. 3 BGB). Betroffen ist auch Version 0.29.0 ([#1447](https://github.com/speedone/mietfuchs/issues/1447)).
+- **Vorwegabzug für Gewerbe nach Anzahl der Geräte: Ein einziger Tag als Wohnung verschob große Beträge.** Betroffen sind
+  Kostenpositionen mit Vorwegabzug nach Geräten, wenn im Zeitraum eine Einheit in die Abrechnung kommt oder sie verlässt und eine
+  Einheit zwischen Wohnen und Gewerbe wechselt. Beispiel: Wartung 365,00 € mit 40 % Vorwegabzug, eine Wohnung mit einem
+  Rauchwarnmelder bis 30.06., ein Laden mit einem Rauchwarnmelder, der ab 01.07. zur Abrechnung gehört und am 31.12. zur Wohnung
+  wird. In Version 0.29.0 zahlte der Mieter der Wohnung 108,60 € und der des Ladens 256,40 €, jetzt 217,80 € und 74,80 €, und
+  72,40 € für die Zeit vor dem 01.07. bleiben bei Ihnen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an.
+  Abgeschlossene bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu
+  wenig berechnet haben. Was ein Mieter jetzt mehr zahlt, können Sie dort in der Regel nicht mehr nachfordern, wenn seit dem Ende
+  des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB)
+  ([#1468](https://github.com/speedone/mietfuchs/issues/1468)).
+- **Anlage V: Fehlt bei Ihrer selbst genutzten Wohnung die Personenzahl, war bei Kosten nach Personen zu viel abziehbar.**
+  Betroffen ist, wer im Haus selbst wohnt, dort keine „Personen im eigenen Haushalt“ eingetragen hat und nach Personen umlegt,
+  während eine andere Wohnung leer steht oder für alle Mieter 0 Personen eingetragen sind. Beispiel: Müll 365,00 €, die zweite
+  Wohnung steht das ganze Jahr leer. Bisher galten 365,00 € als Leerstand und waren abziehbar, jetzt sind sie privat, bis Sie die
+  Zahl eintragen. Mit einer eingetragenen Person sind es 182,50 € privat und 182,50 € abziehbar. Hatte der Mieter der zweiten
+  Wohnung 0 Personen, waren bisher 182,50 € abziehbar, jetzt nichts. Die Beträge der Mieter ändern sich nicht. Ein Hinweis nennt
+  den Betrag. Was zu tun ist: Tragen Sie unter Stammdaten bei Ihrer Wohnung die „Personen im eigenen Haushalt“ ein. Haben Sie eine
+  Anlage V mit dieser Lage schon abgegeben, prüfen Sie die abgezogenen Beträge. Abgeschlossene Abrechnungen bleiben, wie sie sind.
+  Betroffen ist auch Version 0.29.0 ([#1424](https://github.com/speedone/mietfuchs/issues/1424)).
+- **Anlage V: Dasselbe gilt jetzt für Ihr selbst genutztes Zimmer, wenn der Zähler der Wohnung nach Personen auf die Zimmer
+  geteilt wird.** Beispiel: Vom Wasser entfallen 200,00 € auf eine Wohnung mit zwei Zimmern, eines steht leer, das andere nutzen
+  Sie selbst, ohne eingetragene Personenzahl. Bisher waren die 200,00 € als Leerstand abziehbar, jetzt sind sie privat, bis Sie
+  die Zahl eintragen; mit einer eingetragenen Person sind es 100,00 € privat und 100,00 € abziehbar. Die Beträge der Mieter ändern
+  sich nicht. Was zu tun ist: Tragen Sie bei Ihrem Zimmer die „Personen im eigenen Haushalt“ ein. Betroffen ist auch Version
+  0.29.0 ([#1450](https://github.com/speedone/mietfuchs/issues/1450)).
+- Fehlt die Personenzahl Ihrer eigenen Wohnung, steht dazu nur noch ein Hinweis in der Abrechnung statt zwei. Er nennt den
+  Betrag, der deshalb in der Anlage V privat ist, auch bei Gutschriften richtig, und behauptet keinen Betrag mehr für
+  Positionen, die auch für eine Einheit außerhalb der Abrechnung gelten. Kosten und Gutschriften stehen getrennt da, und die
+  Bitte um die Angabe kommt auch, wenn sie sich aufheben. Eine eigene Einheit, die Sie ausdrücklich als Wohnung angelegt haben,
+  wird auch ohne eingetragene Fläche nach der Personenzahl gefragt; der Leerstand daneben ist bis dahin nicht abziehbar
+  ([#1472](https://github.com/speedone/mietfuchs/issues/1472)).
 - **Zähler nach Personen auf Zimmer geteilt: Die Abrechnung meldet jetzt, wenn beim selbst genutzten Zimmer die Personenzahl
   fehlt.** Ohne die Angabe zählt Ihr Zimmer beim Teilen nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit;
   bisher blieb das ohne Hinweis. Die Beträge ändern sich nicht. Erscheint der Hinweis oder im Cockpit der Punkt

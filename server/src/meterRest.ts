@@ -89,35 +89,36 @@ export function planMeterRest(input: RestInput): RestPlan {
   return { kind: 'plan', total: measuredIn + outside + rest + counted, measuredIn, outside, rest, subs }
 }
 
-// **Wann der Rest Eigenanteil ist** (`key: 'selfUse'`), genau wie beim Rest des Hauptzählers nach #116 (consumptionFor in
-// calc.ts), damit beide dieselbe Regel haben, wenn #116 über diesen Baustein läuft: Eigenanteil (privat) ist er nur, wenn
-// er auf selbstgenutzte Einheiten ohne Zähler entfällt. Gibt es keine Einheit ohne Zähler, ist er eine Messdifferenz;
-// hat ein Zähler eine Lücke, steckt deren Verbrauch darin; wohnt in einer Einheit ohne Zähler ein Mieter, lässt sich
-// nicht bestimmen, wie viel auf ihn entfällt. Dann bleibt er beim Vermieter, abziehbar (`mainMeterRest`). Mit
-// Nutzungswechsel (#259) gilt er je Tag, an dem alle Einheiten ohne Zähler selbstgenutzt sind (`daysAllSelf`, eine
-// Auslegung: gleichmäßiger Verbrauch).
-export type SelfRestInput = {
-  // Bewohnte Einheiten ohne Zähler hinter dem Bezug; `selfUsed`: im Zeitraum selbstgenutzt, `wholeSelf`: an jedem Tag.
-  unmeasured: { unitId: string; selfUsed: boolean; wholeSelf: boolean }[]
-  // Wie viele gemessene Einheiten einen lückenhaften Zähler haben.
-  partial: number
-  // Tage, an denen alle Einheiten ohne Zähler selbstgenutzt sind, und Tage des Zeitraums.
-  daysAllSelf: number
-  days: number
+// **Welcher Teil des Rests Eigenanteil ist** (`key: 'selfUse'` und der Rest des Hauptzählers nach #116, consumptionFor in
+// kernel/context.ts): Im Rest steckt der Verbrauch an den Tagen, für die bewohnten Einheiten hinter dem Bezug ein Messwert fehlt,
+// weil sie keinen Zähler haben oder weil er eine Lücke hat. Liegen diese Tage alle in eigener Zeit, ist der Rest ganz Eigenanteil
+// (privat); hat dort nur ein Mieter gewohnt, bleibt er beim Vermieter, abziehbar (`mainMeterRest`). **Trifft beides zu, wird er
+// nach Fläche mal Tagen ohne Messwert geteilt** (#1469), eine Schätzung: So kippt kein einzelner Tag ohne Ablesung den ganzen Rest,
+// und der Vermieter trägt auch nicht privat, was ein Mieter verbraucht hat (#116). Eine Einheit ohne Fläche
+// zählt mit der durchschnittlichen der übrigen (je Tag ohne Messwert), damit auch sie mit einem Tag nur einen Tag wiegt; hat keine eine,
+// zählen die Tage. Ohne eine Einheit mit fehlendem Messwert ist der Rest eine Messdifferenz und kein Eigenanteil.
+export type MeterGap = {
+  unitId: string
+  areaM2: number
+  // Tage ohne Messwert, an denen die Einheit selbstgenutzt ist, und die übrigen, an denen dort ein Mieter wohnt.
+  ownDays: number
+  otherDays: number
 }
-// `notice`: welcher Satz von `meter.unit-without-meter` gilt, wie bei #116: keiner, wenn nur ganz selbstgenutzte
-// Einheiten keinen Zähler haben (eine Lücke nennt dann `meter.unit-partial` allein); `days`, wenn ein Eigenanteil nach
-// Tagen entsteht; sonst `landlord` (der Rest geht an den Vermieter).
-export type SelfRest = { share: number; reason: 'whole' | 'days' | 'none-unmetered' | 'partial' | 'rented'; notice: 'landlord' | 'days' | null }
+// `all`/`none`: Der Rest ist ganz oder gar nicht Eigenanteil; `split`: geschätzt geteilt, `byArea`, ob nach Fläche;
+// `none-unmetered`: Messdifferenz.
+export type OwnRest = { share: number; reason: 'all' | 'none' | 'split' | 'none-unmetered'; byArea: boolean }
 
-export function selfRestShare(input: SelfRestInput): SelfRest {
-  if (input.unmeasured.length === 0) return { share: 0, reason: 'none-unmetered', notice: null }
-  const onlyWholeSelf = input.unmeasured.every((u) => u.selfUsed && u.wholeSelf)
-  if (input.partial > 0) return { share: 0, reason: 'partial', notice: onlyWholeSelf ? null : 'landlord' }
-  if (onlyWholeSelf) return { share: 1, reason: 'whole', notice: null }
-  if (input.unmeasured.every((u) => u.selfUsed)) {
-    const share = input.days > 0 ? Math.min(1, Math.max(0, input.daysAllSelf / input.days)) : 0
-    return { share, reason: 'days', notice: share > 0 ? 'days' : 'landlord' }
-  }
-  return { share: 0, reason: 'rented', notice: 'landlord' }
+export function ownRestShare(gaps: readonly MeterGap[]): OwnRest {
+  const open = gaps.filter((g) => g.ownDays + g.otherDays > 0)
+  if (open.length === 0) return { share: 0, reason: 'none-unmetered', byArea: false }
+  if (open.every((g) => g.otherDays === 0)) return { share: 1, reason: 'all', byArea: false }
+  if (open.every((g) => g.ownDays === 0)) return { share: 0, reason: 'none', byArea: false }
+  const total = (list: readonly MeterGap[], of: (g: MeterGap) => number): number => list.reduce((a, g) => a + of(g), 0)
+  const days = (g: MeterGap): number => g.ownDays + g.otherDays
+  const known = open.filter((g) => g.areaM2 > 0)
+  const byArea = open.length > 1 && known.length > 0
+  const average = byArea ? total(known, (g) => g.areaM2 * days(g)) / total(known, days) : 1
+  const size = (g: MeterGap): number => (byArea && g.areaM2 > 0 ? g.areaM2 : average)
+  const own = total(open, (g) => size(g) * g.ownDays)
+  return { share: own / (own + total(open, (g) => size(g) * g.otherDays)), reason: 'split', byArea }
 }

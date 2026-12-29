@@ -98,7 +98,8 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Abrechnung**, damit beide dasselbe sagen, **außer** eine betroffene Einheit liegt außerhalb der
   Abrechnungseinheit: dann bei Schlüsseln über Wohnungen die Gebäudefläche, Hinweis mit Richtung des
   Abstands (`excludedAreaDifference`, Auslegung; `areaPrivateCents` zum Vergleich). Leerstand
-  (`vacancy`) ist nicht privat. Nicht verteilt (`noBasis`): Fläche. Bei Abschluss kommen die
+  (`vacancy`) ist nicht privat. Nicht verteilt (`noBasis`): Fläche; nach Personen mit fehlender
+  Personenzahl der eigenen Wohnung die Tage der Eigennutzung ganz privat (#1424). Bei Abschluss kommen die
   Eigenanteile aus dem eingefrorenen Stand, nur für Positionen mit unverändertem Betrag
   (`closedItemsChanged`). `abziehbar = Betrag − privat`; **der Überschuss rechnet mit
   `deductibleCents`**. Ohne Eigennutzung ändert sich keine Zahl (Invariante). „Nicht umlagefähig“

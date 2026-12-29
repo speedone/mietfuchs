@@ -12,7 +12,7 @@ import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 import { splitUsers, verifiedUsers } from '../testing/heatingUsers.ts'
 import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
-import { absorbedStock, closedFuelStock, commercialStock, halfSplitStock, heatingPeriodStock, heatingUserStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, USER_CASE_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { absorbedStock, commercialStock, conversionBranch, halfSplitStock, heatingPeriodStock, installmentStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, ownDetailsStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, roomConversionBranch, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, closedFuelStock, heatingUserStock, USER_CASE_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -148,6 +148,48 @@ test('Personenschlüssel mit Tagen ohne Einheit: Jede Position wie Tag für Tag 
     }
   }
   assert.ok(seen.withGap > SEEDS && seen.without > SEEDS / 2 && seen.other > SEEDS, JSON.stringify(seen))
+})
+
+// Was aus dem Warmwasserhahn kommt, steckt auch in der Wasserrechnung des Hauses (eine Tatsache, keine Vorschrift): Beim Schlüssel
+// nach Kaltwasserverbrauch zählt der Warmwasserzähler deshalb mit, auch der eines Zimmers neben dem Kaltwasserzähler seiner Wohnung. Er sitzt in einer eigenen Leitung.
+test('Warmwasserzähler eines Zimmers neben dem Zähler der Wohnung: Der Kern rechnet wie Tag für Tag, von Hand 3,00 €/m³', () => {
+  // Von Hand: 1.200 € für 400 m³ am Hauptzähler sind 3,00 €/m³. „a“ misst 60 m³. Die Wohnung mit Zimmern misst 60 m³ kalt (Zimmer
+  // eigen 20 m², Zimmer vermietet 40 m²: 20 und 40 m³), dazu das eigene Zimmer 5 m³ warm. „ohne“ hat keinen Zähler, der Rest von
+  // 275 m³ (825 €) bleibt beim Vermieter. a 180 €, Zimmer vermietet 120 €, eigenes Zimmer (20 + 5) × 3 = 75 €. Zusammen 1.200 €.
+  const like = overlapMeterStock(1).source
+  const [unit, tenancy, meter, item] = [like.units[0], like.tenancies[0], like.meters[0], like.costItems[0]]
+  if (!unit || !tenancy || !meter || !item) assert.fail('Muster fehlt')
+  const tenant = (unitId: string) => ({ ...tenancy, id: `t-${unitId}`, unitId, start: '2020-01-01', end: null })
+  const uses: [string, string | null, 'kaltwasser' | 'warmwasser', number][] = [['haupt', null, 'kaltwasser', 400], ['za', 'a', 'kaltwasser', 60], ['zw', 'w', 'kaltwasser', 60], ['zwarm', 'w-eigen', 'warmwasser', 5]]
+  const source = {
+    ...like, costItems: [{ ...item, period: '2026-01', amountCents: 120000 }], tenancies: ['a', 'w-miete', 'ohne'].map(tenant),
+    units: [{ ...unit, id: 'a' }, { ...unit, id: 'ohne' }, { ...unit, id: 'w', areaM2: 60, participates: false }, { ...unit, id: 'w-eigen', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true }, { ...unit, id: 'w-miete', areaM2: 40, parentUnitId: 'w' }],
+    meters: uses.map(([id, unitId, type]) => ({ ...meter, id, unitId, type })), readings: uses.flatMap(([meterId, , , value]) => [{ meterId, date: '2025-12-31', value: 0 }, { meterId, date: '2026-12-31', value }]),
+  } as typeof like
+  const [{ traces, snapshot } = assert.fail('keine Abrechnung')] = settleAll(source, { from: 2026, to: 2026 })
+  assert.deepEqual(Object.fromEntries((traces[0]?.lines ?? []).filter((l) => l.cents !== 0).map((l) => [l.recipient, l.cents])), { 't-a': 18000, 't-w-miete': 12000, selfUse: 7500, mainMeterRest: 82500 })
+  const [costItem] = snapshot.costItems
+  const own = costItem ? dayByDay(snapshot, costItem) : assert.fail('Position fehlt')
+  assert.deepEqual(own.kind === 'shares' ? Object.fromEntries([...own.exact].map(([k, v]) => [k, Math.round(v)])) : own, { 't-a': 18000, 't-w-miete': 12000, selfUse: 7500, mainMeterRest: 82500 })
+
+  let checked = 0
+  for (let seed = 1; seed <= SEEDS * 3; seed++) {
+    const { source: edge, year } = ownershipEdgeStock(seed)
+    if (year === undefined) continue
+    for (const { snapshot: snap, traces: all } of settleAll(edge, { from: year, to: year })) {
+      const water = snap.costItems.find((c) => c.id === 'wasser')
+      const trace = all.find((t) => t.costItemId === 'wasser')
+      if (!water || !trace) continue
+      const day = dayByDay(snap, water)
+      if (day.kind !== 'shares') assert.fail(`Startwert ${seed}: Der Rechner findet keine Basis`)
+      checked++
+      for (const r of new Set([...day.exact.keys(), ...trace.lines.map((l) => l.recipient)])) {
+        const got = trace.lines.find((l) => l.recipient === r)?.exact ?? 0
+        assert.ok(Math.abs(got - (day.exact.get(r) ?? 0)) < 1e-4, `Startwert ${seed}: ${r} trägt im Kern ${got} ct, Tag für Tag gerechnet ${day.exact.get(r) ?? 0} ct`)
+      }
+    }
+  }
+  assert.ok(checked > 0, 'kein Bestand mit Wasser hinter dem Hauptzähler')
 })
 
 test('Abweichende Heizperiode: Wer vor dem Abrechnungszeitraum auszieht, bekommt eine Abrechnung nur über seine Heizkosten', () => {
@@ -401,6 +443,57 @@ test('Vorauszahlungen im Saldo einer Abrechnung: Eine späte Zahlung tilgt sie, 
   assert.ok(reached > SEEDS / 2 && splitMonth > 0, `erreicht in ${reached} Beständen, davon endet die Zahlung in ${splitMonth} bei der Vorauszahlung`)
 })
 
+test('Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb: Tage ohne Seite bleiben beim Vermieter, die fehlende Personenzahl wird Eigenanteil', () => {
+  const seen = { away: 0, noBasis: 0, moved: 0, partial: 0 }
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { source, year } = conversionBranch(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const [{ settlement, traces } = assert.fail('keine Abrechnung')] = all
+    if (settlement.notices.some((n) => n.code === 'commercial-share.kind-changed') && source.units.some((u) => (u.usageChanges ?? []).some((x) => x.usage === 'ausgenommen'))) seen.away++
+    for (const row of settlement.landlord.rows) {
+      const self = (row.landlordParts ?? []).filter((p) => p.reason === 'selfUse').reduce((a, p) => a + p.cents, 0)
+      const traced = traces.find((t) => t.costItemId === row.costItemId)?.lines.filter((l) => l.recipient === 'selfUse').reduce((a, l) => a + l.cents, 0) ?? 0
+      if (row.selfWithoutBasisCents !== undefined) seen.noBasis++
+      if (self !== traced) { seen.moved++; if ((row.landlordParts ?? []).some((p) => p.reason === 'vacancy')) seen.partial++ }
+    }
+  }
+  assert.ok(Object.values(seen).every((n) => n > 0), `Lagen: ${JSON.stringify(seen)}`)
+})
+
+test('Umbau neben einer Wohnung mit Zimmern außerhalb: jede Position wie Tag für Tag gerechnet (#1468)', () => {
+  const seen = { shop: 0, third: 0 }
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { source, year } = roomConversionBranch(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const [{ snapshot, traces } = assert.fail('keine Abrechnung')] = all
+    for (const item of snapshot.costItems) {
+      const own = supports(snapshot, item) ? dayByDay(snapshot, item) : assert.fail(`Startwert ${seed}, ${item.id}: nicht gerechnet`)
+      const trace = traces.find((t) => t.costItemId === item.id) ?? assert.fail('keine Verteilung')
+      if (own.kind !== 'shares') assert.fail(`Startwert ${seed}, ${item.id}: keine Basis`)
+      for (const l of trace.lines) assert.ok(Math.abs(l.exact - (own.exact.get(l.recipient) ?? 0)) < 1e-4, `Startwert ${seed}, ${item.id}: ${l.recipient} trägt ${l.exact} ct, Tag für Tag gerechnet ${own.exact.get(l.recipient) ?? 0} ct`)
+    }
+    if (source.units.some((u) => u.id === 'z3')) seen.third++; else seen.shop++
+  }
+  assert.ok(seen.shop > 0 && seen.third > 0, JSON.stringify(seen))
+})
+
+test('Fehlende Angaben bei der eigenen Wohnung: jede Lage kommt vor, und die Rechnung geht auf', () => {
+  const seen = { umbau: 0, geraete: 0, hauptzaehler: 0, zimmer: 0, kaufjahr: 0 }
+  for (let seed = 1; seed <= 90; seed++) {
+    const { source, year } = ownDetailsStock(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const own = (id: string): number => (all[0]?.settlement.landlord.rows.find((r) => r.costItemId === id)?.landlordParts ?? []).filter((p) => p.reason === 'selfUse').reduce((a, p) => a + p.cents, 0)
+    if (own('personen') > 0) seen.umbau++
+    if (all[0]?.settlement.notices.some((n) => n.code === 'devices.gap')) seen.geraete++
+    if (source.meters.some((m) => m.id === 'haupt') && own('wasser') > 0) seen.hauptzaehler++
+    if (source.units.some((u) => u.parentUnitId === 'w') && own('wasser') > 0) { seen.zimmer++; if (source.properties?.[0]?.ownershipTransferOn) seen.kaufjahr++ }
+  }
+  assert.ok(Object.values(seen).every((n) => n > 5), `Lagen: ${JSON.stringify(seen)}`)
+})
+
 test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände haben am Übertrag einen Eigenanteil, der nach dem Abschluss heute anders ausfiele', () => {
   let differs = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
@@ -415,7 +508,7 @@ test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände habe
 })
 
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, heatingUserStock, vatStock, perUnitStock, installmentStock, absorbedStock, closedFuelStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, heatingUserStock, conversionBranch, roomConversionBranch, ownDetailsStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, vatStock, perUnitStock, installmentStock, absorbedStock, closedFuelStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

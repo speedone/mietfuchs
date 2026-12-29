@@ -92,6 +92,9 @@ test('Einer von zwei Zählern nicht abgelesen: Teilwert, nicht ganz', () => {
   const r = only(report({ meters: [meter('za', 'a'), meter('bad', 'a', { name: 'Bad' })], readings: read('za', ...three) }))
   assert.deepEqual([r.current.value, r.current.full, r.current.unread.map((u) => u.meter)], [80, false, ['Bad']])
   assert.equal(r.current.coveredDays, 0, 'nicht jede Messstelle hat gemessen')
+  // Ein Zähler, der erst nach dem Zeitraum misst: neben dem laufenden eine weitere Messstelle, nach dem letzten Stand des alten sein Nachfolger.
+  const days = (za: [string, number][]): number => only(report({ meters: [meter('za', 'a'), meter('bad', 'a', { name: 'Bad' })], readings: [...read('za', ...za), ...read('bad', ['2026-01-10', 0], ['2026-02-10', 5])] })).current.coveredDays
+  assert.deepEqual([days([...three, ['2026-02-10', 190]]), days(three)], [0, 365])
 })
 
 test('Stand einige Tage neben dem Stichtag: zwischen zwei Ablesungen tagesanteilig, am Rand im Spielraum', () => {
@@ -203,8 +206,11 @@ test('Genau der Spielraum am Rand gilt als ganz gemessen, ein Tag mehr nicht; ei
 })
 
 test('Nicht ganz gemessen: Bad seit Jahren nicht abgelesen, Hauptzähler ohne Spielraum am Rand, Einzug knapp nach dem Spielraum', () => {
-  const old = only(report({ meters: [meter('za', 'a'), meter('bad', 'a')], readings: [...read('za', ...three), ...read('bad', ['2021-12-31', 0], ['2022-12-31', 5])] })).current
+  const bad = (since: readonly [string, number][]) => only(report({ meters: [meter('za', 'a'), meter('bad', 'a')], readings: [...read('za', ...since, ...three), ...read('bad', ['2021-12-31', 0], ['2022-12-31', 5])] })).current
+  const old = bad([['2020-12-31', -90]])
   assert.deepEqual([old.value, old.full, old.unread.map((u) => u.meter)], [80, false, ['Wasser bad']])
+  // Beginnt der andere erst danach, gilt das Bad als abgelöst, wie in der Abrechnung (#1496).
+  assert.deepEqual([bad([]).full, bad([]).unread], [true, []])
   const house = only(report({ meters: [meter('haus', null)], readings: read('haus', ['2023-12-31', 0], ['2024-12-31', 100], ['2025-12-28', 180]) })).current
   assert.deepEqual([house.full, house.gaps.length], [false, 1])
   const late = only(report({ tenancies: [tenancy('t-a', 'a', { start: '2025-01-21' })], readings: read('za', ['2025-01-20', 0], ['2025-12-31', 80]) })).current

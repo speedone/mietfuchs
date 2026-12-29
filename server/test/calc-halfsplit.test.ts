@@ -139,6 +139,26 @@ test('§ 5d Abs. 3: Zweifamilienhaus mit Eigennutzung → Stufen; angespannter M
   assert.ok(Math.abs((zfh(true, '2027-04-01', undefined, '2027-03-31').heating?.[0]?.co2?.landlordPermille ?? 0) - 600) < 1e-9)
 })
 
+test('§ 5d Abs. 3: Eine dritte Einheit ohne Fläche ist eine Wohnung, wenn dort in der Zeit außerhalb jemand wohnte (#1428)', () => {
+  // Zwei Wohnungen, eine selbst bewohnt, dazu g ohne Fläche, bis 31.10.2027 außerhalb der Abrechnung und danach leer. Bewohnt mit
+  // einer Person sind es drei Wohnungen, die Ausnahme gilt nicht; mit 0 Personen (Garage) bleibt es bei zwei.
+  const third = (persons: number) => settle('2027-05', {
+    properties: [{ id: 'objekt-1', kind: 'zfh', cableBuiltBeforeDec2021: null, tightMarket: false, periodRules: { startMonth: 5, changes: [] } }],
+    units: [
+      { id: 'a', name: 'Oben', areaM2: 300, participates: true, propertyId: 'objekt-1' },
+      { id: 'b', name: 'Unten', areaM2: 300, participates: false, selfUsed: true, selfPersons: 1, propertyId: 'objekt-1' },
+      { id: 'g', name: 'Hof', areaM2: 0, participates: false, usageChanges: [{ from: '2027-11-01', usage: 'vermietet' }], propertyId: 'objekt-1' },
+    ],
+    tenancies: [
+      { id: 'ta', unitId: 'a', tenantName: 'Mieter A', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [], halfSplitNoticeOn: '2027-04-01' },
+      { id: 'tg', unitId: 'g', tenantName: 'Mieter G', persons, personHistory: [], start: '2020-01-01', end: '2027-10-31', prepayments: [], prepaymentOverrides: {}, baseRents: [] },
+    ],
+    heatingPlants: [plant()],
+  })
+  assert.equal(codesOf(third(0)).includes('co2.half-split-two-family'), true)
+  assert.equal(codesOf(third(1)).includes('co2.half-split-two-family'), false)
+})
+
 test('§ 5d Abs. 3: zwei Heizungen im Zweifamilienhaus sind keine gemeinsame Wärmeversorgung (Prüfung M9)', () => {
   const r = settle('2027-05', {
     properties: [{ id: 'objekt-1', kind: 'zfh', cableBuiltBeforeDec2021: null, tightMarket: false, periodRules: { startMonth: 5, changes: [] } }],
@@ -405,4 +425,29 @@ test('§ 5d Abs. 3 mit Ausnahme: der Hinweis zu § 5a nennt keine Teilung und ke
     assert.equal(textsOf(r, 'co2.half-split-missing').length, 0, name)
     assert.match(textOf(r, 'co2.half-split-two-family'), /nur die CO₂-Kosten nach dem Stufenmodell/, name)
   }
+})
+
+test('§ 5d Abs. 3: Eine dritte Einheit ohne Fläche, die erst außerhalb und bewohnt war und dann leer steht, beendet die Ausnahme (#1428)', () => {
+  // Bis 31.10.2027 „ausgenommen“ und bewohnt, danach zu vermieten und leer: drei Wohnungen, wie ganz ohne Nutzungswechsel.
+  // Hälftig: CO₂ 773,79 € × 54,7 % = 423,26 €, Netzentgelt 300 € × 53 % × 1/2 = 79,50 €; davon trägt A wegen der halben Fläche je die
+  // Hälfte: 4.500 - 211,63 - 39,75 = 4.248,62 €. Bisher die Ausnahme: 4.500 - 773,79 × 60 % / 2 = 4.267,86 €.
+  const of = (g: { usageChanges?: { from: string, usage: 'vermietet' }[] } | null, gridFeeCents: number | null) => {
+    const base = { tenantName: 'Mieter', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [], halfSplitNoticeOn: '2027-04-01' }
+    const r = settle('2027-05', {
+      properties: [{ id: 'objekt-1', kind: 'zfh', cableBuiltBeforeDec2021: null, tightMarket: false, periodRules: { startMonth: 5, changes: [] } }],
+      units: [
+        { id: 'a', name: 'Oben', areaM2: 300, participates: true, propertyId: 'objekt-1' },
+        { id: 'b', name: 'Unten', areaM2: 300, participates: false, selfUsed: true, selfPersons: 1, propertyId: 'objekt-1' },
+        ...(g ? [{ id: 'g', name: 'Einlieger', areaM2: 0, participates: false, propertyId: 'objekt-1', ...g }] : []),
+      ],
+      tenancies: [{ ...base, id: 'ta', unitId: 'a' }, ...(g ? [{ ...base, id: 'tg', unitId: 'g', end: '2027-10-31' }] : [])],
+      heatingPlants: [plant()],
+      fuelDeliveries: [delivery({ gridFeeCents })],
+    })
+    return [r.statements.find((s) => s.tenancyId === 'ta')?.totalShareCents, r.heating?.[0]?.co2?.halfSplit?.twoFamily]
+  }
+  const change = { usageChanges: [{ from: '2027-11-01', usage: 'vermietet' as const }] }
+  assert.deepEqual(of(null, 30000), [426786, 'excepted'])
+  assert.deepEqual([of({}, 30000), of(change, 30000)], [[424862, null], [424862, null]])
+  assert.deepEqual([of({}, null), of(change, null)], [[428837, null], [428837, null]])
 })

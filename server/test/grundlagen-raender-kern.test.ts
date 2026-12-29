@@ -376,9 +376,14 @@ test('Nutzungswechsel mit Zähler: In die Eigennutzung zählt, was der Zähler i
   assert.equal(landlordPart(day, 'wa', 'selfUse'), 4762)
 })
 
-test('Hauptzähler: einen Tag zu kurz abgelesen taugt nicht als Basis', () => {
-  // B ohne Zähler; der Hauptzähler ist erst am 01.01.2025 abgelesen (364 von 365 Tagen).
-  const s = settle({ units: AB_UNITS, tenancies: [TA, tenancy('tb', 'b')], meters: [meter('za', 'a'), meter('h', null)], readings: [...year('za', 0, 100), reading('h', '2025-01-01', 0), reading('h', '2025-12-31', 300)] })
+test('Hauptzähler: wenige Tage zu kurz abgelesen wird hochgerechnet, mehr taugt nicht als Basis (#1483)', () => {
+  // B ohne Zähler; der Hauptzähler ist erst ab `first` abgelesen.
+  const run = (first: string) => settle({ units: AB_UNITS, tenancies: [TA, tenancy('tb', 'b')], meters: [meter('za', 'a'), meter('h', null)], readings: [...year('za', 0, 100), reading('h', first, 0), reading('h', '2025-12-31', 300)] })
+  // 364 von 365 Tagen: an ihnen A 99,726, Rest 200,274, im Jahr 200,824: 100 von 300,82. 14 Tage sind die Grenze: 100 von 311,97.
+  assert.match(waterText(run('2025-01-01'), 'ta'), /^100 von 300,82 \(Hauptzähler, fehlende Tage hochgerechnet\)/)
+  assert.match(waterText(run('2025-01-14'), 'ta'), /^100 von 311,97 \(Hauptzähler/)
+  // Erst am 15.01. (15 Tage fehlen): nach den Zählern.
+  const s = run('2025-01-15')
   assert.ok(codes(s).includes('meter.main-partial'), codes(s).join(', '))
   assert.match(waterText(s, 'ta'), /^100 von 100 \(gemessen\)/)
 })

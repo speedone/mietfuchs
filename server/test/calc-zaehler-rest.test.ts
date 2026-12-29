@@ -420,11 +420,12 @@ test("Rest 'selfUse' bei vermieteter Einheit ohne Zähler: kein Eigenanteil, bei
   assert.match(notice(s, 'meter.unit-without-meter')?.text ?? '', /für e gibt es keinen abgelesenen Zähler.*geht an den Vermieter/)
 })
 
-test("Rest 'selfUse' bei Lücke im Zähler: kein Eigenanteil", () => {
+test("Rest 'selfUse' bei Lücke im Zähler eines Mieters: geschätzt geteilt nach Fläche und Tagen ohne Messwert (#1469)", () => {
   const gap: SnapshotReading[] = [{ meterId: 'zg', date: '2025-03-31', value: 0 }, { meterId: 'zg', date: '2025-12-31', value: 150 }]
   const s = settleSrc(withOwn(ownUnit, [], gap), water(100000, rest({ key: 'selfUse' })))
-  assert.equal(s.selfUsedShareCents, 0)
-  assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /nicht als Eigenanteil/)
+  // Rest 850 m³ = 850,00 €. e 80 m² an 365 Tagen, g 100 m² an 90 Tagen: 850 × 29.200/38.200 = 649,74 € Eigenanteil.
+  assert.equal(s.selfUsedShareCents, 64974)
+  assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /rund 649,74 € sind Ihr Eigenanteil .*rund 200,26 € bleiben beim Vermieter/)
 })
 
 test("Rest 'selfUse' ohne Einheit ohne Zähler: Messdifferenz, kein Eigenanteil", () => {
@@ -437,10 +438,12 @@ test("Rest 'selfUse' ohne Einheit ohne Zähler: Messdifferenz, kein Eigenanteil"
 
 test("Rest 'selfUse' bei Nutzungswechsel: Eigenanteil nur für die Tage, an denen die Einheit ohne Zähler selbstgenutzt ist", () => {
   const e = room('e', 80, { participates: false, selfUsed: true, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })
-  const s = settleSrc(withOwn(e), water(100000, rest({ key: 'selfUse' })))
+  const s = settleSrc(withOwn(e, [lease('t-e', 'e', '2025-07-01')]), water(100000, rest({ key: 'selfUse' })))
   // 181 von 365 Tagen selbstgenutzt: 80.000 × 181/365 = 39.671,23 ct Eigenanteil, der Rest beim Vermieter.
   assert.equal(s.selfUsedShareCents, Math.round(80000 * 181 / 365))
   assert.ok(codes(s).includes('meter.unit-without-meter'))
+  // Steht e danach leer, steckt im Rest nur eigener Verbrauch (#1469).
+  assert.equal(settleSrc(withOwn(e), water(100000, rest({ key: 'selfUse' }))).selfUsedShareCents, 80000)
 })
 
 test('Eichfrist gilt auch für Bezugs- und Zwischenzähler ohne Wohnung (scope common)', () => {
@@ -488,7 +491,8 @@ test("'selfUse' mit Bezugszähler der Einliegerwohnung: eine vermietete Wohnung 
     costItems: [], payments: [], closedSettlements: [],
   }
   const s = settleSrc(src, water(100000, rest({ referenceMeterId: 'zref', behindMeterIds: ['zg'], key: 'selfUse' })))
-  assert.equal(s.selfUsedShareCents, 0, 'im Zweifel abziehbar')
+  // Ob h doch dahinter hängt, ist offen: Der Rest (800,00 €) wird nach Fläche geteilt, 80 zu 70 m² (#1469).
+  assert.equal(s.selfUsedShareCents, 42667)
   const texts = s.notices.filter((n) => n.code === 'meter.unit-without-meter').map((n) => n.text)
   assert.ok(texts.some((t) => /h hat einen Zähler „Kaltwasser“, der nicht hinter dem Bezugszähler hängt/.test(t) && /nur bestimmte Wohnungen beteiligen/.test(t)), texts.join(' | '))
   assert.ok(texts.every((t) => !/für e und h gibt es keinen/.test(t)), texts.join(' | '))
@@ -502,7 +506,8 @@ test("'selfUse': die Lücke im Zähler einer vermieteten Einheit außerhalb der 
   const src = withOwn(ownUnit, [lease('t-x', 'x')])
   const s = settleSrc({ ...src, units: [...src.units, room('x', 40, { participates: false })], meters: [...src.meters, gauge('zx', 'x', 'kaltwasser')], readings: [...src.readings, ...gap] },
     water(100000, rest({ key: 'selfUse' })))
-  assert.equal(s.selfUsedShareCents, 0)
+  // Rest 750,00 €; e 80 m² × 365, x 40 m² × 90 Tage: 750 × 29.200/32.800 = 667,68 € (#1469).
+  assert.equal(s.selfUsedShareCents, 66768)
   assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /x \(/)
 })
 
@@ -511,18 +516,23 @@ test("'selfUse' mit Lücke und vermieteter Einheit ohne Zähler: beide Hinweise 
   const src = withOwn(ownUnit, [lease('t-r', 'r')], gap)
   const s = settleSrc({ ...src, units: [...src.units, room('r', 40)] }, water(100000, rest({ key: 'selfUse' })))
   assert.ok(codes(s).includes('meter.unit-partial'))
-  assert.match(notice(s, 'meter.unit-without-meter')?.text ?? '', /geht an den Vermieter/)
+  // Rest 850,00 €: e 80 × 365, r 40 × 365, g 100 × 90: 850 × 29.200/52.800 = 470,08 € (#1469). Die Schätzung steht nur einmal da.
+  assert.equal(s.selfUsedShareCents, 47008)
+  assert.match(notice(s, 'meter.unit-without-meter')?.text ?? '', /auf e, r und g: rund 470,08 € sind Ihr Eigenanteil/)
+  assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /den Mietfuchs zwischen Eigenanteil und Vermieter schätzt \(siehe den Hinweis zu den Einheiten ohne Zähler\)/)
 })
 
-test("'selfUse' ohne gemeinsamen Tag der Eigennutzung: kein Eigenanteil und der Satz für den Vermieter", () => {
+test("'selfUse' ohne gemeinsamen Tag der Eigennutzung: Der Rest hängt daran, wer in der übrigen Zeit dort wohnt (#1469)", () => {
   const e1 = room('e1', 40, { participates: false, selfUsed: true, usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] })
   const e2 = room('e2', 40, { participates: false, selfUsed: false, usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })
   const src = withOwn(e1)
   const s = settleSrc({ ...src, units: [...src.units, e2] }, water(100000, rest({ key: 'selfUse' })))
-  assert.equal(s.selfUsedShareCents, 0)
-  const text = notice(s, 'meter.unit-without-meter')?.text ?? assert.fail(s.warnings.join(' | '))
-  assert.match(text, /geht an den Vermieter/)
-  assert.doesNotMatch(text, /für die Tage als Eigenanteil/)
+  // In der übrigen Zeit wohnt niemand dort: Der Rest ist eigener Verbrauch.
+  assert.deepEqual([s.selfUsedShareCents, codes(s).includes('meter.unit-without-meter')], [80000, false])
+  // Wohnt in e1 ab Juli ein Mieter: eigene Tage 181 + 184, seine 184, gleiche Fläche: 800 × 365/549 = 531,88 €.
+  const let_ = settleSrc({ ...src, units: [...src.units, e2], tenancies: [...src.tenancies, lease('t-e1', 'e1', '2025-07-01')] }, water(100000, rest({ key: 'selfUse' })))
+  assert.equal(let_.selfUsedShareCents, 53188)
+  assert.match(notice(let_, 'meter.unit-without-meter')?.text ?? assert.fail(let_.warnings.join(' | ')), /auf e1 und e2: rund 531,88 € sind Ihr Eigenanteil/)
 })
 
 // ---------- Abschlussdurchsicht (#98) ----------

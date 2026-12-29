@@ -560,7 +560,7 @@ export function costMeterTypeText(type: MeterType, unitMeterTypes: readonly Mete
 }
 export function costMeterTypeHint(type: MeterType | '', unitMeterTypes: readonly MeterType[]): string | null {
   return countsHotWater(type, unitMeterTypes)
-    ? 'Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung.'
+    ? 'Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung. Erwärmt ein Boiler oder Durchlauferhitzer das Wasser erst in der Wohnung, entfernen Sie dort unter „Weitere Angaben - Anschlüsse“ das Häkchen „Warmwasser“; sonst zählt es doppelt.'
     : null
 }
 

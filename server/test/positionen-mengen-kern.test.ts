@@ -459,6 +459,30 @@ test('Personen bei Heizkosten mit freiem Schlüssel: Der Teil ohne Einheit geht 
   assert.deepEqual([shareOf(s, 'A'), parts(s)], [18100, { vacancy: 18400 }])
 })
 
+// ---------- Personen: „bewohnt“ zählt jedes Mietverhältnis, auch das in der Zeit außerhalb (#1428) ----------
+
+test('Personen: Eine Einheit ohne Fläche ist eine Wohnung, auch wenn ihr Mieter nur in der Zeit außerhalb der Abrechnung dort wohnte (#1428)', () => {
+  // Müll 1.200 € nach Personen. A 2 Personen das ganze Jahr: 730 Personentage. g ohne Fläche: bis 30.06. außerhalb und bewohnt,
+  // ab 01.07. zu vermieten und leer: 184 Tage Leerstand mit einer Person. Zusammen 914; A 1.200 € × 730/914 = 958,42 €,
+  // Leerstand 241,58 €. Bisher trug A 1.200 €.
+  const g = (over: Partial<SnapshotUnit>, persons: number, end = '2025-06-30') => settle({
+    units: [unit('a'), unit('g', { areaM2: 0, ...late('2025-07-01'), ...over })],
+    tenancies: [tenancy('A', 'a', '2020-01-01', null, 2), tenancy('G', 'g', '2020-01-01', end, persons)],
+    costItems: [garbage({ amountCents: 120000 })],
+  })
+  const s = g({}, 2)
+  assert.deepEqual([shareOf(s, 'A'), shareOf(s, 'G'), parts(s)], [95842, undefined, { vacancy: 24158 }])
+  // Mit eingetragener Fläche dasselbe, wie bisher; eine Person statt zwei ändert nichts, bewohnt ist bewohnt.
+  for (const other of [g({ areaM2: 20 }, 2), g({}, 1), g({}, 1, '2025-01-01')]) assert.deepEqual([shareOf(other, 'A'), parts(other)], [95842, { vacancy: 24158 }])
+  // Wohnte dort niemand (0 Personen, eine Garage), bleibt sie keine Wohnung, und A trägt alles.
+  const garage = g({}, 0)
+  assert.deepEqual([shareOf(garage, 'A'), parts(garage)], [120000, {}])
+  // Die Zeit der Eigennutzung zählt mit den eigenen Personen, nicht mit einem Mietverhältnis darin (ohne Wechsel ebenso): Die
+  // Einheit ist bis 30.06. selbstgenutzt ohne Personenzahl, ein Mietverhältnis liegt nur in dieser Zeit.
+  const inSelf = g({ participates: false, selfUsed: true }, 2)
+  assert.deepEqual([shareOf(inSelf, 'A'), parts(inSelf)], [120000, {}])
+})
+
 test('Fläche und Einheiten: eine einzige Einheit, die nur einen Teil des Zeitraums zur Abrechnung gehört, trägt nur ihre Tage', () => {
   // 365 € nach Fläche, die Wohnung gehört nur am 01.01. zur Abrechnung: 1 €. Die Fläche der Basis über das Jahr ist 50/365 m².
   const day = settle({ units: [unit('a', out('2025-01-02'))], tenancies: [tenancy('A', 'a')], costItems: [item({ key: 'area', amountCents: 36500 })] })
@@ -522,9 +546,12 @@ test('Vorwegabzug mit Umbau am letzten Tag des Zeitraums: der eine Tag als Gewer
 test('Vorwegabzug mit Umbau und einer Einheit, die im Zeitraum die Abrechnung verlässt: jede zählt nur ihre Tage in der Basis', () => {
   // 1.000 €, 30 % vorweg, je 50 m². G Gewerbe, A ab 01.04. Gewerbe (90 Tage Wohnung, 275 Gewerbe), B Wohnung, C bis 30.06. in
   // der Abrechnung (181 Tage). Gewerbe 300 €: G 365, A 275 von 640 Tagen: 171,09 € und 128,91 €.
-  // Rest 700 €: A 90, B 365, C 181 von 636 Tagen: 99,06 €, 401,73 €, 199,21 €. A zusammen 227,97 €.
+  // Rest 700 €: Jeder Tag zählt mit allen Wohnungen, auch der ausgenommenen C, getragen von den anwesenden (#1422): bis 31.03. drei
+  // (90 Tage), bis 30.06. zwei (91), danach zwei, beide von B getragen (184): 270 + 182 + 368 = 820. A 90, B 90 + 91 + 368 = 549,
+  // C 181: 76,83 €, 468,66 €, 154,51 €. A zusammen 205,74 €. (Bisher A 90, B 365, C 181 von 636: C trug für jeden ihrer Tage mehr,
+  // weil sie später ausgenommen war.)
   const s = settle({ units: [shop('g'), turn('2025-04-01'), unit('b'), unit('c', out('2025-07-01'))], tenancies: [tenancy('G', 'g'), tenancy('A', 'a'), tenancy('B', 'b'), tenancy('C', 'c')], costItems: [item({ key: 'area', ...pct30 })] })
-  assert.deepEqual(shares(s, 'G', 'A', 'B', 'C'), [17109, 22797, 40173, 19921])
+  assert.deepEqual(shares(s, 'G', 'A', 'B', 'C'), [17109, 20574, 46866, 15451])
   assert.deepEqual(parts(s), {})
 })
 
@@ -557,9 +584,11 @@ test('Zwischenzähler direkt an eine Einheit mit Nutzungswechsel: Mieter, Eigenn
 test('Rest des Hauptzählers als Eigenanteil bei Nutzungswechsel: der Teil der übrigen Tage steht als Rest des Hauptzählers beim Vermieter', () => {
   // 1.000 € für 1.000 m³: A und B je 400, Rest 200 m³ = 200 €. E ohne Zähler ist bis 30.06. selbstgenutzt (181 Tage), danach
   // vermietet: 200 € × 181/365 = 99,18 € Eigenanteil, 100,82 € Rest des Hauptzählers. Gewählt „Eigenanteil“ oder „wie bisher“.
+  // Steht E nach der Eigennutzung leer, wohnt dort niemand, und der Rest ist ganz Eigenanteil (#1469).
   const e = own('e', { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })
   for (const key of ['selfUse', 'standard'] as const) {
-    const s = house(1000, rest({ key }), { units: [e] }, 100000, 400)
+    assert.deepEqual(parts(house(1000, rest({ key }), { units: [e] }, 100000, 400)), { selfUse: 20000 }, key)
+    const s = house(1000, rest({ key }), { units: [e], tenancies: [tenancy('E', 'e', '2025-07-01')] }, 100000, 400)
     assert.deepEqual(shares(s, 'A', 'B'), [40000, 40000], key)
     assert.deepEqual(parts(s), { selfUse: 9918, mainMeterRest: 10082 }, key)
   }
@@ -665,7 +694,7 @@ test('Gemeinschaft nach Fläche in Abschnitten: ein Mieter, dessen Abschnitte ke
 test('Rest des Hauptzählers als Eigenanteil neben Leerstand mit Zähler: jeder Grund behält seinen Teil', () => {
   // Wie oben mit B 300 und einer leeren Wohnung C mit Zähler (100 m³): Eigenanteil 99,18 €, Rest des Hauptzählers 100,82 €, Leerstand 100 €.
   const e = own('e', { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })
-  const s = house(1000, rest({ key: 'selfUse' }), { units: [e, unit('c')], meters: [wmeter('zc', 'c')], readings: used('zc', 100) }, 100000, 300)
+  const s = house(1000, rest({ key: 'selfUse' }), { units: [e, unit('c')], tenancies: [tenancy('E', 'e', '2025-07-01')], meters: [wmeter('zc', 'c')], readings: used('zc', 100) }, 100000, 300)
   assert.deepEqual(parts(s), { selfUse: 9918, mainMeterRest: 10082, vacancy: 10000 })
 })
 

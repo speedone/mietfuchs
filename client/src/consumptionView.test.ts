@@ -149,7 +149,7 @@ test('Tausch mit kurzer Lücke: auch das Jahr danach und das davor nennen den Gr
   const gas = { type: 'sonstig' }
   const hints = (old: [string, number][], next: [string, number][]) => view([part([meter('alt', 'a', gas), meter('neu', 'a', gas)], [...read('alt', ...old), ...read('neu', ...next)])]).lines.map((l) => l.hints)
   expect(hints([['2023-12-31', 0], ['2024-06-30', 40]], [['2024-07-05', 0], ['2024-12-31', 20], ['2025-12-31', 60]])).toEqual([
-    ['2025: bis zur letzten Ablesung am 30.06.2024, danach ein neuer Zähler.', '2024: gemessen an 182 von 366 Tagen, bis zur letzten Ablesung am 30.06.2024, danach ein neuer Zähler.'],
+    ['2025: bis zur letzten Ablesung am 30.06.2024, danach ein neuer Zähler.', '2024: gemessen an 182 von 366 Tagen, bis zur letzten Ablesung am 30.06.2024, danach ein neuer Zähler; vom 01.07.2024 bis 05.07.2024 nicht gemessen.'],
     ['2024: gemessen an 179 von 366 Tagen, ab der ersten Ablesung am 05.07.2024, davor ein anderer Zähler.'],
   ])
   expect(hints([['2023-12-31', 0], ['2024-12-31', 80], ['2025-06-30', 120]], [['2025-07-05', 0], ['2025-12-31', 20]])[1]?.[1]).toBe('2024: erst ab der ersten Ablesung am 05.07.2025, davor ein anderer Zähler.')
