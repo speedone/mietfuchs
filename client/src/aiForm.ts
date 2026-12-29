@@ -4,6 +4,7 @@
 // Dienst gehen und welcher Hinweis auf den Seiten mit KI-Auswertung steht. Was als extern gilt,
 // entscheidet allein der Server (`aiExternal` in den Einstellungen). Geprüft in aiForm.test.ts.
 import type { AiConsent, AiKeyInfo, AiModel, AiPreset, AiRecommendation, AiSettings, AiSlot, AiSlotName, Settings } from './types'
+import { addressId } from '../../shared/aiAddress.ts'
 import { findModel } from './modelForm'
 import type { PullProgress } from './aiRequest'
 
@@ -50,10 +51,12 @@ export const isFixed = (settings: Settings, path: string) => (settings.fixedByEn
 
 // none: die Vorlage kennt keinen · missing: nötig, aber keiner da · optional: möglich ·
 // set: gespeichert · fromEnv: über eine Umgebungsvariable festgelegt
-export type KeyState = 'none' | 'missing' | 'optional' | 'set' | 'fromEnv'
+// `otherAddress`: gespeichert, aber für eine andere Adresse als die im Formular; der Server schickt ihn dorthin nicht (#1527)
+export type KeyState = 'otherAddress' | 'none' | 'missing' | 'optional' | 'set' | 'fromEnv'
 
-export function keyState(preset: AiPreset | undefined, info: AiKeyInfo | undefined): KeyState {
+export function keyState(preset: AiPreset | undefined, info: AiKeyInfo | undefined, url: string): KeyState {
   if (info?.fromEnv) return 'fromEnv'
+  if (info?.set && info.url !== undefined && info.url !== addressId(url)) return 'otherAddress'
   if (info?.set) return 'set' // auch ohne Bedarf sichtbar, damit man ihn löschen kann
   if (!preset || preset.key === 'optional') return 'optional'
   return preset.key === 'required' ? 'missing' : 'none'

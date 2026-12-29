@@ -192,7 +192,7 @@ test('Schlüssel: fehlt er, gibt es ein Feld und einen Link, gespeichert wird ü
   expect(input.type).toBe('password')
   fireEvent.change(input, { target: { value: 'sk-test-1234567890abcd' } })
   fireEvent.click(within(group).getByRole('button', { name: 'Schlüssel speichern' }))
-  await waitFor(() => expect(sent.find((r) => r.url === '/api/ai/key')?.body).toEqual({ slot: 'text', key: 'sk-test-1234567890abcd' }))
+  await waitFor(() => expect(sent.find((r) => r.url === '/api/ai/key')?.body).toEqual({ slot: 'text', key: 'sk-test-1234567890abcd', url: OPENAI.url }))
   expect(reload).toHaveBeenCalled()
   // Der Schlüssel geht nie über die Einstellungen
   expect(JSON.stringify(sent.filter((r) => r.url === '/api/settings'))).not.toContain('sk-test')
@@ -204,6 +204,27 @@ test('Schlüssel: ein gespeicherter zeigt nur den Hinweis und lässt sich lösch
   expect((await within(group).findByText(/Schlüssel gespeichert \(…abcd\)/))).toBeTruthy()
   fireEvent.click(within(group).getByRole('button', { name: 'Schlüssel löschen' }))
   await waitFor(() => expect(sent.find((r) => r.url === '/api/ai/key/text')?.method).toBe('DELETE'))
+})
+
+test('Schlüssel: eine andere Adresse im Formular verlangt ihn neu, dieselbe anders geschrieben nicht', async () => {
+  show(settings({ ai: ai({ text: OPENAI }), aiKeys: { ...NO_KEYS, text: { set: true, hint: '…abcd', fromEnv: null, url: OPENAI.url } } }))
+  const group = await standard()
+  const address = within(group).getByLabelText(/^Adresse/)
+  fireEvent.change(address, { target: { value: `${OPENAI.url.toUpperCase().replace('/V1', '/v1')}/` } })
+  expect(within(group).queryByLabelText(/API-Schlüssel/)).toBe(null)
+  fireEvent.change(address, { target: { value: 'https://dienst.example/v1' } })
+  expect(within(group).getByText(/gehört zu .*geht nicht an die Adresse oben/s).textContent).toContain(OPENAI.url)
+  fireEvent.change(within(group).getByLabelText(/API-Schlüssel/), { target: { value: 'neu-1234567890' } })
+  fireEvent.click(within(group).getByRole('button', { name: 'Schlüssel speichern' }))
+  await waitFor(() => expect(sent.find((r) => r.url === '/api/ai/key')?.body).toEqual({ slot: 'text', key: 'neu-1234567890', url: 'https://dienst.example/v1' }))
+})
+
+test('Schlüssel: Ollama auf diesem Rechner braucht keinen, der gespeicherte bleibt löschbar', async () => {
+  show(settings({ ai: ai({ text: LOCAL }), aiKeys: { ...NO_KEYS, text: { set: true, hint: '…abcd', fromEnv: null, url: OPENAI.url } } }))
+  const group = await standard()
+  expect(within(group).getByText(/gehört zu .*braucht keinen/s)).toBeTruthy()
+  expect(within(group).queryByLabelText(/API-Schlüssel/)).toBe(null)
+  expect(within(group).getByRole('button', { name: 'Schlüssel löschen' })).toBeTruthy()
 })
 
 test('Schlüssel: aus der Umgebung nur als Hinweis, ohne Feld', async () => {

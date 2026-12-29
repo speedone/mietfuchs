@@ -29,7 +29,8 @@ Vorschläge**, übernommen wird erst nach Prüfung durch den Menschen. Gilt auch
 - [http.ts](http.ts): **Für KI-Anfragen nie `fetch` direkt**: Node und Bun brechen nach 300 Sekunden
   ohne Antwort-Header ab, und Ollama schickt sie erst mit dem ersten Token.
 - [../secrets.ts](../secrets.ts): API-Schlüssel je Platz in `data/secrets.json` (Unix 0600), nie in
-  `GET /api/settings`, nicht im Backup; `NKA_AI_API_KEY`/`NKA_AI_API_KEY_FILE` haben Vorrang.
+  `GET /api/settings`, nicht im Backup; `NKA_AI_API_KEY`/`NKA_AI_API_KEY_FILE` haben Vorrang. Ein gespeicherter gilt nur für seine
+  Adresse (`keyUrls`, #1527): `getKey(slot, url)` mit der Adresse der Anfrage.
 
 ## Rohe Antwort und Zusage (#63)
 

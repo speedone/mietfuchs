@@ -714,7 +714,7 @@ const exposedOpen = (state: AccessState, proxied: boolean): boolean =>
 
 const FOREIGN = 'Änderungen nimmt Mietfuchs nur von seiner eigenen Seite an.'
 
-function originRefusal(req: GateRequest): string | null {
+export function originRefusal(req: Pick<GateRequest, 'secFetchSite' | 'origin' | 'host' | 'forwardedHost' | 'allowedHosts'>): string | null {
   // 1. Sec-Fetch-Site setzt der Browser selbst: nur die eigene Seite (oder die Adresszeile)
   if (req.secFetchSite !== undefined) return req.secFetchSite === 'same-origin' || req.secFetchSite === 'none' ? null : FOREIGN
   // 2. sonst Origin gegen Host, den ersten X-Forwarded-Host und NKA_ALLOWED_HOSTS

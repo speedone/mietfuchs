@@ -472,8 +472,10 @@ Mietfuchs antwortet dabei unter seiner IP-Adresse, unter `localhost` und unter N
 du ihn in `NKA_ALLOWED_HOSTS` ein (mehrere mit Komma, `.example.org` für alle Namen darunter, `*`
 schaltet die Prüfung ab). Das schützt davor, dass eine fremde Webseite in deinem Browser Mietfuchs
 über einen eigenen Namen erreicht oder darin etwas ändert. Im Docker-Image ist die Prüfung aus,
-solange `NKA_ALLOWED_HOSTS` nicht gesetzt ist. `NKA_HOST` legt fest, auf welcher Adresse
-Mietfuchs lauscht, etwa `127.0.0.1` für nur diesen Rechner; ohne Angabe auf allen.
+solange `NKA_ALLOWED_HOSTS` nicht gesetzt ist; nur neue Zugänge für andere Programme, die Abo-Adresse des
+Kalenders und Codes zum Koppeln gibt es ohne Anmeldung in Mietfuchs auch dort nur unter den genannten
+Namen. Steht ein Proxy mit eigener Domain davor, der selbst nach dem Passwort fragt, trägst du die
+Domain deshalb einmal ein. `NKA_HOST` legt fest, auf welcher Adresse Mietfuchs lauscht, etwa `127.0.0.1` für nur diesen Rechner; ohne Angabe auf allen.
 
 Die Lausch-Adresse entscheidet auch über die Anmeldung: Lauscht Mietfuchs auf allen Adressen,
 fragt es nach einem Passwort, mit `NKA_HOST=127.0.0.1` nicht. `NKA_AUTH` legt das fest: ohne Angabe

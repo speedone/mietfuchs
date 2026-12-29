@@ -286,7 +286,7 @@ export function AiSettings({ settings, reload, jump }: Props) {
           onCancelPull={() => pullAbort.current?.abort()}
           onTest={() => void test(name)}
           onAdopt={(url) => void adoptAddress(name, url)}
-          onKey={(key) => void withReload(() => api('/api/ai/key', { method: 'PUT', body: JSON.stringify({ slot: name, key }) }), 'Schlüssel gespeichert.')}
+          onKey={(key) => void withReload(() => api('/api/ai/key', { method: 'PUT', body: JSON.stringify({ slot: name, key, url: (name === 'text' ? form.text : form.images)?.url.trim() }) }), 'Schlüssel gespeichert.')}
           onDeleteKey={() => void withReload(() => api(`/api/ai/key/${name}`, { method: 'DELETE' }), 'Schlüssel gelöscht.')}
           onConsent={() => void withReload(() => api('/api/ai/consent', { method: 'POST', body: JSON.stringify({ slot: name }) }), 'Übermittlung bestätigt.')}
           onRevoke={() => void withReload(() => api(`/api/ai/consent/${name}`, { method: 'DELETE' }), 'Bestätigung widerrufen.')}
@@ -435,7 +435,7 @@ function SlotEditor(props: SlotProps) {
   const fixed = (field: string) => isFixed(settings, fixedPath(field))
   const models = status?.ok ? status.models ?? [] : []
   const showModelSelect = Boolean(status?.ok) && !freeModel && !fixed('model')
-  const key = keyState(preset, settings.aiKeys?.[name])
+  const key = keyState(preset, settings.aiKeys?.[name], slot.url)
   const consent = consentState(settings, name, models)
   const hint = status?.ok ? modelHint(models, slot.model, slot.provider) : null
   const localOllama = slot.provider === 'ollama' && !settings.aiExternal?.[name]
@@ -479,11 +479,23 @@ function SlotEditor(props: SlotProps) {
       {fixed('provider') && <EnvHint path={fixedPath('provider')} />}
       {fixed('url') && <EnvHint path={fixedPath('url')} />}
 
-      {key !== 'none' && (
+      {key === 'otherAddress' && (
+        <div className="row">
+          <p className="muted">
+            Der gespeicherte Schlüssel ({settings.aiKeys?.[name]?.hint || 'ohne Hinweis'}) gehört zu {settings.aiKeys?.[name]?.url || 'einer anderen Adresse'} und
+            geht nicht an die Adresse oben. {preset?.key === 'none'
+              ? 'Ein eigenes Ollama braucht keinen.'
+              : 'Braucht sie einen Schlüssel, tragen Sie ihn hier ein; er ersetzt den bisherigen.'}
+          </p>
+          <button className="btn ghost small danger-ghost" onClick={props.onDeleteKey}>Schlüssel löschen</button>
+        </div>
+      )}
+      {key !== 'none' && !(key === 'otherAddress' && preset?.key === 'none') && (
         <div className="row">
           {key === 'fromEnv' ? (
             <p className="muted">
               Der Schlüssel ist über die Umgebungsvariable <code>{settings.aiKeys?.[name]?.fromEnv}</code> festgelegt.
+              {!fixed('url') && ' Er geht an die Adresse, die Sie hier speichern.'}
             </p>
           ) : key === 'set' && !replacingKey ? (
             <>

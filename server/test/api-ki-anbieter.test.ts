@@ -26,9 +26,9 @@ test('Schlüssel: wird gespeichert, erscheint aber nirgends im Klartext', async 
   await withEnv({}, async (s) => {
     const res = await putKey(s, { slot: 'text', key: `  ${SECRET}  ` })
     assert.equal(res.status, 200)
-    assert.deepEqual((await jsonOf<Record<AiSlotName, AiKeyInfo>>(res)).text, { set: true, hint: '…abcd', fromEnv: null })
+    assert.deepEqual((await jsonOf<Record<AiSlotName, AiKeyInfo>>(res)).text, { set: true, hint: '…abcd', fromEnv: null, url: 'http://localhost:11434' })
     const settings = await s.api<ClientSettings>('/api/settings')
-    assert.deepEqual(settings.aiKeys.text, { set: true, hint: '…abcd', fromEnv: null })
+    assert.deepEqual(settings.aiKeys.text, { set: true, hint: '…abcd', fromEnv: null, url: 'http://localhost:11434' })
     assert.deepEqual(settings.aiKeys.images, { set: false, hint: '', fromEnv: null })
     assert.ok(!JSON.stringify(settings).includes(SECRET), 'Schlüssel in /api/settings')
     // Speichert die Oberfläche die Einstellungen samt `aiKeys` zurück, landet nichts davon in der
@@ -175,7 +175,7 @@ test('Schlüssel: löschen geht nicht bei Umgebungsvariable oder unbekanntem Pla
 test('Schlüssel: kurze Schlüssel werden nicht angedeutet', async () => {
   await withEnv({}, async (s) => {
     await putKey(s, { slot: 'text', key: 'kurz-1234' })
-    assert.deepEqual((await s.api<ClientSettings>('/api/settings')).aiKeys.text, { set: true, hint: '', fromEnv: null })
+    assert.deepEqual((await s.api<ClientSettings>('/api/settings')).aiKeys.text, { set: true, hint: '', fromEnv: null, url: 'http://localhost:11434' })
   })
 })
 

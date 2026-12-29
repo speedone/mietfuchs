@@ -15,6 +15,8 @@ export type AccessKeyOptions = {
   mayManage: (req: Request) => boolean
   // Im Programmfenster legt nur an, wer am Rechner sitzt, wie bei KI-Schlüsseln und Zustimmungen
   atThisComputer: (req: Request) => boolean
+  // Nur von der eigenen Seite aus (`ownPageRefusal` in accessServer.ts): null heißt ja, sonst der Satz
+  ownPageRefusal: (req: Request) => string | null
   // Verschlüsselt oder vom Rechner selbst (`writeProtected` in accessServer.ts)
   writeProtected: (req: Request) => boolean
   movedAway: () => boolean
@@ -30,7 +32,7 @@ const ONLY_HERE = 'Zugänge legen Sie nur am Rechner an, auf dem Mietfuchs läuf
 const PLAIN_WRITE = 'Aus dem Netz nimmt Mietfuchs nur über HTTPS etwas an. Hinter einem Proxy muss Mietfuchs ihm vertrauen (NKA_TRUST_PROXY).'
 const LOG_EVERY_MS = 10 * 60_000
 
-export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, writeProtected, movedAway, propertyIds, now = Date.now, logError = console.error }: AccessKeyOptions) {
+export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, ownPageRefusal, writeProtected, movedAway, propertyIds, now = Date.now, logError = console.error }: AccessKeyOptions) {
   const store = createKeyStore({ dataDir, today, now, logError })
   // Eine eigene Bremse: Ein Programm mit altem Schlüssel verlangsamt nie die Anmeldung
   const brake = createBrake({ now })
@@ -91,7 +93,7 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, wr
     next()
   }
 
-  const createRefusal = (req: Request): string | null => (!mayManage(req) ? NOT_SIGNED_IN : atThisComputer(req) ? null : ONLY_HERE)
+  const createRefusal = (req: Request): string | null => (!mayManage(req) ? NOT_SIGNED_IN : !atThisComputer(req) ? ONLY_HERE : ownPageRefusal(req))
   const answer = (res: Response, run: () => void): void => {
     res.setHeader('Cache-Control', 'no-store')
     try {

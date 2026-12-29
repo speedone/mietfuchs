@@ -13,7 +13,7 @@ import type { Settings, Tenancy } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
 import { straightenForDatabase } from '../src/legacy/migrate.ts'
 import { openDatabaseWithStock } from '../testing/database.ts'
-import { jsonOf, besideServer, listening, portOf, startServerIn } from '../testing/api.ts'
+import { type ClientSettings, jsonOf, besideServer, listening, portOf, startServerIn } from '../testing/api.ts'
 import { PRE_DOCUMENTS_RECEIPT, preDocumentsStock } from '../testing/preDocumentsStock.ts'
 import { ensureCertificate, readCertificate } from '../src/tls.ts'
 
@@ -197,7 +197,15 @@ test('Umzug: Briefpapier kommt mit, ein unlesbares bleibt mit Hinweis im alten O
 test('Umzug: mitgenommene secrets.json gilt sofort, auch nach einem Lesen davor', async () => {
   const old = await oldFolder()
   const sha256 = crypto.createHash('sha256').update('a'.repeat(64)).digest('hex')
-  fs.writeFileSync(path.join(old.data, 'secrets.json'), JSON.stringify({ calendarFeed: { sha256, createdAt: '2026-12-01T00:00:00.000Z' } }))
+  // Der KI-Schlüssel von vor #1527 gehört zur Adresse des alten Bestands, nicht zur Voreinstellung im neuen Ordner
+  const url = 'http://127.0.0.1:9/alt'
+  {
+    const { DatabaseSync } = await import('node:sqlite')
+    const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
+    assert.equal(db.prepare("UPDATE ai_slots SET url = ? WHERE slot = 'text'").run(url).changes, 1)
+    db.close()
+  }
+  fs.writeFileSync(path.join(old.data, 'secrets.json'), JSON.stringify({ text: 'sk-test-geheim-1234567890abcd', calendarFeed: { sha256, createdAt: '2026-12-01T00:00:00.000Z' } }))
   const s = await startServerIn(tempDir(), desktopEnv(old.home))
   try {
     assert.equal((await fetch(`${s.base}/api/settings`)).status, 200)
@@ -206,6 +214,9 @@ test('Umzug: mitgenommene secrets.json gilt sofort, auch nach einem Lesen davor'
     assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
     assert.deepEqual(await (await fetch(`${s.base}/api/calendar-feed`)).json(), { enabled: true })
     assert.equal((await fetch(`${s.base}/api/calendar/${'a'.repeat(64)}.ics`)).status, 200)
+    const { ai, aiKeys } = await s.api<ClientSettings>('/api/settings')
+    assert.equal(ai?.text.url, url)
+    assert.deepEqual(aiKeys.text, { set: true, hint: '…abcd', fromEnv: null, url })
   } finally {
     s.stop()
     fs.rmSync(old.home, { recursive: true, force: true })

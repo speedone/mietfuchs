@@ -2179,7 +2179,8 @@ export type AiSettings = {
   extraInstructions: string
   consent: Partial<Record<AiSlotName, AiConsent>> // ändert nur POST/DELETE /api/ai/consent
 }
-export type AiKeyInfo = { set: boolean; hint: string; fromEnv: string | null }
+// `url`: die Adresse, zu der ein gespeicherter Schlüssel gehört (`addressId`); an eine andere geht er nicht (#1527)
+export type AiKeyInfo = { set: boolean; hint: string; fromEnv: string | null; url?: string }
 export type AiPreset = {
   id: string
   provider: AiProviderKind

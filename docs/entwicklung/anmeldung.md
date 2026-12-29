@@ -257,6 +257,12 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
 - **Verwalten** darf, wer angemeldet ist; ohne Anmeldung nur der Rechner selbst (`mayManageKeys`). Im Programmfenster wird nur am
   Rechner angelegt, wie bei den Zustimmungen (`AT_THIS_COMPUTER`): Es ist eine Freigabe. Widerrufen geht von jedem angemeldeten
   Gerät, denn das macht nur enger.
+- **Nur von der eigenen Seite** (#1513, `ownPageRefusal`): Anlegen eines Zugangs, neue Abo-Adresse des Kalenders und Code zum
+  Koppeln prüfen immer die Herkunft (`originRefusal`) und ohne gültige Sitzung den Namen (`issuingHostRefusal`), auch in Docker, npm
+  und mit `NKA_AUTH=off`. Mit Sitzung zählt der Name nicht, denn ihr Cookie gehört zu ihm. Adresse und
+  Proxy-Kopfzeilen nehmen nie aus: Im Container kommt niemand von Loopback, und Kopfzeilen machen nur strenger. Preis: Eine eigene
+  Domain ohne Anmeldung in Mietfuchs gehört einmal in `NKA_ALLOWED_HOSTS`. Das erste Passwort braucht die Prüfung nicht
+  (Einrichtungscode oder Fensterschlüssel).
 - **Namen sind kein eigenes Recht**: Ein Zugang, der lesen darf, sieht sie. Ohne Namen ließ sich keine Frage nach einer Wohnung
   oder einem Mieter stellen, und anonym waren Miete, Fläche und Einzugsdatum trotzdem nicht. Abgetrennt sind nur Kontakt- und
   Bankdaten in ihren eigenen Feldern; freie Texte werden nicht durchsucht, und keine Beschreibung behauptet das.

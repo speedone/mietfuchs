@@ -16,6 +16,9 @@ In Mietfuchs unter *Einstellungen → Zugang & Geräte*, Karte *Zugänge für an
    Die Adresse steht danach über der Liste. Schlüssel verloren: Zugang widerrufen und einen neuen anlegen.
 3. Brauchst du den Zugang nicht mehr: *Widerrufen …*. Er gilt dann sofort nicht mehr.
 
+Anlegen geht nur auf der Seite von Mietfuchs selbst, ohne Anmeldung unter seiner IP-Adresse, `localhost` oder einem Namen im Heimnetz.
+Einen anderen Namen, etwa die eigene Domain vor einem Proxy, trägst du in [`NKA_ALLOWED_HOSTS`](installation.md) ein.
+
 Im Programm für Windows und macOS legst du einen Zugang nur am Rechner selbst an; widerrufen kannst du ihn auch von einem
 anderen Gerät.
 
@@ -377,6 +380,8 @@ Stellen.
 - Ein Schlüssel ist wie ein Passwort. Schreib ihn nicht in ein Skript, das du weitergibst, und nicht in eine Adresse.
 - Im Heimnetz geht der Schlüssel ohne HTTPS lesbar durchs Netz. Nimm dort [HTTPS](docker.md) oder lass das andere Programm
   auf demselben Rechner laufen.
+- Legst du erst später ein Passwort fest, gilt ein vorher angelegter Zugang weiter. Sieh danach die Liste durch (*Einstellungen →
+  Zugang & Geräte*) und klicke bei jedem, den du nicht brauchst, auf *Widerrufen …*.
 - Ein neues Passwort, „Auf allen Geräten abmelden“ und das Ausschalten der Anmeldung lassen Zugänge gelten. Widerrufe sie einzeln. Das
   [Zurücksetzen des Passworts](docker.md#passwort-vergessen) (`passwort-zuruecksetzen`) löscht alle.
 - Mit [`NKA_AUTH=off`](docker.md#anmeldung-ein--und-ausschalten-nka_auth) kann jeder, der Mietfuchs erreicht, Zugänge anlegen,

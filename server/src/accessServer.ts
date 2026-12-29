@@ -10,8 +10,9 @@ import {
   ACCESS_FILE, CODE_FILE, DEVICE_HEADER, DEVICE_NAME_MAX, MAX_DEVICES, MIN_PASSWORD, PAIRING_MINUTES, deviceKeyHash, matchDevice, newDeviceId, newDeviceKey, RESET_FILE, clearedCookie, cookieName, cookieValues, createBrake, createHashQueue, createSessions, formatCode,
   gate, gateActive, hashPassword, initialAccess, needsRehash, newInstance, fromThisComputer, newSetupCode, passwordProblem, readAccessFile, reachableOf, removeCodeFile,
   sameCode, sameKey, sessionCookie, verifyPassword, viaHttps, proxyHeadersPresent, isLoopback, writeAccessFile, writeCodeFile,
-  channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage,
+  channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage, originRefusal,
 } from './access.ts'
+import { ALLOWED_HOSTS_WHERE, issuingHostRefusal } from './requestGuard.ts'
 import type { ProxyTrust } from './trustProxy.ts'
 import { carriesKey } from './api/keys.ts'
 import { routePath } from './routePath.ts'
@@ -91,6 +92,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 const bodyOf = (req: Request): Record<string, unknown> => (isObject(req.body) ? req.body : {})
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const KEYS_REMOVED = 'Die Zugänge für andere Programme sind gelöscht. Legen Sie sie bei Bedarf in den Einstellungen neu an.'
+const NOT_OWN_PAGE = `Das geht nur auf der Seite von Mietfuchs selbst. Öffnen Sie Mietfuchs über einen Proxy, muss der Name aus der Adresszeile in NKA_ALLOWED_HOSTS stehen. ${ALLOWED_HOSTS_WHERE}`
 const NO_PROXY: ProxyTrust = { configured: false, problems: [], trusts: async () => false }
 
 const minutesText = (seconds: number): string => {
@@ -513,6 +515,18 @@ export function createAccess(options: AccessOptions) {
   const mayManageKeys = (req: Request): boolean =>
     signedIn(req) || state.setting === 'off' || (!gateActive(state, proxyHeadersPresent(req.headers)) && fromThisComputer(req.socket.remoteAddress, req.headers))
 
+  // Was dauerhaft Zugang gibt oder ein Geheimnis nennt (Zugang für andere Programme, Abo-Adresse, Kopplungscode), geht nur
+  // von der eigenen Seite aus (#1513), auch wo weder Anmeldung noch Host-Prüfung gilt. null heißt ja, sonst der Satz.
+  // Den Namen prüft es immer, außer mit gültiger Sitzung (ihr Cookie gehört schon zu diesem Namen). Weder die Adresse der
+  // Verbindung noch Proxy-Kopfzeilen nehmen davon aus: Im Container kommt niemand von Loopback, und Kopfzeilen kann jede Seite
+  // unter ihrem eigenen Namen setzen.
+  const ownPageRefusal = (req: Request): string | null => {
+    const host = header(req, 'host')
+    if (originRefusal({ secFetchSite: header(req, 'sec-fetch-site'), origin: header(req, 'origin'), host, forwardedHost: header(req, 'x-forwarded-host'), allowedHosts }) !== null) return NOT_OWN_PAGE
+    if (signedIn(req)) return null
+    return issuingHostRefusal(host, options.allowedHosts)
+  }
+
   const sessionPart = (req: Request): { session?: { endsInMs: number, idleMs: number } } => {
     const left = gateActive(state, proxyHeadersPresent(req.headers)) ? sessionEndsIn(req) : null
     return left === null ? {} : { session: { endsInMs: left, idleMs: sessions.idleMs() } }
@@ -746,6 +760,8 @@ export function createAccess(options: AccessOptions) {
       checkReset()
       if (setting === 'off' || state.mode !== 'password') return noPassword(res)
       if (!mayManage(req)) return notSignedIn(res)
+      const refusal = ownPageRefusal(req)
+      if (refusal !== null) return res.status(403).json({ error: refusal })
       if (!httpsPossible()) return res.status(409).json({ error: 'Mietfuchs antwortet hier nur über HTTP. Ohne HTTPS lässt sich kein Programmfenster koppeln.' })
       pairing = { code: newSetupCode(), expiresAt: now() + pairingMs }
       res.setHeader('Cache-Control', 'no-store')
@@ -860,6 +876,7 @@ export function createAccess(options: AccessOptions) {
     middleware,
     install,
     mayManageKeys,
+    ownPageRefusal,
     writeProtected,
     startLines: (): readonly string[] => startLines,
     applyEnvPassword,

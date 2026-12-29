@@ -88,7 +88,7 @@ import { extractReadingList, listPagesOf, READING_LIST_MAX_PAGES } from './extra
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
-import { archiveConnection, calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
+import { archiveConnection, bindOldKeys, calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
 import {
   SLOTS, aiFromEnv, applyAiChanges, effectiveAi, fixedFields, isExternalUrl, migrateAi,
   type MigratedSettings,
@@ -389,6 +389,7 @@ const ACCESS_KEYS = createAccessKeys({
   today: () => today(),
   mayManage: ACCESS.mayManageKeys,
   atThisComputer: (req) => !IN_WINDOW || fromThisComputer(req),
+  ownPageRefusal: ACCESS.ownPageRefusal,
   writeProtected: ACCESS.writeProtected,
   movedAway: () => (MOVED_AWAY ?? readMovedMarker(DATA_DIR)) !== null,
   propertyIds: async () => (await readData(readProperties)).map((p) => p.id),
@@ -660,6 +661,12 @@ function effectiveSettings(settings: Settings = storedSettings): Settings & { ai
   return { ...settings, ...legacy, ai }
 }
 
+// Die Adresse je Platz, wie sie gilt (für die Bindung der Schlüssel in secrets.ts)
+function aiAddresses(): Record<AiSlotName, string | null> {
+  const { text, images } = effectiveSettings().ai
+  return { text: text.url, images: images?.url ?? null }
+}
+
 // Pfade wie 'ai.text.url', dazu die alten Namen, die ein Tab von vor dem Update kennt
 function fixedByEnv(settings: Settings = storedSettings): string[] {
   const ai = aiOf(settings)
@@ -820,7 +827,7 @@ const keyRoute = (change: (req: Request) => void) => (req: Request, res: Respons
 // und prüft ihn gegen die bekannten Plätze. Das deckt auch den Fall ab, dass Express für einen
 // wiederholbaren Parameter eine Liste liefert (`keyRoute` reicht ein allgemeines `Request`
 // durch, in dem jeder Parameter `string | string[]` ist): Eine Liste ist kein bekannter Platz.
-app.put('/api/ai/key', keyRoute((req) => setKey(req.body?.slot, req.body?.key)))
+app.put('/api/ai/key', keyRoute((req) => setKey(req.body?.slot, req.body?.key, req.body?.url, aiAddresses())))
 app.delete('/api/ai/key/:slot', keyRoute((req) => deleteKey(req.params.slot)))
 
 // Die Plätze der KI-Einstellungen. Eine Angabe aus der Oberfläche wird in der Liste gesucht,
@@ -3478,12 +3485,15 @@ const sendCalendar = (res: Response, text: string): void => {
 }
 // Abo-Adresse (#801, PR 8, Entwurf 9.4): verwaltet nur mit Sitzung, das Geheimnis in secrets.json. `POST` legt ein neues
 // an (ein vorhandenes gilt danach nicht mehr) und nennt die Adresse genau einmal; danach steht sie nirgends mehr.
-app.get('/api/calendar-feed', (_req, res) => {
+app.get('/api/calendar-feed', (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
-  res.json({ enabled: calendarFeedEnabled() })
+  const refusal = ACCESS.ownPageRefusal(req)
+  res.json({ enabled: calendarFeedEnabled(), ...(refusal === null ? {} : { createRefusal: refusal }) })
 })
-app.post('/api/calendar-feed', (_req, res) => {
+app.post('/api/calendar-feed', (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
+  const refusal = ACCESS.ownPageRefusal(req)
+  if (refusal !== null) return void res.status(403).json({ error: refusal })
   res.json({ enabled: true, path: `/api/calendar/${renewCalendarFeed()}.ics` })
 })
 app.delete('/api/calendar-feed', (_req, res) => {
@@ -9461,6 +9471,8 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
     try {
       fs.copyFileSync(secrets, path.join(DATA_DIR, 'secrets.json'))
       forgetSecretsCache()
+      // `applyBackup` hat die Einstellungen aus demselben Ordner schon übernommen
+      bindOldKeys(aiAddresses())
     } catch (err) {
       notes.push(`Die gespeicherten Schlüssel für KI-Dienste ließen sich nicht mitnehmen (${messageOf(err)}); tragen Sie sie bitte in den Einstellungen neu ein.`)
     }
@@ -10636,6 +10648,7 @@ if ((RUNTIME === 'desktop' || RUNTIME === 'store') && !MOVED_AWAY) {
 // Meldung darüber steht im Zustandsbericht.
 try {
   await refreshSettings()
+  bindOldKeys(aiAddresses())
 } catch (err) {
   console.error(`Die Einstellungen ließen sich nicht lesen: ${messageOf(err)}`)
 }

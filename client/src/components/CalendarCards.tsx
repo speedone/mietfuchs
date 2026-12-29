@@ -91,7 +91,8 @@ const skippedOf = (header: string | null): string[] => {
   }
 }
 
-type Feed = { enabled: boolean; path?: string }
+// `createRefusal`: warum es hier keine neue Adresse gibt (falscher Name in der Adresszeile)
+type Feed = { enabled: boolean; path?: string; createRefusal?: string }
 
 // Das Abo: Die Adresse nennt der Server genau einmal beim Erzeugen (gespeichert ist nur ihr Hash); danach steht sie nur im
 // Speicher dieser Seite.
@@ -102,10 +103,13 @@ export function CalendarFeedCard() {
   const toast = useToast()
   const [enabled, setEnabled] = useState(false)
   const [path, setPath] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const load = useCallback(async (signal: AbortSignal) => {
     const feed = await api<Feed>('/api/calendar-feed', { signal })
-    if (!signal.aborted) setEnabled(feed.enabled)
+    if (signal.aborted) return
+    setEnabled(feed.enabled)
+    setRefusal(feed.createRefusal ?? null)
   }, [])
   const { state, retry } = useLoad(load)
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -172,7 +176,8 @@ export function CalendarFeedCard() {
         <p className="muted">{FEED_SECRET_TEXT} {CALENDAR_OVERDUE_TEXT}</p>
         <p className="muted">{FEED_TO_FILE_TEXT}</p>
         <p className="muted">{reach}</p>
-        {!enabled && (
+        {refusal !== null && <p className="muted">{refusal}</p>}
+        {!enabled && refusal === null && (
           <button type="button" className="btn secondary" disabled={busy} onClick={() => void create(false)}>Abo einschalten</button>
         )}
         {enabled && address && (
@@ -184,13 +189,12 @@ export function CalendarFeedCard() {
         )}
         {enabled && !address && (
           <p>
-            Das Abo ist eingeschaltet. Die Adresse zeigt Mietfuchs nur einmal beim Erzeugen; haben Sie sie nicht mehr, erzeugen Sie
-            eine neue.
+            Das Abo ist eingeschaltet. Die Adresse zeigt Mietfuchs nur einmal beim Erzeugen{refusal === null && '; haben Sie sie nicht mehr, erzeugen Sie eine neue'}.
           </p>
         )}
         {enabled && (
           <div className="row">
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => void create(true)}>Neue Adresse erzeugen …</button>
+            {refusal === null && <button type="button" className="btn secondary" disabled={busy} onClick={() => void create(true)}>Neue Adresse erzeugen …</button>}
             <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => void switchOff()}>Abo ausschalten …</button>
           </div>
         )}

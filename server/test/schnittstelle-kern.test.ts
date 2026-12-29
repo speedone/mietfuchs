@@ -159,7 +159,7 @@ test('Zugang: Wer während des Anlegens die Berechtigung verliert, bekommt keine
   const dataDir = newDir()
   let allowed = true
   const keys = createAccessKeys({
-    dataDir, today: () => TODAY, mayManage: () => allowed, atThisComputer: () => true, writeProtected: () => true, movedAway: () => false,
+    dataDir, today: () => TODAY, mayManage: () => allowed, atThisComputer: () => true, ownPageRefusal: () => null, writeProtected: () => true, movedAway: () => false,
     // Das Zurücksetzen des Passworts trifft genau zwischen die erste Prüfung und das Speichern
     propertyIds: async () => { allowed = false; keys.removeAll(); return [] },
   })

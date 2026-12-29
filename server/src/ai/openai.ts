@@ -21,7 +21,7 @@ import type { AiJsonMode, AiModel, AiPreset } from '../../../shared/types.ts'
 import { openRequest, readText, maskSecret, type HttpHeaders, type HttpResponse } from './http.ts'
 import { presetById } from './presets.ts'
 import { isExternalUrl } from './settings.ts'
-import { providerError, isProviderError } from './errors.ts'
+import { providerError, isProviderError, redirectText } from './errors.ts'
 import type { JsonSchema, Provider, ProviderImage, ProviderProgressEvent, ProviderRequest, ProviderResult, ProviderStats } from './ollama.ts'
 
 // Was openai.ts von providerConfig (ai/index.ts) braucht
@@ -341,6 +341,7 @@ function translateError(err: unknown, config: OpenAiConfig, { timeout, signal, t
   const { status, detail = '', code } = err
   const model = config.model
   if (err.inStream) return providerError(`${name} meldet einen Fehler: ${maskKey(config, detail).slice(0, 500)}`)
+  if (status >= 300 && status < 400) return providerError(redirectText(base), { reason: 'address' })
   if (status === 401) {
     if (!config.apiKey) return providerError(`${name} verlangt einen Schlüssel. Bitte in den Einstellungen einen eintragen.`, { reason: 'key' })
     const expiry = config.preset === 'ionos' ? ' IONOS-Token laufen nach der gewählten Gültigkeit ab.' : ''

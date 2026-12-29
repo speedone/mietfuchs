@@ -55,7 +55,7 @@ export function providerConfig(ai: AiSettings, { images = false }: { images?: bo
   const slot = slotFor(ai, { images })
   return {
     ...slot,
-    apiKey: getKey(slot.slot) || null,
+    apiKey: getKey(slot.slot, slot.url) || null,
     consent: ai.consent?.[slot.slot] ?? null,
     numCtx: ai.numCtx,
     maxOutputTokens: ai.maxOutputTokens,

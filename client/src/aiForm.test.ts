@@ -65,13 +65,17 @@ describe('Wechsel der Vorlage', () => {
 
 describe('Schlüssel', () => {
   test('Zustand je Vorlage und gespeichertem Schlüssel', () => {
-    expect(keyState(byId('ollama-local'), { set: false, hint: '', fromEnv: null })).toBe('none')
-    expect(keyState(byId('openai'), { set: false, hint: '', fromEnv: null })).toBe('missing')
-    expect(keyState(byId('lmstudio'), { set: false, hint: '', fromEnv: null })).toBe('optional')
-    expect(keyState(byId('openai'), { set: true, hint: '…abcd', fromEnv: null })).toBe('set')
-    expect(keyState(byId('openai'), { set: true, hint: '…abcd', fromEnv: 'NKA_AI_API_KEY_FILE' })).toBe('fromEnv')
+    expect(keyState(byId('ollama-local'), { set: false, hint: '', fromEnv: null }, 'https://api.example.com/v1')).toBe('none')
+    expect(keyState(byId('openai'), { set: false, hint: '', fromEnv: null }, 'https://api.example.com/v1')).toBe('missing')
+    expect(keyState(byId('lmstudio'), { set: false, hint: '', fromEnv: null }, 'https://api.example.com/v1')).toBe('optional')
+    expect(keyState(byId('openai'), { set: true, hint: '…abcd', fromEnv: null }, 'https://api.example.com/v1')).toBe('set')
+    expect(keyState(byId('openai'), { set: true, hint: '…abcd', fromEnv: 'NKA_AI_API_KEY_FILE' }, 'https://api.example.com/v1')).toBe('fromEnv')
     // Ein gespeicherter Schlüssel bleibt sichtbar und löschbar, auch wenn die Vorlage keinen braucht
-    expect(keyState(byId('ollama-local'), { set: true, hint: '', fromEnv: null })).toBe('set')
+    expect(keyState(byId('ollama-local'), { set: true, hint: '', fromEnv: null }, 'https://api.example.com/v1')).toBe('set')
+    // Er gehört zu einer Adresse; anders geschrieben bleibt es dieselbe
+    const own = { set: true, hint: '…abcd', fromEnv: null, url: 'https://api.example.com/v1' }
+    expect(keyState(byId('openai'), own, 'HTTPS://API.example.com/v1/')).toBe('set')
+    expect(keyState(byId('openai'), own, 'https://api.other.example/v1')).toBe('otherAddress')
   })
 })
 

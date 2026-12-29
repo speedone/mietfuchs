@@ -163,7 +163,9 @@ Beleg. Größere Modelle kosten ein Vielfaches, bleiben aber für ein Mietshaus 
 **Schlüssel.** Sie liegen in `data/secrets.json` neben der Datenbank, unter Linux und macOS nur
 für den eigenen Benutzer lesbar, und sind **nicht im Backup**. Nach dem Einspielen eines Backups auf
 einem anderen Rechner trägt man sie dort neu ein. Mietfuchs gibt einen Schlüssel nie an den
-Browser zurück und filtert ihn aus Fehlermeldungen.
+Browser zurück und filtert ihn aus Fehlermeldungen. Ein Schlüssel gehört zu der Adresse, für die du ihn eingegeben hast:
+Änderst du die Adresse oder kommt mit einem Backup eine andere, geht er dorthin nicht, und du trägst ihn neu ein. Groß- und
+Kleinschreibung und ein Schrägstrich am Ende zählen nicht. Weiterleitungen folgt Mietfuchs nicht.
 
 ## Welches Modell?
 
@@ -242,7 +244,7 @@ ist dann gesperrt, und gespeichert werden sie nicht:
 | `NKA_AI_PROVIDER` | Art der Schnittstelle: `ollama` oder `openai` (alle OpenAI-kompatiblen Dienste). |
 | `NKA_AI_URL` | Adresse des Dienstes. |
 | `NKA_AI_MODEL` | Modell. |
-| `NKA_AI_API_KEY` | Schlüssel des Dienstes. |
+| `NKA_AI_API_KEY` | Schlüssel des Dienstes. Setz `NKA_AI_URL` dazu, sonst geht er an die Adresse, die in den Einstellungen steht. |
 | `NKA_AI_API_KEY_FILE` | Pfad einer Datei mit dem Schlüssel, etwa eines Docker-Secrets unter `/run/secrets/`. Nicht zusammen mit `NKA_AI_API_KEY`. Gilt für den Standard-Anbieter; den Schlüssel für einen eigenen Bilder-Anbieter trägt man in der Oberfläche ein. |
 | `NKA_AI_TIMEOUT` | Zeitlimit je Auswertungsschritt in Sekunden, Standard 1200 für das Auslesen. |
 | `NKA_AI_MAX_TOKENS` | Höchstlänge der Antwort in Token, Standard 16384 (nur OpenAI-kompatible Dienste). |
