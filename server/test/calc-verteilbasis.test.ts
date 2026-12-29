@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotEquipment, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const tenancy = (id: string, unitId: string, start = '2025-01-01', end: string | null = null): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [{ from: start, persons: 1 }], start, end,
@@ -235,13 +236,6 @@ test('Einzelbeträge: der §35a-Lohnanteil folgt den Beträgen', () => {
 // Gemeinschaft (auch unpassenden) und Einzelbeträgen (auch zu großen, verwaisten, fehlenden).
 
 type Rng = () => number
-function makeRng(seed: number): Rng {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff
-    return s / 0x7fffffff
-  }
-}
 
 function randomSource(rnd: Rng): WithDevices {
   const pick = <T>(arr: readonly T[]): T => {

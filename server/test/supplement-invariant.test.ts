@@ -18,7 +18,8 @@ import { sameService, supplementBalances, supplementOf } from '../src/supplement
 import { lettersOf } from '../../shared/letter.ts'
 import { RESERVABLE_CATEGORIES } from '../../shared/reservation.ts'
 import type { BillingPeriod, CostItem, SupplementPreview, SupplementStand } from '../../shared/types.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { INTEGRATION_PROPERTY, integrationStock } from '../testing/integration013.ts'
 import { CALENDAR_RULES } from '../../shared/period.ts'
 
@@ -35,7 +36,8 @@ function supplement(frozen: unknown, earlier: SupplementStand[], current: Comput
 
 function* cases(): Generator<{ where: string; source: TaxSource; property: string; period: BillingPeriod; categories: string[]; rnd: () => number }> {
   for (let seed = FROM; seed <= TO; seed++) {
-    const rnd = makeRng(seed * 6151)
+    // Startwert so gewählt, dass die seltene Lage „geänderter Abzug“ oft genug vorkommt (unten, `mixed`)
+    const rnd = makeRng(seed * 6151 + 3)
     const a = randomTaxStock(makeRng(seed * 7919))
     const b = integrationStock(seed, CALENDAR_RULES)
     for (const [name, source, periods, property] of [['Steuer', a.source, a.periods, TAX_STOCK_PROPERTY], ['Integration', b.source as TaxSource, b.periods, INTEGRATION_PROPERTY]] as const) {

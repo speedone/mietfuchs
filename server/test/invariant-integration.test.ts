@@ -30,18 +30,12 @@ import { assertControlSums, assertLandlordParts } from '../testing/landlordParts
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, Co2Refund, CostItem, CostKey, FuelDelivery, HeatingEnergy, PeriodRules } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 type Item = Source['costItems'][number]
 type Plant = NonNullable<Source['heatingPlants']>[number]
 type Rng = () => number
-function makeRng(seed: number): Rng {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff
-    return s / 0x7fffffff
-  }
-}
 // Dazu je ein Startwert, an dem ein Befund der Durchsicht auffiel: 29 (M1, privater Teil des Ausgleichs über dem
 // Betrag), 34 (S1, Erstattung zum Verrechnen ohne Abrechnung des Mieters) und 100 (S2, Kürzung ohne Übertrag).
 const SEEDS: number[] = process.env.INV_FROM !== undefined || process.env.INV_TO !== undefined

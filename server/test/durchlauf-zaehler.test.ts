@@ -10,7 +10,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import type { DepositStatementInfo, HeatingPlant, Meter, Reading, Settlement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
 import { jsonOf, startServerIn, type Server } from '../testing/api.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { closedProbe, type ClosedFacts } from '../testing/durchlauf/passThrough.ts'
 
 // Ein fester Tag (#1257): Die Daten nennen feste Jahre, und der Server soll sie an jedem Tag gleich lesen.

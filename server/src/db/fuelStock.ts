@@ -19,7 +19,7 @@ import { periodContaining, periodLabel } from '../../../shared/period.ts'
 import type { BillingPeriod, HeatingPlant, HeatingStockStatement, StockRow, StockView } from '../../../shared/types.ts'
 import { CO2_FUELS } from '../co2.ts'
 import { asBilledPlant, billingEnergy } from '../../../shared/heatDelivery.ts'
-import { frozenStockStatementIn, problemText, settledByDefault, stockOf, type StockOptions, type StockPeriodInput } from '../fuelStock.ts'
+import { frozenStockStatementIn, problemText, problemTodo, settledByDefault, stockOf, type StockOptions, type StockPeriodInput } from '../fuelStock.ts'
 import { stockChainsOf } from '../snapshot.ts'
 import type { Database } from './client.ts'
 import { closedText, dropIfEmpty, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext, type PlantContext } from './heatingPeriodContext.ts'
@@ -124,7 +124,7 @@ export function stockViewFor(stock: Stock, ctx: PlantContext, h: BillingPeriod, 
     defaultAlreadySettled: derived === null ? settledByDefault(chain.at(-1)?.previousFuel, row.openingCostCents) : null,
     statement: result.ok ? result.statement : null,
     frozen: closed ? frozenStatementOf(stock, ctx, h) : null,
-    problem: result.ok ? null : problemText(result.problem),
+    problem: result.ok ? null : `${problemText(result.problem)} ${problemTodo(result.problem)}`.trimEnd(),
   }
 }
 

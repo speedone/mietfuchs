@@ -14,7 +14,8 @@ import { STATE_CODES } from '../../shared/holidays.ts'
 import { allocateRentPayments, FUTURE_MONTHS, monthCoverage, openingBalance, type AllocationPayment, type AllocationSlice } from '../src/rentAllocation.ts'
 import type { SnapshotTenancy } from '../src/snapshot.ts'
 import { allocateRentPayments as allocateBefore } from '../testing/rentAllocationMain.ts'
-import { addMonths, makeRng, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { addMonths, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 300)

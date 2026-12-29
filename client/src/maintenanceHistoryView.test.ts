@@ -8,6 +8,7 @@ import {
   type MaintenancePart,
 } from './maintenanceHistoryView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const nb = (s: string) => s.replace(/\u00a0/g, ' ')
 const TAX = { amountCents: 0, privateCents: 0, gratuitousCents: 0, deferredOutCents: 0, carriedInCents: 0, deductibleCents: 0 }
@@ -220,8 +221,7 @@ test('Lücke nach der Archivierung und weggelassene Arbeiten ohne Betrag sind ge
 
 // Zufällige Bestände: Zahlen, Jahre und Fehler von einer festen Folge, damit ein Fehler wiederkommt
 function randomPart(seed: number, id: string): MaintenancePart {
-  let state = seed * 7919 + 17
-  const next = (n: number): number => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor((state / 2147483648) * n) }
+  const next = makeDice(seed * 7919 + 17)
   const units = Array.from({ length: 1 + next(4) }, (_, i) => ({ id: `${id}u${i}`, kind: (['wohnung', 'gewerbe', 'stellplatz'] as const)[next(3)] ?? 'wohnung', areaM2: next(5) === 0 ? null : 20 + next(80) }))
   const rows = [...units.map((u) => ({ unitId: u.id as string | null, name: u.id, areaM2: u.areaM2 ?? 0 })), { unitId: null, name: 'Ganzes Haus', areaM2: units.reduce((a, u) => a + (u.areaM2 ?? 0), 0) }]
   const from = 2016 + next(8)

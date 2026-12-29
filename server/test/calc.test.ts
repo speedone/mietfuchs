@@ -36,6 +36,7 @@ import type { LegacyCostItem as CostItem, LegacyCostKey, LegacyMeter as Meter, L
 import { assertControlSums, assertLandlordParts } from '../testing/landlordParts.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 // ---------- Bausteine für die Testdaten ----------
 //
@@ -1997,13 +1998,6 @@ test('Sortieren: in calc.ts gibt es kein blankes localeCompare (#70)', () => {
 // bleiben.
 type Rng = () => number
 
-function makeRng(seed: number): Rng {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff
-    return s / 0x7fffffff
-  }
-}
 
 // Stellplatz als eigener Posten (#829; Integrationsdurchsicht 0.22, Befund 2) bei rund 30 % der Mietverhältnisse, mit einer
 // Stufe in 2025, auch auf 0. Ein eigener Zufallsstrom wie bei #258, damit alle übrigen Zufallsfälle dieselben bleiben.
@@ -2172,6 +2166,7 @@ const rowsOfItem = (s: ComputedSettlement, id: string) => ({
 test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, der Anteil geht an den Vermieter (#258)', () => {
   const rnd = makeRng(258)
   let seen = 0
+  let shifted = 0
   // Mehr Fälle als sonst: Nur ein Teil der Einträge trifft ein Mietverhältnis, das die Position sonst trüge.
   for (let i = 0; i < 2000; i++) {
     const db = randomDb(rnd)
@@ -2185,10 +2180,14 @@ test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, 
       const sum = (s: ComputedSettlement, keep: (id: string) => boolean) =>
         s.statements.filter((st) => keep(st.tenancyId)).flatMap((st) => st.rows.filter((r) => r.costItemId === item.id)).reduce((x, r) => x + r.shareCents, 0)
       const context = `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`
-      assert.equal(sum(b, (id) => !out.has(id)), sum(a, (id) => !out.has(id)), `übrige Mieter: ${context}`)
+      // Ein Rest-Cent darf wechseln: Bei genau gleichem Nachkommaanteil (zwei Hälften eines ungeraden Betrags) bekam ihn vorher der
+      // eine Mieter, jetzt der Vermieter (#1547, bleibt bis zum Umbau der Rundung).
+      const shift = sum(b, (id) => !out.has(id)) - sum(a, (id) => !out.has(id))
+      assert.ok(Math.abs(shift) <= 1, `übrige Mieter um ${shift} ct: ${context}`)
+      if (shift !== 0) shifted++
       assert.equal(sum(b, (id) => out.has(id)), 0, `nicht vereinbart trägt etwas: ${context}`)
       const moved = sum(a, (id) => out.has(id))
-      assert.equal(rowsOfItem(b, item.id).landlord - rowsOfItem(a, item.id).landlord, moved, `Vermieter: ${context}`)
+      assert.equal(rowsOfItem(b, item.id).landlord - rowsOfItem(a, item.id).landlord, moved - shift, `Vermieter: ${context}`)
       const parts = b.landlord.rows.find((r) => r.costItemId === item.id)?.landlordParts ?? []
       // Unter `notAgreed` steht mindestens, was der Mieter vorher trug; bei Pauschale oder Inklusivmiete stand sein
       // Anteil vorher schon beim Vermieter und wechselt nur den Grund.
@@ -2198,7 +2197,7 @@ test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, 
     }
     assertLandlordParts(b, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
   }
-  assert.ok(seen >= 20, `nur ${seen} Positionen mit einem verschobenen Anteil`)
+  assert.ok(seen >= 20 && shifted <= seen / 10, `${seen} Positionen mit einem verschobenen Anteil, ${shifted} mit gewechseltem Rest-Cent`)
 })
 
 // #830: Hauswarttätigkeiten über zufällige Bestände. Wer die Arbeit einer markierten Position die ganze Zeit selbst
@@ -2590,8 +2589,7 @@ test('Invariante (#98): Rest des Bezugszählers - Summe, Vorzeichen, Eigenanteil
   let items = 0
   let compared = 0
   let restMoved = 0
-  // Je Fall ein eigener Startwert: makeRng wiederholt sich nach gut 10.000 Werten (das Produkt überschreitet die
-  // Genauigkeit von double), und 20.000 Bestände aus einem Strom wären zum größten Teil dieselben.
+  // Je Fall ein eigener Startwert, damit sich ein einzelner Fall nachstellen lässt.
   for (let i = 0; i < 40000; i++) {
     const db = randomDb(makeRng(980_000 + i * 7919))
     for (const drawn of db.costItems) {

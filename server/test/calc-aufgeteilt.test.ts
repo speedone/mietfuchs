@@ -10,6 +10,7 @@ import { snapshotOf, snapshotOfPeriod, type SnapshotCostItem, type SnapshotSourc
 import { calendarPeriod, periodKey, periodOfKey, previousPeriod } from '../../shared/period.ts'
 import { partShare, SPLIT_FIELDS } from '../../shared/splitPart.ts'
 import type { CostKey, PeriodRules } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const tenancy = (id: string, unitId: string): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null,
@@ -67,10 +68,6 @@ test('partShare: Tage im Zeitraum von den Tagen des Leistungszeitraums; ganz dri
 // (die Felder `part` neu, alle übrigen geerbt). Kein Teil darf einen Hinweis bringen, den dieselbe Rechnung ungeteilt
 // in einem Zeitraum nicht hat; ausgenommen die Hinweise zum Zeitraum selbst. Einzelbeträge werden nie geteilt
 // (`noSplit`) und fehlen deshalb im Generator.
-const makeRng = (seed: number) => () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648
-  return seed / 2147483648
-}
 
 test('Invariante (#454): ein Teil meldet nichts, was die ungeteilte Rechnung nicht meldet', () => {
   const rnd = makeRng(454)

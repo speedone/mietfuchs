@@ -919,6 +919,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einstellungen sagen es schon beim Ändern. Vorhandene Schlüssel gelten für die Adresse weiter, die beim Update eingestellt ist.
   Leitet ein Dienst auf eine andere Adresse um, folgt Mietfuchs dem nicht mehr, sondern nennt den Grund
   ([#1527](https://github.com/speedone/mietfuchs/issues/1527)).
+- **Kontoauszug: falsche Lücke trotz vollständiger Auszüge.** Enthielt nur ein Auszug ohne neue Umsätze einen bestimmten Tag, zählte
+  der Tag nicht. Beispiel: Auszüge vom 01.07. bis 12.07., vom 14.07. bis 02.08. und danach vom 13.07. bis 01.08. ergaben eine Lücke,
+  jetzt „lückenlos vom 01.07. bis 02.08.“. Umsätze und Beträge waren nicht betroffen
+  ([#1546](https://github.com/speedone/mietfuchs/issues/1546)).
+- Brennstoffvorrat: Steht dort eine Gutschrift ohne die Lieferung, die sie berichtigt, nennt der Hinweis in der Abrechnung jetzt
+  getrennt, was nicht stimmt und was zu tun ist ([#1548](https://github.com/speedone/mietfuchs/issues/1548)).
 
 ## [0.29.0] – 2026-12-24
 

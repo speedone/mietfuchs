@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { paymentsOfTenancy } from '../src/rentAllocation.ts'
 import { narrowToProperty, type SnapshotPayment, type SnapshotTenancy } from '../src/snapshot.ts'
 import { deepFreeze } from '../src/db/stockCache.ts'
-import { makeRng, rentTenancy } from '../testing/rentStock.ts'
+import { rentTenancy } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const pay = (id: string, date: string, amountCents: number, tenancyId: string): SnapshotPayment => ({ id, tenancyId, date, amountCents })
 

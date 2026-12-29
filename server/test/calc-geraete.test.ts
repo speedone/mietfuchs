@@ -8,6 +8,7 @@ import { snapshotFor, type SnapshotEquipment } from '../src/snapshot.ts'
 import { CALENDAR_RULES, calendarYearPeriod, periodKey } from '../../shared/period.ts'
 import type { CommercialShare, CostKey, PropertyKind, Unit } from '../../shared/types.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 type ItemOver = { id?: string, description?: string, category?: string, amountCents?: number, key?: CostKey, deviceKind?: 'smokeAlarm' | 'windows', keyAgreedTenancyIds?: string[] | null, notAgreedTenancyIds?: string[], participantUnitIds?: string[] | null, namedTenancyIds?: string[], commercialShare?: CommercialShare }
@@ -253,13 +254,6 @@ test('Geräte: die Zerlegung des Vermieteranteils geht auf', () => {
 // nicht vereinbart, Teilnehmer, Gutschriften, Geräte mit Ein- und Ausbau (auch nur als Jahr), gemietet, vom Mieter
 // eingebaut, am Haus, und Positionen nach Fläche und Einheiten daneben.
 type Rng = () => number
-function makeRng(seed: number): Rng {
-  let x = seed
-  return () => {
-    x = (x * 1103515245 + 12345) & 0x7fffffff
-    return x / 0x7fffffff
-  }
-}
 const pickOf = (rnd: Rng) => <X>(arr: readonly X[]): X => {
   const i = Math.floor(rnd() * arr.length)
   return i < arr.length ? arr[i] as X : assert.fail('leere Auswahl')

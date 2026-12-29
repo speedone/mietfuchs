@@ -14,7 +14,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, RESERVE_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 120)

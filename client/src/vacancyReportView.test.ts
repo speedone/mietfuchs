@@ -6,6 +6,7 @@ import type { VacancyReport, VacancyUnit } from '../../shared/vacancy.ts'
 import { vacancyCsv } from '../../shared/vacancyCsv.ts'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
 import { arrearsTotalText, hiddenVacancyText, vacancyPrint, vacancyReportCsv, vacancyView, type VacancyPart } from './vacancyReportView'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
 const filter = (patch: Partial<ReportFilter>): ReportFilter => ({ ...EMPTY_REPORT_FILTER, ...patch })
@@ -31,12 +32,8 @@ const B = part('b', 'Haus B', [unit('b1', 'EG', { vacantDays: 31, vacantMonthsTe
 const BROKEN = part('c', 'Haus C', [unit('c1', 'EG')], { over: { arrearsError: 'Einzug ohne Tag.' } })
 const LATER = part('d', 'Haus D', [unit('d1', 'EG', { rentedDays: 0 })], { over: { window: null } })
 
-function random(seed: number) {
-  let s = seed
-  return (n: number): number => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-}
 const STOCKS = Array.from({ length: 60 }, (_, i) => {
-  const next = random(i + 1)
+  const next = makeDice(i + 1)
   return Array.from({ length: 1 + next(4) }, (_p, p) => {
     const units = Array.from({ length: next(5) }, (_u, u) => { const days = next(3) === 0 ? 0 : next(365); return unit(`${p}u${u}`, `WE ${u}`, { vacantDays: days, lostRentCents: days * next(3000) }) })
     return part(`h${p}`, `Haus ${p}`, units, {

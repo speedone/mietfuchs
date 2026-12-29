@@ -7,6 +7,7 @@ import { upcomingDeadlines, type UpcomingInput, type UpcomingRentIncrease, type 
 import { planRentIncrease } from '../src/rentIncrease.ts'
 import { dayAfter } from '../../shared/time/day.ts'
 import type { PeriodKey, RentEntry, RentIncreaseRequest, UpcomingDeadline } from '../../shared/types.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const TODAY = '2026-11-20' // Fenster bis 2027-02-18
 
@@ -110,11 +111,7 @@ function* constellations(count: number): Generator<UpcomingTenancy> {
   yield tenancy({ baseRents: [{ from: '2020-01', monthlyCents: 50000, reason: 'agreement' }, { from: '2027-03', monthlyCents: 53000, reason: 'modernization' }] })
   yield staggered({ start: '2020-01-01', baseRents: [{ from: '2020-01', monthlyCents: 50000, reason: 'agreement' }, { from: '2027-01', monthlyCents: 53000, reason: 'modernization' }] })
   yield staggered()
-  let seed = 191
-  const rnd = (n: number): number => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed % n
-  }
+  const rnd = makeDice(191)
   const reasons = ['agreement', 'staggered', 'modernization', 'index', 'comparison'] as const
   const kinds = ['free', 'staggered', 'index', null] as const
   const month = (m: number): string => `${2018 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`
@@ -211,6 +208,8 @@ test('Erhöhung möglich: eine künftige Stufe, auch wegen Modernisierung, schie
 
 // Was das Cockpit nennt, muss sich mit derselben Vorgabe planen lassen: Zugang am genannten Tag (ist er vorbei, heute)
 // und Wirksamwerden im genannten Monat sperren weder Fristen noch Stufen.
+// Fehlt einer Stufe der Indexwert, fragt der Plan danach; das ist eine fehlende Eingabe und keine Frist.
+const MISSING_INDEX = /trägt keinen Indexwert/
 const TIMING = /zu früh|frühestens ab|noch keine \d+ Monate|Stufe ab|endet am/
 test('Erhöhung möglich: der genannte Zugang und Monat lassen sich so planen (Durchsicht S3)', () => {
   let seen = 0
@@ -223,7 +222,7 @@ test('Erhöhung möglich: der genannte Zugang und Monat lassen sich so planen (D
           ? { kind: 'index', receivedOn, effectiveFrom: item.effectiveFrom, allStepsEntered: true, residential: true }
           : { kind: 'comparison', receivedOn, effectiveFrom: item.effectiveFrom, allStepsEntered: true, residential: true, noThirdPartyFunds: true, comparisonCentsPerM2: 2000 }
         const p = planRentIncrease({ today, tenancy: t, unit: { areaM2: 60 }, property: { rentCapReduced: false, state: 'BY', tightMarket: null }, request })
-        const timing = p.refusals.filter((r) => TIMING.test(r))
+        const timing = p.refusals.filter((r) => TIMING.test(r) && !MISSING_INDEX.test(r))
         assert.deepEqual(timing, [], `${today} ${item.date} ${item.effectiveFrom} ${JSON.stringify(t.baseRents)} ${t.rentKind}`)
         assert.notEqual(p.state, 'notYet', p.refusals.join(' '))
       }

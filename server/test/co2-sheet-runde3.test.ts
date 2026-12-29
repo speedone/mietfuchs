@@ -9,6 +9,7 @@ import { snapshotFor, type SnapshotHeatingPeriodRow } from '../src/snapshot.ts'
 import { co2Source } from '../testing/co2Snapshot.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
 import type { Co2Sheet, FuelDelivery, HeatingStatement } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const P = periodOfKey(CALENDAR_RULES, periodKey('2025-01')) ?? assert.fail('kein Zeitraum 2025')
 type Row = Partial<SnapshotHeatingPeriodRow>
@@ -122,8 +123,7 @@ test('Invariante: abgegrenzte Zeile des Blatts = CO₂-Grundlage der Abrechnung,
   let geprueft = 0
   let luecken = 0
   for (let seed = from; seed <= to; seed++) {
-    let x = seed
-    const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648)
+    const rnd = makeRng(seed)
     const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1))
     let src: Src
     if (rnd() < 0.5) {

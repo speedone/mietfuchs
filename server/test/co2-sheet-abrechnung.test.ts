@@ -9,6 +9,7 @@ import { co2SheetFor } from '../src/co2Sheet.ts'
 import { snapshotFor, type SnapshotHeatingPeriodRow } from '../src/snapshot.ts'
 import { co2Source } from '../testing/co2Snapshot.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const P = periodOfKey(CALENDAR_RULES, periodKey('2025-01')) ?? assert.fail('kein Zeitraum 2025')
 type Row = Partial<SnapshotHeatingPeriodRow>
@@ -62,8 +63,7 @@ test('G-W2: vor 2023 in Rechnung gestellt oder schon umgelegt: nur die kg zähle
 // Zufallsprüfung: über alle Kombinationen der Angaben zum Anfangsbestand ist, was das Blatt vom Anfangsbestand
 // zählt, genau das, was die Abrechnung als Anfangsbestand ansetzt (nichts, wenn sie den Vorrat nicht rechnet).
 test('Invariante: Anfangsbestand des Blatts = Anfangsbestand der Abrechnung, über zufällige Angaben', () => {
-  let seed = 17
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  const rnd = makeRng(17)
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T
   for (let i = 0; i < 300; i++) {
     const row: Row = {

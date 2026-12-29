@@ -13,7 +13,8 @@ Drei Ebenen, beim Erweitern der Verteilung oder der Formulare jeweils mitdenken:
 1. **Engine**: [server/test/calc.test.ts](../../server/test/calc.test.ts) und Geschwister (node:test).
    Neben Beispielfällen Invarianten über zufällige Bestände mit festem Startwert (Mieteranteile +
    Vermieteranteil = Gesamtkosten, keine negativen Anteile, Eigenanteil ≤ Vermieteranteil); die
-   schiefen Konstellationen findet nur so ein Test.
+   schiefen Konstellationen findet nur so ein Test. Zufall kommt aus `makeRng`/`makeDice` in
+   [shared/testing/random.ts](../../shared/testing/random.ts), nie aus einer eigenen Formel (#1543).
 2. **Integration**: `server/test/api-*.test.ts`, nach Thema getrennt, weil `node --test` nur
    Dateien parallelisiert. Ein neuer Test gehört in die Datei seines Themas. Gemeinsame Helfer
    (`startServerIn`, `startServerRaw`, nachgebaute Dienste) in [server/testing/api.ts](../../server/testing/api.ts).

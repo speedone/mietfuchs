@@ -89,6 +89,23 @@ test('Messdienst ohne Aufteilung: Vorrat fehlt → fuel.stock-missing mit 3 % je
   assert.deepEqual(reliefRows(kaputt), [])
 })
 
+test('#1548 Gutschrift ohne Rechnung im Vorrat: Befund und Aufforderung stehen getrennt, auf jedem Weg der Abrechnung', () => {
+  const credit = { ...lieferung('g', '2025-11-05', 100, -10000, 0, 0), label: 'Gutschrift November' }
+  const chain = [VORRAT({ deliveries: [...VORRAT().deliveries, credit] })]
+  const manual = [{ ...MESSDIENST, id: 'r1', description: 'Heizöl', key: 'area', heatingPart: 'fuel', tenancyAmounts: null }] satisfies SnapshotCostItem[]
+  const ways: [string, ComputedSettlement][] = [
+    ['Messdienst', computeSettlement(snap({ ...drei, costItems: [MESSDIENST] }, service, chain, nichtAufgeteilt))],
+    ['freie Schlüssel', computeSettlement(snap({ ...drei, costItems: manual }, plant(), chain))],
+    ['eigene Abrechnung', computeSettlement(snap({ ...drei, costItems: manual }, plant({ method: 'self' }), chain))],
+  ]
+  for (const [way, r] of ways) {
+    const n = r.notices.find((x) => x.code === 'fuel.stock-invalid') ?? assert.fail(`${way}: ${codes(r).join(', ')}`)
+    assert.match(n.finding ?? '', /geht nicht auf: die Lieferung „Gutschrift November“ ergibt zusammen -100,00 €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt\./, way)
+    assert.doesNotMatch(n.finding ?? '', /Ordnen Sie/, way)
+    assert.match(n.todo ?? '', /^Ordnen Sie die Gutschrift „Gutschrift November“ auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge\. /, way)
+  }
+})
+
 test('Wer nichts zum Vorrat erfasst hat, merkt nichts: ohne Zeile und ohne Lieferung wie vor PR 8 (co2.service-unsplit)', () => {
   const leer: StockPeriodInput = { ...VORRAT(), unit: null, ownOpening: null, closingQuantity: null, closingMeasuredOn: null, deliveries: [] }
   const r = computeSettlement(snap({ ...drei, costItems: [MESSDIENST] }, service, [leer], nichtAufgeteilt))

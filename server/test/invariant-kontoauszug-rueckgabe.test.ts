@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { suggestWithSettlement, type MatchContext } from '../src/bank/match.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
 import type { Payment } from '../../shared/types.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const IBAN = 'DE02120300000000202051'
 const RENTS = [70000, 85000, 91234]

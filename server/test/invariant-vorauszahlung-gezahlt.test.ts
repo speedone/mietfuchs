@@ -15,7 +15,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { ledgerStatementsFor } from '../src/ledgerStatements.ts'
 import { laterPrepayments } from '../src/laterPrepayments.ts'
 import { claimsOfStock, withArrearsOffsets } from '../src/settlementClaims.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 150)

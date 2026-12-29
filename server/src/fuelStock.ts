@@ -118,7 +118,7 @@ export type StockPeriodInput = {
 
 export type StockProblem =
   | { kind: 'missing'; period: string; what: string[] }
-  | { kind: 'invalid'; period: string; reasons: string[] }
+  | { kind: 'invalid'; period: string; reasons: string[]; todos?: string[] } // `todos`: ganze Sätze, was zu tun ist (`problemTodo`)
 export type StockResult = { ok: true; statement: HeatingStockStatement } | { ok: false; problem: StockProblem }
 
 // Was die Rechnung verlangt: Beträge nur, wenn nach Verbrauch verteilt wird (freie Schlüssel); kg
@@ -259,8 +259,9 @@ function openingValue(o: StockOpeningInput, opts: StockOptions): StockValue | st
 
 type Balance = Omit<HeatingStockStatement, 'openingSource'>
 
-function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, opening: StockValue, opts: StockOptions): { ok: true; balance: Balance } | { ok: false; reasons: string[] } {
+function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, opening: StockValue, opts: StockOptions): { ok: true; balance: Balance } | { ok: false; reasons: string[]; todos: string[] } {
   const reasons: string[] = []
+  const todos: string[] = []
   const sorted = [...p.deliveries].sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id))
   for (const d of sorted) {
     const name = `„${d.label}“`
@@ -270,7 +271,8 @@ function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, 
     // Gutschrift ohne Rechnung (#251): Eine Schicht mit negativem Preis verfälschte die Reihenfolge und bewertete den
     // Endbestand mit einem negativen Wert. Sie gehört zu der Lieferung, die sie berichtigt.
     if (d.costCents !== null && d.costCents < 0) {
-      reasons.push(`die Lieferung ${name} ergibt zusammen ${(d.costCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt: Ordnen Sie sie auf der Seite Heizkosten zu und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge`)
+      reasons.push(`die Lieferung ${name} ergibt zusammen ${(d.costCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt`)
+      todos.push(`Ordnen Sie die Gutschrift ${name} auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge.`)
     }
     if (opts.needCo2 && (d.emissionsKg === null || d.co2Cents === null)) reasons.push(`bei der Lieferung ${name} fehlen der CO₂-Ausstoß in kg oder die CO₂-Kosten laut Rechnung`)
   }
@@ -281,7 +283,7 @@ function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, 
   if (closingQ > total + EPS) {
     reasons.push(`der Endbestand von ${fmtQuantity(closingQ, unit)}${frozenNext ? ', den die abgeschlossene Folgeperiode übernommen hat,' : ''} ist größer als Anfangsbestand und Lieferungen zusammen (${fmtQuantity(total, unit)})`)
   }
-  if (reasons.length > 0) return { ok: false, reasons }
+  if (reasons.length > 0) return { ok: false, reasons, todos }
   const deliveries: StockLayer[] = sorted.map((d) => ({
     label: d.label,
     date: d.date,
@@ -362,7 +364,7 @@ export function stockOf(chain: readonly StockPeriodInput[], opts: StockOptions):
       return { ok: false, problem: { kind: 'invalid', period: p.label, reasons: [`der Vorrat der Vorperiode ist in ${STOCK_UNIT_TEXT[previousUnit]} geführt, dieser in ${STOCK_UNIT_TEXT[p.unit]}`] } }
     }
     const r = balance(p, p.unit, p.closingQuantity ?? 0, open, opts)
-    if (!r.ok) return { ok: false, problem: { kind: 'invalid', period: p.label, reasons: r.reasons } }
+    if (!r.ok) return { ok: false, problem: { kind: 'invalid', period: p.label, reasons: r.reasons, ...(r.todos.length > 0 ? { todos: r.todos } : {}) } }
     const settled = p.ownOpening?.alreadySettled && opening === null ? { openingSettledCents: p.ownOpening.costCents, openingSettledSource: p.ownOpening.settledSource ?? 'entered' } : {}
     if (i === last) return { ok: true, statement: { ...r.balance, ...settled, openingSource: i === 0 || source === 'own' ? 'own' : source } }
     opening = r.balance.handover ?? r.balance.closing
@@ -381,6 +383,11 @@ export function problemText(problem: StockProblem): string {
     ? `Für die Bestandsrechnung${where} fehlt: ${joined}.`
     : `Die Bestandsrechnung${where} geht nicht auf: ${joined}.`
 }
+
+// Was dagegen zu tun ist, soweit der Grund es sagt (#1548), mit Leerzeichen am Ende für den nächsten Satz; sonst leer. Ein Hinweis
+// setzt es in seine Aufforderung und nicht in den Befund.
+export const problemTodo = (problem: StockProblem): string =>
+  problem.kind === 'invalid' ? (problem.todos ?? []).map((t) => `${t} `).join('') : ''
 
 const nextDay = dayAfter
 const daysFromTo = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1

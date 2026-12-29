@@ -22,7 +22,8 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { taxReportFor } from '../src/calc.ts'
 import { cashRows, COST_LINES, costsOf, flowOf, INCOME_LINES, incomeOf } from '../../shared/cashFlow.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

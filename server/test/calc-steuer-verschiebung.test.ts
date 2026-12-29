@@ -11,7 +11,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { CALENDAR_RULES, periodKey, startYearOf } from '../../shared/period.ts'
 import type { CostKey, PeriodRules, TaxReport } from '../../shared/types.ts'
 

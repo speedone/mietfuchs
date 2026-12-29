@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ownRestShare, planMeterRest, type MeterGap, type RestInput, type RestPlan } from '../src/meterRest.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import type { MeterRestTarget } from '../../shared/types.ts'
 
 // Zwei Wohnungen hinter dem Hauptzähler, beide gemessen und bewohnt.

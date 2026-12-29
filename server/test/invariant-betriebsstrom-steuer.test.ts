@@ -26,18 +26,12 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { CALENDAR_RULES, calendarYearPeriod, periodKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { CostKey } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 type Item = Source['costItems'][number]
 type Plant = NonNullable<Source['heatingPlants']>[number]
 type Rng = () => number
-function makeRng(seed: number): Rng {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff
-    return s / 0x7fffffff
-  }
-}
 const SEEDS: number[] = process.env.INV_FROM !== undefined || process.env.INV_TO !== undefined
   ? Array.from({ length: Math.max(0, Number(process.env.INV_TO ?? 10) - Number(process.env.INV_FROM ?? 1) + 1) }, (_, k) => Number(process.env.INV_FROM ?? 1) + k)
   : Array.from({ length: 150 }, (_, k) => k + 1)

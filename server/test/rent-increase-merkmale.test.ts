@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, RentFeature, RentIncreasePlan, RentIncreaseRequest, Unit } from '../../shared/types.ts'
 import { planRentIncrease, rentIncreaseRequestOf, type RentIncreaseInput } from '../src/rentIncrease.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 type TenancyPart = RentIncreaseInput['tenancy']
 const tenancy: TenancyPart = {
@@ -77,8 +78,7 @@ test('Merkmale: Abschläge bis auf 0 € je m² oder darunter sind eine fehlende
 })
 
 test('Merkmale: vom Mieter geschaffene Merkmale ändern nie das Ergebnis (zufällige Merkmale, fester Startwert)', () => {
-  let seed = 831
-  const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const rnd = makeDice(831)
   for (let i = 0; i < 300; i++) {
     const base = 400 + rnd(1200)
     const counted: RentFeature[] = []

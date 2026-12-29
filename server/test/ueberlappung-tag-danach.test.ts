@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { daysAfterIn } from '../src/kernel/readings.ts'
 import { dayAfter } from '../../shared/time/day.ts'
 import { daysIn } from '../../shared/time/span.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const MS_DAY = 86400000
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)

@@ -16,7 +16,7 @@ import { computeSettlement, type AllocationTrace } from '../src/calc.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { distributionStock, roomStock, PLANT_TIME, type DistributionStock } from '../testing/distributionStocks.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { randomRentStock } from '../testing/rentStock.ts'
 import { dayByDay, isLandlord, nextDay, prepaymentDayByDay, roundDayByDay, roundLaborDayByDay, supports } from '../testing/dayByDay.ts'
 

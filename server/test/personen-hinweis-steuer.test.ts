@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, keyUsageOf, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod, periodKey } from '../../shared/period.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 type Unit = Source['units'][number]

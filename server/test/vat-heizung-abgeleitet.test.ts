@@ -15,6 +15,7 @@ import type { BillingPeriod, FuelDelivery, PeriodRules, SettlementRow, TenancyVa
 import { vatMonthsFor } from '../testing/vatCases.ts'
 import { CLOSE_BLOCKS } from '../../shared/notices.ts'
 import type { StockDeliveryInput, StockPeriodInput } from '../src/fuelStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const P = calendarYearPeriod(2025)
 const vatSteps: TenancyVatStep[] = [{ from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
@@ -213,8 +214,7 @@ test('S1 Messdienst: Rest beim Vermieter (Summe der Einzelbeträge unter der Rec
 })
 
 test('S1 Invariante: Einzelbeträge mit Angaben je Nutzer, Σ Steuer der Zeilen = Steuer der Position (Zufall, fester Startwert)', () => {
-  let seed = 316
-  const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  const rnd = makeRng(316)
   for (let i = 0; i < 200; i++) {
     const a = 1 + Math.floor(rnd() * 100000)
     const b = 1 + Math.floor(rnd() * 100000)

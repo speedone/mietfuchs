@@ -9,6 +9,7 @@ import { snapshotOf, type SnapshotMeter, type SnapshotReading, type SnapshotSour
 import { unitConsumption } from '../src/unitConsumption.ts'
 import { knownUnit } from '../../shared/meterUnits.ts'
 import type { UnitConsumptionReport, UnitConsumptionRow } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const ASOF = '2026-03-01'
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
@@ -220,10 +221,6 @@ test('Nicht ganz gemessen: Bad seit Jahren nicht abgelesen, Hauptzähler ohne Sp
 // ---------- Invariante ----------
 
 const RUNS = Number(process.env.INV_RUNS ?? 200)
-function makeRng(seed: number): () => number {
-  let s = seed
-  return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-}
 
 test(`Invariante #1147: Abrechnung und Zähler-Seite nennen denselben Verbrauch wie der Bericht (${RUNS} Bestände)`, () => {
   const rnd = makeRng(20261222)

@@ -11,7 +11,7 @@ import { personDaysInPeriod } from '../src/kernel/context.ts'
 import { snapshotFor, type SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { loadKernelBundle } from '../testing/kernelBundles.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 const H = 'h'

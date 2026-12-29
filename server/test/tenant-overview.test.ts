@@ -11,6 +11,7 @@ import {
 } from '../src/tenantOverview.ts'
 import { heatingChoices } from '../../shared/heatingPeriod.ts'
 import { FROZEN_EXTRACT_PATHS, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const statement = (balanceCents: number, over: Partial<StatementFields> = {}): StatementFields => ({
   tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 60000, prepaymentCents: 60000 + balanceCents, balanceCents, ...over,
@@ -65,12 +66,11 @@ test('Heizzeile steht unter der Zeile desselben Mietverhältnisses, ohne Betrieb
 })
 
 test('Summen: Betriebskosten und Heizkosten getrennt und zusammen, Guthaben und Nachzahlung getrennt (Zufallsbestände)', () => {
-  let seed = 11
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
+  const next = makeDice(11)
   for (let i = 0; i < 200; i++) {
-    const rows: OverviewRow[] = Array.from({ length: next() % 8 }, (_, k) => next() % 5 === 0
+    const rows: OverviewRow[] = Array.from({ length: next(8) }, (_, k) => next(5) === 0
       ? { settled: false, tenancyId: `u${k}`, tenantName: 'x', unitName: 'y', reasonCode: 'Pauschale', reason: 'Nebenkosten als Pauschale' }
-      : settledRow(statement((next() % 200001) - 100000, { tenancyId: `t${k}`, totalShareCents: next() % 100000, prepaymentCents: next() % 100000 }), undefined, ctx({ kind: next() % 2 === 0 ? 'operating' : 'heating' })))
+      : settledRow(statement(next(200001) - 100000, { tenancyId: `t${k}`, totalShareCents: next(100000), prepaymentCents: next(100000) }), undefined, ctx({ kind: next(2) === 0 ? 'operating' : 'heating' })))
     const sums = sumsOf(rows)
     const done = rows.map((r) => (r.settled ? [r] : [])).flat()
     assert.equal(sums.total.count, done.length)

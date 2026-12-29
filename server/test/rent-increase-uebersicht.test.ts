@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import type { Property, RentEntry, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
 import { nextRentEvents, planEarliestRentIncrease, planRentIncrease, type RentIncreaseInput } from '../src/rentIncrease.ts'
 import { overviewRequest, rentIncreaseOverviewRows, withIncreases } from '../src/rentIncreaseOverview.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const TODAY = '2026-11-20'
 const property: Property = { id: 'p1', name: 'Haus A', kind: 'mfh', address: '', rentCapReduced: false, state: 'BY', tightMarket: null } as Property
@@ -171,8 +172,7 @@ test('#1067 Zeilen: offenes Verlangen und Wohnung als Vergleichswohnung in einem
 
 // Invariante über zufällige Staffeln mit festem Startwert: Jede Zeile gleicht dem Fenster mit ihrem Zugang und Monat.
 test('#1067 Invariante: frühester Termin, Kappungsgrenze und Höchstbetrag der Übersicht gleichen dem Plan des Fensters', () => {
-  let seed = 1067
-  const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  const rnd = makeRng(1067)
   const reasons = ['agreement', 'comparison', 'modernization', 'agreement'] as const
   let compared = 0
   for (let i = 0; i < 300; i++) {
