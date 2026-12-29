@@ -56,7 +56,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   `deviceSpan` (Einbau ab dem Ersten des Jahres bzw. Monats, Ausbau bis zu dessen Letztem); Schnitte aus Nutzungswechseln
   (`segmentsOf`) und aus jeder Änderung der Zahl; das Gewicht einer Einheit sind ihre Gerätetage (Zahl am ersten Tag des
   Abschnitts mal seine Tage), der Nenner die Gerätetage aller Einheiten im Abschnitt gleicher Basis (`pools` in
-  `segmented`, ohne Nutzungswechsel der ganze Zeitraum). Eine Zeit ohne Geräte trägt nichts und ist kein Leerstand
+  `segmented`, ohne Nutzungswechsel der ganze Zeitraum; beim Vorwegabzug mit Umbau zählen nur Wechsel der eigenen Seite, `deviceSide`, #1468). Eine Zeit ohne Geräte trägt nichts und ist kein Leerstand
   (Durchsicht M1); hat ein ganzer Abschnitt gleicher Basis keine Gerätetage, während andere welche haben, geht sein Teil
   mit eigenem Grund `noDevices` an den Vermieter (`gaps` aus `segmented`), mit Warnung `devices.gap` (Zeitraum, Betrag); Leerstand sind die Gerätetage leerer Wohnungen, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
   Wohnung. Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung

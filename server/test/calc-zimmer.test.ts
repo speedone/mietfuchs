@@ -127,6 +127,19 @@ test('Wohnungszahl in der Rechnung: EG selbstgenutzt und WG mit zwei vermieteten
   assert.equal(s.notices.some((n) => n.code === 'property.kind-mismatch'), false)
 })
 
+test('Wohnungszahl in der Rechnung: Eine dritte Einheit ohne Fläche zählt, wenn dort jemand wohnte, mit und ohne Nutzungswechsel (#1428)', () => {
+  // § 2 HeizkostenV gilt nur bis zwei Wohnungen. EG selbstgenutzt, OG vermietet, dazu g ohne Fläche: ganz außerhalb und bewohnt
+  // zählte sie schon immer als dritte Wohnung; bis 30.06. außerhalb und bewohnt, danach leer, jetzt ebenso. Mit 0 Personen
+  // (Garage) bleibt es beim Zweifamilienhaus.
+  const mismatch = (g: Partial<SnapshotUnit>, persons: number): boolean => computeSettlement(zfh(snapshotOf(source({
+    units: [unit('eg', { participates: false, selfUsed: true, selfPersons: 2 }), unit('og'), unit('g', { areaM2: 0, participates: false, ...g })],
+    tenancies: [tenancy('t-og', 'og'), tenancy('t-g', 'g', { end: '2025-06-30', persons, personHistory: [{ from: '2025-01-01', persons }] })],
+    costItems: [heating],
+  }), 2025))).notices.some((n) => n.code === 'property.kind-mismatch')
+  const change: Partial<SnapshotUnit> = { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] }
+  assert.deepEqual([mismatch({}, 1), mismatch(change, 1), mismatch({}, 0), mismatch(change, 0)], [true, true, false, false])
+})
+
 test('Einliegerwohnung: eine WG mit Zimmern ist eine angelegte Wohnung', () => {
   const s = computeSettlement(snapshotOf(source({
     units: [
@@ -299,6 +312,21 @@ test('Zimmer erst leer, dann ausgenommen (#1368): Leerstand und „außerhalb“
       assert.ok(Math.abs(landlordPart(s, 'vacancy') - (room * 181) / 365) <= 1, `${where}: ${landlordPart(s, 'vacancy')}`)
       assert.ok(Math.abs(landlordPart(s, 'outsideUnit') - (room * 184) / 365) <= 1, `${where}: ${landlordPart(s, 'outsideUnit')}`)
     }
+  }
+})
+
+test('Zähler der Wohnung nach Personentagen: Ein Zimmer ohne Fläche ist bewohnt, auch wenn sein Mieter nur in der Zeit außerhalb dort war (#1428)', () => {
+  // 100 € am Zähler der WG. Zimmer 1: eine Person, 365 Personentage. Zimmer 2: bis 30.06. außerhalb und bewohnt, danach leer; es
+  // zählt mit einer Person an allen 365 Tagen (181 außerhalb, 184 leer). Zimmer 1: 50,00 €; leer 100 € × 184/730 = 25,21 €;
+  // außerhalb 100 € × 181/730 = 24,79 €. Ebenso mit eingetragener Fläche; bisher trug Zimmer 1 ohne sie die ganzen 100 €.
+  for (const areaM2 of [0, 12]) {
+    const s = settle(source({
+      units: [unit('wg', { areaM2: 40, participates: false }), unit('z1', { areaM2: 12, parentUnitId: 'wg' }), unit('z2', { areaM2, parentUnitId: 'wg', participates: false, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })],
+      tenancies: [tenancy('t-z1', 'z1'), tenancy('t-z2', 'z2', { end: '2025-06-30' })],
+      meters: [gauge('zh', null), gauge('zw', 'wg')], readings: [...used('zh', 100), ...used('zw', 100)],
+      costItems: [water({ amountCents: 10000, roomSplit: 'persons' })],
+    }))
+    assert.deepEqual([shareOf(s, 't-z1'), landlordPart(s, 'vacancy'), landlordPart(s, 'outsideUnit')], [5000, 2521, 2479], `Fläche ${areaM2}`)
   }
 })
 
@@ -886,6 +914,88 @@ test("Rest als Eigenanteil ('selfUse', 'standard') bei einer über den Wohnungsz
     assert.equal(landlordPart(standard, 'selfUse'), 30000, `standard ${label}`)
     assert.equal(landlordPart(standard, 'mainMeterRest'), 10000, `standard ${label}`)
   }
+})
+
+// Leeres Zimmer neben dem eigenen Zimmer ohne Personenzahl (#1450): Wasser 1.000 € für 10 m³, Wohnung A 8 m³ (800 €), Wohnung W 2 m³
+// (200 €), nach Personen auf ihre Zimmer geteilt.
+const ownRoomHouse = (own: Partial<SnapshotUnit>, tenants: SnapshotTenancy[], over: Partial<SnapshotCostItem> = {}, main?: number) => settle(source({
+  units: [unit('a', { name: 'A' }), unit('w', { name: 'W', areaM2: 40, participates: false }), unit('z1', { name: 'Zimmer 1', areaM2: 20, parentUnitId: 'w' }),
+    unit('z2', { name: 'Zimmer 2', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true, ...own })],
+  tenancies: [tenancy('t-a', 'a'), ...tenants],
+  meters: [gauge('za', 'a'), gauge('zw', 'w'), ...(main === undefined ? [] : [gauge('hz', null)])],
+  readings: [...used('za', 8), ...used('zw', 2), ...(main === undefined ? [] : used('hz', main))],
+  costItems: [water({ amountCents: 100000, roomSplit: 'persons', ...over })],
+}))
+const reasonsOf = (s: ComputedSettlement) => Object.fromEntries(s.landlord.rows.flatMap((r) => r.landlordParts ?? []).map((p) => [p.reason, p.cents]))
+
+test('Zähler nach Personen auf Zimmer: Neben dem eigenen Zimmer ohne Personenzahl gilt der Leerstand der übrigen als Eigenanteil (#1450)', () => {
+  // Zimmer 1 steht das ganze Jahr leer (eine Person): mit eingetragener Person je 100 €, ohne Angabe 200 € Eigenanteil (bisher Leerstand).
+  assert.deepEqual(reasonsOf(ownRoomHouse({ selfPersons: 1 }, [])), { selfUse: 10000, vacancy: 10000 })
+  const none = ownRoomHouse({}, [])
+  assert.deepEqual([shareOf(none, 't-a'), reasonsOf(none), none.selfUsedShareCents], [80000, { selfUse: 20000 }, 20000])
+  // Ein Hinweis mit Ursache, Betrag und Abhilfe, nicht zwei (#1472).
+  const hints = none.notices.filter((n) => n.code === 'basis.self-no-persons').map((n) => n.text)
+  assert.equal(hints.length, 1)
+  assert.match(hints[0] ?? '', /Für Zimmer 2 .*ist keine Personenzahl hinterlegt.*200,00 € .*in der Anlage V privat.*Tragen Sie bei dem Zimmer die „Personen im eigenen Haushalt“/s)
+  // Eine eingetragene 0 ist eine Angabe.
+  assert.deepEqual(reasonsOf(ownRoomHouse({ selfPersons: 0 }, [])), { vacancy: 20000 })
+  // Zimmer 1 bis 30.06. vermietet (181 Tage), dann leer (184): 200 × 184/365 = 100,82 €. Der Mieter zahlt unverändert 99,18 €.
+  const half = [tenancy('t-z1', 'z1', { end: '2025-06-30' })]
+  const partly = ownRoomHouse({}, half)
+  assert.deepEqual([shareOf(partly, 't-z1'), reasonsOf(partly)], [9918, { selfUse: 10082 }])
+  // Zimmer 2 nur bis 30.06. selbst genutzt, danach leer; Zimmer 1 steht immer leer: 181 von 549 Personentagen neben der Eigennutzung.
+  const leaves = { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' as const }] }
+  assert.deepEqual(reasonsOf(ownRoomHouse(leaves, [])), { selfUse: 6594, vacancy: 13406 })
+  // Trägt auch der Mieter von Zimmer 1 keine Personen, gibt es keinen Maßstab: der ganze Teil der Wohnung ist Eigenanteil, bei
+  // Eigennutzung bis 30.06. und einem Mieter ohne Personen danach 200 × 181/365 = 99,18 €.
+  const zero = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}) => tenancy(id, unitId, { persons: 0, personHistory: [], ...over })
+  const nobody = ownRoomHouse({}, [zero('t-z1', 'z1')])
+  assert.deepEqual([shareOf(nobody, 't-a'), shareOf(nobody, 't-z1'), reasonsOf(nobody)], [80000, 0, { selfUse: 20000 }])
+  assert.deepEqual(reasonsOf(ownRoomHouse(leaves, [zero('t-z1', 'z1'), zero('t-z2', 'z2', { start: '2025-07-01' })])), { selfUse: 9918, outsideUnit: 10082 })
+  // Hauptzähler 12,5 m³, der Rest geht nach den Zählern: Jeder m³ kostet 80 € und bekommt ein Viertel dazu, also dieselben Beträge.
+  for (const key of ['meter', 'standard'] as const) {
+    const s = ownRoomHouse({}, half, { meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters: [] } }, 12.5)
+    assert.deepEqual([shareOf(s, 't-a'), shareOf(s, 't-z1'), reasonsOf(s)], [80000, 9918, { selfUse: 10082 }], key)
+  }
+})
+
+test('Eigene Rechnung über Zufallsbestände: Leerstand neben dem eigenen Zimmer ohne Personenzahl, Tag für Tag (#1450)', () => {
+  const rnd = makeRng(1450)
+  const days = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10))
+  const dayAt = () => days[Math.floor(rnd() * 365)] ?? '2025-07-01'
+  let moved = 0
+  for (let i = 0; i < 300; i++) {
+    const rooms = Array.from({ length: 2 + Math.floor(rnd() * 3) }, (_, k) => {
+      const kind = k === 0 ? 'own' : rnd() < 0.3 ? 'own' : 'let'
+      const [change, from, to] = [rnd() < 0.4 ? dayAt() : null, dayAt(), dayAt()]
+      return { id: `z${k}`, kind, change, persons: 1 + Math.floor(rnd() * 3), selfPersons: rnd() < 0.6 ? undefined : Math.floor(rnd() * 3), stay: rnd() < 0.7 ? [from < to ? from : to, from < to ? to : from] as const : null }
+    })
+    const snapshot = snapshotOf(source({
+      units: [unit('a'), unit('w', { areaM2: 80, participates: false }), ...rooms.map((r) => unit(r.id, { areaM2: 20, parentUnitId: 'w',
+        ...(r.kind === 'own' ? { participates: false, selfUsed: true, ...(r.selfPersons === undefined ? {} : { selfPersons: r.selfPersons }), ...(r.change ? { usageChanges: [{ from: r.change, usage: 'vermietet' as const }] } : {}) } : {}) }))],
+      tenancies: [tenancy('t-a', 'a'), ...rooms.flatMap((r) => (r.kind === 'let' && r.stay ? [tenancy(`t-${r.id}`, r.id, { persons: r.persons, personHistory: [], start: r.stay[0], end: r.stay[1] })] : []))],
+      meters: [gauge('za', 'a'), gauge('zw', 'w')], readings: [...used('za', 5), ...used('zw', 5)], costItems: [water({ amountCents: 100000, roomSplit: 'persons' })],
+    }), 2025)
+    let [all, own, vacant, whole] = [0, 0, 0, 0]
+    for (const d of days) {
+      const isOwn = (r: (typeof rooms)[number]) => r.kind === 'own' && (r.change === null || d < r.change)
+      const missing = rooms.some((r) => isOwn(r) && r.selfPersons === undefined)
+      if (missing) whole++
+      for (const r of rooms) {
+        const lives = r.kind === 'let' && r.stay !== null && r.stay[0] <= d && d <= r.stay[1]
+        const w = isOwn(r) ? r.selfPersons ?? 0 : lives ? r.persons : 1
+        all += w
+        if (isOwn(r)) own += w
+        else if (!lives) { if (missing) { own += w; moved++ } else vacant += w }
+      }
+    }
+    const s = computeSettlement(snapshot)
+    const got = reasonsOf(s)
+    const want = all > 0 ? { own: (50000 * own) / all, vacant: (50000 * vacant) / all } : { own: (50000 * whole) / 365, vacant: 0 }
+    assert.ok(Math.abs((got.selfUse ?? 0) - want.own) <= 1.01 && Math.abs((got.vacancy ?? 0) - want.vacant) <= 1.01, `Fall ${i}: ${JSON.stringify(got)}, von Hand ${JSON.stringify(want)}`)
+    assert.equal(s.selfUsedShareCents, got.selfUse ?? 0)
+  }
+  assert.ok(moved > 5000, `nur ${moved} leere Tage neben einem eigenen Zimmer ohne Angabe`)
 })
 
 // #1416: Fehlt beim selbst genutzten Zimmer die Personenzahl, hat es beim Teilen des Zählers nach Personen keinen Personentag,

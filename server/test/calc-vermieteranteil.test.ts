@@ -178,16 +178,19 @@ test('Vermieteranteil, Hauptzähler: gemessener Verbrauch einer leeren Wohnung i
 
 test('Vermieteranteil, Hauptzähler: Ist der Rest Eigenanteil, bleibt der Verbrauch der leeren Wohnung Leerstand (#1331)', () => {
   // Hauptzähler 120 m³, A vermietet 40, B leer 20, C selbstgenutzt ohne Zähler: 60 m³ Rest.
-  const of = (c: Partial<Parameters<typeof unit>[1]>) => settle({
+  const of = (c: Partial<Parameters<typeof unit>[1]>, more: SnapshotTenancy[] = []) => settle({
     units: [unit('a'), unit('b'), unit('c', { participates: false, selfUsed: true, ...c })],
-    tenancies: [tenancy('t-a', 'a', { start: '2024-01-01' })],
+    tenancies: [tenancy('t-a', 'a', { start: '2024-01-01' }), ...more],
     costItems: [{ ...water, amountCents: 120000 }],
     meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')],
     readings: [...used('hz', 120), ...used('za', 40), ...used('zb', 20)],
   })
   assert.deepEqual(partsOf(of({})), [{ reason: 'selfUse', cents: 60000 }, { reason: 'vacancy', cents: 20000 }])
-  // Ab 01.07. vermietet und leer: 181/365 des Rests Eigenanteil, der übrige Rest beim Hauptzähler, der Leerstand unverändert
-  assert.deepEqual(partsOf(of({ usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })), [{ reason: 'selfUse', cents: 29753 }, { reason: 'mainMeterRest', cents: 30247 }, { reason: 'vacancy', cents: 20000 }])
+  // Ab 01.07. vermietet und leer: Dort wohnt dann niemand, der Rest bleibt ganz Eigenanteil (#1469), der Leerstand unverändert.
+  // Mit Mieter ab 01.07. sind es 181/365 des Rests, der übrige Rest bleibt beim Hauptzähler.
+  const later: Partial<Parameters<typeof unit>[1]> = { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] }
+  assert.deepEqual(partsOf(of(later)), [{ reason: 'selfUse', cents: 60000 }, { reason: 'vacancy', cents: 20000 }])
+  assert.deepEqual(partsOf(of(later, [tenancy('t-c', 'c', { start: '2025-07-01' })])), [{ reason: 'selfUse', cents: 29753 }, { reason: 'mainMeterRest', cents: 30247 }, { reason: 'vacancy', cents: 20000 }])
 })
 
 test('Nachberechnung (#1021) zu einem Abschluss mit den Gründen aus 0.29.0: Ein anderer Grund beim Vermieter ist kein Unterschied', () => {
@@ -199,7 +202,8 @@ test('Nachberechnung (#1021) zu einem Abschluss mit den Gründen aus 0.29.0: Ein
     readings: [...used('hz', 120), ...used('za', 37), ...used('zb', 20), ...used('zd', 7)],
   })
   const now = of(120001)
-  assert.deepEqual(partsOf(now), [{ reason: 'selfUse', cents: 27770 }, { reason: 'mainMeterRest', cents: 28231 }, { reason: 'vacancy', cents: 20000 }])
+  // Der Rest (56 m³) ist ganz Eigenanteil: c steht ab Juli leer (#1469).
+  assert.deepEqual(partsOf(now), [{ reason: 'selfUse', cents: 56001 }, { reason: 'vacancy', cents: 20000 }])
   // So teilte v0.29.0 denselben Bestand auf (dort gerechnet), mit denselben Anteilen der Mieter: 370,00 und 70,00 €
   const parts: LandlordPart[] = [{ reason: 'selfUse', cents: 27770 }, { reason: 'mainMeterRest', cents: 48231 }]
   assert.deepEqual(now.statements.map((st) => st.rows.map((r) => r.shareCents)), [[37000], [7000]])

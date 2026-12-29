@@ -2,6 +2,9 @@
 // Hochrechnung aufs Jahr und die Frage, ob alles abgelesen ist, lesen dieselben Stränge. Ein Strang ist eine Messstelle: ein Zähler
 // und die, die nach einem Tausch als weiterer Zähler angelegt sind. Zwei Stränge (Küche und Bad) messen dieselbe Zeit zweimal,
 // ein Strang nur einmal; wer je Zähler hochrechnet, zählt das Jahr nach einem Tausch doppelt.
+// Die Verteilung fragt anderes, nämlich wem Tage fehlen (`meterPlaces`, readings.ts), und urteilt an drei Stellen anders: Ein Zähler ohne jeden Stand
+// ist ihr nur einen Hinweis wert, eine Lücke über 14 Tage im Zeitraum bleibt dort ein Tausch mit fehlenden Tagen, und wer bis zum Ende des Zeitraums
+// abgelesen ist, gilt dort nicht als abgelöst. Beträge ändert das nicht, nur ob es einen Vorschlag gibt.
 import { compareText } from '../apportion.ts'
 import { addDays, dayAfter, dayNumber } from '../../../shared/time/day.ts'
 import { cut, days as spanDays, type Span } from '../../../shared/time/span.ts'

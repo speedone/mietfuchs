@@ -72,7 +72,14 @@ export function unitConsumption(snapshot: Snapshot, options: { asOf?: string } =
       const measuring = own.filter((m) => measures(m, p))
       const unread = own.filter((m) => !measures(m, p))
       const days = periodDays(p)
-      const covered = measuring.length === 0 ? 0 : unitCoveredDays(own.map(readingsOf), p.from, p.to)
+      // Der Bericht zählt jedes angelegte Gerät: Eines, das noch nichts gemessen hat oder erst später misst, ohne ein anderes abzulösen, macht
+      // die Messung unvollständig. Die Abrechnung lässt ein solches weg (#1471).
+      const datesOf = (m: SnapshotMeter): string[] => readingsOf(m).map((r) => r.date).sort(compareText)
+      const waiting = unread.some((m) => {
+        const [first, second] = datesOf(m)
+        return first === undefined || second === undefined || (compareText(first, p.to) >= 0 && !measuring.some((x) => compareText(datesOf(x).at(-1) ?? first, first) <= 0))
+      })
+      const covered = measuring.length === 0 || waiting ? 0 : unitCoveredDays(own.map(readingsOf), p.from, p.to)
       const problems = measuring.flatMap((m): ConsumptionProblem[] => {
         // Nur aus den Ablesungen dieses Zeitraums: Ein alter Rücksprung sagt über ihn nichts
         const codes = [...meterSegments(readingsUsedFor(readingsOf(m), p)).notices.map((n) => n.code), ...(overview.get(m.id)?.notices ?? []).map((n) => n.code).filter((c) => c === 'meter.reading-future')]

@@ -472,6 +472,128 @@ export function branchCase(name: string, seed: number): CompareCase {
   return { label: name, stock: made.source, options: { asOf: BRANCH_STOCK_TODAY, ...(made.year === undefined ? { rotate: seed } : { year: made.year }) } }
 }
 
+// Gebaute Häuser zu Korrekturen, die die Zufallsbestände nicht mit Beträgen treffen (kernelDifferences.ts). Kalenderjahr 2025.
+const builtHouse = (over: Record<string, unknown>): CompareStock => ({
+  properties: [{ id: 'h', name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null }], meters: [], readings: [], payments: [], closedSettlements: [], ...over,
+}) as unknown as CompareStock
+const builtTenancy = (id: string, unitId: string, persons: number) => ({
+  id, unitId, tenantName: id, persons, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 50000 }],
+})
+// #1422: Wohnung und Laden mit Vorwegabzug; der Laden wird am 01.04. zur Wohnung, beide verlassen am 01.07. die Abrechnung.
+export function commercialMoveStock(): CompareStock {
+  const away = [{ from: '2025-07-01', usage: 'ausgenommen' }]
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, usageChanges: away, ...over })
+  return builtHouse({
+    units: [unit('a', { kind: 'wohnung' }), unit('g', { kind: 'gewerbe', kindChanges: [{ from: '2025-04-01', kind: 'wohnung' }] })],
+    tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tg', 'g', 1)],
+    costItems: ['area', 'units', 'persons'].map((key) => ({ id: key, propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: key, amountCents: 36500, key, commercialShare: { mode: 'amount', amountCents: 14600 } })),
+  })
+}
+// #1447: Die eigene Wohnung hat keine Personenzahl, der vermietete Laden wird am 31.12. zur Wohnung; Rest nach Personen.
+export function emptySideStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
+  return builtHouse({
+    units: [unit('a', { kind: 'wohnung', participates: false, selfUsed: true }), unit('g', { kind: 'gewerbe', kindChanges: [{ from: '2025-12-31', kind: 'wohnung' }] })],
+    tenancies: [builtTenancy('tg', 'g', 1)],
+    costItems: [{ id: 'persons', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 36500, key: 'persons', commercialShare: { mode: 'amount', amountCents: 14600 } }],
+  })
+}
+// #1429: Wasser hinter einem Hauptzähler. „x“ hat der Vermieter bis Mitte 2023 selbst genutzt, seitdem vermietet, ihr Zähler deckt die
+// ganze Mietzeit im Jahr (Einzug am 01.03.2025); „eigen“ nutzt er selbst, ohne Zähler.
+export function earlierSelfUseStock(): CompareStock {
+  return builtHouse({
+    units: [
+      { id: 'eigen', propertyId: 'h', name: 'eigen', areaM2: 50, participates: false, selfUsed: true, selfPersons: 2 },
+      { id: 'x', propertyId: 'h', name: 'x', areaM2: 50, participates: false, selfUsed: true, selfPersons: 2, usageChanges: [{ from: '2023-07-01', usage: 'vermietet' }] },
+    ],
+    tenancies: [{ ...builtTenancy('tx', 'x', 1), start: '2025-03-01' }],
+    costItems: [{ id: 'wasser', propertyId: 'h', period: '2025-01', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 100000, key: 'meter', meterType: 'kaltwasser' }],
+    meters: [{ id: 'hz', propertyId: 'h', unitId: null, type: 'kaltwasser', name: 'Haupt', unit: 'm³' }, { id: 'zx', propertyId: 'h', unitId: 'x', type: 'kaltwasser', name: 'x', unit: 'm³' }],
+    readings: [['hz', '2024-12-31', 0], ['hz', '2025-12-31', 200], ['zx', '2025-02-28', 0], ['zx', '2025-12-31', 60]].map(([meterId, date, value], i) => ({ id: `r${i}`, meterId, date, value })),
+  })
+}
+
+// #1448: wie eben, aber „x“ nutzt der Vermieter das ganze Jahr selbst, und ihr Zähler ist erst ab dem 28.02.2025 abgelesen.
+export function ownGapStock(): CompareStock {
+  const stock = earlierSelfUseStock()
+  return { ...stock, units: stock.units.map((u) => ({ ...u, usageChanges: [] })), tenancies: [] }
+}
+
+// Ein Mieter „m“ (60 m³) und die eigene Wohnung „e“ hinter einem Hauptzähler mit 300 m³, 1.000 € Wasser. `gap`: was fehlt.
+//   - `tenant` (#1469): „e“ hat keinen Zähler, und beim Mieter fehlt der 1. Januar;
+//   - `shifted` (#1470): der Mieter zieht am 30.06. aus, sein Zähler ist vom 31.03. bis 31.12. abgelesen;
+//   - `own` (#1471): „e“ hat 40 m³, abgelesen nur bis 30.06.;
+//   - `mainShort` (#1483): wie `own`, der Hauptzähler nur bis 30.12. abgelesen;
+//   - `hot` (#1474): „e“ hat 40 m³ kalt und 20 m³ warm, das Warmwasser abgelesen nur bis 30.06.;
+//   - `boiler` (#1473): alles abgelesen, der Hauptzähler zeigt 100 m³, „m“ misst dazu 20 m³ warm hinter dem Boiler.
+//   - `unread` (#1471): alles abgelesen, „e“ hat einen zweiten Zähler ohne jede Ablesung;
+//   - `swapped` (#1496): Zählertausch bei „e“ zum Jahresende.
+export function meterGapHouse(gap: 'tenant' | 'shifted' | 'own' | 'hot' | 'boiler' | 'mainShort' | 'unread' | 'forgotten' | 'swapped' | 'late'): CompareStock {
+  const meter = (id: string, unitId: string | null, type = 'kaltwasser') => ({ id, propertyId: 'h', unitId, type, name: id, unit: 'm³' })
+  const [start, end, half] = ['2024-12-31', '2025-12-31', '2025-06-30']
+  const own = gap !== 'tenant' && gap !== 'shifted'
+  const rows: [string, string, number][] = [['hz', start, 0], ['hz', gap === 'mainShort' ? '2025-12-30' : end, gap === 'boiler' ? 100 : 300],
+    ['zm', gap === 'tenant' ? '2025-01-01' : gap === 'shifted' ? '2025-03-31' : start, 0], ['zm', end, 60],
+    ...(own ? [['ze', start, 0], ['ze', gap === 'own' || gap === 'mainShort' ? half : end, 40]] as [string, string, number][] : []),
+    ...(gap === 'hot' ? [['we', start, 0], ['we', half, 20]] as [string, string, number][] : gap === 'boiler' ? [['wm', start, 0], ['wm', end, 20]] as [string, string, number][] : []),
+    // Ein Zähler im Bad, beide am 15.12.2024 abgelesen, danach nur der andere.
+    // Der alte zuletzt am 31.12.2024 abgelesen, der neue „ze“ schon ab 20.12.
+    ...(gap === 'swapped' ? [['zn', '2023-12-31', 0], ['zn', start, 30], ['ze', '2024-12-20', -1]] as [string, string, number][] : []),
+    // Der alte zuletzt am 30.06.2024 abgelesen, der neue „ze“ erst ab 31.10.: getauscht oder vergessen (#1496).
+    ...(gap === 'late' ? [['zn', '2023-12-31', 0], ['zn', '2024-06-30', 30], ['ze', '2024-10-31', -5]] as [string, string, number][] : []),
+    ...(gap === 'forgotten' ? [['zn', '2023-12-15', 0], ['zn', '2024-12-15', 9], ['ze', '2023-12-15', 0]] as [string, string, number][] : [])]
+  return builtHouse({
+    units: [{ id: 'm', propertyId: 'h', name: 'm', areaM2: 50, participates: true, ...(gap === 'boiler' ? { noConnection: ['warmwasser'] } : {}) }, { id: 'e', propertyId: 'h', name: 'e', areaM2: 50, participates: false, selfUsed: true, selfPersons: 2 }],
+    tenancies: [{ ...builtTenancy('tm', 'm', 1), ...(gap === 'shifted' ? { end: half } : {}) }],
+    costItems: [{ id: 'wasser', propertyId: 'h', period: '2025-01', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 100000, key: 'meter', meterType: 'kaltwasser' }],
+    meters: [meter('hz', null), meter('zm', 'm'), ...(own ? [meter('ze', 'e')] : []), ...(gap === 'unread' || gap === 'forgotten' || gap === 'swapped' || gap === 'late' ? [meter('zn', 'e')] : []), ...(gap === 'hot' ? [meter('we', 'e', 'warmwasser')] : gap === 'boiler' ? [meter('wm', 'm', 'warmwasser')] : [])],
+    readings: rows.map(([meterId, date, value], i) => ({ id: `r${i}`, meterId, date, value })),
+  })
+}
+
+// #1483: Die Position gilt für beide Wohnungen, „e“ steht außerhalb der Abrechnung, und nur der Hauptzähler ist abgelesen.
+export function participantsRestStock(): CompareStock {
+  const stock = meterGapHouse('own')
+  return {
+    ...stock, units: stock.units.map((u) => (u.id === 'e' ? { ...u, selfUsed: false, selfPersons: null } : u)) as CompareStock['units'],
+    costItems: stock.costItems.map((x) => ({ ...x, participantUnitIds: ['m', 'e'] })), readings: stock.readings.filter((r) => r.meterId === 'hz'),
+  }
+}
+
+// #1450: Wohnung mit zwei Zimmern hinter einem Zähler, nach Personen geteilt; „z1“ steht leer, „z2“ nutzt der Vermieter ohne Personenzahl.
+export function ownRoomStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 20, participates: true, ...over })
+  return builtHouse({
+    units: [unit('a', { areaM2: 50 }), unit('w', { areaM2: 40, participates: false }), unit('z1', { parentUnitId: 'w' }), unit('z2', { parentUnitId: 'w', participates: false, selfUsed: true })],
+    tenancies: [builtTenancy('ta', 'a', 1)],
+    costItems: [{ id: 'wasser', propertyId: 'h', period: '2025-01', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 100000, key: 'meter', meterType: 'kaltwasser', roomSplit: 'persons' }],
+    meters: [{ id: 'za', propertyId: 'h', unitId: 'a', type: 'kaltwasser', name: 'a', unit: 'm³' }, { id: 'zw', propertyId: 'h', unitId: 'w', type: 'kaltwasser', name: 'w', unit: 'm³' }],
+    readings: [['za', '2024-12-31', 0], ['za', '2025-12-31', 8], ['zw', '2024-12-31', 0], ['zw', '2025-12-31', 2]].map(([meterId, date, value], i) => ({ id: `r${i}`, meterId, date, value })),
+  })
+}
+
+// #1475: wie eben, das leere Zimmer hat einen Mieter mit 0 Personen, der Hauptzähler zeigt 12 m³, und der Allgemeinverbrauch von 2 m³ geht
+// im Verhältnis der Zähler: „a“ 8 von 10 Teilen, die Wohnung mit Zimmern 2.
+export function unsplitRoomsStock(): CompareStock {
+  const stock = ownRoomStock()
+  return {
+    ...stock, tenancies: [...stock.tenancies, builtTenancy('tz', 'z1', 0)] as unknown as CompareStock['tenancies'],
+    costItems: stock.costItems.map((x) => ({ ...x, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'meter' as const, unitIds: null, subMeters: [] } })),
+    meters: [...stock.meters, { id: 'hz', propertyId: 'h', unitId: null, type: 'kaltwasser', name: 'Haupt', unit: 'm³' }],
+    readings: [...stock.readings, ...[['2024-12-31', 0], ['2025-12-31', 12]].map(([date, value], i) => ({ id: `h${i}`, meterId: 'hz', date, value }))] as CompareStock['readings'],
+  }
+}
+
+// #1495: Zimmer „z1“ liegt ab 01.03. außerhalb der Abrechnung und hat zwei Mietverhältnisse zugleich; der Allgemeinverbrauch geht im Verhältnis der Zähler.
+export function overlappingRoomStock(): CompareStock {
+  const stock = unsplitRoomsStock()
+  return {
+    ...stock, units: stock.units.map((u) => (u.id === 'z1' ? { ...u, usageChanges: [{ from: '2025-03-01', usage: 'ausgenommen' }] } : u)) as CompareStock['units'],
+    tenancies: [...stock.tenancies.filter((t) => t.id === 'ta'), builtTenancy('t1', 'z1', 1), builtTenancy('t2', 'z1', 1)] as unknown as CompareStock['tenancies'],
+    costItems: stock.costItems.map((x) => ({ ...x, roomSplit: 'area' as const })),
+  }
+}
+
 // Alle Bestände, die ein Startwert durch den Vergleich schickt:
 //   - der Zufallsbestand dieses Laufs (Mietkonto, Steuer, Abschlüsse, offene Posten), ein Kalenderjahr im Umlauf;
 //   - der Bestand der Gegenprobe der Verteilung (jeder zweite Startwert) und die Wohnung mit Zimmern (#1338, #1340), je ihr eigener Zeitraum

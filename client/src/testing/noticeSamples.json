@@ -49,7 +49,7 @@
  },
  {
   "code": "basis.self-no-persons",
-  "text": "Für die selbstgenutzte Wohnung EG (Eigennutzung) ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt nur auf die Mieter."
+  "text": "Für die selbstgenutzte Wohnung EG (Eigennutzung) ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt nur auf die Mieter. Solange die Angabe fehlt, sind 123,00 € der Kosten nach Personen aus der Zeit Ihrer Eigennutzung ganz Ihr Eigenanteil und in der Anlage V privat, auch was davon sonst als Leerstand oder nicht verteilte Kosten abziehbar wäre. Tragen Sie bei der Wohnung die „Personen im eigenen Haushalt“ ein; dann zählt nur Ihr Anteil nach Personen als privat."
  },
  {
   "code": "basis.tenancy-no-persons",
@@ -673,11 +673,11 @@
  },
  {
   "code": "meter.unit-partial",
-  "text": "„Wasser“: der Zähler von el (184 von 365 Tagen) deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der deshalb beim Vermieter bleibt und nicht als Eigenanteil gilt. Bitte die fehlenden Ablesungen nachtragen."
+  "text": "„Wasser“: der Zähler von EG (181 von 365 Tagen) deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der beim Vermieter bleibt. Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und EG: rund 531,88 € sind Ihr Eigenanteil und in der Anlage V privat, rund 268,12 € bleiben beim Vermieter und abziehbar. An den Beträgen der Mieter ändert die Schätzung nichts. Bitte die fehlenden Ablesungen nachtragen; ein Messwert fehlt bei EG für 01.07.–31.12.2025."
  },
  {
   "code": "meter.unit-without-meter",
-  "text": "„Wasser“: für e gibt es keinen abgelesenen Zähler „Kaltwasser“ - der Allgemeinverbrauch gilt für die Tage als Eigenanteil, an denen alle Einheiten ohne Zähler selbstgenutzt sind, für die übrigen Tage geht er an den Vermieter; Mietfuchs teilt ihn nach Tagen, nimmt also gleichmäßigen Verbrauch an (eine Auslegung). Ein Zwischenzähler macht das genau. Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart."
+  "text": "„Wasser“: für OG und DG gibt es keinen abgelesenen Zähler „Kaltwasser“ - Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und DG: rund 400,00 € sind Ihr Eigenanteil und in der Anlage V privat, rund 400,00 € bleiben beim Vermieter und abziehbar. An den Beträgen der Mieter ändert die Schätzung nichts. Ein Zwischenzähler macht das genau. Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart."
  },
  {
   "code": "model.prepayment-unsettled",
@@ -838,6 +838,18 @@
  {
   "code": "meter.unit-not-read",
   "text": "„Wasser“: Der Zähler „Wasser zc“ (Wohnung C) hat keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ihr Verbrauch lässt sich nicht bestimmen und wird von den übrigen Wohnungen mitgetragen. Mit einem Hauptzähler (Zähler ohne Wohnung) gilt für sie der Rest des Hauptzählers. Tragen Sie die fehlenden Stände nach."
+ },
+ {
+  "code": "meter.former",
+  "text": "„Wasser“: Der Zähler „Wasser Bad“ (Wohnung C) wurde zuletzt am 31.12.2022 abgelesen und zählt nicht mehr mit. Ist er ausgebaut, ist nichts zu tun; sonst tragen Sie seine Stände nach."
+ },
+ {
+  "code": "meter.replaced-assumed",
+  "text": "„Wasser“: Der Zähler „Wasser Bad“ (Wohnung C), zuletzt abgelesen am 31.12.2024, gilt als durch „Wasser Küche“ abgelöst, denn dessen Ablesungen beginnen am 31.12.2024. Stimmt das, ist nichts zu tun. Gibt es beide Zähler weiterhin (etwa Küche und Bad), tragen Sie den Stand von „Wasser Bad“ zum 31.12.2025 nach; bis dahin tragen die Mieter den fehlenden Verbrauch mit."
+ },
+ {
+  "code": "meter.replaced-late",
+  "text": "„Wasser“: Der Zähler „Wasser Bad“ (Wohnung C), zuletzt abgelesen am 31.12.2022, gilt als durch „Wasser Küche“ abgelöst, dessen Ablesungen erst am 01.06.2024 beginnen. Hängt er noch, fehlt sein Verbrauch in der Verteilung. Ist er ausgebaut, ist nichts zu tun. Misst er noch, tragen Sie seinen Stand zum 31.12.2025 nach."
  },
  {
   "code": "devices.common",

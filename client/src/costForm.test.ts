@@ -2035,7 +2035,7 @@ describe('Zählertyp Kaltwasser samt Warmwasserzählern', () => {
     expect(costMeterTypeText('warmwasser', ['kaltwasser', 'warmwasser'])).toBe('Warmwasser')
   })
   test('erklärt am Feld, warum die Warmwasserzähler mitzählen', () => {
-    expect(costMeterTypeHint('kaltwasser', ['kaltwasser', 'warmwasser'])).toBe('Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung.')
+    expect(costMeterTypeHint('kaltwasser', ['kaltwasser', 'warmwasser'])).toBe('Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung. Erwärmt ein Boiler oder Durchlauferhitzer das Wasser erst in der Wohnung, entfernen Sie dort unter „Weitere Angaben - Anschlüsse“ das Häkchen „Warmwasser“; sonst zählt es doppelt.')
     expect(costMeterTypeHint('kaltwasser', ['kaltwasser'])).toBeNull()
     expect(costMeterTypeHint('warmwasser', ['warmwasser'])).toBeNull()
     expect(costMeterTypeHint('', ['kaltwasser', 'warmwasser'])).toBeNull()

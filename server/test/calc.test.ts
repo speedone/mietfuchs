@@ -1437,7 +1437,10 @@ test('Personenschlüssel ohne jede Personenzahl: eine Meldung je Position, Betra
   db.costItems.push({ id: 'c1', year: 2025, category: 'Müllabfuhr', description: 'Müll', amountCents: 30000, key: 'persons' })
   const s = computeSettlement(snapshotFromDb(db, 2025))
   assert.equal(s.landlord.totalCents, 30000)
-  assert.deepEqual(s.warnings, ['„Müll“: für die vermieteten Wohnungen sind keine Personen hinterlegt - Betrag geht an den Vermieter.'])
+  assert.equal(s.warnings[0], '„Müll“: für die vermieteten Wohnungen sind keine Personen hinterlegt - Betrag geht an den Vermieter.')
+  // Dazu die fehlende Angabe an der eigenen Wohnung: Bis sie da ist, ist der Betrag in der Anlage V privat (#1424).
+  assert.deepEqual(s.notices.map((n) => n.code), ['item.no-basis', 'basis.self-no-persons'])
+  assert.match(s.warnings[1] ?? '', /^Für EG \(Eigennutzung\) .* fehlt die Personenzahl Ihres Haushalts\. .* 300,00 €/)
 })
 
 test('Einheitenschlüssel ohne Wohnung in der Abrechnungseinheit: Meldung, Betrag beim Vermieter', () => {
@@ -2352,6 +2355,16 @@ function commercialDayOracle(db: Db, s: ComputedSettlement, item: CostItem, dedu
   const restWeight = (u: Unit) => (item.key === 'units' ? 1 : u.areaM2)
   const wShop = basis.reduce((a, u) => a + shopWeight(u) * gewerbeDaysOf(u, year), 0)
   const wRest = basis.reduce((a, u) => a + restWeight(u) * (365 - gewerbeDaysOf(u, year)), 0)
+  // Tage, an denen es auf einer Seite nur Einheiten ohne Fläche gibt, bleiben mit ihrem Teil beim Vermieter (#1447).
+  const carriedPart = (commercial: boolean, weight: (u: Unit) => number): number => {
+    let idle = 0
+    for (let d = dayNo(year[0]); d <= dayNo(year[1]); d++) {
+      const here = basis.filter((u) => (kindOnDay(u, isoOf(d)) === 'gewerbe') === commercial)
+      if (here.length > 0 && here.every((u) => weight(u) === 0)) idle++
+    }
+    return 1 - idle / 365
+  }
+  const [shopPart, restPart] = [carriedPart(true, shopWeight), carriedPart(false, restWeight)]
   for (const st of s.statements) {
     const t = db.tenancies.find((x) => x.id === st.tenancyId)
     const u = db.units.find((x) => x.id === t?.unitId)
@@ -2364,7 +2377,7 @@ function commercialDayOracle(db: Db, s: ComputedSettlement, item: CostItem, dedu
       if (gd === 0) assert.ok(side === 'rest', `${at}: ${t.id} ist an keinem seiner Tage Gewerbe, trägt aber Vorwegabzug (${side})`)
       if (gd === days) assert.ok(side === 'commercial', `${at}: ${t.id} ist an allen seinen Tagen Gewerbe, steht aber im Rest (${side})`)
       if (!['area', 'units'].includes(item.key) || !u.participates || !(wShop > 0) || (rest !== 0 && !(wRest > 0))) continue
-      const expected = (deducted * shopWeight(u) * gd) / wShop + (rest === 0 ? 0 : (rest * restWeight(u) * (days - gd)) / wRest)
+      const expected = (shopPart * deducted * shopWeight(u) * gd) / wShop + (rest === 0 ? 0 : (restPart * rest * restWeight(u) * (days - gd)) / wRest)
       const slack = side === 'both' ? 2 : 1
       assert.ok(Math.abs(r.shareCents - expected) < slack, `${at}: ${t.id} trägt ${r.shareCents}, nach Tagen ${expected.toFixed(3)}`)
       if (u.kindChanges?.length) converted++

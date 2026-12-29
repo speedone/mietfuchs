@@ -21,20 +21,23 @@ const part = (s: ComputedSettlement, reason: string): number => s.landlord.rows.
 
 const SELF = { participates: false, selfUsed: true, selfPersons: 1 }
 
-test('Rest am Hauptzähler: Eigenanteil ist er nur für die Tage, an denen alle Einheiten ohne Zähler zugleich selbstgenutzt sind', () => {
+test('Rest am Hauptzähler: Eigenanteil ist er für die Tage ohne Messwert, an denen in den Einheiten ohne Zähler kein Mieter wohnt (#1469)', () => {
   // Hauptzähler 100 m³, Wohnung a misst 40 m³, Wasser 1.200 €: a 480 €, der Rest von 60 m³ sind 720 €. x und y haben keinen Zähler.
-  const rest = (x: SnapshotUnit, y: SnapshotUnit): number[] => {
-    const s = settle({ units: [unit('a'), x, y], tenancies: [tenancy('A', 'a')], meters: [meter('hz', null), meter('za', 'a')], readings: [...used('hz', 100), ...used('za', 40)] })
+  const rest = (x: SnapshotUnit, y: SnapshotUnit, more: SnapshotTenancy[] = []): number[] => {
+    const s = settle({ units: [unit('a'), x, y], tenancies: [tenancy('A', 'a'), ...more], meters: [meter('hz', null), meter('za', 'a')], readings: [...used('hz', 100), ...used('za', 40)] })
     assert.equal(s.statements.find((st) => st.tenancyId === 'A')?.totalShareCents, 48000)
     return [part(s, 'selfUse'), part(s, 'mainMeterRest')]
   }
   // Beide das ganze Jahr selbstgenutzt: der ganze Rest ist Eigenanteil.
   assert.deepEqual(rest(unit('x', SELF), unit('y', SELF)), [72000, 0])
-  // x bis 30.06. selbstgenutzt, y erst ab 01.07.: An keinem Tag sind beide zugleich selbstgenutzt, nichts ist Eigenanteil.
+  // x bis 30.06. selbstgenutzt, y erst ab 01.07.: In der übrigen Zeit wohnt niemand dort, der Rest ist eigener Verbrauch. Wohnt
+  // in x danach ein Mieter (184 Tage), sind 365 von 549 Tagen eigene: 720 € × 365/549 = 478,69 €.
   const later = unit('y', { participates: false, selfUsed: false, selfPersons: 1, usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })
-  assert.deepEqual(rest(unit('x', { ...SELF, usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] }), later), [0, 72000])
-  // x bis 30.09., y ab 01.07.: gemeinsam 92 von 365 Tagen, 720 € × 92/365 = 181,48 €.
-  assert.deepEqual(rest(unit('x', { ...SELF, usageChanges: [{ from: '2025-10-01', usage: 'ausgenommen' }] }), later), [18148, 53852])
+  const until = (from: string): SnapshotUnit => unit('x', { ...SELF, usageChanges: [{ from, usage: 'ausgenommen' }] })
+  assert.deepEqual(rest(until('2025-07-01'), later), [72000, 0])
+  assert.deepEqual(rest(until('2025-07-01'), later, [tenancy('X', 'x', { start: '2025-07-01' })]), [47869, 24131])
+  // x bis 30.09., y ab 01.07., Mieter in x ab 01.10. (92 Tage): 273 + 184 von 549 Tagen, 720 € × 457/549 = 599,34 €.
+  assert.deepEqual(rest(until('2025-10-01'), later, [tenancy('X', 'x', { start: '2025-10-01' })]), [59934, 12066])
 })
 
 const overview = (readings: SnapshotReading[], name = 'Strom') =>

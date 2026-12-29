@@ -181,6 +181,10 @@ const noticeKinds = {
   // aber eigener Text und das Ziel Zähler (Systemprüfung).
   'meter.unit-not-read': { level: 'warning', title: 'Zähler im Zeitraum nicht abgelesen', terms: ['meterReading', 'consumptionKey'] },
   'meter.sub-exceeds-main': { level: 'warning', title: 'Wohnungszähler über dem Hauptzähler', terms: ['mainMeter'] },
+  'meter.former': { level: 'hint', title: 'Früherer Zähler ohne neue Ablesung', terms: ['meterReading', 'consumptionKey'] },
+  'meter.replaced-assumed': { level: 'hint', title: 'Zähler gilt als ausgetauscht', terms: ['meterReading', 'consumptionKey'] },
+  // #1496: Abstand zwischen beiden; ob der alte vergessen ist, weiß nur der Vermieter, und dann zahlt ein Mieter womöglich zu viel.
+  'meter.replaced-late': { level: 'warning', title: 'Ausgetauscht oder vergessen?', terms: ['meterReading', 'consumptionKey'] },
   'meter.main-partial': { level: 'warning', title: 'Hauptzähler deckt nicht das ganze Jahr ab', terms: ['mainMeter', 'meterReading'] },
   'meter.main-gap': { level: 'hint', title: 'Wohnungszähler erfassen wenig vom Hauptzähler', terms: ['mainMeter'] },
   // #761: Ohne Angabe zum Verbrauch ohne eigenen Zähler geht die Differenz zum Hauptzähler im Verhältnis der Wohnungszähler

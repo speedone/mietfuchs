@@ -916,7 +916,8 @@ Fläche, Personen, Einheiten oder Anzahl der Geräte trägst du unter „Vorwega
 einen Prozentsatz der Rechnung ein (ein Betrag brutto wie die Rechnung). Dieser Teil geht vorweg an die Einheiten, die
 als Gewerbe gewählt sind (unter mehreren nach Fläche, bei „nach Einheiten“ nach Einheiten), den Rest verteilt der
 Schlüssel unter den übrigen. Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, zählt sie an diesen Tagen zu den
-Gewerbeeinheiten und an den übrigen zum Rest, gewogen nach Fläche mal Tagen. Ein Abzug des Betriebsstroms folgt dem
+Gewerbeeinheiten und an den übrigen zum Rest, gewogen nach Fläche mal Tagen. Liegen in einem Teil des Zeitraums alle
+Einheiten einer Seite außerhalb der Abrechnung, trägst du den Teil dieser Tage selbst. Ein Abzug des Betriebsstroms folgt dem
 Vorwegabzug seiner Stromrechnung im selben Verhältnis.
 Die Spalte „Gesamtkosten“ bleibt der Rechnungsbetrag, die Zeile nennt den Abzug, der Rechenweg beide Schritte. Ob ein
 Vorwegabzug geboten ist, entscheidet Mietfuchs nicht; das Lexikon erklärt die Lage. Nicht bei Heizkosten (Heizkostenverordnung) und nicht nach
@@ -962,6 +963,11 @@ bis zur Umlage, zu Unterlagen für den Steuerberater und zum Backup, und ein Lex
   nur wählbar, wenn Wohnungszähler existieren. Fehlt einer Wohnung der Zähler (etwa der
   selbstgenutzten neben einer Einliegerwohnung mit Zwischenzähler), wird der Hauptzähler zur
   Basis; den Rest einer vermieteten Wohnung ohne Zähler trägt dann der Vermieter, mit Warnung.
+  Fehlen Messwerte der eigenen und einer vermieteten Wohnung, schätzt Mietfuchs für die Anlage V nach Fläche und
+  Tagen ohne Messwert, welcher Teil des Rests privat ist, und nennt die fehlende Ablesung.
+  Ebenso, wenn nur dem Zähler der eigenen Wohnung Ablesungen fehlen: Die Mieter zahlen, was ihre Zähler messen, den Rest trägst du.
+  Fehlen dem Hauptzähler selbst nur wenige Tage am Anfang oder Ende, rechnet Mietfuchs hoch und sagt es; ohne brauchbaren
+  Hauptzähler nennt ein Hinweis die Wohnung und den Zähler, dessen Stand du nachtragen solltest.
   Eine Einheit ohne Anschluss (etwa die Garage ohne Wasser) gilt nicht als Wohnung ohne Zähler.
   Den **Allgemeinverbrauch**, also was der Hauptzähler oder ein anderer Bezugszähler mehr misst als
   die Zähler dahinter, kannst du an der Kostenposition selbst verteilen: im Verhältnis der Zähler

@@ -339,7 +339,8 @@ export type SnapshotClosedSettlement = {
   stockClosings?: Record<string, StockValue> | null
   stockOpenings?: Record<string, StockValue> | null
 }
-export type FrozenItemSelfUse = { selfCents: number, noBasis: boolean }
+// `selfWithoutBasisCents`: der private Teil einer nicht verteilten Position (`SettlementRow.selfWithoutBasisCents`, #1424).
+export type FrozenItemSelfUse = { selfCents: number, noBasis: boolean, selfWithoutBasisCents?: number }
 
 // Ein Abschluss im Bestand (db/read.ts `StoredClosedSettlement`): der Auszug, sein Zeitraum und wann abgeschlossen wurde
 // (`closedAt`, ISO-Zeitpunkt, Spalte NOT NULL). Den Tag liest `absorbedPrepaymentsOf` als Stichtag (#790, Durchsicht
@@ -370,6 +371,8 @@ function selfUseOf(landlord: unknown): Record<string, FrozenItemSelfUse> | null 
       if (reason === 'selfUse' && typeof cents === 'number') entry.selfCents += cents
       if (reason === 'noBasis') entry.noBasis = true
     }
+    const without: unknown = Reflect.get(row, 'selfWithoutBasisCents')
+    if (typeof without === 'number') entry.selfWithoutBasisCents = without
     result[id] = entry
   }
   return result

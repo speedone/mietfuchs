@@ -117,8 +117,46 @@ Bleibt derselbe Mieter über den Umbau, trägt er aus beiden Gruppen; er bekommt
 'both'`, Rechenweg mit beiden Teilen), denn die Oberfläche führt eine Zeile je Position und Mieter. Ohne Umbau bleibt der
 Weg wie vorher (`keyRaws`), Zahlen und Texte unverändert.
 
-Bekannte Abweichung: Wechselt bei einer Position mit Umbau zugleich eine Einheit zwischen drinnen und außerhalb (#259),
-rechnet die Gruppe über den ganzen Zeitraum nach Gewicht mal Tagen und nicht je Abschnitt nach Tagen wie #259.
+**Nachtrag (#1422): Umbau und Zeit außerhalb zugleich.** Bis dahin war es eine bekannte Abweichung, dass eine Position mit
+Umbau die Zeit außerhalb (#259) überging: Der eine Topf verteilte auch den Teil der Tage, an denen keine Einheit zur
+Abrechnung gehörte, und ein Umbau an einem einzigen Tag konnte einen Betrag verdoppeln. Jetzt zählt, **warum** eine Gruppe an
+einem Tag leer ist:
+
+- **Umgebaut** (es gibt an dem Tag keine Einheit dieser Art): Es bleibt bei der Entscheidung oben, die übrigen Tage der Gruppe
+  tragen den Betrag.
+- **Außerhalb** (eine Einheit dieser Art liegt an dem Tag außerhalb der Abrechnung, oder gar keine Einheit der Position gehört
+  dazu): Der Teil des Gruppenbetrags für diese Tage, nach Tagen, bleibt beim Vermieter, wie ohne Umbau (#1406, #1421).
+- **Nur ein Teil der Einheiten dieser Art außerhalb:** Der Tag zählt mit der Fläche (oder Zahl) aller Einheiten der Gruppe, auch
+  der ausgenommenen, und die anwesenden tragen sie. Ohne Umbau ist das genau „je Abschnitt nach Tagen“ (#259). Nach Personen
+  gilt das nicht, dieser Schlüssel kennt keine Abschnitte.
+
+Trägt auf jeder Seite jeden Tag jemand etwas, ändert sich ohne Zeit außerhalb kein Cent. „Jeder Abschnitt für sich“ schied aus, weil es auch reine Umbauten geändert hätte.
+Drei Fälle, 2025, je 50 m², Fläche:
+
+| Lage | bisher | jetzt |
+| --- | --- | --- |
+| 365 €, 40 % vorweg, a und g ab 01.07. außerhalb, g bis 31.01. Wohnung | a 186,98, g 178,02, Vermieter 0 | a 92,72, g 88,28, Vermieter 184,00 |
+| 1.200 €, 600 € vorweg, Laden b bis 30.06. außerhalb, am 31.12. Wohnung; Wohnung c | b 601,64, c 598,36, Vermieter 0 | b 304,11, c 598,36, Vermieter 297,53 (ohne Umbau 302,47, 600,00, 297,53) |
+| dasselbe mit einem zweiten Laden l, ganzjährig | l 399,64 | l 449,38 (ohne Umbau 448,77) |
+
+Grenze: Eine Einheit, die im ganzen Zeitraum außerhalb liegt, gehört nicht zur Basis und zählt auch hier nicht mit. Geprüft Tag
+für Tag gegen einen unabhängigen Rechner (vorwegabzug-umbau-tage.test.ts).
+
+**Nachtrag (#1447): eine Einheit da, aber niemand trägt etwas.** „Umgebaut“ ist ein Tag nur, wenn es an ihm **keine Einheit dieser
+Art** gibt. Gibt es eine, die nichts wiegt (Mieter mit 0 Personen, eigene Wohnung ohne Personenzahl, keine Fläche), bleibt der Teil
+des Tages beim Vermieter, wie ohne Umbau. Sonst lüde ein Laden, der am 31.12. Wohnung wird, seinem Mieter den ganzen Rest auf,
+sobald daneben nur die eigene Wohnung ohne Personenzahl steht (146,00 € ohne Umbau, 365,00 € statt 146,60 € mit). **Nach Geräten**
+gilt dieselbe Regel, gefragt je Abschnitt, in dem dieselben Einheiten zur Gruppe gehören (`deviceSide`): Innerhalb eines
+solchen Abschnitts zählen wie immer nur Gerätetage, ein Abschnitt ganz ohne Gerät trägt nichts und fällt niemandem zu.
+
+**Nachtrag (#1468): Töpfe der eigenen Seite.** Nach Geräten bekommt jeder Topf seinen Teil nach Tagen und verteilt ihn nach
+Gerätetagen. Geschnitten wurde dafür an jedem Tag, an dem irgendeine Einheit in die Abrechnung kam oder sie verließ, auch wenn es
+nur ein Laden war. Wohnung a mit Gerät bis 30.06., Laden g ab 01.07. dabei und am 31.12. Wohnung: Der Topf ab 01.07. hatte beim Rest
+einen einzigen Gerätetag, und g trug dessen ganze Hälfte des Jahres (365 €, 40 %: a 108,60 €, g 184,00 €). Jetzt schneidet
+`deviceSide` nur, wo eine Einheit kommt oder geht **und** dadurch zur Seite gehört oder nicht mehr: a 217,80 €, g 74,80 €. Leer ist ein
+Abschnitt, wenn keine seiner anwesenden Einheiten im Topf je ein Gerät hat, nicht schon ohne Gerät in dem Abschnitt selbst; sonst
+hinge derselbe Sprung am Tag des Umbaus. Ein Stetigkeitstest prüft für alle Schlüssel, dass ein Umbau einen Tag später
+jeden Betrag nur um die Größe eines Tages ändert.
 
 Geprüft mit einem unabhängigen Orakel nach Tagen in der Invariante „#1015“ (calc.test.ts, Startwert 1015): kein Mieter trägt
 aus einer Gruppe, zu der seine Einheit an keinem seiner Tage gehört, und nach Fläche und Einheiten rechnet das Orakel jeden

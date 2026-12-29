@@ -153,6 +153,7 @@ export function consumptionByDay(readings: readonly SnapshotReading[]): Map<stri
 
 // ---------- Die Verteilung einer Position ----------
 
+export type MeterGapDays = { ofOwner: number, ofTenant: number, outside: boolean, hotOnly: boolean }
 export type DayByDayResult =
   // Je Empfänger sein genauer Anteil in Cent, ungerundet.
   // `selfRest`: der Teil des Eigenanteils, der aus dem Rest des Hauptzählers stammt (für die benannte Ausnahme #1351).
@@ -160,7 +161,13 @@ export type DayByDayResult =
   // dort benannten Befund).
   // `overlap`: An dieser Position tragen an wenigstens einem Tag zwei Mietverhältnisse dieselbe Einheit.
   // `daysWithoutPersons`: beim Personenschlüssel die Tage des Zeitraums, an denen niemand Personen trägt (#1421).
-  | { kind: 'shares', exact: Map<string, number>, selfRest: number, flatVacancy: number, overlap: boolean, daysWithoutPersons?: number }
+  // `sideWithoutCarrier`: beim Vorwegabzug ein Tag, an dem es auf einer Seite eine Einheit gibt, aber keine etwas trägt, oder eine
+  // Seite nach Personen ganz ohne Mieter (#1447).
+  // `gaps`: nach Verbrauch je Einheit die bewohnten Tage ohne Messwert: eigene, die von Mietern, ob welche außerhalb der Abrechnung
+  // liegen und ob nur ein Warmwasserzähler fehlt (#1469 bis #1474).
+  // `ownRooms`: Zähler der Wohnung nach Personen auf Zimmer geteilt: der Leerstand an Tagen, an denen ein selbst genutztes Zimmer der
+  // Wohnung keine Personenzahl hat, in Cent; trägt dort niemand Personen, der Teil dieser Tage am ganzen Verbrauch (#1450).
+  | { kind: 'shares', exact: Map<string, number>, selfRest: number, flatVacancy: number, overlap: boolean, daysWithoutPersons?: number, sideWithoutCarrier?: boolean, gaps?: ReadonlyMap<string, MeterGapDays>, ownRooms?: number }
   // Die Position hat an keinem Tag eine Verteilbasis; der Kern verteilt sie dann nicht.
   | { kind: 'noBasis' }
 
@@ -169,9 +176,9 @@ export function supports(snapshot: Snapshot, item: SnapshotCostItem): boolean {
   if (NOT_ALLOCABLE.includes(item.category)) return false
   if (item.key === 'heatingSystem') return false
   if (item.fuelDeliveryId) return false
-  // Vorwegabzug für Gewerbe: nicht mit Zimmern, nicht nach Geräten, und nur, wenn es an irgendeinem Tag Gewerbe gibt.
+  // Vorwegabzug für Gewerbe: mit Zimmern nur nach Fläche und Einheiten, nicht mit Teilnehmern, und nur, wenn es an irgendeinem Tag Gewerbe gibt.
   if (item.commercialShare) {
-    if (snapshot.rooms || item.key === 'devices' || item.participantUnitIds) return false
+    if ((snapshot.rooms && item.key !== 'area' && item.key !== 'units') || item.participantUnitIds) return false
     const days = eachDay(snapshot.period.from, snapshot.period.to)
     if (!snapshot.units.some((u) => days.some((d) => kindOn(u, d) === 'gewerbe'))) return false
   }
@@ -179,7 +186,8 @@ export function supports(snapshot: Snapshot, item: SnapshotCostItem): boolean {
   // Regeln, die nur im Code stehen).
   const rest = item.meterRest
   if (rest && (rest.referenceMeterId !== null || rest.behindMeterIds !== null || rest.subMeters.length > 0 || rest.key === 'selfUse' || rest.key === 'standard')) return false
-  if (rest && snapshot.rooms) return false
+  // Mit Zimmern nur im Verhältnis der Zähler an alle.
+  if (rest && snapshot.rooms && !(rest.key === 'meter' && rest.unitIds === null && !item.participantUnitIds)) return false
   return true
 }
 
@@ -192,12 +200,12 @@ type Pool = { weight: number, loads: Loads }
 
 // Wohnung im Sinne des Personenschlüssels: was Fläche hat oder im Zeitraum bewohnt ist (verteilung.md, „Leerstand beim
 // Personenschlüssel“). Eine leere Garage ohne Fläche ist kein Leerstand; eine Einheit ohne eingetragene Fläche, in der
-// im Zeitraum jemand wohnt, ist nach dem Auszug dagegen eine leere Wohnung. Sonst trügen die übrigen Mieter ihren
+// im Zeitraum jemand wohnt (auch in der Zeit außerhalb der Abrechnung, #1428), ist nach dem Auszug dagegen eine leere Wohnung. Sonst trügen die übrigen Mieter ihren
 // Anteil für die leeren Tage mit, und das Leerstandsrisiko liegt beim Vermieter (BGH VIII ZR 159/05).
 export function isDwellingIn(snapshot: Snapshot, unit: SnapshotUnit, days: readonly string[], area = unit.areaM2): boolean {
   if (area > 0) return true
   return days.some((d) => (usageOn(unit, d) === 'eigen' ? (unit.selfPersons ?? 0) > 0
-    : usageOn(unit, d) === 'vermietet' && tenanciesOn(snapshot, unit.id, d).some((t) => personsOn(t, d) > 0)))
+    : tenanciesOn(snapshot, unit.id, d).some((t) => personsOn(t, d) > 0)))
 }
 
 // Zimmer einer Wohnung (verteilung.md, „Zimmer einer Wohnung“, #573), aus den gespeicherten Angaben gerechnet und nicht
@@ -233,6 +241,61 @@ export function kindOn(unit: SnapshotUnit, day: string): string | null {
   return kind
 }
 
+// Der Rest beim Vorwegabzug nach Anzahl der Geräte (ausstattung-dokumente.md, „Schlüssel nach Anzahl der Geräte“; Entwurf zum
+// Vorwegabzug 3.1), aus der Sicht der übrigen Einheiten gerechnet (#1468): Eine neue Zeit beginnt nur an einem Tag, an dem eine von
+// ihnen in die Abrechnung kommt oder sie verlässt; ein Laden, der kommt oder geht, und ein Umbau beginnen keine. In jeder Zeit zählen
+// die Gerätetage. Ein Tag, an dem keine der übrigen Einheiten in dieser Zeit je ein Gerät hat, bleibt beim Vermieter, ebenso
+// ein Tag, an dem alle Einheiten dieser Art außerhalb liegen oder gar keine Einheit zur Abrechnung gehört; ohne eine solche
+// Einheit (Umbau) tragen es die übrigen Tage. Hier ohne Fenster: Die Besitzzeit vergleicht diese Lage nicht.
+function restByDevices(snapshot: Snapshot, item: SnapshotCostItem, amount: number, basis: readonly SnapshotUnit[], days: readonly string[]): { exact: Loads, overlap: boolean } | null {
+  const counted = (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && e.ownership !== 'tenant' && e.responsible !== 'tenant' && e.quantity > 0)
+  const devicesOn = (u: SnapshotUnit, day: string): number => counted.filter((e) => e.unitId === u.id
+    && (!e.installedOn || day.slice(0, e.installedOn.length) >= e.installedOn) && (!e.removedOn || day.slice(0, e.removedOn.length) <= e.removedOn)).reduce((a, e) => a + e.quantity, 0)
+  const isIn = (u: SnapshotUnit, d: string): boolean => usageOn(u, d) !== 'ausgenommen'
+  const isRest = (u: SnapshotUnit, d: string): boolean => kindOn(u, d) !== 'gewerbe'
+  type Stretch = { days: string[], deviceDays: Map<string, number> }
+  const stretches: Stretch[] = []
+  days.forEach((d, i) => {
+    const y = days[i - 1]
+    const fresh = y === undefined || basis.some((u) => (isIn(u, y) && !isIn(u, d) && isRest(u, y)) || (!isIn(u, y) && isIn(u, d) && isRest(u, d)))
+    if (fresh) stretches.push({ days: [], deviceDays: new Map() })
+    const now = stretches[stretches.length - 1] as Stretch
+    now.days.push(d)
+    for (const u of basis) if (isIn(u, d) && isRest(u, d) && devicesOn(u, d) > 0) now.deviceDays.set(u.id, (now.deviceDays.get(u.id) ?? 0) + devicesOn(u, d))
+  })
+  if (stretches.every((x) => x.deviceDays.size === 0)) return null
+  const exact: Loads = new Map()
+  let kept = 0
+  const pools = stretches.map((x) => {
+    let left = x.days.length
+    for (const d of x.days) {
+      const here = basis.filter((u) => isIn(u, d) && isRest(u, d))
+      if (here.some((u) => x.deviceDays.has(u.id))) continue
+      const landlords = here.length > 0 ? 'noDevices' : basis.some((u) => isRest(u, d)) || !basis.some((u) => isIn(u, d)) ? 'vacancy' : null
+      if (landlords === null) continue
+      add(exact, landlords, amount / days.length)
+      kept++
+      left--
+    }
+    const deviceDays = [...x.deviceDays.values()].reduce((a, n) => a + n, 0)
+    return { run: x.days.map((day) => ({ day, here: basis.filter((u) => isIn(u, day) && isRest(u, day)) })), left: deviceDays > 0 ? left : 0, deviceDays }
+  }).filter((p) => p.deviceDays > 0)
+  const left = pools.reduce((a, p) => a + p.left, 0)
+  const carried = amount * (1 - kept / days.length)
+  let overlap = false
+  for (const p of pools) {
+    for (const d of p.run) {
+      for (const u of d.here) {
+        const n = devicesOn(u, d.day)
+        const holders = holdersOn(snapshot, item, u, d.day)
+        if (n > 0 && holders.length > 1) overlap = true
+        for (const h of holders) add(exact, h.recipient, carried * (p.left / left) * (n / p.deviceDays))
+      }
+    }
+  }
+  return { exact, overlap }
+}
+
 // `window`: nur diese Tage des Zeitraums zählen (für die Besitzzeit bei Kauf oder Verkauf im Jahr, docs/entwicklung/
 // steuer.md: Jeder Empfänger zählt mit dem Teil seiner Menge in der Besitzzeit, das Verhältnis dieser Teile ist der Anteil).
 export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { from: string, to: string }): DayByDayResult {
@@ -249,27 +312,75 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     const share = item.commercialShare
     // Der Prozentsatz ergibt einen Betrag in ganzen Cent (dass kaufmännisch gerundet wird, steht **nur im Code**).
     const deducted = share.mode === 'amount' ? share.amountCents : Math.round((item.amountCents * share.basisPoints) / 10000)
-    const sides: { amount: number, loads: Loads }[] = [{ amount: deducted, loads: new Map() }, { amount: item.amountCents - deducted, loads: new Map() }]
+    // **Tage, an denen auf einer Seite niemand etwas trägt (#1422, #1447, Entwurf zum Vorwegabzug 3.1):** Gibt es an dem Tag eine
+    // Einheit ihrer Art (außerhalb der Abrechnung, oder darin ohne Personen oder Fläche), oder gehört gar keine Einheit dazu, bleibt
+    // der Teil dieses Tages beim Vermieter. Gibt es wegen eines Umbaus keine Einheit dieser Art, tragen die übrigen Tage den Betrag. Ist nur ein Teil der Einheiten dieser Art außerhalb,
+    // zählt der Tag mit der Fläche aller, getragen von den anwesenden. Nach Personen gilt das Letzte nicht (Personentage über
+    // den ganzen Zeitraum).
+    const rooms = roomsOf(snapshot)
+    const basis = snapshot.units.filter((u) => !rooms.isFlat(u) && periodDays.some((d) => usageOn(u, d) !== 'ausgenommen'))
+    // Nach Einheiten zählt eine Wohnung mit Zimmern an jedem Tag als eine, samt den Zimmern, die nie zur Abrechnung gehören: solange ein
+    // Zimmer dabei ist, als anwesend (der Teil der übrigen bleibt beim Vermieter), sonst als außerhalb.
+    const flatRooms = item.key === 'units' ? [...rooms.flatIds].map((id) => rooms.roomsIn(id)).filter((list) => list.some((r) => basis.includes(r))) : []
+    const isShop = (u: SnapshotUnit, d: string): boolean => kindOn(u, d) === 'gewerbe'
+    const exact = new Map<string, number>()
     let overlap = false
-    for (const day of days) {
-      for (const unit of snapshot.units) {
-        if (usageOn(unit, day) === 'ausgenommen') continue
-        const shop = kindOn(unit, day) === 'gewerbe'
-        const side = sides[shop ? 0 : 1]
-        if (!side) continue
-        const holders = holdersOn(snapshot, item, unit, day)
-        if (holders.length > 1) overlap = true
-        for (const h of holders) {
-          const weight = item.key === 'units' ? 1 : shop || item.key === 'area' ? unit.areaM2
-            : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : isDwellingIn(snapshot, unit, periodDays) ? 1 : 0
-          add(side.loads, h.recipient, weight)
+    let sideWithoutCarrier = false
+    for (const { shops, amount } of [{ shops: true, amount: deducted }, { shops: false, amount: item.amountCents - deducted }]) {
+      if (!shops && item.key === 'devices') {
+        const own = restByDevices(snapshot, item, amount, basis, periodDays)
+        if (own === null) { if (amount !== 0) return { kind: 'noBasis' } } else for (const [recipient, value] of own.exact) add(exact, recipient, value)
+        if (own?.overlap) overlap = true
+        if ((own?.exact.get('noDevices') ?? 0) !== 0) sideWithoutCarrier = true
+        continue
+      }
+      const persons = !shops && item.key === 'persons'
+      const areaOf = (u: SnapshotUnit): number => (item.key === 'units' ? rooms.unitWeight(u) : rooms.area(u))
+      const noArea = shops && !persons && basis.filter((u) => periodDays.some((d) => isShop(u, d))).every((u) => areaOf(u) === 0)
+      const weightOf = (u: SnapshotUnit): number => (noArea ? 1 : areaOf(u))
+      const loads: Loads = new Map()
+      const idle = new Map<string, number>()
+      // Was die Seite im Ganzen wiegt; überschneiden sich zwei Mietverhältnisse, zählt die Fläche einmal, jedes trägt sie.
+      let whole = 0
+      for (const day of days) {
+        const here = basis.filter((u) => usageOn(u, day) !== 'ausgenommen' && isShop(u, day) === shops)
+        const inside = (u: SnapshotUnit): boolean => usageOn(u, day) !== 'ausgenommen'
+        const beside = flatRooms.filter((list) => list.some(inside)).flat().filter((u) => !inside(u) && isShop(u, day) === shops)
+        const never = flatRooms.filter((list) => !list.some(inside)).flat().filter((u) => !basis.includes(u))
+        const out = [...basis, ...never].filter((u) => !inside(u) && !beside.includes(u) && isShop(u, day) === shops)
+        const nobody = basis.every((u) => usageOn(u, day) === 'ausgenommen')
+        const today: [string, number][] = []
+        for (const unit of here) {
+          const holders = holdersOn(snapshot, item, unit, day)
+          if (holders.length > 1) overlap = true
+          for (const h of holders) {
+            today.push([h.recipient, !persons ? weightOf(unit)
+              : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : isDwellingIn(snapshot, unit, periodDays) ? 1 : 0])
+          }
+        }
+        for (const u of beside) today.push(['outsideUnit', weightOf(u)])
+        const present = persons ? today.reduce((a, [, w]) => a + w, 0) : [...here, ...beside].reduce((a, u) => a + weightOf(u), 0)
+        const absent = persons ? out.filter((u) => isDwellingIn(snapshot, u, periodDays)).length : out.reduce((a, u) => a + weightOf(u), 0)
+        if (present > 0) {
+          whole += persons ? present : present + absent
+          for (const [recipient, w] of today) add(loads, recipient, persons ? w : (w * (present + absent)) / present)
+        }
+        else if (nobody || here.length > 0 || out.length > 0) {
+          if (here.length > 0) sideWithoutCarrier = true
+          add(idle, persons && here.some((u) => usageOn(u, day) === 'eigen') ? 'selfUse' : 'vacancy', 1)
         }
       }
+      // Trägt auf der Seite nach Personen niemand Personen und wohnt dort auch kein Mieter, bleibt der ganze Betrag beim
+      // Vermieter (#1421), nach den Tagen, an denen es die Seite gibt. Mit Mietern ohne Personenzahl fehlt die Verteilbasis.
+      const letOnSide = basis.some((u) => periodDays.some((d) => usageOn(u, d) === 'vermietet' && isShop(u, d) === shops && tenanciesOn(snapshot, u.id, d).length > 0))
+      if (amount !== 0 && whole === 0 && (!persons || letOnSide || total(idle) === 0)) return { kind: 'noBasis' }
+      if (persons && amount !== 0 && !letOnSide) sideWithoutCarrier = true
+      const of = whole === 0 ? total(idle) : days.length
+      const carried = amount * (1 - total(idle) / of)
+      for (const [recipient, load] of loads) add(exact, recipient, carried * (load / whole))
+      for (const [recipient, n] of idle) add(exact, recipient, (amount * n) / of)
     }
-    if (sides.some((x) => x.amount !== 0 && total(x.loads) === 0)) return { kind: 'noBasis' }
-    const exact = new Map<string, number>()
-    for (const x of sides) for (const [recipient, load] of x.loads) add(exact, recipient, x.amount * (load / total(x.loads)))
-    return { kind: 'shares', exact, selfRest: 0, flatVacancy: 0, overlap }
+    return { kind: 'shares', exact, selfRest: 0, flatVacancy: 0, overlap, ...(sideWithoutCarrier ? { sideWithoutCarrier } : {}) }
   }
   const rooms = roomsOf(snapshot)
   // Verteilbasis: alle Einheiten, mit Teilnehmern nur diese (verteilung.md, „Verteilbasis je Position“).
@@ -309,6 +420,8 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
   let daysWithoutPersons: number | undefined
   let selfRestLoad = 0
   let flatVacancyLoad = 0
+  let gaps: ReadonlyMap<string, MeterGapDays> | undefined
+  let [ownRoomLoad, unassigned] = [0, 0]
   // Schlüssel, bei denen jeder Tag seinen Teil des Betrags unter den an diesem Tag Beteiligten teilt (§ 556a Abs. 1
   // BGB: Fläche; Einheiten und Gemeinschaft ebenso). Wechselt eine Einheit zwischen drinnen und außerhalb, verteilt
   // der Kern diese drei „je Abschnitt“ (verteilung.md, „Nutzungswechsel“); Tag für Tag ist das dasselbe.
@@ -414,6 +527,19 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     // „Verbrauchsschlüssel“).
     const read = (meterId: string): boolean => periodDays.some((d) => useOf.get(meterId)?.has(d))
     const unitMeters = (u: SnapshotUnit) => snapshot.meters.filter((m) => m.unitId === u.id && m.type === item.meterType && read(m.id))
+    // Warmwasser ist erwärmtes Kaltwasser: Wo das Kaltwasser nach Verbrauch verteilt wird, zählt mit, was die Warmwasserzähler
+    // messen (docs/entwicklung/verteilung.md, „Verbrauchsschlüssel“ und „Zimmer einer Wohnung“). Der Warmwasserzähler sitzt in einer
+    // eigenen Leitung und läuft nicht durch den Kaltwasserzähler, auch nicht durch den der Wohnung beim Zimmer. Ob einer
+    // Einheit der Zähler fehlt, entscheidet nur der Zähler der Sparte selbst.
+    // Ausnahme: Eine Einheit ohne Warmwasseranschluss erwärmt ihr Wasser selbst. Es lief schon durch ihren Kaltwasserzähler (oder
+    // den ihrer Wohnung) und zählt dort (#1473), aber nur an Tagen, an denen der wirklich misst. Ohne `day`: ob der Warmwasserzähler
+    // eine eigene Leitung misst, also keinen Kaltwasserzähler vor sich hat.
+    const counts = (type: string, unitId: string | null = null, day?: string): boolean => {
+      if (type === item.meterType) return true
+      if (item.meterType !== 'kaltwasser' || type !== 'warmwasser') return false
+      const homes = snapshot.units.filter((u) => u.id === unitId || u.id === snapshot.units.find((x) => x.id === unitId)?.parentUnitId)
+      return !homes.some((u) => u.noConnection?.includes('warmwasser')) || !snapshot.meters.some((m) => m.type === 'kaltwasser' && homes.some((u) => u.id === m.unitId) && (day === undefined || useOf.get(m.id)?.has(day) === true))
+    }
     // Hauptzähler: ohne Einheit, derselben Art, kein Zähler der Heizanlage und keiner „für einen Teil des Hauses“.
     const mains = snapshot.meters.filter((m) => m.unitId === null && m.type === item.meterType && !m.heatingPlantId && m.scope !== 'common')
     // Fehlt einer bewohnten Einheit der Zähler, wird der Hauptzähler zur Basis; mit Teilnehmern nie (verteilung.md,
@@ -423,31 +549,126 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     const flatMeters = (flatId: string) => snapshot.meters.filter((m) => m.unitId === flatId && m.type === item.meterType && read(m.id))
     const measuredByFlat = (u: SnapshotUnit): boolean => flatMeters(snapshot.rooms?.flatOf.get(u.id)?.id ?? '').length > 0
     const unmetered = snapshot.units.filter((u) => !rooms.isFlat(u) && unitMeters(u).length === 0 && !measuredByFlat(u) && !(u.noConnection ?? []).some((t) => t === item.meterType))
-    const mainIsBasis = !item.meterRest && !item.participantUnitIds && mains.length > 0 && unmetered.some(occupied)
+    // **Tage ohne Messwert** (verteilung.md, „Wem der Rest gehört“): Tage, an denen dort jemand wohnt (die Eigennutzung, oder ein
+    // Mietverhältnis, auch bei einer Einheit außerhalb), aber nicht alle Messstellen gemessen haben. Die Messstellen einer Einheit, je
+    // Wohnung oder Zimmer und Art getrennt (#1471): Jeder Zähler ist eine, bis ein anderer ihn ablöst.
+    const at = (day: string): number => Date.parse(day) / 86400000
+    const [firstDay, lastDay] = [periodDays[0] ?? '', periodDays.at(-1) ?? '']
+    const placesOf = (list: readonly { id: string }[], main = false): ReadonlySet<string>[] => {
+      const known = list.map((m) => ({ id: m.id, dates: snapshot.readings.filter((r) => r.meterId === m.id).map((r) => at(r.date)).sort((a, b) => a - b) }))
+        .map((m) => ({ id: m.id, first: m.dates.at(0) ?? Infinity, last: m.dates.at(-1) ?? Infinity })).filter((m) => m.first < at(lastDay))
+        // Ein Hauptzähler, der den letzten Tag misst, gilt als an ihm beendet.
+        .map((m) => (main ? { ...m, last: Math.min(m.last, at(lastDay)) } : m))
+      const next = new Map<string, string>()
+      const free = (m: { id: string }): boolean => !next.has(m.id)
+      // Jeder sucht sich in der Reihenfolge des Beginns einen Vorgänger, der noch keinen Nachfolger hat; am selben Tag zuletzt, wer nur einen Stand hat.
+      const once = (m: { first: number, last: number }): number => (m.last > m.first ? 0 : 1)
+      const measuring = [...known].sort((a, b) => a.first - b.first || once(a) - once(b) || a.last - b.last)
+      for (const [n, m] of measuring.entries()) {
+        const older = measuring.slice(0, n).filter(free)
+        // Zuerst, wer höchstens 14 Tage daneben aufhört, der nächste zuerst; wer den letzten Tag noch misst, hört im Zeitraum nicht auf.
+        const beside = older.filter((o) => o.first < m.first && (main || o.last < at(lastDay)) && Math.abs(o.last - m.first) <= 14)
+        const rank = (o: { last: number }): number => Math.abs(o.last - m.first)
+        // Sonst, wer vorher, aber erst im Zeitraum aufhörte.
+        const earlier = older.filter((o) => o.last <= m.first && o.last >= at(firstDay))
+        // Sonst, wer vor dem Zeitraum aufhörte, der nächste zuerst; liegt das einen ganzen Zeitraum zurück, nur wenn auch der neue vorher begann.
+        const gone = older.filter((o) => o.last < m.first && o.last < at(firstDay) && (m.first < at(firstDay) || at(firstDay) - o.last < periodDays.length))
+        const old = beside.sort((a, b) => rank(a) - rank(b))[0] ?? earlier[0] ?? gone.sort((a, b) => rank(a) - rank(b))[0]
+        if (old) { next.set(old.id, m.id); m.last = Math.max(m.last, old.last) }
+      }
+      const followed = new Set(next.values())
+      const chain = (id: string | undefined): string[] => (id === undefined ? [] : [id, ...chain(next.get(id))])
+      // Endet die Kette einen ganzen Zeitraum vor dem Beginn oder früher, war es ein früherer Zähler.
+      return known.filter((m) => !followed.has(m.id)).map((m) => chain(m.id))
+        .filter((ids) => at(firstDay) - (known.find((m) => m.id === ids.at(-1))?.last ?? 0) < periodDays.length)
+        .map((ids) => new Set(ids.flatMap((id) => [...useOf.get(id)?.keys() ?? []])))
+    }
+    const allGapDays = snapshot.units.filter((u) => !rooms.isFlat(u) && !(u.noConnection ?? []).some((t) => t === item.meterType)).map((unit) => {
+      const flatId = snapshot.rooms?.flatOf.get(unit.id)?.id
+      const sort = (homeId: string | undefined, hot: boolean) => snapshot.meters.filter((m) => m.unitId !== null && m.unitId === homeId && (hot ? m.type !== item.meterType && counts(m.type, m.unitId) : m.type === item.meterType))
+      const own = unitMeters(unit).length > 0
+      const cold = own || flatMeters(flatId ?? '').length > 0 ? placesOf(sort(own ? unit.id : flatId, false)) : [new Set<string>()]
+      // Beim Kaltwasser zählen auch die Messstellen für Warmwasser (#1474).
+      const places = [...cold, ...placesOf(sort(unit.id, true)), ...placesOf(sort(flatId, true))]
+      const lived = periodDays.filter((d) => places.some((p) => !p.has(d)) && (usageOn(unit, d) === 'eigen' || tenanciesOn(snapshot, unit.id, d).length > 0))
+      const ofOwner = lived.filter((d) => usageOn(unit, d) === 'eigen').length
+      return { unit, lived, ofOwner, ofTenant: lived.length - ofOwner, outside: lived.some((d) => usageOn(unit, d) === 'ausgenommen'), hotOnly: lived.every((d) => cold.every((p) => p.has(d))) }
+    }).filter((g) => g.ofOwner + g.ofTenant > 0)
+    // Mit Teilnehmern zählt die Lücke der teilnehmenden; über sie sagt der Hauptzähler nur etwas, wenn sonst niemandem ein Messwert fehlt.
+    const ours = new Set((item.participantUnitIds ? members : snapshot.units).map((u) => u.id))
+    const gapDays = allGapDays.filter((g) => ours.has(g.unit.id))
+    gaps = new Map(gapDays.map((g) => [g.unit.id, g]))
+    // Fehlt keiner bewohnten Einheit der Zähler, aber dem Vermieter ein Teil seiner Messwerte (eigene Zeit oder Zeit außerhalb), steckt
+    // sein Verbrauch in der Differenz zum Hauptzähler; sie geht dann nicht auf die Mieter (#1471).
+    // Fehlen dem Hauptzähler höchstens 14 Tage und 4 % des Zeitraums, wird an seinen Tagen verglichen und der Unterschied im Verhältnis der
+    // Tage ohne Messwert ergänzt, von denen er drei Viertel gesehen haben muss (#1483).
+    // Ein getauschter Hauptzähler zählt mit seinem Vorgänger, ein früherer gar nicht.
+    const mainPlaces = placesOf(mains, true)
+    const mainDays = new Set(mainPlaces.length === 0 ? [] : periodDays.filter((d) => mainPlaces.every((p) => p.has(d))))
+    const [lacking, seen] = [gapDays.reduce((a, g) => a + g.lived.length, 0), gapDays.reduce((a, g) => a + g.lived.filter((d) => mainDays.has(d)).length, 0)]
+    const short = periodDays.length - mainDays.size
+    const slack = Math.min(14, Math.floor(periodDays.length * 0.04))
+    const mainKnows = mains.length > 0 && gapDays.length === allGapDays.length && (short === 0 || (short <= slack && seen >= 0.75 * lacking))
+    const measuredRest = (list: readonly string[]): number => list.filter((d) => mainDays.has(d)).reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0)
+      - snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
+    // Mehr, als der Hauptzähler an seinen fehlenden Tagen nach seinem Durchschnitt über die übrigen Zähler hinaus gezeigt hätte, kommt nicht dazu.
+    const stretch = (all: number, met: number): number => {
+      const base = measuredRest(periodDays)
+      if (short === 0 || base === 0) return 1
+      const [ownRate, blind] = [[...mainDays].reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0), 0) / mainDays.size, periodDays.filter((d) => !mainDays.has(d))]
+      const cap = Math.max(0, blind.reduce((a, d) => a + ownRate - snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0))
+      const extra = (base * (all - met)) / met
+      return 1 + (extra > 0 ? Math.min(extra, cap) : extra) / base
+    }
+    const restIn = (list: readonly string[]): number => measuredRest(list) * stretch(lacking, seen)
+    const landlordMisses = gapDays.some((g) => g.ofOwner > 0 || g.outside) && restIn(periodDays) > 0.001 * (mains.length + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId)).length)
+    // Verteilt wird nur, wo wenigstens ein Zähler an einer beteiligten Einheit hängt.  Zeigt der Hauptzähler weniger als die übrigen, gilt er nicht.
+    const anyMeter = !item.participantUnitIds || snapshot.meters.some((m) => counts(m.type, m.unitId) && members.some((u) => m.unitId === u.id || m.unitId === snapshot.rooms?.flatOf.get(u.id)?.id))
+    // Bewohnt ist sie auch außerhalb der Abrechnungseinheit: Der Hauptzähler misst sie mit.
+    const mainIsBasis = !item.meterRest && mainKnows && anyMeter && restIn(periodDays) > -1e-7 && (unmetered.some((u) => gapDays.some((g) => g.unit === u)) || landlordMisses)
     wholePeriod((day, loads) => {
       // Die Basis bilden alle Wohnungszähler, unabhängig vom Kennzeichen: auch der einer Einheit außerhalb.
-      for (const unit of members) for (const m of unitMeters(unit)) spread(loads, unit, day, usedOn(m.id, day))
+      for (const unit of members) for (const m of snapshot.meters) if (m.unitId === unit.id && counts(m.type, m.unitId, day)) spread(loads, unit, day, usedOn(m.id, day))
     })
     // Der Zähler der Wohnung misst die Wohnung, nicht das Zimmer (§ 556a Abs. 1 Satz 2 BGB): Sein Verbrauch im Zeitraum
     // geht auf **alle** Zimmer, nach wirksamer Fläche mal Tagen oder nach Personentagen (leeres Zimmer: eine Person),
     // in Mengen. Der Teil leerer Tage und von Zimmern außerhalb bleibt beim Vermieter und fällt nie auf die übrigen
     // Zimmer (verteilung.md, „Zimmer einer Wohnung“).
     for (const flatId of rooms.flatIds) {
+      // Nimmt an der Position keines ihrer Zimmer teil, geht die Wohnung sie nichts an.
+      if (item.participantUnitIds && !rooms.roomsIn(flatId).some((r) => members.includes(r))) continue
       const loads = pools[pools.length - 1]?.loads ?? new Map<string, number>()
-      const quantity = days.reduce((a, d) => a + flatMeters(flatId).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
+      const quantity = days.reduce((a, d) => a + snapshot.meters.filter((m) => m.unitId === flatId && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
       const parts: Loads = new Map()
+      let all = 0
       // Haben weder die Wohnung noch ihre Zimmer eine Fläche, teilen die Zimmer zu gleichen Teilen (**nur im Code**).
       const noArea = rooms.roomsIn(flatId).every((r) => !(rooms.area(r) > 0))
+      let [vacantOfOwn, askedDays] = [0, 0]
       for (const day of days) {
+        const asked = item.roomSplit === 'persons' && rooms.roomsIn(flatId).some((r) => members.includes(r) && usageOn(r, day) === 'eigen' && r.selfPersons == null && r.kind !== 'gewerbe' && (r.kind === 'wohnung' || isDwellingIn(snapshot, r, periodDays, rooms.area(r))))
+        if (asked) askedDays += 1
         for (const room of rooms.roomsIn(flatId)) {
           const inBasis = members.includes(room)
-          for (const h of holdersOn(snapshot, item, room, day)) {
+          const holders = holdersOn(snapshot, item, room, day)
+          if (holders.length > 1) overlap = true
+          for (const h of holders) {
             const weight = item.roomSplit !== 'persons' ? (noArea ? rooms.unitWeight(room) : rooms.area(room)) : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, room.selfPersons ?? 0) : isDwellingIn(snapshot, room, periodDays, rooms.area(room)) ? 1 : 0
             add(parts, inBasis ? h.recipient : 'outsideUnit', weight)
+            all += weight
+            if (asked && inBasis && h.recipient === 'vacancy') vacantOfOwn += weight
+          }
+          // Überschneiden sich zwei Mietverhältnisse, tragen beide ihren vollen Teil; die Fläche des Zimmers bleibt dieselbe, und der
+          // Überschuss steht als negativer Leerstand beim Vermieter. Nach Personen wird neu geteilt.
+          if (holders.length > 1 && item.roomSplit !== 'persons') {
+            const over = (holders.length - 1) * (noArea ? rooms.unitWeight(room) : rooms.area(room))
+            add(parts, 'vacancy', -over)
+            all -= over
           }
         }
       }
-      const all = total(parts)
+      ownRoomLoad += all > 0 ? (quantity * vacantOfOwn) / all : (quantity * askedDays) / days.length
+      // Trägt in der Wohnung niemand Personen, bleibt ihr Verbrauch beim Vermieter, mit ihrem Teil am verteilten Rest (#1475).
+      if (all === 0) unassigned += quantity
       if (quantity !== 0 && all > 0) {
         for (const [recipient, part] of parts) add(loads, recipient, (quantity * part) / all)
         flatVacancyLoad += (quantity * (parts.get('vacancy') ?? 0)) / all
@@ -462,15 +683,20 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       if (unmetered.some(occupied)) return { kind: 'noBasis' }
       const loads = pools[pools.length - 1]?.loads ?? new Map<string, number>()
       const mainUse = days.reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0), 0)
-      const behind = days.reduce((a, d) => a + snapshot.meters.filter((m) => m.unitId !== null && m.type === item.meterType).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
-      const rest = mainUse - behind
+      const behind = days.reduce((a, d) => a + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
       const key = item.meterRest.key
+      // Fehlen dem Hauptzähler Tage, gilt dieselbe Hochrechnung wie ohne gewählten Empfänger, ohne Lücke bei den Wohnungen über alle Tage (#1483).
+      // Lässt sie sich nicht belegen, bleibt es bei den Zählern; im Verhältnis der Zähler ist das dasselbe.
+      const [open, met] = allGapDays.length === 0 ? [periodDays.length, mainDays.size] : [allGapDays.reduce((a, g) => a + g.lived.length, 0), allGapDays.reduce((a, g) => a + g.lived.filter((d) => mainDays.has(d)).length, 0)]
+      const rest = short === 0 ? mainUse - behind : key === 'meter' || short > slack || met < 0.75 * open ? 0 : measuredRest(days) * stretch(open, met)
       if (key === 'landlord') add(loads, 'mainMeterRest', rest)
       else if (key === 'meter') {
         const inside = [...loads].filter(([recipient]) => recipient !== 'outsideUnit')
-        const sum = inside.reduce((a, [, v]) => a + v, 0)
+        const sum = inside.reduce((a, [, v]) => a + v, 0) + unassigned
         if (sum === 0) return { kind: 'noBasis' }
         for (const [recipient, v] of inside) add(loads, recipient, (rest * v) / sum)
+        ownRoomLoad *= 1 + rest / sum
+        unassigned *= 1 + rest / sum
       } else if (key === 'area' || key === 'persons' || key === 'units') {
         // Der Rest geht wie eine eigene Position mit diesem Schlüssel auf seine Empfänger, in Mengen.
         const { meterRest: _rest, ...plain } = item
@@ -480,17 +706,23 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       }
     }
     if (mainIsBasis) {
-      // Der Rest des Hauptzählers ist der Verbrauch der Einheiten ohne Zähler: bei Eigennutzung Eigenanteil, bei einer
-      // vermieteten Wohnung beim Vermieter. Er ist je Tag Eigenanteil, an dem alle Einheiten ohne Zähler selbstgenutzt
-      // sind (verteilung.md, „Nutzungswechsel“, als Auslegung benannt): Die Menge gilt als gleichmäßig über den Zeitraum.
+      // Der Rest des Hauptzählers ist der Verbrauch der Tage ohne Messwert. Geteilt wird er nach Fläche mal Tagen zwischen eigener
+      // Zeit (Eigenanteil) und der von Mietern (beim Vermieter). Eine Einheit ohne Fläche zählt mit der Fläche, die ein Tag ohne
+      // Messwert bei den übrigen im Durchschnitt hat; hat keine eine Fläche, zählen die Tage (#1469).
       const loads = pools[pools.length - 1]?.loads ?? new Map<string, number>()
-      const mainUse = days.reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0), 0)
-      const rest = mainUse - total(loads)
-      for (const day of days) {
-        const self = unmetered.every((u) => usageOn(u, day) === 'eigen')
-        add(loads, self ? 'selfUse' : 'mainMeterRest', rest / days.length)
-        if (self) selfRestLoad += rest / days.length
+      const rest = restIn(days)
+      const sizes = gapDays.filter((g) => g.unit.areaM2 > 0).flatMap((g) => Array.from({ length: g.ofOwner + g.ofTenant }, () => g.unit.areaM2))
+      const usual = sizes.length === 0 ? 1 : sizes.reduce((a, x) => a + x, 0) / sizes.length
+      let [owner, everyone] = [0, 0]
+      for (const g of gapDays) {
+        const size = g.unit.areaM2 > 0 ? g.unit.areaM2 : usual
+        owner += size * g.ofOwner
+        everyone += size * (g.ofOwner + g.ofTenant)
       }
+      const part = everyone === 0 ? 0 : owner / everyone
+      if (part > 0) add(loads, 'selfUse', rest * part)
+      if (part < 1) add(loads, 'mainMeterRest', rest * (1 - part))
+      selfRestLoad += rest * part
     }
   } else if (item.key === 'devices') {
     // Anzahl der Geräte (docs/funktionsweise.md und ausstattung-dokumente.md, „Schlüssel nach Anzahl der Geräte“):
@@ -528,6 +760,8 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     }
   }
 
+  if (unassigned !== 0) add(pools[pools.length - 1]?.loads ?? new Map(), 'outsideUnit', unassigned)
+
   const weights = pools.reduce((a, p) => a + p.weight, 0)
   if (weights === 0 || pools.some((p) => total(p.loads) === 0)) return { kind: 'noBasis' }
   const exact = new Map<string, number>()
@@ -553,7 +787,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     }
   }
   const basis = pools.length === 1 ? total(pools[0]?.loads ?? new Map()) : 0
-  return { kind: 'shares', exact, selfRest: basis === 0 ? 0 : item.amountCents * (selfRestLoad / basis), flatVacancy: basis === 0 ? 0 : item.amountCents * (flatVacancyLoad / basis), overlap, ...(daysWithoutPersons === undefined ? {} : { daysWithoutPersons }) }
+  return { kind: 'shares', exact, selfRest: basis === 0 ? 0 : item.amountCents * (selfRestLoad / basis), flatVacancy: basis === 0 ? 0 : item.amountCents * (flatVacancyLoad / basis), overlap, ...(daysWithoutPersons === undefined ? {} : { daysWithoutPersons }), ...(gaps ? { gaps } : {}), ...(basis === 0 ? {} : { ownRooms: item.amountCents * (ownRoomLoad / basis) }) }
 }
 
 export const isLandlord = (recipient: string): boolean => LANDLORD.has(recipient)

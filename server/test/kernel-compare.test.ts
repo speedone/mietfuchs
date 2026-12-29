@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { agreedAreaCase, baseCompareStock, branchCase, EMPTY_STOCK, estimatedChangeCase, hangs029, orderedOf, otherPotMissingCase, overThresholdCase, sameDayBackCase, sameDaySwapCase, separateSwapStock, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -460,6 +460,214 @@ test('Personenschlüssel (#1421, #1416): ein Cent mehr beim Mieter, ein Hinweis 
   }) ?? null)
 })
 
+// ---------- Verteilung nach Personen, Vorwegabzug und früherer Nutzungswechsel (#1428, #1422, #1424, #1429) ----------
+
+// Ein Mieter trägt an der ersten Position, die `pick` nimmt, `cents` mehr.
+const moreForTenant = (cents: number, pick: (row: Loose) => boolean) => (now: Outputs): string | null => firstOf(now, 'abrechnung', (value, key) => {
+  const row = records(value.statements).flatMap((st) => records(st.rows)).find((r) => pick(r) && numberOf(r, 'shareCents') > 0)
+  if (!row) return undefined
+  row.shareCents = numberOf(row, 'shareCents') + cents
+  return `${key}: ${cents} Cent mehr in der Zeile eines Mieters`
+}) ?? null
+// Beim Vermieter wandern `cents` von einem Grund zum anderen, die Summe seiner Zeile stimmt weiter.
+const moveReason = (cents: number, from: string, to: string) => (now: Outputs): string | null => firstOf(now, 'abrechnung', (value, key) => {
+  const landlord = isRecord(value.landlord) ? records(value.landlord.rows) : []
+  for (const row of landlord) {
+    const [source, target] = [from, to].map((reason) => records(row.landlordParts).find((p) => p.reason === reason))
+    if (!source || numberOf(source, 'cents') < cents) continue
+    source.cents = numberOf(source, 'cents') - cents
+    if (target) target.cents = numberOf(target, 'cents') + cents
+    else (row.landlordParts as Loose[]).push({ reason: to, cents })
+    return `${key}: ${cents} Cent von ${from} nach ${to} an ${String(row.costItemId)}`
+  }
+  return undefined
+}) ?? null
+
+// `cents` mehr Eigenanteil statt Leerstand oder Rest an der ersten geänderten Position, stimmig in Abrechnung, Rohwerten und Anlage V.
+const moreSelfUse = (cents: number) => (now: Outputs, old: Outputs): string | null => {
+  const rowsOf = (value: unknown): Loose[] => (isRecord(value) && isRecord(value.landlord) ? records(value.landlord.rows) : [])
+  const bump = (x: unknown, key: string, by: number): void => { if (isRecord(x) && typeof x[key] === 'number') x[key] += by }
+  const others = ['mainMeterRest', 'vacancy', 'outsideUnit']
+  const hit = firstOf(now, 'abrechnung', (value, key) => {
+    const row = rowsOf(value).find((r) => records(r.landlordParts).some((p) => p.reason === 'selfUse')
+      && JSON.stringify(rowsOf(old[key]).find((o) => o.costItemId === r.costItemId)?.landlordParts) !== JSON.stringify(r.landlordParts))
+    if (!row) return undefined
+    const parts = records(row.landlordParts)
+    const other = parts.find((p) => others.includes(String(p.reason)))
+    bump(parts.find((p) => p.reason === 'selfUse'), 'cents', cents)
+    if (other) bump(other, 'cents', -cents)
+    else (row.landlordParts as Loose[]).push({ reason: 'vacancy', cents: -cents })
+    bump(value, 'selfUsedShareCents', cents)
+    return { key, id: row.costItemId, category: row.category, other: other?.reason ?? 'vacancy' }
+  })
+  if (!hit) return null
+  for (const trace of records(now[hit.key.replace('abrechnung/', 'rohwerte/')]).filter((t) => t.costItemId === hit.id)) for (const line of records(trace.lines)) {
+    const by = line.recipient === 'selfUse' ? cents : line.recipient === hit.other ? -cents : 0
+    bump(line, 'cents', by)
+    bump(line, 'exact', by)
+  }
+  for (const [key, value] of Object.entries(now)) {
+    if (!key.startsWith('steuer/') || !isRecord(value) || !isRecord(value.expenses)) continue
+    const entry = records(value.expenses.items).find((x) => x.costItemId === hit.id)
+    if (!entry) continue
+    const groups = records(value.expenses.groups)
+    for (const x of [entry, value.expenses, ...groups.filter((g) => g.group === entry.group), ...groups.flatMap((g) => records(g.categories)).filter((g) => g.category === entry.category)]) {
+      bump(x, 'privateCents', cents)
+      bump(x, 'deductibleCents', -cents)
+    }
+    for (const field of ['selfUsedShareCents', 'surplusPaidCents', 'surplusReceivedCents', 'surplusSollCents']) bump(value, field, cents)
+    entry.deductiblePercent = Math.round((numberOf(entry, 'deductibleCents') / numberOf(entry, 'amountCents')) * 10000) / 100
+  }
+  return `${hit.key}: ${cents} Cent mehr Eigenanteil an ${String(hit.id)}, überall gleich`
+}
+
+test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1483, #1495): Ein falscher Eigenanteil ist nicht gedeckt, auch wenn alles zusammenpasst, ebenso ein Cent beim Mieter', () => {
+  const issues = [1424, 1429, 1448, 1450, 1469, 1471, 1473, 1474, 1475, 1483, 1495]
+  // Der weitere Zähler ohne Messwert ändert keinen Betrag; er hat einen eigenen Test.
+  const entries = ALLOWED_DIFFERENCES.filter((x) => issues.includes(x.issue) && !['weiterer-zaehler-misst-noch-nicht', 'verbrauch-vergessener-zaehler', 'teilnehmer-ohne-messwert-hinter-dem-hauptzaehler'].includes(x.id))
+  assert.deepEqual([...new Set(entries.map((x) => x.issue))].sort((a, b) => a - b), issues)
+  for (const entry of entries) {
+    // Ohne eigenen Anteil an der Position (Boiler beim Mieter) gibt es nichts zu verfälschen.
+    if (![1473].includes(entry.issue)) for (const cents of [1000, -1000]) mustNotCover(entry.id, entry.example(), moreSelfUse(cents))
+    // Bei #1424 wandert nur der Grund beim Vermieter; die Mieter prüft der nächste Test. Im Bestand zu #1448 wohnt kein Mieter.
+    if (![1424, 1448].includes(entry.issue)) mustNotCover(entry.id, entry.example(), moreForTenant(1, () => true))
+  }
+})
+
+test('Weiterer Zähler ohne Messwert (#1471): Der Hinweis an einem abgelesenen Zähler ist nicht gedeckt, geänderte Tage im Bericht auch nicht', () => {
+  const entry = allowed('weiterer-zaehler-misst-noch-nicht')
+  if (!entry) return assert.fail('Eintrag fehlt')
+  mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const hint = (value.notices as Loose[]).find((n) => n.code === 'meter.unit-not-read')
+    if (!hint) return undefined
+    hint.subject = { kind: 'meter', id: 'ze' }
+    return `${key}: Der Hinweis hängt am abgelesenen Zähler`
+  }) ?? null)
+  mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'verbrauch-wohnung', (value, key) => {
+    const row = records(value.rows).find((r) => r.unitId === 'e')
+    if (!row || !isRecord(row.current)) return undefined
+    row.current.coveredDays = 200
+    return `${key}: 200 statt 365 Tage`
+  }) ?? null)
+})
+
+test('Vergessener Zähler im Bericht (#1471): Eine andere Zahl als kein Tag ist nicht gedeckt, ebenso kein Tag an einem abgelesenen Zähler', () => {
+  const entry = allowed('verbrauch-vergessener-zaehler')
+  if (!entry) return assert.fail('Eintrag fehlt')
+  for (const [unitId, days] of [['e', 200], ['m', 0]] as const) mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'verbrauch-wohnung', (value, key) => {
+    const row = records(value.rows).find((r) => r.unitId === unitId)
+    if (!row || !isRecord(row.current)) return undefined
+    row.current.coveredDays = days
+    return `${key}: ${days} Tage an ${unitId}`
+  }) ?? null)
+})
+
+test('Zählertausch in der Übersicht (#1496): Eine verschwiegene, eine verschobene und eine erfundene Lücke sind nicht gedeckt', () => {
+  const entry = allowed('zaehlertausch-in-der-uebersicht')
+  if (!entry) return assert.fail('Eintrag fehlt')
+  const overview = (meterId: string, gap: Loose | null) => (now: Record<string, unknown>): string | null => {
+    const key = Object.keys(now).filter((k) => k.startsWith('verbrauch/') && k.endsWith('/2025-01')).sort()[0]
+    const row = key === undefined ? undefined : records(now[key]).find((r) => r.meterId === meterId)
+    if (!row) return null
+    Object.assign(row, { periodCovered: gap === null, periodGap: gap })
+    return `${key}: Lücke ${JSON.stringify(gap)} an ${meterId}`
+  }
+  mustNotCover(entry.id, entry.example(), overview('zn', { from: '2025-01-01', to: '2025-06-30' }))
+  mustNotCover(entry.id, entry.example(), overview('zm', { from: '2025-01-01', to: '2025-01-31' }))
+  // Mit Tagen zwischen den beiden Zählern: Sie nicht zu nennen, ist nicht gedeckt.
+  const stock = entry.example()
+  const apart = { ...stock, readings: stock.readings.flatMap((r) => (r.meterId === 'zn' && r.date === '2024-12-31' ? [r, { ...r, id: 'mitte', date: '2025-02-28', value: 35 }] : r.meterId === 'ze' && r.date < '2025-01-01' ? (r.date === '2024-12-20' ? [{ ...r, date: '2025-04-30' }] : []) : [r])) }
+  mustNotCover(entry.id, apart, overview('zn', null))
+  mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'verbrauch-wohnung', (value, key) => {
+    const row = records(value.rows).find((r) => r.unitId === 'e')
+    if (!row || !isRecord(row.current)) return undefined
+    row.current.gaps = [{ meter: 'zn', from: '2025-01-01', to: '2025-03-31' }]
+    return `${key}: erfundene Lücke`
+  }) ?? null)
+})
+
+test('Tausch mit Abstand (#1496): Die Frage nach dem alten Zähler ist nur an ihm gedeckt, und nur mit Abstand', () => {
+  const entry = allowed('zaehlertausch-in-der-uebersicht')
+  const said = (stock: CompareStock, prefix: string, meterId: string) => mustNotCover(entry.id, stock, (now) => {
+    const key = Object.keys(now).find((k) => k.startsWith(prefix) && k.endsWith('/2025-01'))
+    const value = key === undefined ? undefined : now[key]
+    const row = prefix === 'verbrauch/' ? records(value).find((r) => r.meterId === meterId) : value
+    if (!isRecord(row)) return null
+    row.notices = [...records(row.notices), { code: 'meter.replaced-late', level: 'warning', title: 'Ausgetauscht oder vergessen?', text: 'erfunden', subject: { kind: 'meter', id: meterId } }]
+    return `${key}: erfunden an ${meterId}`
+  })
+  for (const prefix of ['verbrauch/', 'abrechnung/']) {
+    said(meterGapHouse('late'), prefix, 'ze')
+    said(meterGapHouse('swapped'), prefix, 'zn')
+  }
+})
+
+test('Überschneidung im Zimmer (#1495): Ein erfundener Hinweis auf fehlende Messwerte ist nicht gedeckt', () => {
+  mustNotCover('ueberschneidung-im-zimmer-am-allgemeinverbrauch', overlappingRoomStock(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    if (!Array.isArray(value.notices)) return undefined
+    value.notices = [...value.notices, { code: 'meter.unit-partial', level: 'warning', title: 'x', text: 'erfunden', subject: { kind: 'unit', id: 'a' } }]
+    return `${key}: erfundene Lücke an a`
+  }) ?? null)
+})
+
+test('Nur der Hauptzähler ist abgelesen (#1483): Ein Cent beim Mieter und ein verfälschtes Kennzeichen sind nicht gedeckt', () => {
+  const entry = allowed('teilnehmer-ohne-messwert-hinter-dem-hauptzaehler')
+  if (!entry) return assert.fail('Eintrag fehlt')
+  mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const row = records(value.statements).flatMap((x) => records(x.rows)).find((r) => r.costItemId === 'wasser')
+    if (!row) return undefined
+    row.shareCents = 1
+    return `${key}: 1 Cent beim Mieter`
+  }) ?? null)
+  mustNotCover(entry.id, entry.example(), (now) => {
+    const key = Object.keys(now).find((k) => k.startsWith('rohwerte/') && records(now[k]).some((t) => t.costItemId === 'wasser' && t.forced === false))
+    const trace = key === undefined ? undefined : records(now[key]).find((t) => t.costItemId === 'wasser')
+    if (!trace) return null
+    trace.forced = 'x'
+    return `${key}: Kennzeichen verfälscht`
+  })
+})
+
+test('Einträge zu #1428, #1422, #1447, #1424, #1429, #1448 und #1450: falsche Cent beim Mieter, ein falscher Grund beim Vermieter und ein Hinweis in die falsche Richtung sind nicht gedeckt', () => {
+  const [lived, shop, own, earlier] = ['leerstand-ohne-flaeche-mit-wechsel', 'vorwegabzug-umbau-und-laden', 'leerstand-ist-eigenanteil-ohne-personenzahl', 'zaehler-nach-frueherem-nutzungswechsel'].map(allowed)
+  if (!lived || !shop || !own || !earlier) return assert.fail('Eintrag fehlt')
+  const persons = (row: Loose): boolean => row.key === 'persons'
+  mustNotCover(lived.id, lived.example(), moreForTenant(1, persons))
+  mustNotCover(lived.id, lived.example(), moveReason(100, 'vacancy', 'selfUse'))
+  mustNotCover(shop.id, shop.example(), moreForTenant(1, () => true))
+  // Der Hinweis zu fehlenden Personen entfällt an einem Mietverhältnis, dessen Einheit kein Laden für das ganze Jahr ist.
+  mustNotCover(shop.id, shop.example(), (now, old) => firstOf(old, 'abrechnung', (value, key) => {
+    (value.notices as Loose[]).push({ code: 'basis.tenancy-nonresidential-no-persons', level: 'warning', title: 'x', text: 'x', finding: 'x', subject: { kind: 'tenancy', id: 'ta' } })
+    return now[key] === undefined ? undefined : `${key}: Der Hinweis fehlt an der Wohnung`
+  }) ?? null)
+  const nobody = allowed('vorwegabzug-umbau-niemand-traegt')
+  if (!nobody) return assert.fail('Eintrag fehlt')
+  mustNotCover(nobody.id, nobody.example(), moreForTenant(1, () => true))
+  mustNotCover(nobody.id, nobody.example(), moveReason(100, 'selfUse', 'vacancy'))
+  // Bei fehlender Personenzahl wandert genau der Leerstand der eigenen Tage, kein Euro mehr oder weniger, und kein Mieterbetrag.
+  mustNotCover(own.id, own.example(), moveReason(100, 'selfUse', 'vacancy'))
+  mustNotCover(own.id, own.example(), moreForTenant(1, persons))
+  // Früher selbst genutzt, längst vermietet: Der Eigenanteil steigt, der Hinweis entfällt. Das Gegenteil ist nicht gedeckt.
+  mustNotCover(earlier.id, earlier.example(), moreForTenant(2, () => true))
+  // Leeres Zimmer neben dem eigenen (#1450): kein Rückfluss in den Leerstand, kein Mieterbetrag.
+  const ownRoom = allowed('leeres-zimmer-ist-eigenanteil-ohne-personenzahl')
+  if (!ownRoom) return assert.fail('Eintrag fehlt')
+  mustNotCover(ownRoom.id, ownRoom.example(), moreForTenant(1, () => true))
+  mustNotCover(ownRoom.id, ownRoom.example(), moveReason(100, 'selfUse', 'noDevices'))
+  // Lücke im Zähler der eigenen Wohnung (#1448): Der Eigenanteil steigt, kein Euro fließt zurück, kein Mieter zahlt mehr.
+  const ownGap = allowed('zaehler-luecke-eigene-wohnung')
+  if (!ownGap) return assert.fail('Eintrag fehlt')
+  mustNotCover(ownGap.id, ownGap.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    value.selfUsedShareCents = 0
+    return `${key}: kein Eigenanteil`
+  }) ?? null)
+  // „Wohnung ohne Zähler“ entfällt nur, wo eine früher vermietete Wohnung jetzt selbst genutzt ist.
+  mustNotCover(earlier.id, earlier.example(), (now, old) => firstOf(old, 'abrechnung', (value, key) => {
+    (value.notices as Loose[]).push({ code: 'meter.unit-without-meter', level: 'warning', title: 'x', text: 'x', finding: 'x', subject: { kind: 'unit', id: 'x' } })
+    return now[key] === undefined ? undefined : `${key}: Der Hinweis auf eine Wohnung ohne Zähler fehlt`
+  }) ?? null)
+})
+
 // ---------- Der Vergleich findet Fehler ----------
 
 // Ein Kern, der sich in genau einer Funktion vom Kern von heute unterscheidet.
@@ -649,9 +857,12 @@ test('Hauptzähler (#1408): gedeckt im Abrechnungszeitraum des Falls, auch wenn 
   // Mai bis April: Der Wechsel am 01.02.2026 und die Überschneidung im Februar 2026 liegen im Zeitraum 2025/26, nicht im Jahr 2025.
   covered('Nutzungswechsel, Mai bis April', meterStock({ may: true, x: { usageChanges: [{ from: '2026-02-01', usage: 'ausgenommen' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-04-30', '2026-01-31'] }))
   covered('Überschneidung, Mai bis April', meterStock({ may: true, tenancies: [['t1', '2024-01-01', '2026-02-28'], ['t2', '2026-02-01', '2026-03-31']], read: ['2025-04-30', '2026-03-31'] }))
-  // Ein Wechsel am ersten Tag des Zeitraums ist keiner: Dort weicht nichts ab, und der Eintrag bindet nichts.
+  // Ein Wechsel am ersten Tag des Zeitraums ist keiner: Dort bindet der Eintrag nichts. Was abweicht, ist die Aufteilung nach Tagen ohne
+  // Messwert (#1469), denn der Zähler ist erst ab 31.03. abgelesen; ganz abgelesen weicht nichts ab.
   const first = against029(meterStock({ x: { participates: false, usageChanges: [{ from: '2026-01-01', usage: 'vermietet' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2026-03-31', '2026-12-31'] }), { year: 2026 })
-  assert.deepEqual([first.differences.length, first.used.size], [0, 0])
+  assert.deepEqual([first.unexplained.length, first.used.has(METER_ENTRY), first.used.has('rest-nach-flaeche-und-tagen')], [0, false, true])
+  const whole = against029(meterStock({ x: { participates: false, usageChanges: [{ from: '2026-01-01', usage: 'vermietet' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-12-31', '2026-12-31'] }), { year: 2026 })
+  assert.deepEqual([whole.differences.length, whole.used.size], [0, 0])
 })
 
 test('Hauptzähler (#1408): Jede Lage deckt nur ihre Richtung, ein fremder Fehler in die andere bleibt unerklärt', () => {
@@ -660,14 +871,14 @@ test('Hauptzähler (#1408): Jede Lage deckt nur ihre Richtung, ein fremder Fehle
     const rest = r.landlord.rows.find((x) => x.costItemId === 'w')?.landlordParts?.find((p) => p.reason === 'mainMeterRest')
     if (rest) { rest.reason = 'selfUse'; r.selfUsedShareCents += rest.cents }
   })
-  // Wohnung x ab 01.04. außerhalb, ihr Zähler lückenlos; daneben eine zweite selbstgenutzte Wohnung, deren eigener Zähler nur bis
-  // 31.05. abgelesen ist. 0.29.0 und der Kern von heute lassen den Rest deshalb beim Vermieter. Der fehlerhafte Kern erhöht den
-  // Eigenanteil. Ein Nutzungswechsel deckt nur „Eigenanteil gesunken“: Das bleibt unerklärt.
+  // Wohnung x ab 01.04. außerhalb, ihr Zähler lückenlos; daneben eine vermietete Wohnung e2, deren Zähler nur bis 31.05.
+  // abgelesen ist. 0.29.0 lässt den Rest beim Vermieter, der Kern von heute teilt ihn nach Tagen ohne Messwert (#1469). Der
+  // fehlerhafte Kern macht ihn ganz zum Eigenanteil. Das deckt weder der Nutzungswechsel („Eigenanteil gesunken“) noch #1469.
   const gap = meterStock({ x: { usageChanges: [{ from: '2026-04-01', usage: 'ausgenommen' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-12-31', '2026-12-31'] })
-  const second = { ...gap, units: [...gap.units, { id: 'e2', propertyId: 'h', name: 'e2', areaM2: 50, participates: false, selfUsed: true, selfPersons: 1, localRents: [] }],
+  const second = { ...gap, units: [...gap.units, { id: 'e2', propertyId: 'h', name: 'e2', areaM2: 50, participates: true, localRents: [] }], tenancies: [...gap.tenancies, { ...gap.tenancies[0], id: 't2', unitId: 'e2', tenantName: 't2' }],
     meters: [...gap.meters, { id: 'ze', propertyId: 'h', unitId: 'e2', type: 'kaltwasser', name: 'e2', unit: 'm³' }],
     readings: [...gap.readings, { id: 'r5', meterId: 'ze', date: '2025-12-31', value: 0 }, { id: 'r6', meterId: 'ze', date: '2026-05-31', value: 20 }] } as unknown as CompareStock
-  assert.deepEqual(against029(second, { year: 2026 }).differences.length, 0, 'ohne Fehler weicht hier nichts ab')
+  assert.deepEqual(against029(second, { year: 2026 }).unexplained, [], 'ohne Fehler ist alles erklärt')
   const up = against029(second, { year: 2026, now: ignoresGap }).unexplained.map((d) => d.path)
   assert.ok(up.some((p) => p.endsWith('.selfUsedShareCents')), `Nutzungswechsel mit gestiegenem Eigenanteil bleibt unerklärt: ${JSON.stringify(up)}`)
 })
@@ -758,6 +969,18 @@ test('Fehlt im Kern von heute eine Funktion, die der Vergleich liest, scheitert 
   assert.ok(c.notComparable.some((k) => k.startsWith('steuer/')))
 })
 
+test('Liste: Bestände, an denen zwei Lagen, eine eigene Heizperiode oder eine gerundete Quote zusammentreffen, sind erklärt', () => {
+  // 1005 und 1081: Position aus der Heizkostenabrechnung mit eigenem Zeitraum. 1012: #1428 neben #1368. 1080: Die Quote der
+  // verbilligten Vermietung entsteht aus ungerundeten Umlagen. 1034: Die Kürzung um 15 % (§ 12 HeizkostenV) fällt unter einen Cent.
+  const edge = 'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis'
+  for (const [name, seed] of [[edge, 1005], [edge, 1012], [edge, 1080], [edge, 1081], ['Verteilung', 1034]] as const) {
+    const { stock, options } = name === 'Verteilung' ? distributionCase(seed, name) : branchCase(name, seed)
+    const c = compareStock(KERNELS.kern029, 'kern029', stock, options)
+    assert.ok(c.differences.length > 0, `${name} ${seed}: nichts weicht ab`)
+    assert.deepEqual(c.unexplained.map((d) => d.path), [], `${name} ${seed}`)
+  }
+})
+
 test('Hinweise zum Vorschlag: Fehlt der Grund, passt er nicht oder nennt er jemanden, den es nicht gibt, ist er nicht gedeckt', () => {
   type Note = { code: string; text: string }
   type Shown = { notices: Note[]; statements: { suggestedMonthlyCents: number }[] }
@@ -822,6 +1045,22 @@ test('Zählertausch als weiterer Zähler: Der Vorschlag ist erklärt, auch wo er
       for (const { key, i } of shown) { const st = (broken[key] as Shown).statements[i] ?? assert.fail(name); st.suggestedMonthlyCents += cents }
       assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${name}: um ${cents} Cent verfälscht und trotzdem gedeckt`)
     }
+  }
+})
+
+test('Heizkosten anders verteilt und daneben Leerstand ohne Personenzahl der eigenen Wohnung: beides erklärt, ein falscher Eigenanteil nicht (#1424, #1425)', () => {
+  const { stock, options } = compareCases(174).find((x) => x.label.startsWith('eigene Heizkostenabrechnung mit Mietverhältnissen')) ?? assert.fail('Bestand')
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, options.asOf, options), currentOutputs(stock, options)]
+  const found = judge('kern029', stock, old, now, options.asOf)
+  assert.deepEqual(found.unexplained.map((d) => d.path), [])
+  assert.ok(found.used.has('leerstand-ist-eigenanteil-ohne-personenzahl') && found.used.has('heizung-nur-vermietete-zeit'))
+  // Ein anderer Teil des Leerstands als Eigenanteil, die Summe der Zeile bleibt.
+  for (const cents of [-500, 500]) {
+    const broken = structuredClone(now)
+    const rows = (broken['abrechnung/objekt-1/2028-01'] as { landlord: { rows: { costItemId: string; landlordParts: { reason: string; cents: number }[] }[] } }).landlord.rows
+    const parts = rows.find((r) => r.costItemId === 'muell')?.landlordParts ?? assert.fail('Müll')
+    for (const part of parts) part.cents += part.reason === 'selfUse' ? cents : -cents
+    assert.ok(judge('kern029', stock, old, broken, options.asOf).unexplained.length > 0, `um ${cents} Cent`)
   }
 })
 

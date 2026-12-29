@@ -229,7 +229,7 @@ Entschieden während der Umsetzung, meist nach einer Durchsicht; der Entwurf obe
 
 - **Rest-Schlüssel `'standard'`** („tragen Sie (wie bisher)“, Migration 0087): rechnet genau wie ohne Angabe, also
   nach #116. Ganz gemessene Gruppe: im Verhältnis der Zähler; sonst Vermieter oder Eigenanteil nach den Regeln von
-  #116 (`selfRestShare`) mit deren Hinweisen; Hauptzähler kurz: Rückfall wie #116. Gebraucht wird er, damit
+  #116 (heute `ownRestShare`) mit deren Hinweisen; Hauptzähler kurz: Rückfall wie #116. Gebraucht wird er, damit
   „wie bisher“ und Zwischenzähler zusammengehen; ohne Zwischenzähler speichert die Oberfläche `null`. Zulässig nur mit
   dem Hauptzähler als Bezug, ohne `unitIds` und ohne Teilnehmer (Server 400, Feldhinweis, in der Rechnung
   `meter.rest-unavailable`), weil #116 den Hauptzähler bei Teilnehmern nie nutzt.

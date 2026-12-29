@@ -75,7 +75,8 @@ außerhalb). Eine Einheit gehört zur Verteilbasis, wenn sie an einem Tag vermie
     bisherigen Rechnung: Die Mieter tragen den Anteil der Einheit ohne Personenzahl mit, und der Hinweis sagt es.
     Dieselbe Regel je Tag gilt, wenn im ganzen Zeitraum niemand Personen trägt (verteilt wird dann nichts): mit
     selbstgenutzter Einheit in der Basis Eigenanteil, sonst Leerstand. Sonst kippte derselbe Betrag mit einem einzigen
-    Mietertag von abziehbar auf privat.
+    Mietertag von abziehbar auf privat. Fehlt die Personenzahl einer selbstgenutzten Wohnung, ist auch der Leerstand
+    daneben an diesen Tagen Eigenanteil (#1424, docs/entwicklung/verteilung.md).
 - **Leerstand** sind die vermieteten Tage ohne Mietverhältnis (`vacancy`), beim Personenschlüssel mit
   `VACANCY_PERSONS` je Tag (#177). Eine Zeit der Eigennutzung ist kein Leerstand, eine Zeit außerhalb
   auch nicht.

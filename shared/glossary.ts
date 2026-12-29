@@ -619,7 +619,7 @@ export const GLOSSARY = {
       { heading: 'Fehlt er, wo er geboten wäre', text: 'Dann ist die Abrechnung inhaltlich falsch, nicht formell unwirksam: Der Mieter kann die Zahl beanstanden, die Abrechnung bleibt eine (BGH, Urteil vom 11.08.2010, VIII ZR 45/10). Für die Grundsteuer ist er nicht nötig (BGH, Urteil vom 10.05.2017, VIII ZR 79/16).' },
       { heading: 'Was in der Abrechnung steht', text: 'Als Gesamtkosten genügt der umgelegte Betrag; den Vorwegabzug muss die Abrechnung nicht vorrechnen (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 21). Mietfuchs zeigt ihn trotzdem im Rechenweg, damit jeder Mieter seinen Anteil nachrechnen kann.' },
       { heading: 'Betrag brutto oder netto', text: 'Ein fester Betrag ist brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält. Netto eingetragen trügen die übrigen Einheiten die Steuer auf den Teil des Gewerbes mit.' },
-      { heading: 'Umbau im Zeitraum', text: 'Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, gehört sie an diesen Tagen zu den Gewerbeeinheiten und an den übrigen zu den übrigen Einheiten; gewogen wird nach Fläche mal Tagen. Ein Wohnungsmieter trägt so nie einen Teil des Vorwegabzugs.' },
+      { heading: 'Umbau im Zeitraum', text: 'Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, gehört sie an diesen Tagen zu den Gewerbeeinheiten und an den übrigen zu den übrigen Einheiten; gewogen wird nach Fläche mal Tagen. Ein Wohnungsmieter trägt so nie einen Teil des Vorwegabzugs. Gehört eine Zeit lang keine Einheit einer Seite zur Abrechnung, tragen Sie den Teil dieser Tage selbst.' },
       { heading: 'Wie Sie den Betrag finden', text: 'Am genauesten ist eine getrennte Rechnung oder ein Zwischenzähler; dann ist der Abzug der gemessene Teil (BGH, Urteil vom 25.11.2009, VIII ZR 69/09). Sonst schätzen Sie nach einem nachvollziehbaren Maßstab, etwa der Zahl der Mülltonnen des Ladens, und notieren die Grundlage an der Position.' },
     ],
     norm: '§ 556a Abs. 1 BGB; § 20 Abs. 2 Satz 2 NMV 1970; BGH, Urteile vom 25.11.2009, VIII ZR 69/09; vom 11.08.2010, VIII ZR 45/10; vom 20.01.2016, VIII ZR 93/15; vom 10.05.2017, VIII ZR 79/16',
@@ -851,7 +851,7 @@ export const GLOSSARY = {
     title: 'Personentage',
     short: 'Beim Personenschlüssel zählt, wie viele Personen wie viele Tage im Jahr in der Wohnung gewohnt haben.',
     example: 'Zwei Personen das ganze Jahr sind 2 × 365 = 730 Personentage; zieht im Juli eine dritte ein, kommen 1 × 184 dazu.',
-    needed: 'Nur beim Umlageschlüssel „Personen“. Tragen Sie Änderungen der Personenzahl mit Datum ein. Tage, an denen eine Wohnung leer steht, zählen mit einer Person; diesen Anteil tragen Sie als Vermieter (siehe Leerstand).',
+    needed: 'Nur beim Umlageschlüssel „Personen“. Tragen Sie Änderungen der Personenzahl mit Datum ein. Tage, an denen eine Wohnung leer steht, zählen mit einer Person; diesen Anteil tragen Sie als Vermieter (siehe Leerstand). Wohnen Sie selbst im Haus, tragen Sie auch die Personen Ihres Haushalts ein: Fehlt die Zahl, ist dieser Anteil in der Anlage V nicht abziehbar.',
     more: [
       { heading: 'Tage, an denen niemand Personen trägt', text: 'Wohnt an einem Tag in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl und steht keine als Wohnung leer (etwa weil die einzige Wohnung ab diesem Tag außerhalb der Abrechnungseinheit ist), tragen Sie die Kosten dieses Tages selbst; die Mieter tragen nur die übrige Zeit. Ist an einem solchen Tag nur Ihre selbst genutzte Wohnung ohne eingetragene Personenzahl beteiligt, ist der Teil Ihr Eigenanteil. Eine leere Einheit ohne Fläche, die keine Wohnung ist, füllt einen solchen Tag nicht.' },
     ],
@@ -1726,7 +1726,7 @@ export const GLOSSARY = {
     title: 'Hauptzähler und Zwischenzähler',
     short: `Der Hauptzähler misst das ganze Haus, ein Zwischenzähler eine einzelne Wohnung. Fehlt nur Ihrer eigenen Wohnung der Zwischenzähler, gilt für sie der Rest des Hauptzählers, samt Messdifferenz.`,
     more: [
-      `Fehlt er einer vermieteten Wohnung, rechnen Sie besser nach Fläche ab; zur Abrechnung nach Verbrauch sind Sie dann nicht verpflichtet. Rechnen Sie trotzdem so, lässt Mietfuchs den Rest des Hauptzählers beim Vermieter, sofern der Hauptzähler das ganze Jahr abgelesen ist; sonst tragen die übrigen Wohnungen diesen Verbrauch mit, und Mietfuchs warnt.`,
+      `Fehlt er einer vermieteten Wohnung, rechnen Sie besser nach Fläche ab; zur Abrechnung nach Verbrauch sind Sie dann nicht verpflichtet. Rechnen Sie trotzdem so, lässt Mietfuchs den Rest des Hauptzählers beim Vermieter, sofern der Hauptzähler das ganze Jahr abgelesen ist oder nur wenige Tage am Anfang oder Ende fehlen; sonst tragen die übrigen Wohnungen diesen Verbrauch mit, und Mietfuchs warnt.`,
       `Wollen Sie den Rest selbst verteilen, statt ihn zu tragen, stellen Sie das an der Kostenposition ein (siehe Allgemeinverbrauch und Bezugszähler).`,
     ],
     example: 'Hauptzähler 200 m³, Zwischenzähler der Einliegerwohnung 40 m³, Ihre Wohnung ohne Zähler: Die übrigen 160 m³ gelten als Ihr Verbrauch. Bei 1.000 € Wasser trägt der Mieter der Einliegerwohnung 200 €, 800 € sind Ihr Eigenanteil.',
@@ -1940,7 +1940,10 @@ export const GLOSSARY = {
     title: 'Einheit ohne Anschluss',
     short: 'Eine Einheit, die für eine Zählerart gar keinen Anschluss hat, etwa eine Garage ohne Wasser; ihr fehlt dann kein Zähler, und Verbrauchskosten dieser Art betreffen sie nicht.',
     example: 'Wasser 600 € nach Verbrauch, zwei Wohnungen mit 40 und 20 m³ gemessen, dazu eine vermietete Garage ohne Wasser: Die Wohnungen tragen 400 € und 200 €, die Garage nichts, und Mietfuchs warnt nicht vor einem fehlenden Zähler.',
-    needed: 'Nur wenn eine Einheit eines Objekts mit Zählern keinen Anschluss dieser Art hat. Im Normalfall bleiben alle Häkchen gesetzt.',
+    exampleMore: [
+      'Eine Wohnung mit Boiler hat 100 m³ am Kaltwasserzähler und dahinter 30 m³ am Warmwasserzähler. Ohne das Häkchen „Warmwasser“ zählt sie mit 100 m³, mit dem Häkchen mit 130 m³, weil Mietfuchs dann von einer eigenen Leitung aus der zentralen Anlage ausgeht.',
+    ],
+    needed: 'Nur wenn eine Einheit eines Objekts mit Zählern keinen Anschluss dieser Art hat, beim Warmwasser auch, wenn ein Boiler oder Durchlauferhitzer das Wasser in der Wohnung erwärmt. Im Normalfall bleiben alle Häkchen gesetzt.',
   },
   homeownersStatement: {
     topic: 'condo',

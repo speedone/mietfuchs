@@ -208,8 +208,8 @@ test('Eigennutzung ohne Personenzahl: der Hinweis löst aus, das Cockpit nennt a
 test('Zeile „Verteilbasis“ bei Eigennutzung ohne Personenzahl: Satz in Nutzersprache mit dem Folgeschaden', () => {
   const check = selfPersonsCheck(['EG'], false)
   expect(check.cta).toBe('Personenzahl eintragen')
-  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mit.')
-  expect(selfPersonsCheck(['EG', 'DG'], false).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnungen mit.')
+  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mit; was wegen Leerstand bei Ihnen bleibt, ist dann in der Anlage V nicht abziehbar.')
+  expect(selfPersonsCheck(['EG', 'DG'], false).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnungen mit; was wegen Leerstand bei Ihnen bleibt, ist dann in der Anlage V nicht abziehbar.')
 })
 
 test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: Vergangenheit, der vorhandene Weg „Wieder öffnen“, kein neuer Rat', () => {
@@ -218,7 +218,7 @@ test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: Vergangenheit, de
   expect(check.detail).toBe('In der abgeschlossenen Abrechnung fehlte für EG die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.')
   expect(selfPersonsCheck(['EG', 'DG'], true).cta).toBe('Wohnungen ansehen')
   // #1416: Sind es Zimmer, heißt es Zimmer
-  expect(selfPersonsCheck(['Zimmer 2 in der Wohnung W'], false, true).detail).toBe('Für Zimmer 2 in der Wohnung W fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihres eigenen Zimmers mit.')
+  expect(selfPersonsCheck(['Zimmer 2 in der Wohnung W'], false, true).detail).toBe('Für Zimmer 2 in der Wohnung W fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihres eigenen Zimmers mit; was wegen Leerstand bei Ihnen bleibt, ist dann in der Anlage V nicht abziehbar.')
   expect(selfPersonsCheck(['Zimmer 2 in der Wohnung W'], true, true).cta).toBe('Zimmer ansehen')
 })
 

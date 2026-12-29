@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planMeterRest, selfRestShare, type RestInput, type RestPlan } from '../src/meterRest.ts'
+import { ownRestShare, planMeterRest, type MeterGap, type RestInput, type RestPlan } from '../src/meterRest.ts'
 import { makeRng } from '../testing/taxStock.ts'
 import type { MeterRestTarget } from '../../shared/types.ts'
 
@@ -176,21 +176,25 @@ test('Rest des Hauptzählers nach #116 (asMainMeterRest): Rückfall auch mit Ein
   assert.equal(planOf(planMeterRest(main())).rest, 800)
 })
 
-test('selfRestShare: Eigenanteil nur, wenn alle Einheiten ohne Zähler selbstgenutzt sind und kein Zähler eine Lücke hat', () => {
-  const self = { unitId: 'e', selfUsed: true, wholeSelf: true }
-  const rented = { unitId: 'w', selfUsed: false, wholeSelf: false }
-  const phased = { unitId: 'e', selfUsed: true, wholeSelf: false }
-  // `notice`: welcher Satz von `meter.unit-without-meter` gilt, genau wie bei #116 (keiner, wenn nur ganz
-  // selbstgenutzte Einheiten keinen Zähler haben; den Tagessatz nur, wenn ein Eigenanteil nach Tagen entsteht).
-  assert.deepEqual(selfRestShare({ unmeasured: [self], partial: 0, daysAllSelf: 365, days: 365 }), { share: 1, reason: 'whole', notice: null })
-  assert.deepEqual(selfRestShare({ unmeasured: [self, rented], partial: 0, daysAllSelf: 0, days: 365 }), { share: 0, reason: 'rented', notice: 'landlord' })
-  assert.deepEqual(selfRestShare({ unmeasured: [self], partial: 1, daysAllSelf: 365, days: 365 }), { share: 0, reason: 'partial', notice: null })
-  // Lücke und vermietete Einheit ohne Zähler: beide Hinweise wie bei #116.
-  assert.deepEqual(selfRestShare({ unmeasured: [self, rented], partial: 1, daysAllSelf: 0, days: 365 }), { share: 0, reason: 'partial', notice: 'landlord' })
-  assert.deepEqual(selfRestShare({ unmeasured: [phased], partial: 1, daysAllSelf: 73, days: 365 }), { share: 0, reason: 'partial', notice: 'landlord' })
-  assert.deepEqual(selfRestShare({ unmeasured: [], partial: 0, daysAllSelf: 365, days: 365 }), { share: 0, reason: 'none-unmetered', notice: null })
-  // Nutzungswechsel: je Tag, an dem alle Einheiten ohne Zähler selbstgenutzt sind (#259, `daysAllSelf`).
-  assert.deepEqual(selfRestShare({ unmeasured: [phased], partial: 0, daysAllSelf: 73, days: 365 }), { share: 0.2, reason: 'days', notice: 'days' })
-  // Kein gemeinsamer Tag: kein Eigenanteil, und der Satz ist der für den Vermieter.
-  assert.deepEqual(selfRestShare({ unmeasured: [phased, { unitId: 'f', selfUsed: true, wholeSelf: false }], partial: 0, daysAllSelf: 0, days: 365 }), { share: 0, reason: 'days', notice: 'landlord' })
+test('ownRestShare: Eigenanteil nach Fläche mal Tagen ohne Messwert (#1469)', () => {
+  const gap = (unitId: string, ownDays: number, otherDays: number, areaM2 = 50): MeterGap => ({ unitId, areaM2, ownDays, otherDays })
+  // Nur eigene Zeit: ganz Eigenanteil, gleich ob ohne Zähler oder mit Lücke (#116, #1448), auch neben gemessenen Einheiten.
+  assert.deepEqual(ownRestShare([gap('e', 365, 0)]), { share: 1, reason: 'all', byArea: false })
+  assert.deepEqual(ownRestShare([gap('e', 365, 0), gap('x', 90, 0), gap('t', 0, 0)]), { share: 1, reason: 'all', byArea: false })
+  // Nur Zeit von Mietern: nichts davon.
+  assert.deepEqual(ownRestShare([gap('t', 0, 1)]), { share: 0, reason: 'none', byArea: false })
+  // Beides: 365 eigene Tage und ein Tag eines Mieters auf gleicher Fläche; mit 100 m² zählt der eine Tag doppelt.
+  assert.deepEqual(ownRestShare([gap('e', 365, 0), gap('t', 0, 1)]), { share: 365 / 366, reason: 'split', byArea: true })
+  assert.deepEqual(ownRestShare([gap('e', 365, 0), gap('t', 0, 1, 100)]), { share: 365 / 367, reason: 'split', byArea: true })
+  assert.deepEqual(ownRestShare([gap('e', 365, 0), gap('w', 0, 365)]), { share: 0.5, reason: 'split', byArea: true })
+  // Eine Einheit ohne Fläche zählt mit der durchschnittlichen der übrigen, hier 80 m²; mit einem Tag wiegt sie auch dann einen Tag.
+  assert.deepEqual(ownRestShare([gap('e', 300, 0, 80), gap('t', 0, 100, 0)]), { share: 0.75, reason: 'split', byArea: true })
+  // e 100 m² an 300, w 50 m² an 100 Tagen: im Durchschnitt 87,5 m² für g mit 100 Tagen. 30.000 von 30.000 + 5.000 + 8.750.
+  assert.deepEqual(ownRestShare([gap('e', 300, 0, 100), gap('w', 0, 100), gap('g', 0, 100, 0)]), { share: 30000 / 43750, reason: 'split', byArea: true })
+  // Hat keine eine Fläche, zählen die Tage. Eine Einheit allein teilt nach Tagen (#259).
+  assert.deepEqual(ownRestShare([gap('e', 300, 0, 0), gap('t', 0, 100, 0)]), { share: 0.75, reason: 'split', byArea: false })
+  assert.deepEqual(ownRestShare([gap('e', 73, 292, 0)]), { share: 0.2, reason: 'split', byArea: false })
+  // Eine fehlende Fläche einer Einheit ohne Lücke ändert daran nichts.
+  assert.deepEqual(ownRestShare([gap('e', 300, 0, 100), gap('t', 0, 100, 50), gap('g', 0, 0, 0)]), { share: 30000 / 35000, reason: 'split', byArea: true })
+  assert.deepEqual(ownRestShare([]), { share: 0, reason: 'none-unmetered', byArea: false })
 })
