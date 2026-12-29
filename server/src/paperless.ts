@@ -134,7 +134,6 @@ export function paperlessClient(base: string, token: string, signal?: AbortSigna
     try {
       const res = await openRequest(`${base}${path}`, {
         method,
-        redirect: 'manual',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { Authorization: `Token ${token}`, Accept: `application/json; version=${version}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),

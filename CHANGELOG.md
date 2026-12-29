@@ -148,6 +148,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   feststellen, steht das da. Auch die Nachberechnung sagt es und rät nicht zu ihr, wenn nur Mietfuchs anders rechnet. Ein
   einzelner Cent aus dem Runden ist nur noch ein Hinweis und ergibt keine Nachberechnung. Abgeschlossene Abrechnungen bleiben
   unverändert ([#1373](https://github.com/speedone/mietfuchs/issues/1373)).
+- Eine neue Abo-Adresse für den Kalender und einen Code zum Koppeln eines Programmfensters gibt Mietfuchs nur noch auf seiner
+  eigenen Seite heraus, auch im Docker-Image, beim Start aus dem Quellcode und mit `NKA_AUTH=off`. Wer Mietfuchs
+  ohne dessen Anmeldung unter einer eigenen Domain öffnet, etwa hinter einem Proxy, der selbst nach einem Passwort fragt,
+  trägt den Namen dafür einmal in `NKA_ALLOWED_HOSTS` ein. Mit Anmeldung, unter der IP-Adresse, `localhost` und Namen im Heimnetz
+  ist nichts zu tun; `deploy/compose.caddy.yml` trägt den Namen schon ein. Vorhandene Abo-Adressen und gekoppelte Fenster gelten weiter
+  ([#1513](https://github.com/speedone/mietfuchs/issues/1513)).
 
 ### Behoben
 
@@ -817,6 +823,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   unterscheiden ([#1524](https://github.com/speedone/mietfuchs/issues/1524)).
 - Zählerstände einlesen: Mietfuchs fragt nicht mehr nach dem Zähler, wenn alle seine Zeilen ohnehin abgelehnt sind
   ([#1525](https://github.com/speedone/mietfuchs/issues/1525)).
+- Der Schlüssel für einen KI-Dienst blieb gespeichert, wenn Sie die Adresse des Anbieters änderten, und ging dann an die neue. Jetzt
+  gehört er zu der Adresse, für die Sie ihn eingegeben haben: Bei einer anderen, auch aus einem Backup, tragen Sie ihn neu ein, und die
+  Einstellungen sagen es schon beim Ändern. Vorhandene Schlüssel gelten für die Adresse weiter, die beim Update eingestellt ist.
+  Leitet ein Dienst auf eine andere Adresse um, folgt Mietfuchs dem nicht mehr, sondern nennt den Grund
+  ([#1527](https://github.com/speedone/mietfuchs/issues/1527)).
 
 ## [0.29.0] – 2026-12-24
 

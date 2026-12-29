@@ -935,7 +935,7 @@ export async function unitRowsInDatabase(dataDir: string): Promise<string[]> {
 
 // ---------- API-Schlüssel externer KI-Dienste (#18) ----------
 
-export const putKey = (s: Server, body: { slot?: string, key?: string }) => fetch(`${s.base}/api/ai/key`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const putKey = (s: Server, body: { slot?: string, key?: string, url?: string }) => fetch(`${s.base}/api/ai/key`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 // ---------- Anbieterwahl je Beleg (#18) ----------
 

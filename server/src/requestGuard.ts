@@ -95,6 +95,15 @@ export function originHostRefusal(hostname: string, policy: GuardPolicy): string
   return binds ? null : hostRefusal(name)
 }
 
+// Für das, was dauerhaft Zugang gibt (`ownPageRefusal` in accessServer.ts, #1513): derselbe Vergleich des Namens, aber
+// unabhängig davon, wie Mietfuchs läuft, also auch in Docker und npm ohne NKA_ALLOWED_HOSTS. „*“ schaltet auch ihn ab.
+export const ALLOWED_HOSTS_WHERE = 'Das ist eine Umgebungsvariable: Sie tragen sie dort ein, wo Mietfuchs gestartet wird, bei Docker in der compose-Datei unter „environment“, und starten Mietfuchs danach neu.'
+export function issuingHostRefusal(host: string | undefined, allowedHosts: string | undefined): string | null {
+  const name = hostnameOf(host ?? '')
+  if (!name || hostAllowed(name, guardPolicy('binary', { NKA_ALLOWED_HOSTS: allowedHosts }))) return null
+  return `Unter dem Namen „${name}“ gibt Mietfuchs keine neuen Zugänge, Adressen und Codes heraus. Öffnen Sie es unter seiner IP-Adresse, unter localhost oder unter einem Namen im Heimnetz, oder tragen Sie den Namen in NKA_ALLOWED_HOSTS ein. ${ALLOWED_HOSTS_WHERE}`
+}
+
 const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export type GuardRequest = { method: string, host?: string, origin?: string, secFetchSite?: string }

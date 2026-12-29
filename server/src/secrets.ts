@@ -14,8 +14,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { addressId } from '../../shared/aiAddress.ts'
 import type { AiKeyInfo, AiSlotName } from '../../shared/types.ts'
-import { SLOTS } from './ai/settings.ts'
+import { isHttpUrl, SLOTS } from './ai/settings.ts'
 import { RouteProblem } from './requestContext.ts'
 import { DATA_DIR } from './store.ts'
 
@@ -120,10 +121,45 @@ export function checkKeyEnvironment(): string | null {
 // Name der Umgebungsvariable, die den Schlüssel dieses Platzes festlegt, sonst null
 const envVariableFor = (slot: AiSlotName): string | null => (slot === 'text' ? envKeyState().variable : null)
 
-export function getKey(slot: AiSlotName): string {
-  if (envVariableFor(slot)) return envKeyState().key
+// Zu welcher Adresse der gespeicherte Schlüssel gehört (#1527), neben ihm unter `keyUrls`: So lenkt ihn kein Weg um, der die
+// Adresse in der Datenbank ändert (Einstellungen, Backup, Rücksprung, Vorversion). `text` und `images` bleiben der bloße
+// Schlüssel, damit eine ältere Version sie nach einem Downgrade weiter liest.
+const URLS_KEY = 'keyUrls'
+const storedKey = (slot: AiSlotName): string => {
   const stored = read()[slot]
   return typeof stored === 'string' ? stored : ''
+}
+function keyUrls(): Record<string, unknown> {
+  const urls = read()[URLS_KEY]
+  return typeof urls === 'object' && urls !== null && !Array.isArray(urls) ? { ...urls } : {}
+}
+const keyUrl = (slot: AiSlotName): string => {
+  const url = keyUrls()[slot]
+  return typeof url === 'string' ? url : ''
+}
+
+// Der Schlüssel für eine Anfrage an `url`. Gehört der gespeicherte zu einer anderen Adresse, gibt es keinen. Der aus der
+// Umgebung gilt für jede: Den Ort dazu legt der Betreiber mit NKA_AI_URL fest.
+export function getKey(slot: AiSlotName, url: string): string {
+  if (envVariableFor(slot)) return envKeyState().key
+  const owner = keyUrl(slot)
+  return owner !== '' && owner === addressId(url) ? storedKey(slot) : ''
+}
+
+// Schlüssel von vor #1527 stehen ohne Adresse da: Sie gehören zu der, die jetzt eingestellt ist. Nur beim Start und nach dem
+// Umzug gerufen, nie nach einem Backup, sonst bände das ihn an eine fremde. Lässt sich die Datei nicht schreiben, gilt es
+// bis zum nächsten Start. Ein Schlüssel ohne eingestellten Anbieter gehört zu keiner und ist neu einzugeben.
+export function bindOldKeys(urls: Record<AiSlotName, string | null>): void {
+  const known = keyUrls()
+  const missing = SLOTS.filter((slot) => storedKey(slot) !== '' && !Object.hasOwn(known, slot))
+  if (missing.length === 0) return
+  const next = { ...read(), [URLS_KEY]: { ...known, ...Object.fromEntries(missing.map((slot) => [slot, addressId(urls[slot] ?? '')])) } }
+  try {
+    write(next)
+  } catch (err) {
+    cache = next
+    console.error(`Die Adresse zum KI-Schlüssel ließ sich nicht speichern: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 // Die letzten vier Zeichen zum Wiedererkennen, bei kurzen Schlüsseln nichts: Dort verrieten sie
@@ -147,17 +183,22 @@ function changeableSlot(value: unknown): AiSlotName {
   return slot
 }
 
-export function setKey(requested: unknown, key: unknown): void {
+// `url`: die Adresse, für die der Schlüssel eingegeben ist; fehlt sie (älterer Tab, Skript), die eingestellte `current`
+export function setKey(requested: unknown, key: unknown, url: unknown, current: Record<AiSlotName, string | null>): void {
   const slot = changeableSlot(requested)
   const value = typeof key === 'string' ? key.trim() : ''
   if (!value) throw fail(400, 'Bitte einen Schlüssel eingeben.')
   if (!validFormat(value)) throw fail(400, 'Der Schlüssel hat ein ungültiges Format.')
-  write({ ...read(), [slot]: value })
+  if (url !== undefined && url !== null && !(typeof url === 'string' && isHttpUrl(url))) throw fail(400, 'Die Adresse zum Schlüssel muss mit http:// oder https:// beginnen.')
+  const owner = addressId(typeof url === 'string' ? url : current[slot] ?? '')
+  write({ ...read(), [slot]: value, [URLS_KEY]: { ...keyUrls(), [slot]: owner } })
 }
 
 export function deleteKey(requested: unknown): void {
-  const { [changeableSlot(requested)]: _removed, ...rest } = read()
-  write(rest)
+  const slot = changeableSlot(requested)
+  const { [slot]: _removed, ...rest } = read()
+  const { [slot]: _url, ...urls } = keyUrls()
+  write({ ...rest, [URLS_KEY]: urls })
 }
 
 // Was die Oberfläche erfahren darf: ob ein Schlüssel gesetzt ist, ein Hinweis zum
@@ -170,8 +211,9 @@ export function keyInfo(): Record<AiSlotName, AiKeyInfo> {
 }
 
 function infoFor(slot: AiSlotName): AiKeyInfo {
-  const key = getKey(slot)
-  return { set: Boolean(key), hint: hintFor(key), fromEnv: envVariableFor(slot) }
+  const fromEnv = envVariableFor(slot)
+  const key = fromEnv ? envKeyState().key : storedKey(slot)
+  return { set: Boolean(key), hint: hintFor(key), fromEnv, ...(key && !fromEnv ? { url: keyUrl(slot) } : {}) }
 }
 
 // ---------- Abo-Adresse des Kalenders (#801, PR 8, Entwurf 9.4) ----------

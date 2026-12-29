@@ -16,7 +16,7 @@ afterEach(() => {
 const info: AccessInfo = { mode: 'none', required: false, signedIn: false, window: false, device: false, reachable: 'local', envFixed: false, minLength: 15, runtime: 'node' }
 const SECRET_PATH = `/api/calendar/${'b'.repeat(64)}.ics`
 
-function setup(enabled: boolean) {
+function setup(enabled: boolean, createRefusal?: string) {
   const calls: { url: string; method: string }[] = []
   let on = enabled
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -24,7 +24,7 @@ function setup(enabled: boolean) {
     calls.push({ url, method })
     if (method === 'POST') on = true
     if (method === 'DELETE') on = false
-    const body = method === 'POST' ? { enabled: true, path: SECRET_PATH } : { enabled: on }
+    const body = method === 'POST' ? { enabled: true, path: SECRET_PATH } : { enabled: on, createRefusal }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   render(<UIProvider><AccessContext.Provider value={{ info, reload: async () => {}, setupCode: '', clearSetupCode: () => {} }}><CalendarFeedCard /></AccessContext.Provider></UIProvider>)
@@ -54,6 +54,16 @@ test('eingeschaltet ohne Adresse: erneuern und ausschalten nur nach Rückfrage',
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Ausschalten' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
   expect(await screen.findByRole('button', { name: 'Abo einschalten' })).toBeTruthy()
+})
+
+test('gibt es hier keine neue Adresse, steht der Grund da statt der Knöpfe; ausschalten geht', async () => {
+  setup(false, 'Unter diesem Namen nicht.')
+  expect(await screen.findByText('Unter diesem Namen nicht.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Abo einschalten' })).toBeNull()
+  cleanup()
+  setup(true, 'Unter diesem Namen nicht.')
+  expect(await screen.findByRole('button', { name: 'Abo ausschalten …' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Neue Adresse erzeugen …' })).toBeNull()
 })
 
 // Die Datei wird geholt, nicht über einen Link gespeichert (Durchsicht M1): Sonst landete eine Ablehnung als .ics.

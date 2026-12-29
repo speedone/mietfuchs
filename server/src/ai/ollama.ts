@@ -7,7 +7,7 @@
 // `apiKey` (für Ollama hinter einem Proxy oder Ollama Cloud, sonst null) und `numCtx`.
 import type { AiModel } from '../../../shared/types.ts'
 import { openRequest, readLines, readText, maskSecret, type HttpResponse } from './http.ts'
-import { providerError, isProviderError } from './errors.ts'
+import { providerError, isProviderError, redirectText } from './errors.ts'
 
 // Was ollama.ts von providerConfig (ai/index.ts) braucht
 export type OllamaConfig = {
@@ -154,6 +154,7 @@ async function request<T>(config: OllamaConfig, path: string, { body, timeoutMs,
       // Ein Proxy vor Ollama kann die abgelehnte Anfrage samt Kopfzeilen zurückgeben
       const detail = maskSecret(config.apiKey, errorDetail(await readText(res.body).catch(() => '')))
       const failWith = (message: string, reason?: 'key' | 'model' | 'quota') => providerError(message, reason ? { status: res.status, detail, reason } : { status: res.status, detail })
+      if (res.status >= 300 && res.status < 400) throw providerError(redirectText(base), { status: res.status, reason: 'address' })
       if (res.status === 401 || res.status === 403) {
         throw failWith(config.apiKey
           ? `Ollama unter ${base} lehnt den Schlüssel ab. Bitte den Schlüssel in den Einstellungen prüfen.`

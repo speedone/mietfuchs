@@ -23,6 +23,7 @@ const sources = (dir: string): [string, string][] => fs.readdirSync(path.join(RO
 
 // Kein Zitat einer Beschriftung von Mietfuchs.
 const NOT_UI: Record<string, string> = {
+  'server/src/requestGuard.ts: „environment“': 'Abschnitt der compose-Datei',
   'server/src/ai/presets.ts: „Privacy“': 'Abschnitt auf der Seite des Anbieters',
   'shared/guides.ts: „abzüglich CO₂-Kosten Vermieter“': 'Zeile einer Messdienstabrechnung',
   'shared/guides.ts: „§ 5 Absatz 2“': 'Wortlaut des Gesetzes',

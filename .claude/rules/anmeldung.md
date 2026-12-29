@@ -26,6 +26,7 @@ Hintergrund: `docs/entwicklung/anmeldung.md` (vor größeren Änderungen den pas
 - **Reihenfolge**: `ACCESS.middleware` nach CSP und Host-Prüfung, vor dem Vermerk „umgezogen“ und vor `express.json()`, damit ungeprüfte Rümpfe nicht gelesen werden.
 - **Freie Pfade** sind eine genaue Liste in `gate`; alles andere unter `/api`, `/uploads` und `/healthz` ist geschützt, auch mit Großbuchstaben, doppelten Schrägstrichen oder Prozentkodierung. Die Abo-Adresse des Kalenders gilt nur als genau der rohe Pfad (`CALENDAR_FEED_PATH`).
 - **Schreibzugriffe prüfen die Herkunft** auch bei abgeschalteter Host-Prüfung und für login, setup und logout, denn `SameSite=Strict` trennt keine Ports.
+- **Was dauerhaft Zugang gibt oder ein Geheimnis nennt** (Zugang, Abo-Adresse, Kopplungscode), fragt in der Route `ownPageRefusal`, unabhängig von Laufzeit und Passwort. Eine neue solche Route gehört dazu.
 - **Sitzungen verlängert nur**, was etwas ändert und die Vorschaltung besteht (`touches`). Lesen und abgewiesene Anfragen nie, sonst hielte jeder offene Tab sich angemeldet.
 
 ## Schnittstelle /api/v1

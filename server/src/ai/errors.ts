@@ -28,6 +28,10 @@ export const reasonOf = (err: unknown): AiFailureReason => {
   return err.reason ?? (err.unreachable ? 'unreachable' : 'other')
 }
 
+// Eine Weiterleitung (http.ts folgt keiner): Eintragen muss die neue Adresse der Nutzer selbst
+export const redirectText = (base: string): string =>
+  `Die Adresse ${base} leitet auf eine andere weiter. Mietfuchs folgt dem nicht, damit Schlüssel und Belege nur dorthin gehen, wo Sie es eingetragen haben. Bitte tragen Sie in den Einstellungen die richtige Adresse ein, oft genügt https:// statt http://.`
+
 // Nicht aufzählbar (Symbol statt Feld), damit ein Fehler ohne weitere Angaben weiterhin keine
 // zusätzlichen eigenen Eigenschaften trägt, genau wie zuvor mit `new SpezialError(meldung)`.
 // isProviderError ersetzt die früheren `instanceof OllamaError`/`instanceof ProviderError`-

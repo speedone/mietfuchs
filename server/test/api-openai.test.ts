@@ -45,8 +45,8 @@ async function withOpenAi(fn: (s: Server, service: OpenAiService) => Promise<voi
   const service = await fakeOpenAi(rules)
   const s = await startServerBeside(service, fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), env)
   try {
-    if (key) await putKey(s, { slot: 'text', key })
     await putAi(s, { text: { provider: 'openai', preset, url: service.url, model, vision }, ...ai })
+    if (key) await putKey(s, { slot: 'text', key })
     await fn(s, service)
   } finally {
     s.stop()
