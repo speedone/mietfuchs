@@ -1727,6 +1727,7 @@ export const GLOSSARY = {
     short: `Der Hauptzähler misst das ganze Haus, ein Zwischenzähler eine einzelne Wohnung. Fehlt nur Ihrer eigenen Wohnung der Zwischenzähler, gilt für sie der Rest des Hauptzählers, samt Messdifferenz.`,
     more: [
       `Fehlt er einer vermieteten Wohnung, rechnen Sie besser nach Fläche ab; zur Abrechnung nach Verbrauch sind Sie dann nicht verpflichtet. Rechnen Sie trotzdem so, lässt Mietfuchs den Rest des Hauptzählers beim Vermieter, sofern der Hauptzähler das ganze Jahr abgelesen ist oder nur wenige Tage am Anfang oder Ende fehlen; sonst tragen die übrigen Wohnungen diesen Verbrauch mit, und Mietfuchs warnt.`,
+      `Fehlen dem Zähler einer Wohnung nur Ablesungen, gilt dasselbe: Was der Hauptzähler mehr zeigt, tragen zunächst Sie, bis Sie den Stand nachtragen.`,
       `Wollen Sie den Rest selbst verteilen, statt ihn zu tragen, stellen Sie das an der Kostenposition ein (siehe Allgemeinverbrauch und Bezugszähler).`,
     ],
     example: 'Hauptzähler 200 m³, Zwischenzähler der Einliegerwohnung 40 m³, Ihre Wohnung ohne Zähler: Die übrigen 160 m³ gelten als Ihr Verbrauch. Bei 1.000 € Wasser trägt der Mieter der Einliegerwohnung 200 €, 800 € sind Ihr Eigenanteil.',

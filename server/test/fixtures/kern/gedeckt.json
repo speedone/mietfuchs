@@ -7,9 +7,11 @@
    "boiler-nicht-doppelt": 15,
    "co2-etage-ohne-angaben": 14,
    "co2-nur-gutschrift-gekennzeichnet": 110,
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 123,
+   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 157,
+   "eigene-zaehlerluecke-nicht-an-mieter": 14,
    "fehlende-staende-nur-flaeche": 9,
    "guthaben-nach-auszug": 1,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 86,
    "heizinfo-nur-abgerechnete": 55,
    "heizung-nur-vermietete-zeit": 170,
    "heizung-ueberschneidung": 609,
@@ -44,11 +46,12 @@
    "vorschlag-tausch-alte-getrennt": 2,
    "vorschlag-tausch-neue-getrennt": 1,
    "vorschlag-zwei-heizperioden": 1,
-   "weiterer-zaehler-misst-noch-nicht": 13,
-   "zaehler-luecke-eigene-wohnung": 6,
+   "weiterer-zaehler-misst-noch-nicht": 20,
+   "zaehler-luecke-eigene-wohnung": 12,
    "zaehler-nach-frueherem-nutzungswechsel": 1,
-   "zaehlerluecke-nach-lage": 10,
-   "zaehlertausch-in-der-uebersicht": 6
+   "zaehlerluecke-eines-mieters-nicht-an-andere": 55,
+   "zaehlerluecke-nach-lage": 13,
+   "zaehlertausch-in-der-uebersicht": 7
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {
@@ -128,6 +131,7 @@
    "rueckstand-evtl-mehr": 14,
    "zaehler-luecke-eigene-wohnung": 30,
    "zaehler-lueckenlos-bei-ueberschneidung": 63,
+   "zaehlerluecke-eines-mieters-nicht-an-andere": 42,
    "zaehlerluecke-nach-lage": 2,
    "zaehlertausch-in-der-uebersicht": 2
   },
@@ -159,7 +163,7 @@
    "rueckstand-evtl-mehr": 17,
    "teilnehmer-ohne-messwert-hinter-dem-hauptzaehler": 10,
    "weiterer-zaehler-misst-noch-nicht": 2,
-   "zaehler-lueckenlos-bei-ueberschneidung": 94
+   "zaehler-lueckenlos-bei-ueberschneidung": 109
   },
   "5": {
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 2,
@@ -180,11 +184,13 @@
    "zaehler-lueckenlos-bei-ueberschneidung": 104
   },
   "7": {
+   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 1,
    "mietverhaeltnis-ohne-abrechnung": 7,
    "rest-nach-flaeche-und-tagen": 1,
    "rueckstand-evtl-mehr": 9,
    "zaehler-luecke-eigene-wohnung": 23,
-   "zaehler-lueckenlos-bei-ueberschneidung": 26,
+   "zaehler-lueckenlos-bei-ueberschneidung": 42,
+   "zaehlerluecke-eines-mieters-nicht-an-andere": 52,
    "zaehlertausch-in-der-uebersicht": 4
   },
   "8": {
@@ -199,49 +205,53 @@
  },
  "Frühere und abgelöste Zähler": {
   "1": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 152,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 152,
    "rueckstand-evtl-mehr": 4,
    "weiterer-zaehler-misst-noch-nicht": 24,
    "zaehlertausch-in-der-uebersicht": 56
   },
   "2": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 152,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 152,
+   "hausverbrauch-nach-hauptzaehlertausch": 4,
    "rueckstand-evtl-mehr": 4,
    "weiterer-zaehler-misst-noch-nicht": 24,
    "zaehlertausch-in-der-uebersicht": 28
   },
   "3": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 190,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 190,
    "rueckstand-evtl-mehr": 5,
    "weiterer-zaehler-misst-noch-nicht": 30,
    "zaehlertausch-in-der-uebersicht": 70
   },
   "4": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 190,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 190,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
    "rueckstand-evtl-mehr": 5,
    "weiterer-zaehler-misst-noch-nicht": 30,
    "zaehlertausch-in-der-uebersicht": 35
   },
   "5": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 190,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 190,
    "rueckstand-evtl-mehr": 5,
    "weiterer-zaehler-misst-noch-nicht": 30,
    "zaehlertausch-in-der-uebersicht": 70
   },
   "6": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 190,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 190,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
    "rueckstand-evtl-mehr": 5,
    "weiterer-zaehler-misst-noch-nicht": 30,
    "zaehlertausch-in-der-uebersicht": 35
   },
   "7": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 190,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 190,
    "rueckstand-evtl-mehr": 5,
    "weiterer-zaehler-misst-noch-nicht": 30,
    "zaehlertausch-in-der-uebersicht": 70
   },
   "8": {
-   "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 152,
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 152,
+   "hausverbrauch-nach-hauptzaehlertausch": 4,
    "rueckstand-evtl-mehr": 4,
    "weiterer-zaehler-misst-noch-nicht": 24,
    "zaehlertausch-in-der-uebersicht": 28

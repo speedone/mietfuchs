@@ -195,8 +195,8 @@ export function typeUseIn(units: readonly SnapshotUnit[], meters: readonly Snaps
   }
 }
 // Die Tage im Zeitraum, die ein Zähler misst: je Segment die Tage nach der ersten Ablesung bis zur letzten.
-function coveredSpansOf(readings: SnapshotReading[], period: { from: string, to: string }): Span[] {
-  return segmentsOf(readings).flatMap((seg) => (compareText(seg.from, seg.to) < 0 ? cut({ from: dayAfter(seg.from), to: seg.to }, period) ?? [] : []))
+function coveredSpansOf(readings: SnapshotReading[], period: { from: string, to: string }, moving = false): Span[] {
+  return segmentsOf(readings).flatMap((seg) => (!(moving && seg.delta === 0) && compareText(seg.from, seg.to) < 0 ? cut({ from: dayAfter(seg.from), to: seg.to }, period) ?? [] : []))
 }
 export const isHouseMeter = (m: SnapshotMeter): boolean => !m.unitId && !m.heatingPlantId && m.scope !== 'common'
 // Die gemeinsame Einheit eines Verbrauchsschlüssels; gefragt werden nur Zähler mit Verbrauch im Zeitraum.
@@ -268,7 +268,12 @@ function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): n
 //      jeder neue löst nur einen ab. Endete der alte vor dem Zeitraum und begann der neue danach, ist der Abstand gleich. Endet der
 //      alte erst im Zeitraum, darf auch mehr Zeit dazwischen liegen; ihre Tage fehlen. Laufen zwei länger zugleich, sind es zwei Messstellen.
 //      Wer bis zum Ende des Zeitraums abgelesen ist, ist darin nicht abgelöst. Beim Hauptzähler (`main`) gilt er als an diesem Tag
-//      beendet: Ein zweiter, der kurz davor dazukommt, nimmt dem vollen keinen Tag. So ändert keine spätere Ablesung den Zeitraum.
+//      beendet: Ein zweiter, der kurz davor dazukommt, nimmt dem vollen keinen Tag. So ändert keine spätere Ablesung den Zeitraum. Zwei
+//      Hauptzähler dürfen beliebig lange zugleich laufen (#1545), sonst verwürfe ein neuer den, der das ganze Jahr misst: Zusammen decken
+//      sie die Tage ab, die einer von beiden misst, und ihr Verbrauch zählt zusammen. Im selben Rohr laufen nie zwei gleichzeitig; was beide
+//      zeigen, ist also der Verbrauch, auch wenn ein Stand den falschen Tag trägt. Decken beide den Zeitraum ab, sind es zwei Messstellen,
+//      ebenso, wenn sie schon davor nebeneinander maßen (`parallelMains`): Dann fehlt einem ein Stand, und der andere ersetzt ihn nicht. Dasselbe gilt,
+//      wenn der jüngere an keinem Tag des Zeitraums misst: Nach einem Tausch täte er es.
 //   2. Sonst fehlt der Stand, wenn der letzte weniger als eine Länge des Zeitraums vor dessen Beginn liegt, auch wenn es der einzige ist.
 //   3. Liegt er so lange oder länger zurück, ist es ein früherer Zähler (`former`): Er zählt nicht mit, die Abrechnung nennt ihn.
 //   4. Wer erst am Ende des Zeitraums oder später beginnt, ist keine Messstelle, ebenso wenig einer ohne jede Ablesung.
@@ -276,45 +281,71 @@ function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): n
 // Zahlen in `places` und `former` sind Stellen in `lists`. `replaced`: wer nach Punkt 1 abgelöst wurde. Ob das stimmt oder der neue eine
 // weitere Messstelle ist, weiß nur der Vermieter; mit `'strict'` gilt Punkt 1 nur für einen Tausch im Zeitraum.
 export type MeterPlace = { meters: number[], missing: Spans, first: string, last: string }
+// Die Regel für Hauptzähler; `sub`: für Zwischenzähler ohne Wohnung, von denen mehrere nebeneinander gewöhnlich sind.
+export type MainRule = 'main' | 'sub' | null
 export type MeterPlaces = { places: MeterPlace[], former: number[], replaced: { old: number, by: number }[] }
-export function meterPlaces(lists: readonly SnapshotReading[][], period: { from: string, to: string }, rule: 'strict' | 'main' | null = null): MeterPlaces {
+export function meterPlaces(lists: readonly SnapshotReading[][], period: { from: string, to: string }, rule: 'strict' | MainRule = null): MeterPlaces {
   const strict = rule === 'strict'
   const single = (sp: { from: string, to: string }): number => (sp.from === sp.to ? 1 : 0)
+  // Zuletzt die Kennung: Die Reihenfolge der Datensätze entscheidet nichts.
+  const meterId = (sp: { id: number }): string => lists[sp.id]?.[0]?.meterId ?? ''
   const spans = lists.flatMap((readings, id) => {
     const dates = readings.map((r) => r.date).sort(compareText)
     const [first, last] = [dates[0], dates[dates.length - 1]]
     return first === undefined || last === undefined || compareText(first, period.to) >= 0 ? [] : [{ id, from: first, to: last }]
-  }).sort((a, b) => compareText(a.from, b.from) || single(a) - single(b) || compareText(a.to, b.to))
-  const chains: { ids: number[], from: string, to: string }[] = []
+  }).sort((a, b) => compareText(a.from, b.from) || single(a) - single(b) || compareText(a.to, b.to) || compareText(meterId(a), meterId(b)))
+  const chains: { ids: number[], from: string, to: string, begin: string }[] = []
   const replaced: MeterPlaces['replaced'] = []
   const days = (a: string, b: string): number => dayNumber(b) - dayNumber(a)
   const old = (day: string): boolean => days(day, period.from) >= spanDays(period)
+  const missingOf = (ids: readonly number[]): Spans => minus(period, union(ids.flatMap((id) => coveredSpansOf(lists[id] ?? [], period))))
+  const moves = (ids: readonly number[], next: number): number => (ids.some((id) => daysBothMove(lists[id], lists[next], period) > 0) ? 1 : 0)
   for (const sp of spans) {
     const close = (list: typeof chains): typeof chains => list.sort((a, b) => Math.abs(days(a.to, sp.from)) - Math.abs(days(b.to, sp.from)))
     const near = strict ? [] : close(chains.filter((c) => {
       const toEnd = compareText(c.to, period.to) >= 0
-      return compareText(c.from, sp.from) < 0 && (rule === 'main' || !toEnd) && Math.abs(days(toEnd ? period.to : c.to, sp.from)) <= READING_EDGE_DAYS
+      return compareText(c.from, sp.from) < 0 && (rule === 'main' || rule === 'sub' || !toEnd) && Math.abs(days(toEnd ? period.to : c.to, sp.from)) <= READING_EDGE_DAYS
     }))
     const inside = chains.find((c) => compareText(c.to, sp.from) <= 0 && compareText(c.to, period.from) >= 0)
     // Vor dem Zeitraum zu Ende und danach ein neuer: Der alte hat dort nichts mehr zu messen, und was der neue auslässt, fehlt bei ihm. Einen
     // früheren Zähler (Punkt 3) löst nur ab, wer selbst vor dem Zeitraum begann.
     const before = strict ? [] : close(chains.filter((c) => compareText(c.to, sp.from) < 0 && (compareText(sp.from, period.from) < 0 || !old(c.to))))
-    const chain = near[0] ?? inside ?? before[0]
-    if (!chain) { chains.push({ ids: [sp.id], from: sp.from, to: sp.to }); continue }
+    // Kommen mehrere in Frage, ist es der, der neben dem neuen stillsteht, sonst der zuletzt begonnene.
+    const beside = rule !== 'main' || coveredSpansOf(lists[sp.id] ?? [], period).length === 0 ? undefined : chains.filter((c) => compareText(c.from, sp.from) < 0 && compareText(c.to, sp.from) > 0 && !c.ids.some((id) => parallelMains(lists[id] ?? [], lists[sp.id] ?? [], period)) && (missingOf(c.ids).length > 0 || missingOf([sp.id]).length > 0))
+      .sort((a, b) => moves(a.ids, sp.id) - moves(b.ids, sp.id) || compareText(b.begin, a.begin))[0]
+    const chain = near[0] ?? inside ?? before[0] ?? beside
+    if (!chain) { chains.push({ ids: [sp.id], from: sp.from, to: sp.to, begin: sp.from }); continue }
     const last = chain.ids[chain.ids.length - 1]
     if (last !== undefined) replaced.push({ old: last, by: sp.id })
     chain.ids.push(sp.id)
+    chain.begin = sp.from
     if (compareText(sp.to, chain.to) > 0) chain.to = sp.to
   }
   return {
-    places: chains.filter((c) => !old(c.to)).map((c) => ({ meters: c.ids, first: c.from, last: c.to, missing: minus(period, union(c.ids.flatMap((id) => coveredSpansOf(lists[id] ?? [], period)))) })),
+    places: chains.filter((c) => !old(c.to)).map((c) => ({ meters: c.ids, first: c.from, last: c.to, missing: missingOf(c.ids) })),
     former: chains.filter((c) => old(c.to)).flatMap((c) => c.ids.slice(-1)),
     replaced,
   }
 }
-// Wie viele Tage die Zähler einer Einheit zusammen abdecken: die der schlechtesten Messstelle.
-export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
-  const { places } = meterPlaces(readingsPerMeter, { from, to })
+// **Maßen zwei Hauptzähler schon vor dem Zeitraum nebeneinander** (zwei Hausanschlüsse, #1545), oder ist es ein Tausch, bei dem ein Stand den
+// falschen Tag trägt? Eine Überschneidung im Vorjahr allein sagt das nicht, die gibt es auch nach einem Tausch. Bei ihm können aber nur zwei Stände falsch
+// datiert sein, der letzte des alten und der erste des neuen; alle anderen gelten. Zählte der alte also nach einem Stand noch weiter, bis zu dem der neue schon
+// gezählt hatte, liefen beide zugleich. Der Stand muss vor dem Zeitraum liegen: Kommt der zweite erst darin dazu, zählt die Summe. Reichen die
+// Stände dafür nicht, zählt, ob beide davor fast einen ganzen Zeitraum lang zugleich abgelesen sind; so spät trägt kaum jemand einen Endstand ein.
+function parallelMains(old: SnapshotReading[], by: SnapshotReading[], period: { from: string, to: string }): boolean {
+  const moving = (list: SnapshotReading[]): MeterSegment[] => segmentsOf(list).filter((x) => x.delta !== 0 && compareText(x.from, period.to) < 0)
+  const [lastOfOld, firstOfNew] = [moving(old).at(-1), moving(by)[0]]
+  if (!lastOfOld || !firstOfNew) return false
+  if (compareText(firstOfNew.to, period.from) < 0 && compareText(lastOfOld.from, firstOfNew.to) >= 0) return true
+  const length = spanDays(period)
+  return compareText(firstOfNew.from, period.from) < 0 && daysBothMove(old, by, { from: firstOfNew.from, to: dayBefore(period.from) }) >= length - readingSlackDays(length)
+}
+// An wie vielen gemeinsamen Tagen des Zeitraums zeigen zwei Zähler beide Verbrauch? Ein stillstehender tut es nicht.
+const daysBothMove = (a: SnapshotReading[] | undefined, b: SnapshotReading[] | undefined, period: { from: string, to: string }): number =>
+  daysOfSpans(union(coveredSpansOf(a ?? [], period, true).flatMap((x) => coveredSpansOf(b ?? [], period, true).flatMap((y) => cut(x, y) ?? []))))
+// Wie viele Tage die Zähler einer Einheit (`main`: die Hauptzähler) zusammen abdecken: die der schlechtesten Messstelle.
+export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string, rule: 'main' | null = null): number {
+  const { places } = meterPlaces(readingsPerMeter, { from, to }, rule)
   return places.length === 0 ? 0 : Math.min(...places.map((p) => spanDays({ from, to }) - daysOfSpans(p.missing)))
 }
 
@@ -328,22 +359,36 @@ export function mainCoverage(mains: readonly SnapshotReading[][], period: { from
 }
 
 // Zu welchen Hauptzählern die Abrechnung etwas fragt, wenn an ihnen Geld hängt (Stellen in `mains`): früheren, und abgelösten, ohne deren
-// Ablösung Tage fehlten. Wer bis zum Ende des Zeitraums abgelesen ist, braucht keinen Stand mehr.
+// Ablösung Tage fehlten. Zu zweien, die zugleich laufen, fragt `lateSwaps`. Wer bis zum Ende des Zeitraums abgelesen ist, braucht keinen Stand mehr.
 export function mainDoubts(mains: readonly SnapshotReading[][], period: { from: string, to: string }): Pick<MeterPlaces, 'former' | 'replaced'> {
   const { former, replaced } = meterPlaces(mains, period, 'main')
   const lacking = new Set(replaced.length === 0 ? [] : meterPlaces(mains, period, 'strict').places.filter((p) => p.missing.length > 0).flatMap((p) => p.meters))
-  return { former, replaced: replaced.filter((r) => lacking.has(r.old) && !(mains[r.old] ?? []).some((x) => compareText(x.date, period.to) >= 0)) }
+  return { former, replaced: replaced.filter((r) => lacking.has(r.old) && daysBothMove(mains[r.old], mains[r.by], period) === 0 && !(mains[r.old] ?? []).some((x) => compareText(x.date, period.to) >= 0)) }
 }
 
 // **Tausch mit Abstand** (#1496): Der alte endete vor dem Zeitraum, und der neue begann mehr als `READING_EDGE_DAYS` Tage danach. Das kann ein
 // Tausch sein oder ein vergessener Zähler neben einem neuen; gerechnet wird wie beim Tausch, gesagt wird es immer. `recent`: Der neue misst noch
 // nicht den ganzen Zeitraum davor (`previous`). Dann warnen Abrechnung und Cockpit, später ist es ein ruhiger Hinweis.
 // `overlap` (#1510): Der alte endet im Zeitraum, aber erst nach dem ersten Stand des neuen. Das gibt es bei einem Tausch kaum, bei einem
-// zweiten Zähler neben einem vergessenen Jahresstand schon.
-export function lateSwaps(lists: readonly SnapshotReading[][], period: { from: string, to: string }, previous: { from: string }, rule: 'main' | null): { old: number, by: number, recent: boolean, overlap: boolean }[] {
-  return meterPlaces(lists, period, rule).replaced.flatMap(({ old, by }): { old: number, by: number, recent: boolean, overlap: boolean }[] => {
+// zweiten Zähler neben einem vergessenen Jahresstand schon. Beim Hauptzähler (#1545), sobald beide an einem gemeinsamen Tag Verbrauch zeigen, auch
+// wenn der alte bis zum Ende abgelesen ist: Gezählt werden beide, aber ein Stand kann den falschen Tag tragen oder einer fehlen.
+// Ebenso, wenn sie es im Zeitraum davor mehr als wenige Tage taten (ein Tausch mit spätem Endstand oder ein vergessener Anschluss), und wenn dem jüngeren
+// Stände bis zum Ende fehlen, das der ältere erreicht. `long`: Das sind mehr als die wenigen Tage am Rand (`readingSlackDays`); dann warnt die Abrechnung.
+export type LateSwap<T> = { old: T, by: T, recent: boolean, overlap: boolean, long?: boolean }
+export function lateSwaps(lists: readonly SnapshotReading[][], period: { from: string, to: string }, previous: { from: string }, rule: MainRule): LateSwap<number>[] {
+  const { replaced } = meterPlaces(lists, period, rule)
+  return replaced.flatMap(({ old, by }): LateSwap<number>[] => {
     const last = (lists[old] ?? []).reduce((a, r) => (compareText(r.date, a) > 0 ? r.date : a), '')
     const first = (lists[by] ?? []).reduce((a, r) => (a === '' || compareText(r.date, a) < 0 ? r.date : a), '')
+    if (rule === 'main') {
+      const slack = readingSlackDays(spanDays(period))
+      const days = daysBothMove(lists[old], lists[by], period)
+      const before = daysBothMove(lists[old], lists[by], { from: previous.from, to: dayBefore(period.from) }) > slack
+      const end = (lists[by] ?? []).reduce((a, r) => (compareText(r.date, a) > 0 ? r.date : a), '')
+      const open = compareText(last, period.to) >= 0 && compareText(end, period.to) < 0 && !replaced.some((r) => r.old === by) ? dayNumber(period.to) - dayNumber(end) : 0
+      if (days > 0 || before || open > 0) return [{ old, by, recent: true, overlap: true, long: before || days > slack || open > slack }]
+      if (compareText(last, period.from) >= 0) return []
+    }
     if (compareText(last, period.from) >= 0) return compareText(last, period.to) < 0 && compareText(first, last) < 0 ? [{ old, by, recent: true, overlap: true }] : []
     return dayNumber(first) - dayNumber(last) > READING_EDGE_DAYS ? [{ old, by, recent: compareText(first, previous.from) >= 0, overlap: false }] : []
   })

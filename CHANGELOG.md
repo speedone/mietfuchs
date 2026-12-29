@@ -555,9 +555,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zahlte der Mieter 600,00 €, jetzt 199,45 €. Fehlen dem Hauptzähler am Anfang und Ende zusammen höchstens 14 Tage (in kurzen
   Zeiträumen höchstens 4 % der Tage) und hat er mindestens drei Viertel der Zeit ohne Messwert mitgemessen, rechnet Mietfuchs den
   Verbrauch ohne Messwert auf den ganzen Zeitraum hoch und sagt es in einem Hinweis. Das gilt auch, wenn Sie für den Verbrauch ohne
-  eigenen Zähler einen Schlüssel oder Empfänger gewählt haben; „im Verhältnis der Zähler“ bleibt wie gewählt. Ein Hauptzähler, der im
-  Jahr getauscht und als neuer Zähler angelegt wurde, zählt mit dem alten zusammen. Gilt die
-  Position nur für ausgewählte Wohnungen, zählt der Hauptzähler nach Abzug der übrigen, wenn diese vollständig gemessen sind.
+  eigenen Zähler einen Schlüssel oder Empfänger gewählt haben; „im Verhältnis der Zähler“ bleibt wie gewählt. Haben Sie Mieter als
+  Empfänger gewählt, kann ihr Anteil auch steigen: Bisher fiel die Wahl weg, wenn dem Hauptzähler ein Tag fehlte. Ein Hauptzähler, der im
+  Jahr getauscht und als neuer Zähler angelegt wurde, zählt mit dem alten zusammen, auch wenn dessen Endstand
+  erst zum 31.12. eingetragen ist; dann fragt ein Hinweis nach dem Tag des Tauschs. Gilt die
+  Position nur für ausgewählte Wohnungen, zählt der Hauptzähler nach Abzug der übrigen, wenn diese bis auf wenige Tage gemessen sind.
   Das gilt auch, wenn einer Wohnung der Zähler ganz fehlt. Lässt sich die Lücke nicht bestimmen, etwa ohne Hauptzähler, bleibt
   es beim Betrag nach den Wohnungszählern, die Mieter zahlen sie also weiter mit; ein neuer Hinweis nennt Wohnung, Zähler und
   Zeitraum. Was zu tun ist: Tragen Sie die fehlenden Stände nach, notfalls geschätzt und so gekennzeichnet, und sehen Sie
@@ -599,10 +601,32 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   letzten Stand des alten, fragt ein gelber Hinweis auf der Seite „Zähler“, im Cockpit und, wenn der Betrag daran hängt, in der Abrechnung,
   ob der alte Zähler vielleicht nur vergessen wurde, und sagt, welcher Stand die Frage beendet. Misst der neue schon seit mehr als einem
   Abrechnungszeitraum, bleibt es bei einem ruhigen Hinweis. An Beträgen ändert sich nichts. Betroffen ist auch Version 0.29.0 ([#1496](https://github.com/speedone/mietfuchs/issues/1496)).
+- **Hauptzähler: Fehlte im Zähler eines Mieters eine Ablesung, zahlten die übrigen Mieter seinen Verbrauch mit.** Beispiel:
+  Wasser 1.000,00 €, Hauptzähler 300 m³, zwei Mieter mit je 100 m³, der dritte bis 30.06. abgelesen mit 50 m³. Bisher zahlten die
+  beiden je 400,00 €, jetzt 333,33 €; der dritte zahlt 166,67 €, und 166,67 € tragen zunächst Sie. Tragen Sie die fehlende Ablesung nach,
+  zahlt er 333,33 €, und für die übrigen ändert sich in diesem Beispiel nichts. Zeigt der Hauptzähler auch Allgemeinverbrauch,
+  tragen Sie ihn bis dahin mit; danach wird er wieder verteilt wie eingestellt, und die übrigen können dann mehr zahlen. Ein
+  Hinweis nennt Wohnung, Zähler und Zeitraum. Das gilt auch, wenn die Position nur für ausgewählte Wohnungen gilt und den
+  übrigen Wohnungen höchstens einige Tage (im Jahr 14) fehlen. Fehlt einer nicht ausgewählten Wohnung mehr, sagt der Hauptzähler nichts über
+  die ausgewählten: Dann wird weiter nach deren Zählern verteilt, und der Hinweis nennt die Wohnung und die fehlende Zeit. Tragen Sie ihren Stand nach oder
+  schätzen Sie ihn. Auch eine Lücke in einer leeren Wohnung ändert die Verteilung nicht; dort hilft ebenso der nachgetragene Stand. Einige Tage um Einzug, Auszug
+  und Jahreswechsel ändern nichts, ebenso wenig ein Schlüssel, den Sie für den Allgemeinverbrauch gewählt haben. Was zu tun ist: Sehen
+  Sie offene Abrechnungen mit dieser Lage neu an; bei verschickten prüfen Sie, ob Sie den übrigen Mietern zu viel berechnet haben.
+  Abgeschlossene bleiben, wie sie sind. Betroffen ist auch Version 0.29.0 ([#1539](https://github.com/speedone/mietfuchs/issues/1539)).
+- **Zwei Hauptzähler im selben Jahr: Waren beide mehr als 14 Tage zugleich abgelesen, zahlten die Mieter zu viel.** Beispiel: Wasser
+  1.000,00 €, Mieter 60 m³, Ihre eigene Wohnung ohne Zähler, das Haus verbraucht 300 m³. Der Hauptzähler wurde am 21.11. getauscht, der
+  Endstand des alten aber erst zum 31.12. eingetragen. Bisher galt keiner von beiden, und der Mieter zahlte 1.000,00 €; jetzt zählt
+  zusammen, was beide zeigen, und er zahlt 200,00 €. Das gilt auch, wenn im Lauf des Jahres ein zweiter Hausanschluss dazukommt.
+  Messen beide schon länger nebeneinander und fehlt einem ein Stand, bleibt es dagegen bei der Warnung, dass der Hauptzähler nicht das ganze Jahr abdeckt. Zeigen beide
+  an denselben Tagen Verbrauch, fragt ein Hinweis nach, ab 15 Tagen im Jahr als Warnung, auch im Jahr nach einem solchen Tausch: War es ein Tausch, tragen Sie Endstand und Anfangsstand zum Tag des Tauschs ein. Ebenso fragt er,
+  wenn dem neueren Zähler der Stand zum Jahresende fehlt. Der
+  Bericht „Verbrauch je Wohnung“ nennt das Haus dann auch als ganz gemessen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu
+  an; bei verschickten prüfen Sie, ob Sie den Mietern zu viel berechnet haben. Abgeschlossene bleiben, wie sie sind. Betroffen ist auch
+  Version 0.29.0 ([#1545](https://github.com/speedone/mietfuchs/issues/1545)).
 - **Kosten nach Verbrauch: Die Abrechnung sagt jetzt, wenn Zählerstände fehlen oder nicht zusammenpassen.** Bisher blieb sie in diesen
   Lagen still, und die übrigen Mieter trugen womöglich etwas mit:
-  - Dem Zähler eines Mieters fehlt ein Teil des Zeitraums. Das steht auch da, wenn es einen Hauptzähler gibt, die Kosten aber nach den
-    Wohnungszählern verteilt werden. Ein paar Tage um Einzug, Auszug und Jahreswechsel bleiben ohne Hinweis.
+  - Dem Zähler eines Mieters fehlt ein Teil des Zeitraums, und es gibt keinen Hauptzähler, der den Rest misst. Ein paar Tage um
+    Einzug, Auszug und Jahreswechsel bleiben ohne Hinweis.
   - Zwei Zähler derselben Wohnung gelten als Tausch, obwohl beide eine Weile nebeneinander abgelesen sind.
   - Ein Zählerstand ist niedriger als der davor. Der Hinweis nennt den Zähler und beide Stände.
   - Der Zähler Ihrer eigenen Wohnung hinter dem Hauptzähler hat keine Ablesung.
@@ -612,7 +636,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
   Jeder Hinweis nennt, was zu tun ist; fehlt ein Stand, können Sie ihn nachtragen oder schätzen. Das Cockpit nennt dieselbe Lage nicht
   doppelt. Der Hinweis zum Wechsel der Nutzung sagt außerdem richtig, dass beim Schlüssel nach Personen die Personentage des ganzen
-  Zeitraums zählen. An Beträgen ändert sich nichts, auch nicht an abgeschlossenen Abrechnungen. Betroffen ist auch Version 0.29.0
+  Zeitraums zählen. Diese Hinweise allein ändern keinen Betrag. Misst dagegen ein Hauptzähler den Rest, ändert sich die Verteilung, wenn im
+  Zähler eines Mieters eine Ablesung fehlt: Im Beispiel oben zahlen die übrigen Mieter je 333,33 statt 400,00 €
+  ([#1539](https://github.com/speedone/mietfuchs/issues/1539)). Abgeschlossene Abrechnungen bleiben, wie sie sind. Betroffen ist auch Version 0.29.0
   ([#1510](https://github.com/speedone/mietfuchs/issues/1510)).
 - **Vorwegabzug für Gewerbe: Mieter trugen Tage mit, an denen keine Einheit zur Abrechnung gehörte, wenn im selben Zeitraum
   eine Einheit zwischen Wohnen und Gewerbe wechselte.** Betroffen sind Kostenpositionen mit Vorwegabzug nach Fläche, Einheiten

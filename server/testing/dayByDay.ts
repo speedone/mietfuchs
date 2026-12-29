@@ -554,16 +554,30 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     // Wohnung oder Zimmer und Art getrennt (#1471): Jeder Zähler ist eine, bis ein anderer ihn ablöst.
     const at = (day: string): number => Date.parse(day) / 86400000
     const [firstDay, lastDay] = [periodDays[0] ?? '', periodDays.at(-1) ?? '']
-    const placesOf = (list: readonly { id: string }[], main = false): ReadonlySet<string>[] => {
+    const chainsOf = (list: readonly { id: string }[], main = false): string[][] => {
       const known = list.map((m) => ({ id: m.id, dates: snapshot.readings.filter((r) => r.meterId === m.id).map((r) => at(r.date)).sort((a, b) => a - b) }))
         .map((m) => ({ id: m.id, first: m.dates.at(0) ?? Infinity, last: m.dates.at(-1) ?? Infinity })).filter((m) => m.first < at(lastDay))
         // Ein Hauptzähler, der den letzten Tag misst, gilt als an ihm beendet.
         .map((m) => (main ? { ...m, last: Math.min(m.last, at(lastDay)) } : m))
+      // Zwei Hausanschlüsse: Der jüngere hatte an einem Tag vor dem Zeitraum schon gezählt, und der ältere zählte nach diesem Tag noch weiter;
+      // ein falsch datierter Stand am Rand (der erste des jüngeren, der letzte des älteren) kann das nicht vortäuschen. Oder beide liefen davor fast so lange zugleich, wie der Zeitraum dauert.
+      const sideBySide = (elder: string, younger: string): boolean => {
+        const steps = (id: string) => {
+          const rows = snapshot.readings.filter((r) => r.meterId === id).map((r) => ({ day: at(r.date), value: r.value })).sort((a, b) => a.day - b.day)
+          return rows.flatMap((r, i) => { const prev = rows[i - 1]; return prev && prev.day < at(lastDay) && prev.value !== r.value ? [{ from: prev.day, to: r.day }] : [] })
+        }
+        const [a, b] = [steps(elder), steps(younger)]
+        const [began, ran] = [b.at(0)?.to ?? Infinity, a.at(-1)?.from ?? -Infinity]
+        if (began < at(firstDay) && ran >= began) return true
+        const shared = a.flatMap((x) => b.map((y) => Math.max(0, Math.min(x.to, y.to, at(firstDay) - 1) - Math.max(x.from, y.from)))).reduce((p, q) => p + q, 0)
+        return shared >= periodDays.length - Math.min(14, Math.floor(periodDays.length * 0.04))
+      }
+      const busy = (a: string, b: string): boolean => periodDays.some((d) => usedOn(a, d) !== 0 && usedOn(b, d) !== 0)
       const next = new Map<string, string>()
       const free = (m: { id: string }): boolean => !next.has(m.id)
       // Jeder sucht sich in der Reihenfolge des Beginns einen Vorgänger, der noch keinen Nachfolger hat; am selben Tag zuletzt, wer nur einen Stand hat.
       const once = (m: { first: number, last: number }): number => (m.last > m.first ? 0 : 1)
-      const measuring = [...known].sort((a, b) => a.first - b.first || once(a) - once(b) || a.last - b.last)
+      const measuring = [...known].sort((a, b) => a.first - b.first || once(a) - once(b) || a.last - b.last || (a.id < b.id ? -1 : 1))
       for (const [n, m] of measuring.entries()) {
         const older = measuring.slice(0, n).filter(free)
         // Zuerst, wer höchstens 14 Tage daneben aufhört, der nächste zuerst; wer den letzten Tag noch misst, hört im Zeitraum nicht auf.
@@ -574,6 +588,10 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
         // Sonst, wer vor dem Zeitraum aufhörte, der nächste zuerst; liegt das einen ganzen Zeitraum zurück, nur wenn auch der neue vorher begann.
         const gone = older.filter((o) => o.last < m.first && o.last < at(firstDay) && (m.first < at(firstDay) || at(firstDay) - o.last < periodDays.length))
         const old = beside.sort((a, b) => rank(a) - rank(b))[0] ?? earlier[0] ?? gone.sort((a, b) => rank(a) - rank(b))[0]
+          // Zwei Hauptzähler gehören auch zusammen, wenn sie länger zugleich laufen (#1545).
+          ?? (main && read(m.id) ? older.filter((o) => o.first < m.first && o.last > m.first && !sideBySide(o.id, m.id))
+            // Zuerst einer, der neben dem neuen stillsteht, sonst der zuletzt begonnene.
+            .sort((a, b) => Number(busy(a.id, m.id)) - Number(busy(b.id, m.id)) || b.first - a.first)[0] : undefined)
         if (old) { next.set(old.id, m.id); m.last = Math.max(m.last, old.last) }
       }
       const followed = new Set(next.values())
@@ -581,8 +599,9 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       // Endet die Kette einen ganzen Zeitraum vor dem Beginn oder früher, war es ein früherer Zähler.
       return known.filter((m) => !followed.has(m.id)).map((m) => chain(m.id))
         .filter((ids) => at(firstDay) - (known.find((m) => m.id === ids.at(-1))?.last ?? 0) < periodDays.length)
-        .map((ids) => new Set(ids.flatMap((id) => [...useOf.get(id)?.keys() ?? []])))
     }
+    const placesOf = (list: readonly { id: string }[], main = false): ReadonlySet<string>[] => chainsOf(list, main).map((ids) => new Set(ids.flatMap((id) => [...useOf.get(id)?.keys() ?? []])))
+    const mainOn = (day: string): number => mains.reduce((a, m) => a + usedOn(m.id, day), 0)
     const allGapDays = snapshot.units.filter((u) => !rooms.isFlat(u) && !(u.noConnection ?? []).some((t) => t === item.meterType)).map((unit) => {
       const flatId = snapshot.rooms?.flatOf.get(unit.id)?.id
       const sort = (homeId: string | undefined, hot: boolean) => snapshot.meters.filter((m) => m.unitId !== null && m.unitId === homeId && (hot ? m.type !== item.meterType && counts(m.type, m.unitId) : m.type === item.meterType))
@@ -592,9 +611,9 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       const places = [...cold, ...placesOf(sort(unit.id, true)), ...placesOf(sort(flatId, true))]
       const lived = periodDays.filter((d) => places.some((p) => !p.has(d)) && (usageOn(unit, d) === 'eigen' || tenanciesOn(snapshot, unit.id, d).length > 0))
       const ofOwner = lived.filter((d) => usageOn(unit, d) === 'eigen').length
-      return { unit, lived, ofOwner, ofTenant: lived.length - ofOwner, outside: lived.some((d) => usageOn(unit, d) === 'ausgenommen'), hotOnly: lived.every((d) => cold.every((p) => p.has(d))) }
+      return { unit, lived, ofOwner, ofTenant: lived.length - ofOwner, outside: lived.some((d) => usageOn(unit, d) === 'ausgenommen'), hotOnly: lived.every((d) => cold.every((p) => p.has(d))), measured: cold.some((p) => p.size > 0) }
     }).filter((g) => g.ofOwner + g.ofTenant > 0)
-    // Mit Teilnehmern zählt die Lücke der teilnehmenden; über sie sagt der Hauptzähler nur etwas, wenn sonst niemandem ein Messwert fehlt.
+    // Mit Teilnehmern zählt die Lücke der teilnehmenden; über sie sagt der Hauptzähler nur etwas, wenn sonst niemandem mehr als 14 Tage oder 4 % fehlen.
     const ours = new Set((item.participantUnitIds ? members : snapshot.units).map((u) => u.id))
     const gapDays = allGapDays.filter((g) => ours.has(g.unit.id))
     gaps = new Map(gapDays.map((g) => [g.unit.id, g]))
@@ -608,24 +627,29 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     const [lacking, seen] = [gapDays.reduce((a, g) => a + g.lived.length, 0), gapDays.reduce((a, g) => a + g.lived.filter((d) => mainDays.has(d)).length, 0)]
     const short = periodDays.length - mainDays.size
     const slack = Math.min(14, Math.floor(periodDays.length * 0.04))
-    const mainKnows = mains.length > 0 && gapDays.length === allGapDays.length && (short === 0 || (short <= slack && seen >= 0.75 * lacking))
-    const measuredRest = (list: readonly string[]): number => list.filter((d) => mainDays.has(d)).reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0)
+    const mainKnows = mains.length > 0 && allGapDays.every((g) => ours.has(g.unit.id) || (g.measured && g.lived.length <= slack)) && (short === 0 || (short <= slack && seen >= 0.75 * lacking))
+    const measuredRest = (list: readonly string[]): number => list.filter((d) => mainDays.has(d)).reduce((a, d) => a + mainOn(d)
       - snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
     // Mehr, als der Hauptzähler an seinen fehlenden Tagen nach seinem Durchschnitt über die übrigen Zähler hinaus gezeigt hätte, kommt nicht dazu.
     const stretch = (all: number, met: number): number => {
       const base = measuredRest(periodDays)
       if (short === 0 || base === 0) return 1
-      const [ownRate, blind] = [[...mainDays].reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0), 0) / mainDays.size, periodDays.filter((d) => !mainDays.has(d))]
+      const [ownRate, blind] = [[...mainDays].reduce((a, d) => a + mainOn(d), 0) / mainDays.size, periodDays.filter((d) => !mainDays.has(d))]
       const cap = Math.max(0, blind.reduce((a, d) => a + ownRate - snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0))
       const extra = (base * (all - met)) / met
       return 1 + (extra > 0 ? Math.min(extra, cap) : extra) / base
     }
     const restIn = (list: readonly string[]): number => measuredRest(list) * stretch(lacking, seen)
     const landlordMisses = gapDays.some((g) => g.ofOwner > 0 || g.outside) && restIn(periodDays) > 0.001 * (mains.length + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId)).length)
+    // Ebenso, wenn einem Mieter mehr als 14 Tage oder 4 % fehlen, in denen ein anderer Zähler mit Verbrauch misst (#1539).
+    const beside = (g: { unit: { id: string }, lived: readonly string[] }): number => Math.max(0, ...snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId) && m.unitId !== g.unit.id && m.unitId !== snapshot.rooms?.flatOf.get(g.unit.id)?.id
+      && (!item.participantUnitIds || members.some((u) => u.id === m.unitId || snapshot.rooms?.flatOf.get(u.id)?.id === m.unitId)) && periodDays.reduce((a, d) => a + usedOn(m.id, d), 0) > 0)
+      .map((m) => g.lived.filter((d) => useOf.get(m.id)?.has(d)).length))
+    const tenantMisses = gapDays.some((g) => g.ofOwner === 0 && !g.outside && beside(g) > slack) && restIn(periodDays) > 0.001 * (mains.length + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId)).length)
     // Verteilt wird nur, wo wenigstens ein Zähler an einer beteiligten Einheit hängt.  Zeigt der Hauptzähler weniger als die übrigen, gilt er nicht.
     const anyMeter = !item.participantUnitIds || snapshot.meters.some((m) => counts(m.type, m.unitId) && members.some((u) => m.unitId === u.id || m.unitId === snapshot.rooms?.flatOf.get(u.id)?.id))
     // Bewohnt ist sie auch außerhalb der Abrechnungseinheit: Der Hauptzähler misst sie mit.
-    const mainIsBasis = !item.meterRest && mainKnows && anyMeter && restIn(periodDays) > -1e-7 && (unmetered.some((u) => gapDays.some((g) => g.unit === u)) || landlordMisses)
+    const mainIsBasis = !item.meterRest && mainKnows && anyMeter && restIn(periodDays) > -1e-7 && (unmetered.some((u) => gapDays.some((g) => g.unit === u)) || landlordMisses || tenantMisses)
     wholePeriod((day, loads) => {
       // Die Basis bilden alle Wohnungszähler, unabhängig vom Kennzeichen: auch der einer Einheit außerhalb.
       for (const unit of members) for (const m of snapshot.meters) if (m.unitId === unit.id && counts(m.type, m.unitId, day)) spread(loads, unit, day, usedOn(m.id, day))
@@ -682,7 +706,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       // gemessen, wird nicht verteilt.
       if (unmetered.some(occupied)) return { kind: 'noBasis' }
       const loads = pools[pools.length - 1]?.loads ?? new Map<string, number>()
-      const mainUse = days.reduce((a, d) => a + mains.reduce((b, m) => b + usedOn(m.id, d), 0), 0)
+      const mainUse = days.reduce((a, d) => a + mainOn(d), 0)
       const behind = days.reduce((a, d) => a + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId, d)).reduce((b, m) => b + usedOn(m.id, d), 0), 0)
       const key = item.meterRest.key
       // Fehlen dem Hauptzähler Tage, gilt dieselbe Hochrechnung wie ohne gewählten Empfänger, ohne Lücke bei den Wohnungen über alle Tage (#1483).

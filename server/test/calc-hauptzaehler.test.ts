@@ -6,7 +6,7 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, consumptionOverview, type ComputedSettlement } from '../src/calc.ts'
 import { lateSwaps } from '../src/kernel/readings.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { makeRng } from '../../shared/testing/random.ts'
@@ -637,8 +637,9 @@ test('Alle Wohnungen haben Zähler, der eigene eine Lücke: Die Mieter zahlen nu
   assert.deepEqual([share(outside, 'A'), reasonsOf(outside)], [20000, { outsideUnit: 13333, mainMeterRest: 66667 }])
   // Zeigt der Hauptzähler nicht mehr als die Wohnungszähler, fehlt nichts: 60 von 100 m³.
   assert.deepEqual([share(run('2025-06-30', own, 100), 'A'), reasonsOf(run('2025-06-30', own, 100))], [60000, { selfUse: 40000 }])
-  // Fehlt nur dem Mieter der anderen Wohnung ein Messwert, bleibt es bei der Verteilung nach den Zählern.
-  assert.deepEqual([share(run('2025-06-30', {}, 300, [tenancy('X', 'x')]), 'A')], [60000])
+  // Fehlt der Messwert einem Mieter, gilt für die übrigen dasselbe (#1539): A 60 von 300 m³, X 40 = 133,33 €, Rest 666,67 € abziehbar.
+  const tenants = run('2025-06-30', {}, 300, [tenancy('X', 'x')])
+  assert.deepEqual([share(tenants, 'A'), share(tenants, 'X'), reasonsOf(tenants)], [20000, 13333, { mainMeterRest: 66667 }])
 })
 
 // ---------- Warmwasserzähler beim Kaltwasser: Boiler dahinter und fehlende Tage (#1473, #1474) ----------
@@ -1246,11 +1247,12 @@ test('Wer bis zum Ende des Zeitraums abgelesen ist, gilt darin nicht als abgelö
     const s = withBath([...span('bad', `2025-12-${day}`, '2025-12-31', 1), ...more], { way })
     assert.deepEqual([share(s, 'A'), codes(s).includes('meter.unit-partial')], [20000, true], `${day}.12., ${more.length}`)
   }
-  // Ein zweiter Hauptzähler neben dem vollen nimmt ihm keinen Tag, auch wenn beide danach weiter abgelesen sind: 60 von 300,82 bzw. 301 m³.
+  // Ein zweiter Hauptzähler neben dem vollen nimmt ihm keinen Tag, auch wenn beide danach weiter abgelesen sind. Beide zählen zusammen (#1545): 60 von
+  // 301 m³. Beide zeigen an diesen Tagen Verbrauch, also fragt die Abrechnung nach.
   const main = (more: SnapshotReading[]) => settle({ units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')], meters: [meter('hz', null), meter('hn', null), meter('za', 'a'), meter('zx', 'x')],
     readings: [...used('hz', 300), ...span('hn', '2025-12-28', '2025-12-31', 1), ...used('za', 60), ...span('zx', '2024-12-31', '2025-06-30', 40), ...more] })
   const both = [{ meterId: 'hz', date: '2026-12-31', value: 600 }, { meterId: 'hn', date: '2026-12-31', value: 90 }]
-  assert.deepEqual([main([]), main(both)].map((s) => share(s, 'A')), [19934, 19934])
+  assert.deepEqual([main([]), main(both)].map((s) => [share(s, 'A'), codes(s).includes('meter.replaced-assumed')]), [[19934, true], [19934, true]])
 })
 
 test('Hängt der Betrag nur am Beginn des neuen Zählers, steht der Hinweis „gilt als abgelöst“ auch da (#1471)', () => {
@@ -1330,11 +1332,12 @@ test('Neuer Zähler lange nach dem letzten Stand des alten: Die Abrechnung fragt
   }
 })
 
-test('Abgelöster Hauptzähler mit Stand am Ende des Zeitraums: keine Frage, er ist abgelesen (#1471)', () => {
+test('Abgelöster Hauptzähler mit Stand am Ende des Zeitraums: Gefragt wird nur nach den gemeinsamen Tagen, nicht nach einem Stand (#1471, #1545)', () => {
   // hz ab 10.01. bis zum 31.12.2025 abgelesen, hn beginnt am 20.12.: Dem alten fehlen Tage am Anfang, aber kein Stand am Ende.
   const s = settle({ units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')], meters: [meter('hz', null), meter('hn', null), meter('za', 'a')],
     readings: [...span('hz', '2025-01-10', '2025-12-31', 150), ...span('hn', '2025-12-20', '2026-12-31', 100), ...used('za', 60)] })
-  assert.ok(!codes(s).includes('meter.replaced-assumed'), codes(s).join())
+  assert.match(textOf(s, 'meter.replaced-assumed'), /zeigen an denselben Tagen Verbrauch\. Mietfuchs zählt beide zusammen\./)
+  assert.doesNotMatch(textOf(s, 'meter.replaced-assumed'), /zum 31\.12\.2025/)
   // Der alte endete zwei Jahre vorher, dem neuen fehlt das zweite Halbjahr: Der Tausch ist geklärt, gefragt wird nach dem neuen.
   const late = settle({ units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')], meters: [meter('hz', null), meter('hn', null), meter('za', 'a')],
     readings: [...span('hz', '2020-12-31', '2023-12-31', 150), ...span('hn', '2024-01-05', '2025-06-30', 100), ...used('za', 60)] })
@@ -1458,16 +1461,117 @@ test('Ein Stand fällt mitten im Jahr, der Verbrauch bleibt positiv: Die Abrechn
   assert.deepEqual([swapped, before, negative].map((s) => codes(s).filter((c) => c.startsWith('meter.negative'))), [[], [], ['meter.negative-in-key']])
 })
 
-test('Lücke eines Mieters neben einem vollen Hauptzähler, der die Position nicht trägt: Die Abrechnung nennt sie (#1510)', () => {
-  // A 100, C 100, B nur bis 30.06. abgelesen (50), Hauptzähler 300, 1.000 €. Mit den Teilnehmern A und B: A 666,67; ohne Liste 400,00 €.
+test('Lücke eines Mieters neben einem vollen Hauptzähler: Den fehlenden Verbrauch trägt zunächst der Vermieter, nicht die übrigen (#1539)', () => {
+  // A 100, C 100, B nur bis 30.06. abgelesen (50), Hauptzähler 300, 1.000 €. Mit den Teilnehmern A und B bleiben am Hauptzähler 200:
+  // A 100/200 = 500,00, B 50/200 = 250,00, Vermieter 250,00 €. Ohne Liste A und C je 100/300 = 333,33, B 166,67, Vermieter 166,67 €.
   const run = (over: Partial<SnapshotCostItem>, main = 300, b = span('zb', '2024-12-31', '2025-06-30', 50)) => settle({ costItems: [{ ...water, ...over }], units: [unit('a'), unit('b'), unit('c')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b'), tenancy('C', 'c')],
     meters: [meter('hz', null), meter('za', 'a'), { ...meter('zb', 'b'), name: 'zb' }, meter('zc', 'c')], readings: [...used('hz', main), ...used('za', 100), ...b, ...used('zc', 100)] })
   const [list, all] = [run({ participantUnitIds: ['a', 'b'] }), run({})]
-  assert.deepEqual([share(list, 'A'), share(all, 'A')], [66667, 40000])
-  for (const s of [list, all]) assert.match(textOf(s, 'meter.unit-partial'), /der Zähler von b \(181 von 365 Tagen\).*Der Hauptzähler zeigt 50 mehr als die Zähler der Wohnungen zusammen; darin steckt der fehlende Verbrauch\. Verteilt wird nur, was die Zähler messen; die übrigen tragen ihn also mit\..*ein Messwert fehlt bei b für 01\.07\.–31\.12\.2025.*tragen Sie einen geschätzten ein/)
-  assert.equal(codes(all).includes('meter.main-rest-shared'), true)
+  assert.equal(share(run(restOf('standard')), 'A'), 33333)
+  const landlord = (s: ComputedSettlement) => [s.landlord.totalCents, s.selfUsedShareCents]
+  assert.deepEqual([share(list, 'A'), share(list, 'B'), ...landlord(list)], [50000, 25000, 25000, 0])
+  assert.deepEqual([share(all, 'A'), share(all, 'C'), share(all, 'B')], [33333, 33333, 16667])
+  assert.deepEqual(landlord(all), [16667, 0])
+  for (const s of [list, all]) assert.match(textOf(s, 'meter.unit-partial'), /der Zähler von b \(181 von 365 Tagen\).*beim Vermieter bleibt.*die Mieter zahlen nur, was ihre Zähler messen\..*ein Messwert fehlt bei b für 01\.07\.–31\.12\.2025.*tragen Sie einen geschätzten ein/)
+  assert.equal(codes(all).includes('meter.main-rest-shared'), false)
+  // Nachgetragen ändert sich für die übrigen nichts, B zahlt seinen ganzen Verbrauch.
+  assert.deepEqual([{ participantUnitIds: ['a', 'b'] }, {}, restOf('standard')].map((w) => { const s = run(w, 300, used('zb', 100)); return [share(s, 'A'), share(s, 'B')] }), [[50000, 50000], [33334, 33333], [33334, 33333]])
   // Zeigt der Hauptzähler nicht mehr als die übrigen, fehlt nichts; ebenso ohne Lücke und bei wenigen Tagen am Rand.
   for (const over of [{}, { participantUnitIds: ['a', 'b'] }]) for (const s of [run(over, 250), run(over, 300, used('zb', 50)), run(over, 300, span('zb', '2024-12-31', '2025-12-24', 90))]) assert.equal(codes(s).includes('meter.unit-partial'), false)
+})
+
+test('Teilnehmerliste und Lücke eines Mieters: Wenige fehlende Tage einer nicht beteiligten Wohnung ändern die Regel nicht (#1539)', () => {
+  // A 100, B bis 30.06. 50, C (nicht beteiligt) 100 im Jahr, letzter Stand k Tage vor dem Ende: Am Hauptzähler (300) bleiben für A und B
+  // 300 − 100 × (365 − k)/365, also bei k = 1 200,274 und A 499,32 €, bei k = 14 203,836 und A 490,59 €. Ab 15 Tagen weiß niemand, wem der
+  // Rest gehört: A 100/150 = 666,67 €.
+  const day = (k: number) => new Date(Date.UTC(2025, 11, 31 - k)).toISOString().slice(0, 10)
+  const until = (id: string, k: number, year = 100) => span(id, '2024-12-31', day(k), (year * (365 - k)) / 365)
+  const run = (readings: SnapshotReading[]) => settle({ costItems: [{ ...water, participantUnitIds: ['a', 'b'] }], units: [unit('a'), unit('b'), unit('c')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b'), tenancy('C', 'c')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b'), meter('zc', 'c')], readings })
+  const b = span('zb', '2024-12-31', '2025-06-30', 50)
+  assert.deepEqual([1, 14, 15].map((k) => share(run([...used('hz', 300), ...used('za', 100), ...b, ...until('zc', k)]), 'A')), [49932, 49059, 66667])
+  // Alle samt Hauptzähler bis 30.12.: 299,178 − 99,726 × 2 − 50 = 49,726 maß niemand, an 183 der 185 Tage, die A (1) und B (184) fehlen,
+  // auf alle hochgerechnet 50,270. A 99,726/(149,726 + 50,270) = 498,64 €.
+  assert.equal(share(run([...until('hz', 1, 300), ...until('za', 1), ...b, ...until('zc', 1)]), 'A'), 49864)
+  // Ist B ganz ohne Zähler, gilt dasselbe: A 499,32 € (0.29.0: alles, 1.000,00 €).
+  assert.equal(share(run([...used('hz', 300), ...used('za', 100), ...until('zc', 1)]), 'A'), 49932)
+  // Fehlt keinem Beteiligten etwas, bleibt es beim Verhältnis ihrer Zähler.
+  assert.equal(share(run([...used('hz', 300), ...used('za', 100), ...used('zb', 100), ...until('zc', 1)]), 'A'), 50000)
+})
+
+test('Lücke eines Mieters: Der Hinweis nennt, wer den fehlenden Verbrauch trägt, den Allgemeinverbrauch darin und den Weg (#1539)', () => {
+  const text = (way: Partial<SnapshotCostItem>, main = 360) => textOf(settle({ costItems: [{ ...water, ...way }], units: [unit('a'), unit('b')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')], readings: [...used('hz', main), ...used('za', 100), ...span('zb', '2024-12-31', '2025-06-30', 50)] }), 'meter.unit-partial')
+  for (const key of ['area', 'meter'] as const) assert.match(text(restOf(key)), /steckt im Allgemeinverbrauch und geht mit ihm an dessen Empfänger\. Den fehlenden Verbrauch von b tragen die übrigen Mieter unter den Empfängern mit\..*nachtragen.*einen geschätzten ein/)
+  // Bekommt nur B den Rest, trägt ihn niemand sonst.
+  assert.doesNotMatch(text(restOf('units', { unitIds: ['b'] })), /übrigen Mieter|, und geht/)
+  for (const way of [{}, restOf('standard')]) assert.match(text(way), /was ihre Zähler messen\. Was davon Allgemeinverbrauch ist, verteilt sich nach dem Nachtragen wieder auf die Mieter\./)
+})
+
+test('Lücke der eigenen Wohnung, kurzer Hauptzähler und Zwischenzähler beim Vermieter zusammen (#1483)', () => {
+  // Der Hauptzähler (300 im Jahr) ist vom 07.01. bis 24.12. abgelesen, der Zwischenzähler hat 100, A 60, die eigene Wohnung bis 30.06. 69,42.
+  // A 60/300 = 200,00 €, Zwischenzähler 333,33 €, der Rest von 140/300 = 466,67 € ist Eigenanteil. 0.29.0: A 261,53 €.
+  const s = settle({ costItems: [{ ...water, ...restOf('standard', { subMeters: [{ meterId: 'gz', target: 'landlord' }] }) }], units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')],
+    meters: [meter('hz', null), { ...meter('gz', null), scope: 'common' } as SnapshotMeter, meter('za', 'a'), meter('zx', 'x')],
+    readings: [{ meterId: 'hz', date: '2025-01-07', value: (300 * 7) / 365 }, { meterId: 'hz', date: '2025-12-24', value: (300 * 358) / 365 }, ...used('gz', 100), ...used('za', 60), ...span('zx', '2024-12-31', '2025-06-30', (140 * 181) / 365)] })
+  assert.deepEqual([share(s, 'A'), partsOf(s)], [20000, { selfUse: 46667, mainMeterRest: 33333 }])
+})
+
+test('Lücke eines Mieters am Hauptzähler: Allgemeinverbrauch zählt einmal, wenige Tage und eine Lücke ohne Nachbarn ändern nichts (#1539)', () => {
+  const run = (o: { way?: Partial<SnapshotCostItem>, main?: number, b?: SnapshotReading[], a?: SnapshotReading[], more?: Partial<SnapshotSource> } = {}) => settle({ costItems: [{ ...water, ...o.way }], units: [unit('a'), unit('b')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')], readings: [...used('hz', o.main ?? 250), ...(o.a ?? used('za', 100)), ...(o.b ?? span('zb', '2024-12-31', '2025-06-30', 50))], ...o.more })
+  const cents = (s: ComputedSettlement) => [share(s, 'A'), share(s, 'B'), s.landlord.totalCents]
+  // Hauptzähler 250: A 100, B 50 gemessen und 50 nicht, 50 Allgemeinverbrauch. A 100/250 = 400,00, B 200,00, Vermieter 400,00 €. Nachgetragen
+  // teilen A und B die übrigen 50 wie bisher nach ihren Zählern: je 500,00 €. A zahlt mit der Lücke also nie mehr als ohne sie.
+  assert.deepEqual([cents(run()), cents(run({ b: used('zb', 100) }))], [[40000, 20000, 40000], [50000, 50000, 0]])
+  // Zwischenzähler des Allgemeinverbrauchs (50) beim Vermieter: Er und der Rest (50) sind zusammen 400,00 €, nichts doppelt.
+  const sub = { ...meter('gz', null), scope: 'common' } as SnapshotMeter
+  const withSub = run({ way: restOf('standard', { subMeters: [{ meterId: 'gz', target: 'landlord' }] }), more: { meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b'), sub], readings: [...used('hz', 250), ...used('za', 100), ...span('zb', '2024-12-31', '2025-06-30', 50), ...used('gz', 50)] } })
+  assert.deepEqual(cents(withSub), [40000, 20000, 40000])
+  // Dem Hauptzähler fehlt der letzte Tag, bis dahin 249: An seinen Tagen misst niemand 249 − 99,726 − 50 = 99,274, dazu für den letzten
+  // Tag höchstens 249/364 − 100/365 = 0,410. A 100 von 249,684 = 400,51 €.
+  assert.equal(share(run({ more: { readings: [...span('hz', '2024-12-31', '2025-12-30', 249), ...used('za', 100), ...span('zb', '2024-12-31', '2025-06-30', 50)] } }), 'A'), 40051)
+  // 14 Tage am Rand bleiben beim Verhältnis der Zähler, der 15. nicht mehr: 100/190 und 100/250.
+  assert.deepEqual(['2025-12-17', '2025-12-16'].map((last) => share(run({ b: span('zb', '2024-12-31', last, 90) }), 'A')), [52632, 40000])
+  // Allen Zählern fehlt dieselbe Zeit, oder nebenan wurde nichts verbraucht: 100/150 und alles bei B.
+  assert.equal(share(run({ a: span('za', '2024-12-31', '2025-06-30', 100) }), 'A'), 66667)
+  assert.deepEqual(cents(run({ a: used('za', 0) })), [0, 100000, 0])
+  // Ein gewählter Schlüssel bleibt, wie er gewählt ist: 50 von 250 je zur Hälfte nach Fläche plus der eigene Verbrauch.
+  assert.deepEqual(cents(run({ way: restOf('area') })), [60000, 40000, 0])
+})
+
+test('Lücke bei einem Mieter hinter einem Hauptzähler, zufällig: Kein anderer Mieter zahlt mehr, als er mit allen Ablesungen zahlte (#1539)', () => {
+  const rng = makeRng(1539)
+  const int = (a: number, b: number): number => a + Math.floor(rng() * (b - a + 1))
+  let [moved, equal] = [0, 0]
+  let outside = 0
+  for (let n = 0; n < 400; n++) {
+    const ids = ['a', 'b', 'c', 'd'].slice(0, int(2, 4))
+    const amounts = ids.map(() => int(10, 200))
+    const common = rng() < 0.5 ? 0 : int(1, 80)
+    const last = new Date(Date.UTC(2025, 0, int(1, 364))).toISOString().slice(0, 10)
+    const [gapAt, way] = [int(0, ids.length - 1), rng() < 0.5 ? {} : restOf('standard')]
+    const listed = way.meterRest || rng() < 0.5 ? {} : { participantUnitIds: ids.slice(0, Math.max(2, gapAt + 1)) }
+    // Gleichmäßiger Verbrauch: Bis zum letzten Stand ist sein Anteil der Tage gemessen.
+    const part = (amounts[gapAt] ?? 0) * (Math.round((Date.parse(last) - Date.parse('2024-12-31')) / 864e5) / 365)
+    // Einer nicht beteiligten Wohnung dürfen wenige Tage fehlen.
+    const few = 'participantUnitIds' in listed && ids.length > (listed.participantUnitIds ?? []).length && rng() < 0.6 ? int(1, 14) : 0
+    if (few > 0) outside += 1
+    const short = (id: string, year: number) => span(`z${id}`, '2024-12-31', new Date(Date.UTC(2025, 11, 31 - few)).toISOString().slice(0, 10), (year * (365 - few)) / 365)
+    const run = (gap: boolean) => settle({ costItems: [{ ...water, ...way, ...listed }], units: ids.map((id) => unit(id)), tenancies: ids.map((id) => tenancy(id.toUpperCase(), id)), meters: [meter('hz', null), ...ids.map((id) => meter(`z${id}`, id))],
+      readings: [...used('hz', amounts.reduce((a, x) => a + x, common)), ...ids.flatMap((id, i) => (gap && i === gapAt ? span(`z${id}`, '2024-12-31', last, part) : gap && few > 0 && !(listed.participantUnitIds ?? []).includes(id) ? short(id, amounts[i] ?? 0) : used(`z${id}`, amounts[i] ?? 0)))] })
+    const [open, full] = [run(true), run(false)]
+    const small = Date.parse('2025-12-31') - Date.parse(last) <= 14 * 864e5
+    for (const id of ids) if (id !== ids[gapAt]) {
+      const [now, whole] = [share(open, id.toUpperCase()) ?? 0, share(full, id.toUpperCase()) ?? 0]
+      if (small) continue
+      assert.ok(now <= whole + 1, `${n} ${id}: ${now} statt höchstens ${whole}`)
+      // Ohne Allgemeinverbrauch ändert das Nachtragen für die übrigen nichts.
+      if (common === 0 && few === 0) { assert.ok(Math.abs(now - whole) <= 1, `${n} ${id}: ${now} und ${whole}`); equal += 1 } else if (now < whole - 1) moved += 1
+    }
+    assert.equal(open.statements.reduce((a, s) => a + s.totalShareCents, open.landlord.totalCents), 100000)
+  }
+  assert.ok(moved > 100 && equal > 100 && outside > 10, `${moved} ${equal} ${outside}`)
 })
 
 test('Zähler der eigenen Wohnung ohne Ablesung: Nur mit gewähltem Eigenanteil bleiben die Beträge nach dem Nachtragen gleich (#1510)', () => {
@@ -1521,4 +1625,158 @@ test('Lücke am Warmwasserzähler eines Zimmers: Der Zähler seiner Wohnung ist 
   const run = (beside: boolean) => settle({ costItems: [water], units: [unit('w', { participates: false }), unit('z1', { parentUnitId: 'w' }), ...(beside ? [unit('a')] : [])], tenancies: [tenancy('T1', 'z1'), ...(beside ? [tenancy('A', 'a')] : [])],
     meters: [hot('zz', 'z1'), meter('zw', 'w'), ...(beside ? [meter('za', 'a')] : [])], readings: [...span('zz', '2024-12-31', '2025-06-30', 20), ...used('zw', 100), ...(beside ? used('za', 100) : [])] })
   assert.deepEqual([false, true].map((b) => codes(run(b)).filter((c) => c.startsWith('meter.'))), [[], ['meter.unit-partial']])
+})
+
+// ---------- Tausch des Hauptzählers mit gemeinsamen Tagen (#1545) ----------
+
+// Das Haus verbraucht 300 im Jahr, getauscht wird `days` Tage vor dem 31.12.2025. Jeder Zähler zeigt nur, was durch ihn floss: der alte
+// 300 × (365 − days)/365, der neue den Rest. `late`: Der Endstand des alten ist erst zum 31.12. eingetragen.
+const at = (id: string, date: string, value: number): SnapshotReading => ({ meterId: id, date, value })
+const daysBeforeEnd = (days: number) => new Date(Date.UTC(2025, 11, 31 - days)).toISOString().slice(0, 10)
+const swapped = (days: number, late: boolean): SnapshotReading[] => { const end = (300 * (365 - days)) / 365; return [...span('alt', '2024-12-31', late ? '2025-12-31' : daysBeforeEnd(days), end), ...span('neu', daysBeforeEnd(days), '2025-12-31', 300 - end)] }
+const withMains = (mains: SnapshotReading[], o: { way?: Partial<SnapshotCostItem>, own?: SnapshotReading[] } = {}) => settle({ costItems: [{ ...water, ...o.way }], units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')],
+  meters: [{ ...meter('alt', null), name: 'alt' }, { ...meter('neu', null), name: 'neu' }, meter('za', 'a'), ...(o.own ? [meter('zx', 'x')] : [])], readings: [...mains, ...used('za', 60), ...(o.own ?? [])] })
+const asksMain = (s: ComputedSettlement) => codes(s).filter((c) => c.startsWith('meter.replaced'))
+
+test('Hauptzähler getauscht, der Endstand des alten erst zum Jahresende eingetragen: Beide zählen zusammen (#1545)', () => {
+  // Zusammen 300, wie viele Tage beide auch zugleich abgelesen sind: A 60 von 300 = 200,00 €.
+  // Bis 14 gemeinsame Tage ein ruhiger Hinweis, danach eine Warnung.
+  for (const way of [{}, restOf('standard'), restOf('selfUse'), restOf('landlord')]) for (const days of [1, 3, 14, 15, 40, 91, 92, 184, 300]) {
+    const s = withMains(swapped(days, true), { way })
+    assert.deepEqual([share(s, 'A'), asksMain(s), codes(s).includes('meter.main-partial')], [20000, [days <= 14 ? 'meter.replaced-assumed' : 'meter.replaced-late'], false], `${days} ${way.meterRest?.key}`)
+  }
+  assert.match(textOf(withMains(swapped(14, true)), 'meter.replaced-assumed'), /„alt“ \(Hauptzähler\), abgelesen bis 31\.12\.2025, und „neu“, abgelesen ab 17\.12\.2025, zeigen an denselben Tagen Verbrauch\. Mietfuchs zählt beide zusammen\. War es ein Tausch, tragen Sie den Endstand von „alt“ und den Anfangsstand von „neu“ zum Tag des Tauschs ein\. Messen beide weiter nebeneinander, etwa an zwei Hausanschlüssen, tragen Sie den Stand von „neu“ zum 31\.12\.2024 \(war er da noch nicht eingebaut, seinen ersten Stand\) nach; bis dahin können die Mieter einen zu hohen Anteil tragen\./)
+  // Als Warnung steht der fehlende Stand zuerst.
+  assert.match(textOf(withMains(swapped(40, true)), 'meter.replaced-late'), /Mietfuchs zählt beide zusammen\. Messen beide weiter .*zum 31\.12\.2024 .* nach; bis dahin können die Mieter einen zu hohen Anteil tragen\. War es ein Tausch, tragen Sie .*zum Tag des Tauschs ein\. Danach ist die Frage erledigt\./)
+  // Richtig datiert ist nichts zu fragen, und der Betrag bleibt.
+  assert.deepEqual([1, 40, 184].map((days) => share(withMains(swapped(days, false)), 'A')), [20000, 20000, 20000])
+  // Gewählter Schlüssel für den Rest, alles gemessen (eigen 200): Rest 40 nach Fläche je 20. A 80 von 300 = 266,67 €; im Verhältnis der Zähler 60/260.
+  for (const days of [3, 14, 40, 184]) assert.deepEqual([restOf('area'), restOf('meter')].map((way) => share(withMains(swapped(days, true), { way, own: used('zx', 200) }), 'A')), [26667, 23077], String(days))
+  // Alles nur an A: 60 und der ganze Rest 40 von 300 = 333,33 €.
+  assert.equal(share(withMains(swapped(14, true), { way: restOf('area', { unitIds: ['a'] }), own: used('zx', 200) }), 'A'), 33333)
+})
+
+test('Endstand des ausgebauten Hauptzählers später noch einmal eingetragen: Er steht still, es bleibt beim Betrag und ohne Frage (#1545)', () => {
+  for (const days of [1, 11, 14, 15, 46, 91, 184]) for (const way of [{}, restOf('standard')]) {
+    const s = withMains([...swapped(days, false), at('alt', '2025-12-31', (300 * (365 - days)) / 365)], { way })
+    assert.deepEqual([share(s, 'A'), asksMain(s)], [20000, []], String(days))
+    // Umgekehrt zeigt der neue noch nichts.
+    const idle = withMains([...used('alt', 300), at('neu', daysBeforeEnd(days), 5), at('neu', '2025-12-31', 5)], { way })
+    assert.deepEqual([share(idle, 'A'), asksMain(idle)], [20000, []], String(days))
+  }
+  // Im Folgejahr steht der Endstand noch am 10.01.: 60 von 300.
+  assert.equal(share(withMains([at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 300), at('alt', '2025-01-10', 300), ...used('neu', 300)]), 'A'), 20000)
+})
+
+test('Anfangsstand des neuen Hauptzählers zu früh eingetragen: Ein kleiner Teil des Folgejahres zählt mit (#1545)', () => {
+  // Getauscht am 31.12.2025, der neue zeigt bis 31.12.2026 300, sein erster Stand trägt einen Tag davor: Auf die k Tage entfallen 300 × k/(365 + k).
+  // k = 3: 2,446, A 60 von 302,446 = 198,38 €; k = 14: 11,082, A 60 von 311,082 = 192,88 €.
+  for (const [k, cents] of [[3, 19838], [14, 19288]] as const) {
+    const s = withMains([...used('alt', 300), at('neu', daysBeforeEnd(k), 0), at('neu', '2026-12-31', 300)])
+    assert.deepEqual([share(s, 'A'), asksMain(s)], [cents, ['meter.replaced-assumed']])
+  }
+})
+
+test('Hauptzähler nicht verwendbar, weil einer nicht beteiligten Wohnung Stände fehlen: Der Hinweis nennt sie, die Zeit und den Weg (#1539)', () => {
+  // C (nicht beteiligt) ist bis 16.12. abgelesen, 15 Tage fehlen. Ob B eine Lücke hat oder gar keinen Zähler, gerechnet wird ohne Hauptzähler.
+  const run = (b: SnapshotReading[], c = span('zc', '2024-12-31', '2025-12-16', 96)) => settle({ costItems: [{ ...water, participantUnitIds: ['a', 'b'] }], units: [unit('a'), unit('b'), unit('c')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b'), tenancy('C', 'c')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b'), { ...meter('zc', 'c'), name: 'zc' }], readings: [...used('hz', 300), ...used('za', 100), ...b, ...c] })
+  const way = /nicht beteiligt und nicht vollständig gemessen sind: c \(für 17\.12\.–31\.12\.2025 fehlt ein Messwert, Zähler „zc“\)\..*Tragen Sie auch die Stände von c nach oder schätzen Sie sie/
+  assert.match(textOf(run(span('zb', '2024-12-31', '2025-06-30', 50)), 'meter.unit-partial'), way)
+  assert.match(textOf(run([]), 'meter.unit-not-read'), way)
+  // Ganz ohne Stand: Dann fehlt das ganze Jahr.
+  assert.match(textOf(run([], []), 'meter.unit-not-read'), /gemessen sind: c \(für (01\.01\.–31\.12\.)?2025 fehlt ein Messwert\)\. Dieser Verbrauch wird von/)
+  // Fehlen ihr nur wenige Tage, gilt der Hauptzähler, und niemand muss sie nachtragen.
+  assert.doesNotMatch(textOf(run(span('zb', '2024-12-31', '2025-06-30', 50), span('zc', '2024-12-31', '2025-12-17', 96)), 'meter.unit-partial'), /nicht beteiligt/)
+})
+
+test('Zweiter Hauptzähler an einem weiteren Hausanschluss: Beide zählen zusammen, auch wenn er erst im Lauf des Jahres dazukommt (#1545)', () => {
+  // Beide das ganze Jahr: 60 von 300 + 200 = 120,00 €, ohne Frage.
+  const whole = withMains([...used('alt', 300), ...used('neu', 200)])
+  assert.deepEqual([share(whole, 'A'), asksMain(whole)], [12000, []])
+  // Ab 30.06. oder 30.09. mit 100 dazu: 60 von 400 = 150,00 €. Steht sein erster Stand auch zum 31.12.2024, ist die Frage erledigt.
+  for (const day of ['2025-06-30', '2025-09-30']) for (const known of [false, true]) {
+    const s = withMains([...used('alt', 300), ...(known ? [at('neu', '2024-12-31', 7)] : []), at('neu', day, 7), at('neu', '2025-12-31', 107)])
+    assert.deepEqual([share(s, 'A'), asksMain(s), codes(s).includes('meter.main-partial')], [15000, known ? [] : ['meter.replaced-late'], false], day)
+  }
+  // Eine Zwischenablesung an beiden ändert nichts daran: Der zweite kam erst im Zeitraum dazu.
+  assert.equal(share(withMains([...used('alt', 300), at('alt', '2025-09-30', 220), at('neu', '2025-06-30', 7), at('neu', '2025-09-30', 60), at('neu', '2025-12-31', 107)]), 'A'), 15000)
+  // Fehlt beiden zusammen ein Teil des Jahres, gilt der Hauptzähler weiter nicht.
+  assert.ok(codes(withMains([...span('alt', '2024-12-31', '2025-06-30', 150), ...span('neu', '2025-03-31', '2025-10-31', 100)])).includes('meter.main-partial'))
+})
+
+test('Zwei Hauszähler, die schon vor dem Zeitraum nebeneinander maßen, sind zwei Messstellen: Fehlt einem ein Stand, sagt es die Abrechnung (#1545)', () => {
+  // Zwei Anschlüsse mit 200 und 100 im Jahr, A 60 von 300 = 200,00 €.
+  const long = (id: string, year: number, start: string, more: SnapshotReading[] = []) => [at(id, start, 0), at(id, '2023-12-31', 4 * year), at(id, '2024-12-31', 5 * year), ...more]
+  const asks = (s: ComputedSettlement) => codes(s).filter((c) => /^meter\.(main|replaced)/.test(c))
+  const large = long('alt', 200, '2020-01-01', [at('alt', '2025-12-31', 1200)])
+  assert.equal(share(withMains([...large, ...long('neu', 100, '2020-02-01', [at('neu', '2025-12-31', 600)])]), 'A'), 20000)
+  // Ohne Stand für 2025 an einem von beiden gilt der Hauptzähler nicht, und die Abrechnung nennt es. Ebenso, wenn der erste ihn nicht hat, wenn die
+  // Stände erst 2024 beginnen, wenn der zweite nur einen einzigen Stand hat und wenn es vor 2025 nur die Stände zum Einbau und zum Jahresende gibt.
+  const short = [at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 200), at('alt', '2025-12-31', 400)]
+  for (const [n, mains] of [
+    [...large, ...long('neu', 100, '2020-02-01')], [...long('alt', 200, '2020-01-01'), ...long('neu', 100, '2020-02-01', [at('neu', '2025-12-31', 600)])],
+    [...short, at('neu', '2024-06-30', 0), at('neu', '2024-12-31', 50)], [...short, at('neu', '2024-06-30', 0)], [...short, at('neu', '2025-06-30', 0)],
+    [at('alt', '2020-01-01', 0), at('alt', '2024-12-31', 1000), at('neu', '2020-02-01', 0), at('neu', '2024-12-31', 500), at('neu', '2025-12-31', 600)],
+    // Der zweite seit 2023, vor 2025 nur mit den Ständen zum Einbau und zum Jahresende, oder erst im Dezember 2024 eingebaut.
+    [...large, at('neu', '2023-06-30', 0), at('neu', '2024-12-31', 150)], [...large, at('neu', '2024-12-01', 0), at('neu', '2024-12-31', 8)],
+    // Der erste (300) zeigt bis 30.06. 150: auch das deckt das Jahr nicht.
+    [at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 300), at('alt', '2025-06-30', 450), at('neu', '2024-06-30', 0), at('neu', '2024-12-31', 100), at('neu', '2025-12-31', 300)],
+  ].entries()) { const s = withMains(mains); assert.deepEqual([share(s, 'A'), asks(s)], [100000, ['meter.main-partial']], String(n)) }
+  // Bis 14 Tage zu früh abgelesen, wird hochgerechnet wie bei einem einzigen Hauptzähler: bei gleichmäßigem Verbrauch 200,00 €.
+  for (const days of [1, 5, 10, 14]) {
+    const s = withMains([...large, ...long('neu', 100, '2020-02-01', [at('neu', daysBeforeEnd(days), 500 + (100 * (365 - days)) / 365)])])
+    assert.deepEqual([share(s, 'A'), asks(s)], [20000, ['meter.main-partial']], String(days))
+  }
+})
+
+test('Lässt sich ein Tausch im Vorjahr nicht von einem vergessenen Hauszähler unterscheiden, fragt die Abrechnung (#1545)', () => {
+  // Der erste hat nur zwei Stände und keinen für 2025: Gerechnet wird wie beim Tausch, und der Hinweis nennt den Stand, der sonst fehlt.
+  const s = withMains([at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 200), at('neu', '2024-06-30', 0), at('neu', '2024-12-31', 100), at('neu', '2025-12-31', 400)])
+  assert.deepEqual([share(s, 'A'), asksMain(s)], [20000, ['meter.replaced-late']])
+  assert.match(textOf(s, 'meter.replaced-late'), /zeigen schon vor dem 01\.01\.2025 an denselben Tagen Verbrauch\. Gerechnet ist wie nach einem Tausch\. Messen beide weiter nebeneinander, etwa an zwei Hausanschlüssen, tragen Sie den Stand von „alt“ zum 31\.12\.2025 nach; bis dahin können die Mieter einen zu hohen Anteil tragen\. War es ein Tausch, .* zum Tag des Tauschs ein\.$/)
+  // Bis 14 gemeinsame Tage im Vorjahr bleibt es beim ruhigen Hinweis oder ohne Frage.
+  const few = withMains([at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 290), at('neu', '2024-12-17', 0), at('neu', '2024-12-31', 10), at('neu', '2025-12-31', 310)])
+  assert.deepEqual([share(few, 'A'), asksMain(few).includes('meter.replaced-late')], [20000, false])
+})
+
+test('Dem jüngeren Hauszähler fehlt der Stand zum Jahresende, der ältere ist bis dahin abgelesen: Die Abrechnung warnt (#1545)', () => {
+  // Gartenanschluss ab 31.12.2024, am 30.04. noch 0, danach kein Stand: Gezählt werden die 200 des ersten, A 60 von 200 = 300,00 €.
+  const run = (last: string) => withMains([at('alt', '2023-12-31', 0), at('alt', '2024-12-31', 200), at('alt', '2025-12-31', 400), at('neu', '2024-12-31', 0), at('neu', last, 0)])
+  assert.deepEqual([share(run('2025-04-30'), 'A'), asksMain(run('2025-04-30'))], [30000, ['meter.replaced-late']])
+  assert.match(textOf(run('2025-04-30'), 'meter.replaced-late'), /sind an denselben Tagen abgelesen\. Mietfuchs zählt beide zusammen\. Tragen Sie den Stand von „neu“ zum 31\.12\.2025 nach; bis dahin können die Mieter/)
+  // Fehlen nur wenige Tage, ist es ein ruhiger Hinweis; steht der Jahresstand da, fragt niemand.
+  assert.deepEqual(['2025-12-20', '2025-12-31'].map((x) => asksMain(run(x))), [['meter.replaced-assumed'], []])
+})
+
+test('Hauptzähler im Vorjahr getauscht, der Endstand des alten erst zum Jahresende eingetragen: Das Folgejahr rechnet mit dem neuen (#1545)', () => {
+  // Der alte zeigt bis zum Tausch, was durch ihn floss; der neue seinen Rest bis 31.12.2024 und 300 im Jahr 2025. A 60 von 300 = 200,00 €.
+  for (const day of ['2024-02-01', '2024-06-30', '2024-11-20', '2024-12-28']) for (const between of [false, true]) {
+    const s = withMains([at('alt', '2020-01-01', 0), at('alt', '2023-12-31', 1200), at('alt', '2024-12-31', 1300), at('neu', day, 0), ...(between ? [at('neu', '2024-12-31', 20)] : []), at('neu', '2025-12-31', 320)])
+    // Ohne Stand zum 31.12.2024 verteilt sich der Verbrauch des neuen nach Tagen über beide Jahre.
+    const days = (Date.UTC(2025, 11, 31) - Date.parse(day)) / 86400000
+    assert.deepEqual([share(s, 'A'), codes(s).includes('meter.main-partial')], [between ? 20000 : Math.round(6000000 / ((320 * 365) / days)), false], `${day} ${between}`)
+  }
+})
+
+test('Zwei Hauptzähler können beide der alte sein: Die Reihenfolge der Datensätze ändert weder Betrag noch Hinweis (#1545)', () => {
+  // „r“ und „s“ sind beide das ganze Jahr abgelesen, „neu“ kam am 30.06. dazu. Einer steht seitdem still: Er ist der ausgebaute, gleich wie er heißt.
+  const three = (idle: string, order: string[], back: boolean) => {
+    const rows = ['r', 's'].flatMap((id) => [at(id, '2024-12-31', 0), at(id, '2025-06-30', 50), at(id, '2025-12-31', id === idle ? 50 : 100)]).concat(at('neu', '2025-06-30', 0), at('neu', '2025-12-31', 50))
+    const s = settle({ costItems: [water], units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')], meters: [...order.map((id) => ({ ...meter(id, null), name: id })), meter('za', 'a')], readings: [...(back ? rows.reverse() : rows), ...used('za', 60)] })
+    return [share(s, 'A'), s.notices.filter((n) => n.code.startsWith('meter.replaced')).map((n) => n.subject)]
+  }
+  const orders = [['r', 's', 'neu'], ['s', 'r', 'neu'], ['neu', 's', 'r'], ['neu', 'r', 's']]
+  for (const order of orders) for (const back of [false, true]) {
+    // Zusammen 50 + 100 + 50 = 200: A 60 von 200 = 300,00 €, ohne Frage.
+    for (const idle of ['r', 's']) assert.deepEqual(three(idle, order, back), [30000, []], `${order} ${idle}`)
+    // Messen beide weiter (250, 240,00 €), entscheidet die Kennung.
+    assert.deepEqual(three('', order, back), [24000, [{ kind: 'meter', id: 'r' }]], String(order))
+  }
+})
+
+test('Zwischenzähler nebeneinander sind verschiedene Zähler: Die Übersicht hält keinen für abgelöst (#1545)', () => {
+  const common = (id: string) => ({ ...meter(id, null), name: id, scope: 'common' as const })
+  const s = snapshotOf({ units: [], tenancies: [], costItems: [], payments: [], closedSettlements: [], meters: [common('g'), common('k')], readings: [at('g', '2024-12-31', 0), at('g', '2025-12-31', 50), at('k', '2025-06-30', 0), at('k', '2025-12-31', 20)] }, 2025)
+  assert.deepEqual(consumptionOverview(s).flatMap((r) => r.notices.map((n) => n.code)).filter((c) => c.startsWith('meter.replaced')), [])
 })

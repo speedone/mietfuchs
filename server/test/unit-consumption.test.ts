@@ -149,6 +149,14 @@ test('Zwei Allgemein- oder Anlagenzähler derselben Art: je Gerät eine Zeile, n
   assert.deepEqual(report({ meters, readings }).rows.map((r) => [r.place, r.meters.length, r.current.value]), [['common', 1, 80], ['common', 1, 2], ['plant', 1, 80], ['plant', 1, 4]])
 })
 
+test('Hauptzähler getauscht, beide einige Tage zugleich abgelesen: Beide zählen zusammen, das Jahr ist ganz gemessen (#1545)', () => {
+  // Der alte zeigt 297 oder 260, eingetragen erst zum 31.12., der neue ab 28.12. 3 oder ab 21.11. 40: zusammen 300.
+  const of = (alt: number, first: string, neu: number, more: [string, number][] = []) => only(report({ meters: [meter('alt', null), meter('neu', null)], readings: [...read('alt', ['2024-12-31', 0], ...more, ['2025-12-31', alt]), ...read('neu', [first, 0], ['2025-12-31', neu])] })).current
+  // Zuletzt der Endstand vom Tag des Tauschs, am 31.12. unverändert noch einmal.
+  for (const c of [of(297, '2025-12-28', 3), of(260, '2025-11-21', 40), of(290, '2025-12-20', 10, [['2025-12-20', 290]])]) { near(c.value, 300); assert.deepEqual([c.full, c.coveredDays], [true, 365]) }
+  near(of(300, '2024-12-31', 80).value, 380)
+})
+
 test('Hauptzähler in Litern neben Wohnungen in m³: beide in derselben Einheit', () => {
   const r = report({ meters: [meter('za', 'a'), meter('haus', null, { unit: 'l' })], readings: [...read('za', ...three), ...read('haus', ['2023-12-31', 0], ['2024-12-31', 120000], ['2025-12-31', 210000])] })
   assert.deepEqual(r.rows.map((x) => [x.place, x.unit]), [['unit', 'm³'], ['house', 'm³']])

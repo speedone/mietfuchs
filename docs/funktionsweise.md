@@ -971,8 +971,10 @@ bis zur Umlage, zu Unterlagen für den Steuerberater und zum Backup, und ein Lex
   Fehlen Messwerte der eigenen und einer vermieteten Wohnung, schätzt Mietfuchs für die Anlage V nach Fläche und
   Tagen ohne Messwert, welcher Teil des Rests privat ist, und nennt die fehlende Ablesung.
   Ebenso, wenn nur dem Zähler der eigenen Wohnung Ablesungen fehlen: Die Mieter zahlen, was ihre Zähler messen, den Rest trägst du.
+  Fehlt einem Mieter mehr als einige Tage, gilt dasselbe, bis du die Ablesung nachträgst; die übrigen zahlen seinen Verbrauch nicht mit.
   Fehlen dem Hauptzähler selbst nur wenige Tage am Anfang oder Ende, rechnet Mietfuchs hoch und sagt es; ohne brauchbaren
   Hauptzähler nennt ein Hinweis die Wohnung und den Zähler, dessen Stand du nachtragen solltest.
+  Hast du den Hauptzähler getauscht oder gibt es zwei, zählt zusammen, was beide zeigen.
   Eine Einheit ohne Anschluss (etwa die Garage ohne Wasser) gilt nicht als Wohnung ohne Zähler.
   Den **Allgemeinverbrauch**, also was der Hauptzähler oder ein anderer Bezugszähler mehr misst als
   die Zähler dahinter, kannst du an der Kostenposition selbst verteilen: im Verhältnis der Zähler

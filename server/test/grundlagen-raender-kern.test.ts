@@ -316,9 +316,12 @@ test('Geschätzte Ablesungen: Hauptzähler ist nur der Zähler des ganzen Hauses
 // ---------- Zähler: gemessen, lückenhaft, Hauptzähler (#116) ----------
 
 test('Ein Zähler, der im Zeitraum einen einzigen Tag deckt, ist ein Zähler: Die Wohnung gilt als gemessen', () => {
-  // B: Ablesungen am 31.12.2024 und 01.01.2025 (Verbrauch 1). Beide Wohnungen sind gemessen, der Hauptzähler bleibt außen
-  // vor: A trägt 1.000 € × 100/101 = 990,10 €.
-  const s = settle({ units: AB_UNITS, tenancies: [TA, tenancy('tb', 'b')], meters: [meter('za', 'a'), meter('zb', 'b'), meter('h', null)], readings: [...year('za', 0, 100), reading('zb', '2024-12-31', 0), reading('zb', '2025-01-01', 1), ...year('h', 0, 300)] })
+  // B: Ablesungen am 31.12.2024 und 01.01.2025 (Verbrauch 1). Ohne Hauptzähler trägt A 1.000 € × 100/101 = 990,10 €. Mit einem (300)
+  // steckt der Verbrauch der übrigen 364 Tage in seinem Rest, und den trägt A nicht mit (#1539): 1.000 € × 100/300 = 333,33 €.
+  const s = settle({ units: AB_UNITS, tenancies: [TA, tenancy('tb', 'b')], meters: [meter('za', 'a'), meter('zb', 'b')], readings: [...year('za', 0, 100), reading('zb', '2024-12-31', 0), reading('zb', '2025-01-01', 1)] })
+  const main = settle({ units: AB_UNITS, tenancies: [TA, tenancy('tb', 'b')], meters: [meter('za', 'a'), meter('zb', 'b'), meter('h', null)], readings: [...year('za', 0, 100), reading('zb', '2024-12-31', 0), reading('zb', '2025-01-01', 1), ...year('h', 0, 300)] })
+  assert.equal(line(main, 'ta', 'wa').shareCents, 33333)
+  assert.ok(!codes(main).includes('meter.unit-without-meter'), codes(main).join())
   assert.equal(line(s, 'ta', 'wa').shareCents, 99010)
   assert.match(waterText(s, 'ta'), /^100 von 101 \(gemessen\)/)
 })
