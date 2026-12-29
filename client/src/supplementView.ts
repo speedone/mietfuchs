@@ -86,6 +86,42 @@ export function supplementCauseNotice(p: Pick<SupplementPreview, 'cause'>): { le
   return { level: 'hint', title: 'Mietfuchs rechnet auch anders als beim Abschluss', text: `Der Unterschied kommt nicht nur aus geänderten Angaben.${part === 0 ? ' Einen Teil macht aus, dass Mietfuchs heute anders rechnet; über alle Mieter gleicht er sich aus.' : ` Daraus, dass Mietfuchs heute anders rechnet, stammen über alle Mieter zusammen ${fmtEuro(Math.abs(part))} zugunsten ${part > 0 ? 'der Mieter' : 'des Vermieters'}.`}` }
 }
 
+// Kostenarten ohne Änderung mit anlegen (#1525): Das erledigt ihren Vorbehalt, an die ausstehende Rechnung erinnert dann niemand
+// mehr, und das Schreiben sagt, sie liege vor. Richtig ist es nur, wenn sie da ist und genau wie abgerechnet ausfiel; deshalb eine
+// Rückfrage und keine Sperre. Heben sich zwei Positionen auf oder bleibt eine Erhöhung nach der Frist zurück, ist die Rechnung da.
+export function unchangedCategories(p: Pick<SupplementPreview, 'stand' | 'separate'>): string[] {
+  const { categories, statements } = p.stand
+  return categories.filter((c) => !p.separate?.categories.includes(c) &&
+    !statements.some((s) => s.withheld?.categories.includes(c) || s.rows.some((r) => r.category === c && r.differenceCents !== 0)))
+}
+// Was dazu abgerechnet ist, für das ganze Haus: Damit lässt sich die Rechnung vergleichen. Ohne Zeile nichts; ein Abzug darin
+// (CO₂-Anteil des Vermieters) macht die Summe zu keiner Rechnung, dann ebenfalls nichts.
+function billedText(stand: Pick<SupplementStand, 'statements'>, category: string): string {
+  const totals = new Map(stand.statements.flatMap((s) => s.rows.filter((r) => r.category === category).map((r) => [r.costItemId, r.totalCents])))
+  return totals.size === 0 || [...totals.values()].some((c) => c < 0) ? '' : ` (abgerechnet: ${fmtEuro([...totals.values()].reduce((a, b) => a + b, 0))})`
+}
+export function unchangedQuestion(p: Pick<SupplementPreview, 'stand' | 'separate'>, open: readonly string[]): { title: string; parts: string[] } | null {
+  const { categories } = p.stand
+  const unchanged = unchangedCategories(p)
+  const separate = p.separate
+  // Das gesonderte Guthaben fragt nur nach, wenn sonst nichts im Schreiben stünde; sonst reicht der Hinweis im Fenster
+  const all = p.stand.statements.every((s) => !s.withheld && s.rows.every((r) => r.differenceCents === 0))
+  if (unchanged.length === 0 && !(separate && all)) return null
+  const pending = unchanged.filter((c) => open.includes(c))
+  const done = unchanged.filter((c) => !open.includes(c))
+  const one = pending.length === 1
+  const parts: string[] = []
+  if (pending.length > 0) {
+    parts.push(`Bei ${andList(pending.map((c) => `„${c}“${billedText(p.stand, c)}`))} hat sich seit dem Abschluss nichts geändert. Steht ${one ? 'die Rechnung' : 'eine Rechnung'} noch aus, brechen Sie ab und ` +
+      (pending.length < categories.length ? 'nehmen Sie dort den Haken weg.' : 'erfassen Sie sie, sobald sie da ist, auf der Seite Kosten in diesem Zeitraum.'))
+    parts.push('Legen Sie trotzdem an, gilt der Vorbehalt dazu als erledigt: Mietfuchs erinnert Sie nicht mehr an die Rechnung, und im Schreiben steht, dass sie vorliegt. Das passt nur, wenn sie da ist und genau so hoch ist wie abgerechnet.')
+  }
+  if (done.length > 0) parts.push(`Zu ${quotedCategories(done)} gibt es schon eine Nachberechnung, seitdem hat sich nichts geändert. Eine weitere brauchen Sie dafür nicht.`)
+  if (separate && all) parts.push(`Das Guthaben aus ${quotedCategories(separate.categories)} (berechnet waren ${fmtEuro(separate.cents)}, vor Ihrem Anteil an den CO₂-Kosten) steht nicht in dieser Nachberechnung. Wie Sie es gesondert erstatten, steht im Hinweis im Fenster.`)
+  parts.push('Löschen lässt sich die Nachberechnung nur, bis Sie ein Versanddatum eintragen. Solange es sie gibt, können Sie die Abrechnung nicht wieder öffnen.')
+  return { title: all ? 'Nachberechnung ohne Änderung anlegen?' : `${quotedCategories(unchanged)} ohne Änderung mit anlegen?`, parts }
+}
+
 // Neue Kosten nach der Frist, die entfallene derselben Kostenart ersetzen können (BGH VIII ZR 190/06, Rn. 13)
 export const REPLACEMENT_INTRO = 'In derselben Kostenart ist eine Position neu und eine abgerechnete entfallen. Nach Ablauf der Frist fordert Mietfuchs neue Kosten nicht und kürzt mit ihnen auch kein Guthaben. ' +
   'Hat die neue Position eine frühere nur ersetzt, etwa der Bescheid die Schätzung, ordnen Sie sie zu; dann zählt nur der Unterschied. Sind es andere Kosten, etwa die Haftpflicht statt der Gebäudeversicherung, ordnen Sie nichts zu.'

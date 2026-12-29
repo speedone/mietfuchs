@@ -13,7 +13,7 @@ import { startPrint, type PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { sentAtRefusal } from '../sentAtStep'
 import { softBreak } from '../softBreak'
-import { backdatedText, choiceOf, confirmedReplaces, effectText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, NOT_REPLACED, replacementLabel, REPLACEMENT_INTRO, reservationText, resultText, supplementCauseNotice, supplementLetterView, supplementTitle, type Choice, type SupplementLetterView } from '../supplementView'
+import { backdatedText, choiceOf, confirmedReplaces, effectText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, NOT_REPLACED, replacementLabel, REPLACEMENT_INTRO, reservationText, resultText, supplementCauseNotice, supplementLetterView, supplementTitle, unchangedCategories, unchangedQuestion, type Choice, type SupplementLetterView } from '../supplementView'
 import type { Supplement, SupplementPreview, SupplementsAnswer } from '../types'
 import { useSaving } from '../useSaving'
 import Card from './Card'
@@ -121,6 +121,7 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
   const [preview, setPreview] = useState<{ key: string; data: SupplementPreview | null; error: string } | null>(null)
   const errors = useFormError<CreateField>()
+  const confirm = useConfirm()
   const saving = useSaving()
   const toast = useToast()
   const request = { categories, receivedOn: receivedOn || null, claimLate, replaces: confirmedReplaces(chosen) }
@@ -142,7 +143,10 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
   const current = preview?.key === key ? preview : null
   const p = current?.data ?? null
   // Auch während neu gerechnet wird, sonst verschwände das eben bediente Kästchen samt Fokus
-  const replacements = claimLate ? [] : (current ?? preview)?.data?.replacements ?? []
+  const shown = (current ?? preview)?.data ?? null
+  const replacements = claimLate ? [] : shown?.replacements ?? []
+  // Auch am Haken: Vorausgewählt ist jede offene Kostenart, auch eine, deren Rechnung noch aussteht (#1525)
+  const same = shown ? unchangedCategories(shown) : []
   const late = p ? lateText(p, answer.deadline) : null
   const earlier = p ? lateEarlierText(p) : null
   const excuse = p ? excuseText(p, answer.deadlinePassed) : null
@@ -161,9 +165,17 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
       await load()
     }
   }
+  // Die Rückfrage steht vor `saving.run`: Ein gesperrter Knopf bekäme nach „Abbrechen“ den Fokus nicht zurück
+  const unchanged = p ? unchangedQuestion(p, answer.open) : null
+  const restrained = p?.cause?.kind === 'calculation' || unchanged !== null
+  async function create() {
+    if (saving.busy) return
+    if (unchanged && !(await confirm({ title: unchanged.title, message: unchanged.parts.map((t) => <p key={t}>{t}</p>), confirmLabel: 'Trotzdem anlegen', defaultChoice: 'cancel' }))) return
+    await saving.run(submit)
+  }
   return (
-    <Drawer open title="Nachberechnung anlegen" width={720} onClose={onClose} value={{ categories, receivedOn, claimLate, chosen }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={<button type="button" className={p?.cause?.kind === 'calculation' ? 'btn secondary' : 'btn'} disabled={saving.busy || !p} onClick={() => void saving.run(submit)}>Nachberechnung anlegen</button>}>
+    <Drawer open title="Nachberechnung anlegen" width={720} onClose={onClose} value={{ categories, receivedOn, claimLate, chosen }} busy={saving.busy} errors={errors} onSubmit={() => void create()}
+      actions={<button type="button" className={restrained ? 'btn secondary' : 'btn'} disabled={saving.busy || !p} onClick={() => void create()}>Nachberechnung anlegen</button>}>
       <div className="field-group">
         <p className="muted m-0">Mietfuchs rechnet den Zeitraum mit den heute erfassten Kosten und stellt nur den Unterschied bei den gewählten Kostenarten in Rechnung. Die Abrechnung selbst bleibt, wie sie versandt wurde.</p>
         <fieldset className="field-group">
@@ -171,7 +183,7 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
           {answer.reservations.map((c) => (
             <label key={c} className="checkline">
               <input type="checkbox" checked={categories.includes(c)} onChange={(e) => setCategories(answer.reservations.filter((x) => (x === c ? e.target.checked : categories.includes(x))))} />{' '}
-              {answer.open.includes(c) ? c : `${c} (schon nachberechnet)`}
+              {!answer.open.includes(c) ? `${c} (schon nachberechnet)` : categories.includes(c) && same.includes(c) ? `${c} (seit dem Abschluss nichts geändert)` : c}
             </label>
           ))}
         </fieldset>

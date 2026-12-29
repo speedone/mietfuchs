@@ -260,7 +260,7 @@ export type SupplementInput = {
 export function supplementOf(i: SupplementInput): SupplementPreview | string {
   const result = computed(i)
   if (typeof result === 'string') return result
-  const { stand, notes, lateCents, lateEarlier, changed, lateFresh } = result
+  const { stand, notes, lateCents, lateEarlier, separate, changed, lateFresh } = result
   // Die Folge einer Zuordnung aus derselben Rechnung, einmal ohne und einmal mit ihr; die übrigen bleiben, wie bestätigt
   const credit = (replaces: Record<string, string>): number => {
     const x = computed({ ...i, replaces })
@@ -271,11 +271,11 @@ export function supplementOf(i: SupplementInput): SupplementPreview | string {
     return credit(others) - credit({ ...others, [id]: old })
   })
   return {
-    stand, notes, lateCents, ...(lateEarlier.length > 0 ? { lateEarlier } : {}), ...(replacements.length > 0 ? { replacements } : {}),
+    stand, notes, lateCents, ...(lateEarlier.length > 0 ? { lateEarlier } : {}), ...(separate ? { separate } : {}), ...(replacements.length > 0 ? { replacements } : {}),
     token: createHash('sha256').update(JSON.stringify({ stand, notes, lateCents, replacements })).digest('hex').slice(0, 32),
   }
 }
-type Computed = { stand: SupplementStand; notes: string[]; lateCents: number; lateEarlier: { tenantName: string; cents: number }[]; changed: Changed; lateFresh: ReadonlySet<string> }
+type Computed = { stand: SupplementStand; notes: string[]; lateCents: number; lateEarlier: { tenantName: string; cents: number }[]; separate?: { categories: string[]; cents: number }; changed: Changed; lateFresh: ReadonlySet<string> }
 function computed(i: SupplementInput): Computed | string {
   const chosen = new Set(i.categories)
   const reserved = reservationsIn(i.frozen)
@@ -380,24 +380,25 @@ function computed(i: SupplementInput): Computed | string {
     if (st.prepaymentCents !== cur.prepaymentCents || otherCategories.some((c) => !reserved.includes(c))) elsewhere.push(st.tenantName)
   }
   const added = i.current.statements.filter((s) => s.scope !== 'heating' && !before.some((b) => b.tenancyId === s.tenancyId)).map((s) => s.tenantName)
-  if (!rounded && statements.length > 0 && statements.every((s) => s.rows.every((r) => r.differenceCents === 0) && !s.withheld)) {
+  if (!rounded && unclear.length === 0 && statements.length > 0 && statements.every((s) => s.rows.every((r) => r.differenceCents === 0) && !s.withheld)) {
     notes.push(`Bei ${quotedCategories(i.categories)} hat sich seit ${i.earlier.length > 0 ? 'der letzten Nachberechnung' : 'dem Abschluss'} nichts geändert. Erfassen Sie die Rechnung oder den Bescheid zuerst auf der Seite Kosten in diesem Zeitraum.`)
   }
   if (rounded) notes.push('Die Kosten sind dieselben wie in der Abrechnung, der Anteil je Mieter unterscheidet sich an jeder Position und insgesamt höchstens um einen Cent, wie er beim Runden entsteht. Dafür stellt Mietfuchs nichts in Rechnung. Fehlt noch eine Rechnung oder ein Bescheid, erfassen Sie sie zuerst auf der Seite Kosten.')
   if (before.some((s) => i.sentAtOf(s.tenancyId) === null)) notes.push('Die Abrechnung ist nicht an alle Mieter als versendet eingetragen. Ist sie noch nicht verschickt, können Sie sie auch wieder öffnen und vollständig neu abschließen.')
   if (elsewhere.length > 0) notes.push(`Bei ${andList(elsewhere)} weicht die heutige Berechnung auch bei anderen Kosten oder den Vorauszahlungen von der Abrechnung ab. Die Nachberechnung enthält das nicht. Haben sich Flächen, Personen oder der Umlageschlüssel geändert, prüfen Sie die Beträge unten.`)
   if (stillOpen.size > 0) notes.push(`Auch bei ${quotedCategories([...stillOpen])} haben sich Kosten geändert, und die Abrechnung ist dort vorbehalten. Wählen Sie die Kostenart mit aus, wenn die Unterlagen vollständig sind.`)
-  if (unclear.length > 0) {
+  const separate = unclear.length > 0 ? { categories: [...new Set(unclear.map((r) => r.category))], cents: 0 - sum(unclear.map((r) => r.differenceCents)) } : undefined
+  if (separate) {
     const names = [...new Set(unclear.map((r) => `„${r.description}“`))]
     notes.push(`${andList(names)} ${names.length === 1 ? 'ist' : 'sind'} gelöscht, und die Abrechnung hält nicht fest, zu welcher Heizanlage ${names.length === 1 ? 'die Position' : 'die Positionen'} gehörte${names.length === 1 ? '' : 'n'}. ` +
-      `Berechnet waren den Mietern dafür zusammen ${euro(0 - sum(unclear.map((r) => r.differenceCents)))}, vor dem Abzug Ihres Anteils an den CO₂-Kosten. Dieses Guthaben fehlt in der Nachberechnung: Ziehen Sie den Abzug laut Abrechnung ab und erstatten Sie den Rest gesondert.`)
+      `Berechnet waren den Mietern dafür zusammen ${euro(separate.cents)}, vor dem Abzug Ihres Anteils an den CO₂-Kosten. Dieses Guthaben fehlt in der Nachberechnung: Ziehen Sie den Abzug laut Abrechnung ab und erstatten Sie den Rest gesondert.`)
   }
   if (vatNames.length > 0) notes.push(`Für ${andList(vatNames)} (mit Umsatzsteuer) erstellt Mietfuchs keine Nachberechnung, denn die Abrechnung ist dort eine Rechnung, die zu berichtigen ist.`)
   if (gone.length > 0) notes.push(`${andList(gone)} steht heute nicht mehr in der Abrechnung dieses Zeitraums und fehlt deshalb in der Nachberechnung.`)
   if (added.length > 0) notes.push(`${andList(added)} kam nach dem Abschluss hinzu und hat keine Abrechnung bekommen, zu der es eine Nachberechnung geben könnte.`)
   if (statements.length === 0) return `Eine Nachberechnung ist für keinen Mieter möglich. ${notes.join(' ')}`
   const stand: SupplementStand = { title: i.title, categories: [...i.categories], receivedOn: i.receivedOn, limit, statements, letters }
-  return { stand, notes, lateCents, lateEarlier, changed, lateFresh }
+  return { stand, notes, lateCents, lateEarlier, ...(separate ? { separate } : {}), changed, lateFresh }
 }
 
 // Je Mietverhältnis die Summe aller Nachberechnungen, wie `balanceCents` (positiv: Guthaben).

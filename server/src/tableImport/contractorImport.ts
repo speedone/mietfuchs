@@ -198,6 +198,7 @@ function readRow(cells: readonly string[], targets: readonly (ContractorImportCo
   const abroad = v.country !== undefined && ABROAD.has(plain(v.country))
   if (v.country !== undefined && !abroad && !HOME.has(plain(v.country))) notes.push(`Land: „${v.country}“ kennt Mietfuchs nicht als Land. Es wird nicht übernommen.`)
   if (v.postcode !== undefined && /^\d{4}$/.test(v.postcode) && !abroad) notes.push(`PLZ: „${v.postcode}“ hat nur vier Stellen. Liegt der Ort in Deutschland, hat das Tabellenprogramm die führende Null entfernt.`)
+  if (v.email !== undefined && !v.email.includes('@')) notes.push(`E-Mail: „${v.email}“ ist keine E-Mail-Adresse, es fehlt das @.`)
   const person = [v.firstName, v.lastName].filter(Boolean).join(' ')
   const street = [v.street, v.houseNumber].filter(Boolean).join(' ')
   const city = [v.postcode, v.city].filter(Boolean).join(' ')

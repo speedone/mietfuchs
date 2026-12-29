@@ -255,6 +255,8 @@ export async function planReadingImport(
   const fileAt = new Map<string, Stand & { line: number }>()
   const mismatches = new Map<number, string>()
   const checkHints = new Map<number, string>()
+  // Zeilen, bei denen es auf den Zähler ankommt; wer ohnehin ausfällt, löst keine Frage aus (#1525)
+  const needsMeter = new Set<number>()
   const rows: ReadingImportRow[] = []
   for (const { line, cells } of table.rows) {
     const number = cell(cells, 'number')
@@ -290,7 +292,7 @@ export async function planReadingImport(
     const problem = 'problem' in first ? first : second !== null && 'problem' in second ? second : null
     if (problem !== null) { reject(problem.problem); continue }
     const ambiguous = 'ambiguous' in first ? first : second !== null && 'ambiguous' in second ? second : null
-    if (ambiguous !== null) { rows.push({ ...base, date, status: 'ambiguous', message: ambiguous.ambiguous }); continue }
+    if (ambiguous !== null) { needsMeter.add(line); rows.push({ ...base, date, status: 'ambiguous', message: ambiguous.ambiguous }); continue }
     if (!('value' in first) || (second !== null && !('value' in second))) continue
     const stand = second === null ? { value: first.value } : { value: tariffSum(first.value, second.value), lowValue: second.value }
     const closed = checks.closedAt(date)
@@ -298,6 +300,7 @@ export async function planReadingImport(
       reject(`Der ${germanDate(date)} liegt im abgeschlossenen Zeitraum ${closed}; daran ändert das Einlesen nichts. Öffnen Sie die Abrechnung wieder, wenn der Stand dorthin gehört.`)
       continue
     }
+    needsMeter.add(line)
     if ('skipped' in meter) { rows.push({ ...base, date, ...stand, status: 'skipped' }); continue }
     if ('choiceKey' in meter) { rows.push({ ...base, date, ...stand, status: 'choose', choiceKey: meter.choiceKey }); continue }
     const meterId = meter.meterId
@@ -408,7 +411,7 @@ export async function planReadingImport(
   }
   return {
     rows,
-    choices: [...choices.values()],
+    choices: [...choices.values()].flatMap((c) => { const lines = c.lines.filter((l) => needsMeter.has(l)); return lines.length > 0 ? [{ ...c, lines }] : [] }),
     meters: stock.meters.map((m) => ({ id: m.id, label: labelOf(m), unit: m.unit })),
     ...(numberQuestion ? { numberQuestion } : {}),
     summary,

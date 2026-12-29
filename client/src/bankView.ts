@@ -516,6 +516,40 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
   return out
 }
 
+// Was am Fuß des Einlesefensters steht, solange „Einlesen“ gesperrt ist (#1524): die Stelle, die wirklich offen ist.
+// `columnsOpen`, `fileOpen`: Spalten oder Rückfragen zur CSV-Datei selbst
+export function importBlockText({ columnsOpen, fileOpen, questions, answers }: {
+  columnsOpen: boolean; fileOpen: boolean; questions: readonly BankImportQuestion[]; answers: Readonly<Record<string, QuestionAnswer>>
+}): string {
+  if (columnsOpen) return 'Bitte prüfen Sie zuerst die Spalten.'
+  if (fileOpen) return 'Bitte beantworten Sie zuerst die Rückfragen zur Datei.'
+  const open = questionProblems(questions, answers)
+  const account = questions.find((q) => q.type === 'account' && answers[questionKey(q)]?.accept === undefined)
+  if (account?.type === 'account') return `Bitte wählen Sie noch unter „Konto“, ob ${account.iban ? formatIban(account.iban) : account.otherId ?? 'das Konto'} Ihr Konto für Mieteingänge ist.`
+  const entries = questions.filter((q) => q.type === 'entry' && answers[questionKey(q)]?.as === undefined)
+  const [entry] = entries
+  if (entry?.type === 'entry') return entries.length === 1 ? `Bitte sagen Sie noch, was der Eingang vom ${germanDay(entry.bookingDate)} ist.` : `Bitte sagen Sie noch, was die ${entries.length.toLocaleString('de-DE')} offenen Eingänge sind.`
+  const other = open.find((p) => !p.field?.startsWith('line:'))
+  return other ? other.text : open.length > 0 ? 'Bitte berichtigen Sie zuerst die Anzahl.' : 'In dieser Datei ist nichts einzulesen.'
+}
+
+// Vorschläge des Servers stehen als Antwort in den Feldern, und „Einlesen“ bestätigt sie. Das muss dastehen, sonst hält man die
+// Fragen für unbeantwortet (#1524). `null`, wenn keiner mehr unverändert ist.
+export function prefilledText(questions: readonly BankImportQuestion[], answers: Readonly<Record<string, QuestionAnswer>>): string | null {
+  const n = questions.filter((q) => {
+    const a = answers[questionKey(q)]
+    return q.type === 'entry' && q.suggestion && a?.as === 'rent' && a.tenancyId === q.suggestion.tenancyId
+  }).length
+  return n === 0 ? null : `${n === 1 ? 'Einen Eingang' : `${n.toLocaleString('de-DE')} Eingänge`} hat Mietfuchs schon beantwortet. Bitte prüfen Sie ${n === 1 ? 'den Vorschlag' : 'die Vorschläge'} unten. Gebucht wird beim Einlesen nichts; das Mietverhältnis können Sie danach unter „Offene Umsätze“ noch ändern.`
+}
+export const LATER_ENTRY_HINT = 'Wissen Sie nur noch nicht, zu welchem Mietverhältnis ein Eingang gehört, wählen Sie „Mieteingang“ und lassen „später zuordnen“ stehen. Das holen Sie danach unter „Offene Umsätze“ nach.'
+
+// Worin sich die beiden Antworten zum Konto unterscheiden (#1524). Der zweite Satz ist die Bestätigung, ohne die kein Konto jeden
+// Umsatz speichert: Dass es auch private trifft, muss darin stehen.
+export const ACCOUNT_MIXED_HINT = 'Darüber laufen auch private Umsätze. Mietfuchs fragt bei unbekannten Eingängen nach und merkt sich von Privatem nur die Tagessumme.'
+export const ACCOUNT_RENTAL_HINT = 'Darüber läuft nichts Privates. Mietfuchs fragt nicht nach und speichert jeden Umsatz einzeln, auch einen privaten, falls doch einer dabei ist.'
+export const ACCOUNT_DOUBT_HINT = 'Sind Sie unsicher, wählen Sie „Ja, mein Konto für Mieteingänge“. Umstellen können Sie das später in der Karte „Konten“.'
+
 // Die Antworten als Entscheidungen für den Server.
 export function importDecisionsOf(questions: readonly BankImportQuestion[], answers: Readonly<Record<string, QuestionAnswer>>): BankImportDecision[] {
   return questions.flatMap((q): BankImportDecision[] => {

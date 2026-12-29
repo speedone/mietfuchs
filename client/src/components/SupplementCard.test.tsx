@@ -13,7 +13,7 @@ const preview = (claimLate: boolean): SupplementPreview => ({
   token: claimLate ? 'gefordert' : 'verzichtet', notes: ['Ein Hinweis.'], lateCents: 5000,
   stand: {
     title: 'Betriebskostenabrechnung 2024', categories: ['Grundsteuer'], receivedOn: null, limit: '2025-12-31', letters: {},
-    statements: [{ tenancyId: 't', unitId: 'u', tenantName: 'Adler', unitName: 'EG', rows: [], balanceCents: claimLate ? -5000 : 0, ...(claimLate ? {} : { withheld: { categories: ['Grundsteuer'], cents: 5000 } }) }],
+    statements: [{ tenancyId: 't', unitId: 'u', tenantName: 'Adler', unitName: 'EG', rows: claimLate ? [{ costItemId: 'c1', category: 'Grundsteuer', description: 'Bescheid', keyLabel: 'Wohnfläche', totalCents: 30000, beforeCents: 10000, nowCents: 15000, differenceCents: 5000 }] : [], balanceCents: claimLate ? -5000 : 0, ...(claimLate ? {} : { withheld: { categories: ['Grundsteuer'], cents: 5000 } }) }],
   },
 })
 
@@ -93,4 +93,33 @@ test('#1373: Kommt der Unterschied nur aus der Rechnung von Mietfuchs, steht es 
   card()
   fireEvent.click(screen.getByRole('button', { name: 'Nachberechnung anlegen …' }))
   await screen.findByText(/lässt sich nicht feststellen/)
+})
+
+test('#1525: Ohne jede Änderung fragt „anlegen“ nach und nennt, dass der Vorbehalt damit erledigt ist', async () => {
+  const posts: unknown[] = []
+  const same = preview(false)
+  const empty = { ...same, lateCents: 0, stand: { ...same.stand, statements: same.stand.statements.map(({ withheld: _w, ...st }) => st) } }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.includes('/supplements/preview')) return new Response(JSON.stringify(empty), { headers: { 'content-type': 'application/json' } })
+    posts.push(JSON.parse(String(init?.body)))
+    return new Response(JSON.stringify(answer), { status: 201, headers: { 'content-type': 'application/json' } })
+  })
+  render(<UIProvider><SupplementCard path="/api/settlement/2024" propertyId={null} answer={answer} periodTo="2024-12-31" jump={{ 'data-jump': 'supplement' }} onSaved={() => {}} /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Nachberechnung anlegen …' }))
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByText('keine Änderung')
+  const create = within(dialog).getByRole('button', { name: 'Nachberechnung anlegen' })
+  fireEvent.click(create)
+  const question = await screen.findByRole('alertdialog')
+  expect(question.textContent).toMatch(/Seite Kosten/)
+  expect(question.textContent).toMatch(/Bei „Grundsteuer“ .*Vorbehalt dazu als erledigt/)
+  expect(document.activeElement?.textContent).toBe('Abbrechen')
+  expect(within(dialog).getByLabelText('Grundsteuer (seit dem Abschluss nichts geändert)')).toBeTruthy()
+  fireEvent.click(within(question).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(posts).toEqual([])
+  // Strg+S fragt genauso
+  fireEvent.keyDown(dialog, { key: 's', ctrlKey: true })
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Trotzdem anlegen' }))
+  await waitFor(() => expect(posts).toHaveLength(1))
 })

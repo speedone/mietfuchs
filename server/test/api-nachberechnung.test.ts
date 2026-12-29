@@ -381,3 +381,15 @@ test('#1360: Verknüpfen mit einer abgerechneten Position bucht nicht ungefragt;
   // Je Mieter die Hälfte von 300 €
   assert.deepEqual((await preview(s, { categories: ['Grundsteuer'] })).stand.statements.map((x) => x.balanceCents), [-15000, -15000])
 }, { env: { NKA_TEST_TODAY: '2026-06-01' }, invoices: { NACHVERANLAGUNG: { vendor: 'Stadt Musterstadt', invoiceDate: '2026-04-20', totalGrossEur: 300, positions: [{ description: 'Grundsteuer Nachveranlagung', category: 'Grundsteuer', amountEur: 300 }] } } }))
+
+test('#1525: Eine Nachberechnung ohne Änderung erledigt den Vorbehalt, gelöscht ist er wieder offen', () => withEnv({ NKA_TEST_TODAY: '2026-06-01' }, async (s) => {
+  await house(s)
+  await ok(await json(s, 'POST', '/api/settlement/2025/close', { reservations: ['Grundsteuer'], sentAt: '2026-03-01' }), 201)
+  const p = await preview(s, { categories: ['Grundsteuer'] })
+  assert.ok(p.stand.statements.every((st) => st.balanceCents === 0 && !st.withheld && st.rows.every((r) => r.differenceCents === 0)))
+  await ok(await json(s, 'POST', URL_, { categories: ['Grundsteuer'], token: p.token }), 201)
+  const { open, supplements } = await s.api<SupplementsAnswer>(URL_)
+  assert.deepEqual([open, supplements.length], [[], 1])
+  await ok(await json(s, 'DELETE', `${URL_}/${supplements[0]?.id}`))
+  assert.deepEqual((await s.api<SupplementsAnswer>(URL_)).open, ['Grundsteuer'])
+}))

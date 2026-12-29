@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, importDecisionsOf, lineHintOf, lineQuestionView, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, importBlockText, importDecisionsOf, lineHintOf, lineQuestionView, prefilledText, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankImportQuestion, BankSuggestion, BankTransactionView } from './types'
@@ -469,5 +469,30 @@ describe('Rückfrage zu gleichen Zahlungen (#1449)', () => {
     const view = lineQuestionView(line({ other: { counterpartyName: null, counterpartyIban: null, purpose: '', parts: 0, place } }))
     expect(view.places).toEqual([place, 'Auszug 1: Erika Beispiel, Miete'])
     expect(view.options).toHaveLength(2)
+  })
+})
+
+// #1524: Was vor „Einlesen“ noch fehlt, und was Mietfuchs schon eingetragen hat
+describe('Einlesefenster: offene Stelle und eingetragene Vorschläge', () => {
+  const account: BankImportQuestion = { type: 'account', iban: 'DE02120300000000202051', otherId: null }
+  const entry = (key: string, suggested = false): BankImportQuestion => ({ type: 'entry', key, bookingDate: '2026-01-02', amountCents: 93000, counterpartyName: 'Anna Becker', counterpartyIban: null, purpose: '',
+    ...(suggested ? { suggestion: { tenancyId: 't1', reason: 'Name und Betrag passen zu Anna Becker.' } } : {}) })
+  const why = (questions: BankImportQuestion[], answers = {}, more = {}) => importBlockText({ columnsOpen: false, fileOpen: false, questions, answers, ...more })
+  test('der Satz am Fuß nennt die wirklich offene Stelle', () => {
+    expect(why([account], {}, { columnsOpen: true })).toBe('Bitte prüfen Sie zuerst die Spalten.')
+    expect(why([], {}, { fileOpen: true })).toBe('Bitte beantworten Sie zuerst die Rückfragen zur Datei.')
+    expect(why([entry('1', true), account], { 'entry:1': { as: 'rent', tenancyId: 't1' } })).toBe('Bitte wählen Sie noch unter „Konto“, ob DE02 1203 0000 0000 2020 51 Ihr Konto für Mieteingänge ist.')
+    const accepted = { [`account:${'DE02120300000000202051'}`]: { accept: true } }
+    expect(why([account, entry('1')], accepted)).toBe('Bitte sagen Sie noch, was der Eingang vom 02.01.2026 ist.')
+    expect(why([account, entry('1'), entry('2')], accepted)).toBe('Bitte sagen Sie noch, was die 2 offenen Eingänge sind.')
+    expect(why([entry('1')], { 'entry:1': { as: 'rent', rememberPayer: true } })).toMatch(/^Zum Merken des Kontos wählen Sie bitte das Mietverhältnis/)
+    expect(why([])).toBe('In dieser Datei ist nichts einzulesen.')
+  })
+  test('eingetragene Vorschläge werden gezählt, solange sie unverändert sind', () => {
+    const questions = [account, entry('1', true), entry('2', true), entry('3')]
+    const kept = { as: 'rent' as const, tenancyId: 't1' }
+    expect(prefilledText(questions, { 'entry:1': kept, 'entry:2': kept, 'entry:3': kept })).toMatch(/^2 Eingänge hat Mietfuchs schon beantwortet\. .*„Offene Umsätze“/)
+    expect(prefilledText(questions, { 'entry:1': kept, 'entry:2': { as: 'private' } })).toMatch(/^Einen Eingang hat Mietfuchs schon beantwortet\./)
+    expect(prefilledText(questions, { 'entry:1': { ...kept, tenancyId: 't2' } })).toBeNull()
   })
 })

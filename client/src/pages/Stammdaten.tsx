@@ -63,7 +63,7 @@ import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT
 import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
 import UnitImportDrawer from '../components/UnitImportDrawer'
-import NotReadNotice from '../components/NotReadNotice'
+import NotReadNotice, { notReadOf, type NotRead } from '../components/NotReadNotice'
 import TenancyImportDrawer from '../components/TenancyImportDrawer'
 import { ActionMenu } from '../components/ActionMenu'
 import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
@@ -560,7 +560,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const newTenancyButton = useRef<HTMLButtonElement>(null)
   // „Wohnungen einlesen“ (#1019) und was sich dabei nicht lesen ließ
   const [importingUnits, setImportingUnits] = useState(false)
-  const [unitsNotRead, setUnitsNotRead] = useState<string | null>(null)
+  const [unitsNotRead, setUnitsNotRead] = useState<NotRead | null>(null)
   // „Mietverhältnisse einlesen“ (#695): das Seitenfenster mit der Vorschau des Servers.
   const [importingTenancies, setImportingTenancies] = useState(false)
   // Sprung aus dem Cockpit (#228): das Seitenfenster der Kaution öffnen, sobald das Mietverhältnis geladen ist.
@@ -1202,7 +1202,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
-      {unitsNotRead && <NotReadNotice text={unitsNotRead} onHide={() => setUnitsNotRead(null)} />}
+      {unitsNotRead && <NotReadNotice notRead={unitsNotRead} onHide={() => setUnitsNotRead(null)} />}
       {/* #1051: Tabelle mit Mieter, Kaltmiete und je m², Sortierung, Suche und Filter, ab zwei Objekten über alle */}
       <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onFocused={openJumpedUnit} onNavigate={onNavigate}
         features={usedFeatures} onFeaturesChanged={() => { reloadFeatures(); return reload() }}
@@ -1219,7 +1219,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         <UnitImportDrawer propertyId={propertyId} onClose={() => setImportingUnits(false)}
           onDone={(message, rejected) => {
             setImportingUnits(false)
-            setUnitsNotRead(rejected)
+            setUnitsNotRead(notReadOf(message, rejected))
             toast(message)
             reload().catch(() => { /* die Mitteilung steht, die Seite zeigt den Ladefehler */ })
           }} />

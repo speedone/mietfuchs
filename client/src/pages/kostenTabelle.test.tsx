@@ -3,6 +3,7 @@
 // eingegrenzt flach, mit dem Beleg in der Zeile; die Summe bleibt die aller Positionen, darüber die Summe der gezeigten.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { CostImportPreview } from '../../../shared/costImport.ts'
 import type { CostItem, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -19,6 +20,11 @@ let costItems: CostItem[] = []
 let nextSaved: Partial<CostItem> = {}
 const item = (id: string, patch: Partial<CostItem>): CostItem => ({ id, propertyId: 'objekt-1', period: PERIOD, category: 'Gartenpflege', description: id, amountCents: 10000, key: 'area', ...patch } as CostItem)
 
+// „Kosten einlesen“: eine Zeile geht, eine ist abgelehnt
+const IMPORT_PREVIEW: CostImportPreview = {
+  header: true, headerLine: null, notices: [], vat: false, problem: null, ready: true, token: 't1', summary: { total: 2, create: 1, fill: 0, amountCents: 1000, undecided: 0, left: 0, rejected: 1 },
+  columns: [{ name: 'Art', sample: 'Müll', target: 'category' }], questions: [], rows: [],
+}
 let nextId = 0
 
 beforeEach(() => {
@@ -41,6 +47,8 @@ beforeEach(() => {
     const responses: Record<string, unknown> = {
       '/api/properties': [{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '' }],
       '/api/costItems': costItems,
+      '/api/import/costs/plan': IMPORT_PREVIEW,
+      '/api/import/costs': { ok: true, created: 1, sentence: 'Eine Kostenposition aus einer Tabelle eingelesen.', rejected: 'Zeile 3 fehlt: Der Betrag fehlt.' },
     }
     return new Response(JSON.stringify(responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -185,4 +193,19 @@ test('aus dem Vorjahr übernommen unter aktiver Suche bleibt zu sehen', async ()
   fireEvent.click(screen.getByRole('button', { name: /für \d{4} anlegen/ }))
   await waitFor(() => expect(costItems.some((c) => c.id === 'neu1')).toBe(true))
   await waitFor(() => expect(shownItems(section)).toEqual(['b10', 'neu1']))
+})
+
+test('#1525: Nach dem Einlesen nennt der stehende Hinweis, was eingelesen ist und wie man es zurücknimmt, dann die fehlenden Zeilen', async () => {
+  costItems = []
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Kosten einlesen' }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText('CSV-Datei mit Kosten'), { target: { files: [new File(['x'], 'kosten.csv', { type: 'text/csv' })] } })
+  const button = within(drawer).getByRole<HTMLButtonElement>('button', { name: 'Einlesen' })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  const box = (await screen.findByText('Nicht alles eingelesen')).closest('.notice-item') as HTMLElement
+  expect(box.textContent).toMatch(/Eine Kostenposition aus einer Tabelle eingelesen\..*Rückgängig.*Zeile 3 fehlt/)
+  fireEvent.click(within(box).getByRole('button', { name: 'Ausblenden' }))
+  expect(screen.queryByText('Nicht alles eingelesen')).toBeNull()
 })
