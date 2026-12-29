@@ -531,8 +531,8 @@ test('Übersicht nach einem Zählertausch: Der neue darf bis zu 14 Tage vor dem 
     assert.deepEqual(rows('2024-11-15', '2024-12-10', unitId), [null, null])
     // Im Zeitraum fehlen die Tage dazwischen, und nur sie.
     assert.deepEqual(rows('2025-11-15', '2025-12-10', unitId), [{ from: '2025-11-16', to: '2025-12-10' }, null])
-    // Laufen beide länger zugleich, sind es zwei Zähler, und beiden fehlt etwas.
-    assert.deepEqual(rows('2025-06-30', '2025-03-31', unitId), [{ from: '2025-07-01', to: '2025-12-31' }, { from: '2025-01-01', to: '2025-03-31' }])
+    // Laufen beide länger zugleich, sind es zwei Zähler, und beiden fehlt etwas; zwei Hauptzähler decken das Jahr zusammen ab (#1545).
+    assert.deepEqual(rows('2025-06-30', '2025-03-31', unitId), unitId === null ? [null, null] : [{ from: '2025-07-01', to: '2025-12-31' }, { from: '2025-01-01', to: '2025-03-31' }])
   }
 })
 

@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, vacantBeforeStock, type CompareStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, tenantGapStock, overlappingMainStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, vacantBeforeStock, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit } from '../src/snapshot.ts'
 import { plantRules, type PlantRhythm } from '../../shared/heatingPeriod.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf, previousPeriod } from '../../shared/period.ts'
@@ -445,11 +445,11 @@ const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | und
       && recipients.every((r) => r === 'vacancy' || sign * (exact(x.old as Trace, r) - exact(x.now, r)) >= -slack)
   },
 }
-// Hinter einem Hauptzähler (#1429, #1448, #1469 bis #1475, #1483): welche Lage eine geänderte Position nach Verbrauch hat, an den Tagen ohne
+// Hinter einem Hauptzähler (#1429, #1448, #1469 bis #1475, #1483, #1539): welche Lage eine geänderte Position nach Verbrauch hat, an den Tagen ohne
 // Messwert, die der unabhängige Rechner zählt. **Die Höhe bestätigt er** (`right`), beim Mieter wie beim Eigenanteil. Bewegen sich
 // Beträge der Mieter um mehr als den Rest-Cent, dann nur wegen eines Boilers hinter dem Kaltwasserzähler (#1473) oder einer Lücke auf
-// der Seite des Vermieters (#1471, nur im Warmwasser #1474).
-const METER_ISSUES = [1429, 1448, 1469, 1471, 1473, 1474, 1475, 1483, 1495]
+// der Seite des Vermieters (#1471, nur im Warmwasser #1474) oder bei einem anderen Mieter (#1539).
+const METER_ISSUES = [1429, 1448, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545]
 const gapsOf = (v: Verified, item: SnapshotCostItem): ReadonlyMap<string, MeterGapDays> | null => {
   const plain = asWithoutRest(item)
   // Zwei Ablesungen an einem Tag rechnet er nicht; welche Tage gemessen sind, hängt nicht an der zweiten. Ebenso einen Wechsel ohne Endstand:
@@ -486,10 +486,16 @@ const meterIssue = (x: { item: SnapshotCostItem; old: Trace | undefined; now: Tr
   // Nur ein Teil der Wohnungen nimmt teil, oder dem Hauptzähler fehlen Tage am Rand (#1483).
   const mains = v.snapshot.meters.filter((m) => !m.unitId && m.type === x.item.meterType).map((m) => v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort())
   const mainShort = mains.some((dates) => (dates[0] ?? period.to) >= period.from || (dates.at(-1) ?? period.from) < period.to)
+  // Hauptzählertausch, bei dem beide einige Tage zugleich abgelesen sind (#1545).
+  if (!boiler && mains.some((mine) => mains.some((next) => mine !== next && overlapsMain(mine, next, period.from, period.to)))) return 1545
+  // Lücken nur bei Mietern, deren Wohnung einen abgelesenen Zähler hat, und die Beträge der Mieter ändern sich (#1539).
+  const tenantsMoved = v.snapshot.tenancies.some((t) => Math.abs(of(x.now, t.id) - of(x.old, t.id)) > 1)
+  const isMeasured = (id: string): boolean => v.snapshot.meters.some((m) => m.type === x.item.meterType && (m.unitId === id || (m.unitId !== null && m.unitId === rooms?.flatOf.get(id)?.id)) && days.some((d) => { const dates = v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort(); return (dates[0] ?? d) < d && d <= (dates.at(-1) ?? '') }))
+  if (!boiler && tenantsMoved && mains.length > 0 && gaps.length > 0 && gaps.every((g) => g.ofOwner === 0 && !g.outside) && [...found.keys()].every(isMeasured)) return 1539
   if (!boiler && gaps.length > 0 && mains.length > 0 && (x.item.participantUnitIds || mainShort)) return 1483
   // Ein gewählter Empfänger des Rests bekommt ihn auch bei kurzem Hauptzähler, mit und ohne Lücke bei den Wohnungen.
   if (mainShort && x.item.meterRest && !['meter', 'standard'].includes(x.item.meterRest.key)) return 1483
-  if (v.snapshot.tenancies.some((t) => Math.abs(of(x.now, t.id) - of(x.old, t.id)) > 1)) {
+  if (tenantsMoved) {
     const mine = gaps.filter((g) => g.ofOwner > 0 || g.outside)
     return boiler ? 1473 : mine.length === 0 ? null : mine.every((g) => g.hotOnly) ? 1474 : 1471
   }
@@ -2324,11 +2330,20 @@ function meterRestChange(lage: OccupiedCase | null, d: Difference, stock: Compar
 // Tage ohne Messwert sie verlangen: `meter.unit-partial` kommt an einer Einheit mit solchen Tagen dazu und entfällt an einer ohne (oder
 // rückt an die nächste); was die Differenz zum Hauptzähler als verteilt oder ungeklärt nannte, entfällt mit einer Lage aus `METER_ISSUES`.
 function meterChange(issue: number, d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  // Die Rechtsquelle steht genau dort, wo der Hinweis steht; ob er stimmt, prüft sein eigener Pfad.
+  const source = /^\.legalBasis\.values\{([+-])practice\.meter-rest-high\}$/.exec(c.inner)
+  if (source) {
+    const high = (side: unknown): boolean => records(isRecord(side) ? side.notices : []).some((n) => n.code === 'meter.rest-high')
+    const by = verifiedAt(stock, c)
+    return by?.right === true && high(c.now) === (source[1] === '+') && [...by.changed.values()].some((x) => x.item.meterRest != null && issuesOf(x, by).includes(issue)
+      // 0.29.0 nennt die Warngrenze auch, wo der Rest darunter blieb; heute wird er wegen der Lücke nicht mehr auf die Mieter verteilt (#1539).
+      && (high(c.old) === (source[1] === '-') || (issue === 1539 && source[1] === '-' && x.item.meterRest.key === 'standard')))
+  }
   if (!c.inner.includes('.notices{')) return personsChange(issue, d, stock, c)
   const v = verifiedAt(stock, c)
   if (v === null || !v.right) return false
   const items = v.snapshot.costItems.filter((x) => x.key === 'meter')
-  const place = /^\.notices\{([+-])meter\.(unit-partial|unit-without-meter|unit-not-read|main-partial|main-gap|main-rest-shared|main-below-units|sub-exceeds-main)(?:@(?:unit|costItem|meter):([^}#]+))?(?:#\d+)?\}$/.exec(c.inner)
+  const place = /^\.notices\{([+-])meter\.(unit-partial|unit-without-meter|unit-not-read|main-partial|main-gap|main-rest-shared|main-below-units|sub-exceeds-main|rest-high|reading-future)(?:@(?:unit|costItem|meter):([^}#]+))?(?:#\d+)?\}$/.exec(c.inner)
   if (!place) return false
   const [, sign, code, id = ''] = place
   if ((sign === '+' ? d.old : d.now) !== undefined) return false
@@ -2338,6 +2353,13 @@ function meterChange(issue: number, d: Difference, stock: CompareStock, c: Diffe
     const dates = v.snapshot.readings.filter((r) => r.meterId === id).map((r) => r.date).sort()
     const measures = eachDay(v.snapshot.period.from, v.snapshot.period.to).some((day) => (dates[0] ?? day) < day && day <= (dates.at(-1) ?? ''))
     return sign === '+' && issue === 1483 && !measures && meter?.unitId != null && items.some((x) => x.meterType === meter.type && x.participantUnitIds?.includes(meter.unitId ?? '') && gapsOf(v, x)?.has(meter.unitId ?? ''))
+  }
+  // „Hoher Allgemeinverbrauch“ sagt, was von der Verteilung heute gilt: Er kommt dazu, wo der kurze Hauptzähler jetzt einen Rest ergibt, und
+  // entfällt, wo ihn der Vermieter trägt. Ebenso eine Ablesung in der Zukunft an einem Hauptzähler, nach dem jetzt verteilt wird.
+  if (code === 'rest-high') return [...v.changed.values()].some((x) => x.item.id === id && (sign === '-' ? x.item.meterRest?.key === 'standard' : !['landlord', 'selfUse', 'standard'].includes(x.item.meterRest?.key ?? 'standard')) && issuesOf(x, v).includes(issue))
+  if (code === 'reading-future') {
+    const main = v.snapshot.meters.find((m) => m.id === id && !m.unitId)
+    return sign === '+' && main !== undefined && v.snapshot.readings.some((r) => r.meterId === id && r.date > c.asOf) && [...v.changed.values()].some((x) => x.item.meterType === main.type && issuesOf(x, v).includes(issue))
   }
   if (code === 'unit-partial' || code === 'unit-without-meter') {
     // Eine Einheit der Teilnehmerliste ohne Zähler, auch außerhalb der Abrechnung (#1483).
@@ -2349,7 +2371,7 @@ function meterChange(issue: number, d: Difference, stock: CompareStock, c: Diffe
     const ownOnly = found.every((g) => g.ofTenant === 0 && !g.outside) && issue === 1448
     const still = (side: unknown): boolean => records(isRecord(side) ? side.notices : []).some((n) => n.code === `meter.${code}`)
     // Ein getauschter Hauptzähler zählt mit seinem Vorgänger zusammen und taugt wieder (#1483): „bis er verwendbar ist“ entfällt.
-    if (code === 'unit-without-meter' && issue === 1483 && items.some((x) => gapsOf(v, x)?.has(id) && mainsTogether(v, x.meterType))) return true
+    if (code === 'unit-without-meter' && (issue === 1483 || issue === 1545) && items.some((x) => gapsOf(v, x)?.has(id) && mainsTogether(v, x.meterType))) return true
     // „Ohne Zähler“ kann nur entfallen, wo die Einheit keinen abgelesenen hat.
     if (code === 'unit-without-meter' && v.snapshot.meters.some((m) => m.unitId === id && items.some((x) => x.meterType === m.type) && v.snapshot.readings.some((r) => r.meterId === m.id))) return false
     return found.length === 0 || ownOnly || still(c.now)
@@ -2360,7 +2382,10 @@ function meterChange(issue: number, d: Difference, stock: CompareStock, c: Diffe
     const main = v.snapshot.meters.find((m) => m.id === id && !m.unitId)
     const dates = v.snapshot.meters.filter((m) => !m.unitId && m.type === main?.type).map((m) => v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort())
     const blind = eachDay(v.snapshot.period.from, v.snapshot.period.to).some((day) => !dates.some((list) => (list[0] ?? day) < day && day <= (list.at(-1) ?? '')))
-    if (sign === '-') return issue === 1483 && mainsTogether(v, main?.type)
+    if (sign === '-' && (issue === 1483 || issue === 1545) && mainsTogether(v, main?.type)) return true
+    // Fehlen beiden zusammen Tage, steht der Hinweis jetzt beim jüngeren (#1545).
+    if (sign === '-') return issue === 1545 && blind && dates.some((mine) => dates.some((next) => mine !== next && overlapsMain(mine, next, v.snapshot.period.from, v.snapshot.period.to)))
+      && records(isRecord(c.now) ? c.now.notices : []).some((n) => n.code === 'meter.main-partial' && isRecord(n.subject) && n.subject.id !== id && v.snapshot.meters.some((m) => m.id === (n.subject as Loose).id && !m.unitId && m.type === main?.type))
     return sign === '+' && issue === 1483 && main !== undefined && blind && items.some((x) => [...gapsOf(v, x)?.values() ?? []].length > 0)
   }
   // Zählt der Warmwasserzähler hinter dem Boiler nicht mehr mit, kann der Hauptzähler mehr zeigen als die Wohnungszähler (#1473).
@@ -2374,9 +2399,17 @@ function mainsTogether(v: Verified, type: unknown): boolean {
   return mains.length > 1 && eachDay(v.snapshot.period.from, v.snapshot.period.to).every((day) => mains.some((list) => (list[0] ?? day) < day && day <= (list.at(-1) ?? '')))
 }
 
+// Laufen zwei Hauptzähler einige Tage zugleich, von denen nicht jeder den ganzen Zeitraum misst (#1545)?
+function overlapsMain(mine: readonly string[], next: readonly string[], from: string, to: string): boolean {
+  const [begin, last, start] = [mine[0], mine.at(-1), next[0]]
+  if (begin === undefined || last === undefined || start === undefined || start <= begin || start >= to) return false
+  const both = (Date.parse(last < to ? last : to) - Date.parse(start)) / 86400000
+  return both > 0 && !(start < from && last >= to && (next.at(-1) ?? '') >= to)
+}
 // Löst `next` den Zähler `mine` ab (Tage der Ablesungen, sortiert)? Später begonnen, höchstens 14 Tage neben dessen letzter Ablesung oder
 // irgendwann danach, wenn er vor dem Zeitraum endete; nie, wenn er bis zu dessen Ende abgelesen ist.
-function replacesMeter(mine: readonly string[], next: readonly string[], from: string, to: string): boolean {
+function replacesMeter(mine: readonly string[], next: readonly string[], from: string, to: string, main = false): boolean {
+  if (main && overlapsMain(mine, next, from, to)) return true
   const [begin, last, start] = [mine[0], mine.at(-1), next[0]]
   if (begin === undefined || last === undefined || start === undefined || start <= begin || last >= to) return false
   return (start > last && last < from) || Math.abs(Date.parse(start) - Date.parse(last)) <= 14 * 86400000
@@ -2402,14 +2435,21 @@ function silentMeterChange(d: Difference, stock: CompareStock, c: DifferenceCont
   // Mit mehr als 14 Tagen Abstand vor dem Zeitraum (#1496): Warnung, wenn der neue erst im vorigen Zeitraum oder danach beginnt; sonst nennt ihn
   // nur die Übersicht als Hinweis.
   const shown = c.at.startsWith('verbrauch/')
+  const isHouse = !meter.unitId && !meter.heatingPlantId && meter.scope !== 'common'
   if (shown || notice?.[1] === 'replaced-late') {
     const recent = notice?.[1] === 'replaced-late'
+    // Zwei Hauptzähler, die mehr als die wenigen Tage am Rand zugleich abgelesen sind (#1545): in der Abrechnung eine Warnung.
+    // Ebenso, wenn sie es davor waren oder der jüngere vor dem Ende aufhört, das der ältere erreicht.
+    const slack = Math.min(14, Math.floor(eachDay(span.from, span.to).length * 0.04))
+    if (isHouse && recent && last !== undefined && beside.some((list) => overlapsMain(mine, list, span.from, span.to) && (apart(list[0] ?? '', last < span.to ? last : span.to) > slack
+      || (last >= span.to && (list.at(-1) ?? '') < span.to && (shown || apart(list.at(-1) ?? '', span.to) > slack))))) return true
+    if (!shown && isHouse && last !== undefined && last >= span.from) return false
     // Überschneiden sich die Ablesungen im Zeitraum (#1510), fragt die Übersicht ebenso.
-    if (shown && recent && last !== undefined && last >= span.from) return beside.some((list) => (list[0] ?? last) < last && replacesMeter(mine, list, span.from, span.to))
+    if (shown && recent && last !== undefined && last >= span.from) return beside.some((list) => (list[0] ?? last) < last && replacesMeter(mine, list, span.from, span.to, isHouse))
     return (recent || notice?.[1] === 'replaced-assumed') && last !== undefined && last < span.from
       && beside.some((list) => list[0] !== undefined && apart(last, list[0]) > 14 && list[0] < span.to && (list[0] >= previousPeriod(rules, span).from) === recent)
   }
-  if (notice?.[1] === 'replaced-assumed') return last !== undefined && beside.some((list) => list.length > 1 && replacesMeter(mine, list, span.from, span.to))
+  if (notice?.[1] === 'replaced-assumed') return last !== undefined && beside.some((list) => list.length > 1 && replacesMeter(mine, list, span.from, span.to, isHouse))
   return mine.length === 0 && eachDay(span.from, span.to).some((day) => beside.some((list) => (list[0] ?? day) < day && day <= (list.at(-1) ?? '')))
 }
 
@@ -2454,9 +2494,7 @@ function swapShownChange(d: Difference, stock: CompareStock, c: DifferenceContex
     if (first === undefined || last === undefined) return []
     const swaps = (a: readonly string[], b: readonly string[]): boolean => {
       const [end, start] = [a.at(-1) ?? '', b[0] ?? '']
-      // Ein Hauptzähler, der den letzten Tag misst, gilt als an ihm beendet: Beginnt der nächste in den 14 Tagen davor, löst er ihn ab.
-      const mainEnds = !m.unitId && end >= to && start > (a[0] ?? start) && start < to && Date.parse(to) - Date.parse(start) <= 14 * 86400000
-      return replacesMeter(a, b, from, to) || mainEnds || (end >= from && end < to && start >= end && start < to)
+      return replacesMeter(a, b, from, to, !m.unitId) || (end >= from && end < to && start >= end && start < to)
     }
     return all.filter((o) => o.id !== m.id && o.type === m.type && (o.unitId ?? null) === (m.unitId ?? null)).flatMap((o) => {
       const other = dates(o.id)
@@ -2482,12 +2520,12 @@ function swapShownChange(d: Difference, stock: CompareStock, c: DifferenceContex
   const lists = records(row.meters).flatMap((x) => all.filter((m) => m.id === x.id)).flatMap((m) => missing(m, String(span.from), String(span.to)))
   const [gaps, slack] = [records(value.gaps), records(value.slack)]
   // Fällt der abgelöste aus der Liste, rücken die übrigen auf: Was an der Stelle steht, muss zu den Ablesungen eines Zählers der Zeile passen.
-  const moved = /\.unread\[(\d+)\]\.(last|readings)$/.exec(c.inner)
+  const moved = /\.unread\[(\d+)\]\.(meter|last|readings)$/.exec(c.inner)
   if (moved) {
     const [shown, before] = [records(value.unread), isRecord(c.old) ? at(c.old, c.inner.replace(/\[\d+\]\.\w+$/, '')) : undefined]
     const entry = shown[Number(moved[1])]
     return entry !== undefined && Array.isArray(before) && shown.length < before.length && lists.some((days) => days.length === 0)
-      && records(row.meters).map((m) => dates(m.id)).some((list) => entry.last === (list.at(-1) ?? null) && entry.readings === list.length)
+      && records(row.meters).some((m) => { const list = dates(m.id); return entry.last === (list.at(-1) ?? null) && entry.readings === list.length && (moved[2] !== 'meter' || entry.meter === m.name) })
   }
   // Jede genannte Spanne beginnt und endet an einem Tag, der auch hier fehlt; „vollständig“ nur ohne Lücke und ohne Zähler ohne Stand.
   return lists.length > 0 && (inReport?.[3] === 'full' ? value.full === (gaps.length === 0 && records(value.unread).length === 0) : inReport?.[3] === 'unread'
@@ -2505,10 +2543,22 @@ function forgottenMeterChange(d: Difference, stock: CompareStock, c: DifferenceC
   const [from, to] = [String(span.from), String(span.to)]
   const days = (a: string, b: string): number => (Date.parse(b) - Date.parse(a)) / 86400000
   const lists = records(row.meters).map((m) => listOf(stock, 'readings').filter((r) => r.meterId === m.id).map((r) => String(r.date)).sort())
-  const replaced = (mine: string[]): boolean => lists.some((x) => replacesMeter(mine, x, from, to))
+  const replaced = (mine: string[]): boolean => lists.some((x) => replacesMeter(mine, x, from, to, !row.unitId))
   const measured = eachDay(from, to).filter((day) => lists.some((x) => (x[0] ?? day) < day && day <= (x.at(-1) ?? ''))).length
   if (d.now !== 0) return d.now === measured && d.old < measured && lists.some(replaced)
   return lists.some((mine) => { const last = mine.at(-1); return last !== undefined && last < from && days(last, from) < days(from, to) + 1 && !replaced(mine) })
+}
+
+// Gemessene Tage des Hauses im Bericht nach einem Hauptzählertausch mit gemeinsamen Tagen (#1545): die Tage, die einer von beiden misst.
+function houseDaysChange(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const place = /\.rows\[(\d+)\]\.(current|previous)\.coveredDays$/.exec(c.inner)
+  const row = records(isRecord(c.now) ? c.now.rows : [])[Number(place?.[1] ?? -1)]
+  const span = isRecord(c.now) ? c.now[place?.[2] === 'previous' ? 'previous' : 'period'] : undefined
+  if (!row || row.place !== 'house' || !isRecord(span) || typeof d.old !== 'number' || typeof d.now !== 'number') return false
+  const [from, to] = [String(span.from), String(span.to)]
+  const dates = records(row.meters).map((m) => listOf(stock, 'readings').filter((r) => r.meterId === m.id).map((r) => String(r.date)).sort())
+  return d.old < d.now && dates.some((mine) => dates.some((next) => mine !== next && overlapsMain(mine, next, from, to)))
+    && d.now === eachDay(from, to).filter((day) => dates.some((x) => (x[0] ?? day) < day && day <= (x.at(-1) ?? ''))).length
 }
 
 // Nur die Teilnehmer einer Position haben keinen Verbrauch, der Hauptzähler misst aber einen (#1483): 0.29.0 verteilte sie nicht („Kein Verbrauch
@@ -2531,7 +2581,7 @@ function participantsRestChange(d: Difference, stock: CompareStock, c: Differenc
 }
 const itemIdOf = (x: unknown): unknown => (isRecord(x) ? x.costItemId : undefined)
 
-const METER_GAP_PATH = PERSON_PATH('notices\\{[-+]meter\\.(unit-partial|unit-without-meter|unit-not-read|main-partial|main-gap|main-rest-shared|main-below-units|sub-exceeds-main)@[^}]+\\}')
+const METER_GAP_PATH = PERSON_PATH('notices\\{[-+]meter\\.(unit-partial|unit-without-meter|unit-not-read|main-partial|main-gap|main-rest-shared|main-below-units|sub-exceeds-main|rest-high|reading-future)@[^}]+\\}|legalBasis\\.values\\{[+-]practice\\.meter-rest-high\\}')
 
 const HEATING_USERS = 'eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung'
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
@@ -3395,6 +3445,38 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     when: (d, stock, c) => meterChange(1471, d, stock, c),
     sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Fehlte im Zähler Ihrer eigenen Wohnung oder einer Wohnung außerhalb der Abrechnung eine Ablesung, zahlten die Mieter in Version 0.29.0 deren Verbrauch mit. Jetzt zahlen sie nur, was ihre Zähler messen, den Rest tragen Sie (#1471). Bitte sehen Sie Abrechnungen mit dieser Lage neu an.',
     example: () => meterGapHouse('own'),
+  },
+  {
+    id: 'zaehlerluecke-eines-mieters-nicht-an-andere',
+    issue: 1539,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: METER_GAP_PATH,
+    // Nur wo allein Mietern mit abgelesenem Zähler Messwerte fehlen (`meterIssue`); jeder Mieter genau in der Höhe des Rechners.
+    when: (d, stock, c) => meterChange(1539, d, stock, c),
+    sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Fehlte im Zähler eines Mieters eine Ablesung, zahlten die übrigen Mieter in Version 0.29.0 dessen nicht gemessenen Verbrauch mit. Jetzt zahlt jeder nur, was sein Zähler misst, den Rest tragen Sie, bis die Ablesung nachgetragen ist (#1539). Bitte sehen Sie offene Abrechnungen mit dieser Lage neu an.',
+    example: () => tenantGapStock(),
+  },
+  {
+    id: 'hauptzaehlertausch-mit-gemeinsamen-tagen',
+    issue: 1545,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: METER_GAP_PATH,
+    // Nur wo zwei Hauptzähler einige Tage zugleich abgelesen sind (`overlapsMain`); jeder Mieter genau in der Höhe des Rechners.
+    when: (d, stock, c) => meterChange(1545, d, stock, c),
+    sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Wurde der Hauptzähler getauscht und waren alter und neuer einige Tage zugleich abgelesen, galt in Version 0.29.0 keiner von beiden, und die Mieter zahlten den Verbrauch Ihrer Wohnung ohne Zähler mit. Jetzt zählen beide zusammen (#1545). Bitte sehen Sie Abrechnungen mit dieser Lage neu an.',
+    example: () => overlappingMainStock(),
+  },
+  {
+    id: 'hausverbrauch-nach-hauptzaehlertausch',
+    issue: 1545,
+    kernel: 'kern029',
+    kinds: ['verbrauch-wohnung'],
+    path: /^verbrauch-wohnung\/.+\.rows\[\d+\]\.(?:current|previous)\.coveredDays$/,
+    when: (d, stock, c) => houseDaysChange(d, stock, c),
+    sentence: 'Verbrauch je Wohnung: Waren nach einem Tausch des Hauptzählers alter und neuer einige Tage zugleich abgelesen, nannte der Bericht in Version 0.29.0 zu wenige gemessene Tage für das Haus. Jetzt zählt jeder Tag, den einer von beiden misst (#1545).',
+    example: () => overlappingMainStock(),
   },
   {
     id: 'weiterer-zaehler-misst-noch-nicht',

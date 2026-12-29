@@ -521,14 +521,25 @@ const moreSelfUse = (cents: number) => (now: Outputs, old: Outputs): string | nu
   return `${hit.key}: ${cents} Cent mehr Eigenanteil an ${String(hit.id)}, überall gleich`
 }
 
-test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1483, #1495): Ein falscher Eigenanteil ist nicht gedeckt, auch wenn alles zusammenpasst, ebenso ein Cent beim Mieter', () => {
-  const issues = [1424, 1429, 1448, 1450, 1469, 1471, 1473, 1474, 1475, 1483, 1495]
+test('Hausverbrauch nach einem Hauptzählertausch (#1545): Ein falscher Verbrauch und ein falscher Tag sind nicht gedeckt', () => {
+  const entry = allowed('hausverbrauch-nach-hauptzaehlertausch')
+  for (const [field, by] of [['value', 1], ['coveredDays', -1]] as const) mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'verbrauch-wohnung', (value, key) => {
+    const row = (Array.isArray(value.rows) ? value.rows as unknown[] : []).filter(isRecord).find((r) => r.place === 'house')
+    const current = row?.current
+    if (!isRecord(current) || !key.endsWith('2025-01')) return undefined
+    current[field] = numberOf(current, field) + by
+    return `${key}: ${field} um ${by} verändert`
+  }) ?? null)
+})
+
+test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1483, #1495, #1539, #1545): Ein falscher Eigenanteil ist nicht gedeckt, auch wenn alles zusammenpasst, ebenso ein Cent beim Mieter', () => {
+  const issues = [1424, 1429, 1448, 1450, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545]
   // Der weitere Zähler ohne Messwert ändert keinen Betrag; er hat einen eigenen Test.
-  const entries = ALLOWED_DIFFERENCES.filter((x) => issues.includes(x.issue) && !['weiterer-zaehler-misst-noch-nicht', 'verbrauch-vergessener-zaehler', 'teilnehmer-ohne-messwert-hinter-dem-hauptzaehler'].includes(x.id))
+  const entries = ALLOWED_DIFFERENCES.filter((x) => issues.includes(x.issue) && !['weiterer-zaehler-misst-noch-nicht', 'verbrauch-vergessener-zaehler', 'hausverbrauch-nach-hauptzaehlertausch', 'teilnehmer-ohne-messwert-hinter-dem-hauptzaehler'].includes(x.id))
   assert.deepEqual([...new Set(entries.map((x) => x.issue))].sort((a, b) => a - b), issues)
   for (const entry of entries) {
-    // Ohne eigenen Anteil an der Position (Boiler beim Mieter) gibt es nichts zu verfälschen.
-    if (![1473].includes(entry.issue)) for (const cents of [1000, -1000]) mustNotCover(entry.id, entry.example(), moreSelfUse(cents))
+    // Ohne eigenen Anteil an der Position (Boiler oder Lücke beim Mieter) gibt es nichts zu verfälschen.
+    if (![1473, 1539].includes(entry.issue)) for (const cents of [1000, -1000]) mustNotCover(entry.id, entry.example(), moreSelfUse(cents))
     // Bei #1424 wandert nur der Grund beim Vermieter; die Mieter prüft der nächste Test. Im Bestand zu #1448 wohnt kein Mieter.
     if (![1424, 1448].includes(entry.issue)) mustNotCover(entry.id, entry.example(), moreForTenant(1, () => true))
   }

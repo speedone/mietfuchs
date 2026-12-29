@@ -175,18 +175,22 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   selbstgenutzt sind (leere Zeit galt dann als fremder Verbrauch). **Eine Lücke auf
   der Seite des Vermieters lädt keinem Mieter etwas auf** (#1471, `landlordMisses`): Haben alle bewohnten Einheiten einen Zähler, fehlen ihm
   aber Tage in eigener Zeit oder außerhalb der Abrechnung, und zeigt der Hauptzähler mehr als die Wohnungszähler, wird er ebenso zur
-  Basis. Ohne Toleranz, schon bei einem Tag: Sonst zahlten die Mieter einen Verbrauch mit, dessen Größe niemand kennt. Gefragt wird ohne Teilnehmer nach allen Einheiten
+  Basis. Ohne Toleranz, schon bei einem Tag: Sonst zahlten die Mieter einen Verbrauch mit, dessen Größe niemand kennt.
+  **Ebenso die Lücke eines Mieters** (#1539, `tenantMisses`), wenn der Zähler einer anderen Einheit mit Verbrauch mehr als `readingSlackDays` ihrer Tage
+  misst: Der Rest ist dann nicht nur seiner, es kann Allgemeinverbrauch dabei sein, und trennen lässt sich das nicht. Deshalb trägt ihn der
+  Vermieter, einmal und ganz, wie bei einer Wohnung ohne Zähler. Kein anderer Mieter zahlt so mehr als mit allen Ablesungen; mit
+  Allgemeinverbrauch zahlt er bis zum Nachtragen weniger. Verworfen: den Rest dem Mieter mit der Lücke zuzurechnen (er zahlte
+  Allgemeinverbrauch, den niemand belegt). Gefragt wird ohne Teilnehmer nach allen Einheiten
   des Objekts (auch außerhalb), nur nach **bewohnten**; ein Zähler ohne Ablesung im Zeitraum zählt
   nicht (`coveredDays`). **Hauptzähler mit fehlenden Tagen** (#1483, `restOverGaps`): Fehlen ihm höchstens so viele Tage wie am Rand
   erlaubt (`readingSlackDays`, 14 und 4 %) und hat er drei Viertel der Tage ohne Messwert gemessen, wird an seinen Tagen verglichen
   und der Rest nach Tagen ohne Messwert hochgerechnet, höchstens um das, was er nach seinem Tagesverbrauch an den fehlenden Tagen mehr
   gezeigt hätte als die übrigen Zähler (Warnung `meter.main-partial`; auch mit gewähltem Empfänger des Rests, außer im Verhältnis der
   Zähler); sonst wird er nicht zur Basis und ergibt nur die Warnung. **Mit Teilnehmern** gilt der Hauptzähler nur, wenn einer teilnehmenden
-  Einheit ein Messwert fehlt und alle übrigen bewohnten vollständig gemessen sind; Bezug ist dann, was nach Abzug ihrer Zähler bleibt. Eine
+  Einheit ein Messwert fehlt und allen übrigen bewohnten höchstens `readingSlackDays` Tage fehlen (#1539; deren Verbrauch trägt dann der Vermieter); Bezug ist dann, was nach Abzug ihrer Zähler bleibt. Eine
   Einheit der Liste zählt auch außerhalb der Abrechnung als teilnehmend. **Bleibt eine Lücke des Vermieters
   unbestimmbar** (kein nutzbarer Hauptzähler), wird nach den Zählern verteilt, und `meter.unit-partial` nennt Wohnung, Zähler und Zeit
-  (`openGaps`; ebenso eine Lücke bei einem Mieter, #1510, wenn ein anderer Zähler mehr als `readingSlackDays` ihrer Tage misst.
-  Bei einem Mieter auch neben einem brauchbaren Hauptzähler, nach dem nicht verteilt wird, sobald er mehr zeigt als die Wohnungszähler, `openRest`);
+  (`openGaps`; ebenso eine Lücke bei einem Mieter, #1510, wenn ein anderer Zähler mehr als `readingSlackDays` ihrer Tage misst);
   nicht, wenn dieselben Tage allen Zählern fehlen. `noConnection` je Zählertyp
   (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
   Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-shared`
@@ -202,7 +206,18 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Messstelle, und die Tage dazwischen fehlen. Hängt am Ablösen Geld, sagt es `meter.replaced-assumed`, auch wenn beide im Zeitraum
   eine Weile nebeneinander abgelesen sind (#1510). Sonst fehlt der Stand, wenn der letzte
   weniger als eine Länge des Zeitraums vor dessen Beginn liegt. Ab einer ganzen Länge ist es ein früherer Zähler (nur Hinweis `meter.former`).
-  Die Grenze ist ein einziger Tag: Ist der alte am 30.12. zuletzt abgelesen und läuft neben dem neuen seit höchstens 14 Tagen, gilt er als
+  **Zwei Hauptzähler dürfen beliebig lange zugleich laufen** (#1545): Sie gelten als eine Messstelle und decken die Tage ab, die einer von
+  beiden misst; ihr Verbrauch zählt zusammen. Sonst verwürfe der neue, dem Tage fehlen, den vollen, und die Mieter trügen alles. Im selben
+  Rohr laufen nie zwei gleichzeitig: Was beide zeigen, ist der Verbrauch, auch wenn der Endstand des alten zu spät datiert ist (verworfen:
+  gemeinsame Tage nur einmal zu zählen, das ließe dann Verbrauch weg). Ein zu früh datierter Anfangsstand zieht einen kleinen Teil des
+  Folgejahres vor; der fehlt dann dort, es verschiebt sich also zwischen zwei Jahren. Zeigen beide an einem gemeinsamen Tag Verbrauch (oder im Zeitraum davor an mehr als `readingSlackDays` Tagen) oder endet der jüngere vor dem älteren, der den Zeitraum
+  deckt, fragt `meter.replaced-assumed`, ab mehr als `readingSlackDays` Tagen als Warnung `meter.replaced-late`, bis der Tausch
+  auf einen Tag datiert ist oder beide den ganzen Zeitraum decken. Eine Obergrenze gibt es nicht: Auch wo ein zweiter Anschluss im Lauf des
+  Jahres dazukommt, liegt die Summe näher am Verbrauch als eine Verteilung ohne Hauptzähler. **Maßen beide schon vor dem Zeitraum
+  nebeneinander** (`parallelMains`) oder misst der jüngere darin an keinem Tag, sind es zwei Messstellen: Fehlt einem ein Stand, gilt die gewöhnliche Regel (Hochrechnung bis 14 Tage, sonst
+  `meter.main-partial`). Eine Überschneidung im Vorjahr allein genügt dafür nicht, die hat auch ein Tausch mit spätem Endstand. Bei
+  Wohnungszählern bleibt es bei 14 Tagen, dort sind zwei Zähler (Küche und Bad) der gewöhnliche Fall.
+  Beim Wohnungszähler ist die Grenze ein einziger Tag: Ist der alte am 30.12. zuletzt abgelesen und läuft neben dem neuen seit höchstens 14 Tagen, gilt er als
   abgelöst; mit einem Stand vom 31.12. ist er bis zum Ende abgelesen, beide sind Messstellen, und dem neuen fehlt die Zeit davor. Wer erst am Ende
   des Zeitraums oder danach beginnt, ist keine Messstelle, ebenso wenig einer ohne jede Ablesung (nur Hinweis `meter.unit-not-read`,
   auch bei der eigenen Wohnung hinter dem Hauptzähler, `ownUnread`: Nur mit gewähltem Eigenanteil ändert ein nachgetragener Stand
@@ -362,8 +377,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   **Wechsel ohne `oldEndValue`** (#83; gefragt wird nach `null`, denn 0 ist eine Angabe; es entsteht
   kein Segment) und bei **zwei Ablesungen am selben Tag** (#69; die Differenz wird nicht verteilt,
   welche stimmt, weiß nur der Vermieter). In allen drei Fällen zahlt die Lücke nicht der Vermieter,
-  sondern ein anderer Mieter, weil Zähler und Nenner gemeinsam schrumpfen; die Warnung ist das
-  Einzige, was darauf stößt. Validator und Schema lehnen solche Bestände bewusst nicht ab.
+  sondern ein anderer Mieter, weil Zähler und Nenner gemeinsam schrumpfen (nur die Lücke eines Wechsels ohne Endstand trägt neben einem Hauptzähler der Vermieter, #1539);
+  sonst ist die Warnung das Einzige, was darauf stößt. Validator und Schema lehnen solche Bestände bewusst nicht ab.
 - **Reihenfolge der Ablesungen** (#1361, [shared/readingOrder.ts](../../shared/readingOrder.ts)): nach dem Tag, am selben Tag wie gespeichert.
   Ausnahme sind mehrere Zählerwechsel eines Tages, deren Reihenfolge sich in der Oberfläche nicht ändern lässt. **Oberste Regel: Was
   0.29.0 richtig rechnete, ändert sich nie** (zaehlerwechsel-029.test.ts rechnet Zufallszähler mit dem Kern von 0.29.0 gegen). Umgestellt

@@ -619,6 +619,25 @@ export function meterGapHouse(gap: 'tenant' | 'shifted' | 'own' | 'hot' | 'boile
   })
 }
 
+// #1545: „e“ ohne Zähler, der Hauptzähler (300 m³) bis zum Jahresende abgelesen, ein neuer schon ab 21.11.
+export function overlappingMainStock(): CompareStock {
+  const stock = meterGapHouse('own')
+  const read = (id: string, date: string, value: number) => ({ id, meterId: 'hn', date, value })
+  return {
+    ...stock, meters: [...stock.meters.filter((m) => m.id !== 'ze'), { id: 'hn', propertyId: 'h', unitId: null, type: 'kaltwasser', name: 'hn', unit: 'm³' }] as CompareStock['meters'],
+    readings: [...stock.readings.filter((r) => r.meterId !== 'ze'), read('n1', '2025-11-21', 0), read('n2', '2025-12-31', 33)] as CompareStock['readings'],
+  }
+}
+
+// #1539: wie `own`, aber in „e“ wohnt ein Mieter.
+export function tenantGapStock(): CompareStock {
+  const stock = meterGapHouse('own')
+  return {
+    ...stock, units: stock.units.map((u) => (u.id === 'e' ? { ...u, participates: true, selfUsed: false, selfPersons: null } : u)) as CompareStock['units'],
+    tenancies: [...stock.tenancies, builtTenancy('te', 'e', 1)] as unknown as CompareStock['tenancies'],
+  }
+}
+
 // #1483: Die Position gilt für beide Wohnungen, „e“ steht außerhalb der Abrechnung, und nur der Hauptzähler ist abgelesen.
 export function participantsRestStock(): CompareStock {
   const stock = meterGapHouse('own')

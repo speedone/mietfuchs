@@ -7,6 +7,7 @@ import { computeSettlement, type AllocationTrace } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { METER_GAP_PROPERTY, meterGapStock } from '../testing/meterGapStock.ts'
 import { dayByDay, supports } from '../testing/dayByDay.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { addDays } from '../../shared/time/day.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 800)
@@ -19,10 +20,40 @@ function run({ source, period }: Stock) {
   return { snapshot, settlement, of: (id: string) => traces.find((t) => t.costItemId === id) ?? assert.fail('keine Verteilung') }
 }
 
-test('Hauptzähler und fehlende Messwerte: jede Position wie Tag für Tag gerechnet (#1469, #1470, #1471, #1473, #1474, #1483)', () => {
+// Derselbe Bestand mit einem zweiten Hauptzähler, der bis zu 130 Tage zugleich läuft (#1545): Der alte endet im Zeitraum, an dessen Ende oder danach.
+function withSecondMain(stock: Stock, seed: number): Stock {
+  const { source, period } = stock
+  const rng = makeRng(seed * 31 + 1545)
+  const int = (a: number, b: number): number => a + Math.floor(rng() * (b - a + 1))
+  const old = source.readings.filter((r) => r.meterId === 'haupt').sort((a, b) => (a.date < b.date ? -1 : 1))
+  const [first, end] = [old[0], old.at(-1)]
+  if (!first || !end) return stock
+  // Entweder ein Tausch an einem Tag, bei dem End- oder Anfangsstand den falschen Tag trägt: Jeder Zähler zeigt nur, was durch ihn floss. Oder
+  // ein zweiter Anschluss, der dazukommt.
+  const day = addDays(period.from, int(5, 340))
+  const at = (x: string): number => first.value + ((end.value - first.value) * (Date.parse(x) - Date.parse(first.date))) / (Date.parse(end.date) - Date.parse(first.date))
+  const add = (id: string, meterId: string, date: string, value: number) => ({ ...first, id, meterId, date, value })
+  const [swap, shift] = [rng() < 0.7 && day > first.date && day < end.date, int(0, 200)]
+  const [late, early] = rng() < 0.5 ? [addDays(day, shift), day] : [day, addDays(day, -Math.min(shift, 100))]
+  const [begin, total] = [swap ? at(day) : 0, swap ? end.value - at(day) : int(20, 400)]
+  const stop = swap ? (end.date > early ? end.date : addDays(early, 1)) : rng() < 0.7 ? period.to : addDays(period.to, 200)
+  if ((swap ? early : day) >= stop) return stock
+  const readings = [...source.readings.filter((r) => !swap || r.meterId !== 'haupt' || r.date < day), ...(swap ? [add('alt-ende', 'haupt', late, begin)] : []),
+    ...(swap && rng() < 0.3 ? [add('alt-still', 'haupt', addDays(late, int(1, 60)), begin)] : []), add('neu-1', 'neu', swap ? early : day, 0), add('neu-2', 'neu', stop, total)]
+  // Mancher zweite Anschluss maß schon vor dem Zeitraum neben dem ersten; am Ende fehlt ihm nichts, wenige Tage, ein halbes oder das ganze Jahr.
+  if (!swap && rng() < 0.5) {
+    const [before, stops] = [addDays(period.from, -1), addDays(period.to, -([0, int(1, 20), 180, 400][int(0, 3)] ?? 0))]
+    const rows = readings.filter((r) => r.meterId !== 'neu')
+    readings.splice(0, readings.length, ...rows, add('alt-0', 'haupt', addDays(before, -900), 0), add('neu-0', 'neu', addDays(before, -800), 0), add('neu-v', 'neu', before, 50), ...(stops > before ? [add('neu-e', 'neu', stops, 50 + total)] : []))
+  }
+  const main = source.meters.find((m) => m.id === 'haupt')
+  return main ? { ...stock, source: { ...source, meters: [...source.meters, { ...main, id: 'neu', name: 'neu' }], readings } } : stock
+}
+
+for (const [what, change] of [['', (x: Stock) => x], [' mit zweitem Hauptzähler (#1545)', withSecondMain]] as const) test(`Hauptzähler und fehlende Messwerte${what}: jede Position wie Tag für Tag gerechnet (#1469, #1470, #1471, #1473, #1474, #1483)`, () => {
   const seen = { compared: 0, split: 0, own: 0, landlord: 0, none: 0, credit: 0 }
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const stock = meterGapStock(seed)
+    const stock = change(meterGapStock(seed), seed)
     const { snapshot, settlement, of } = run(stock)
     const tenants = new Set(snapshot.tenancies.map((t) => t.id))
     for (const item of snapshot.costItems) {
