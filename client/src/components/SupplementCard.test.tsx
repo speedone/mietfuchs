@@ -123,3 +123,32 @@ test('#1525: Ohne jede Änderung fragt „anlegen“ nach und nennt, dass der Vo
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Trotzdem anlegen' }))
   await waitFor(() => expect(posts).toHaveLength(1))
 })
+
+// Eine Kostenart ohne Änderung, die Vorschau ohne jeden Unterschied
+const unchangedPreview = (): SupplementPreview => {
+  const same = preview(false)
+  return { ...same, lateCents: 0, stand: { ...same.stand, statements: same.stand.statements.map(({ withheld: _w, ...st }) => st) } }
+}
+const openDrawer = async (given: SupplementsAnswer, data: SupplementPreview) => {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><SupplementCard path="/api/settlement/2024" propertyId={null} answer={given} periodTo="2024-12-31" jump={{ 'data-jump': 'supplement' }} onSaved={() => {}} /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Nachberechnung anlegen …' }))
+  const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Nachberechnung anlegen' }).disabled).toBe(false))
+  return { dialog, create: within(dialog).getByRole('button', { name: 'Nachberechnung anlegen' }) }
+}
+
+test('#1525: Die Rückfrage richtet sich danach, welcher Vorbehalt noch offen ist', async () => {
+  // Schon nachberechnet: vom Vorbehalt ist nicht mehr die Rede
+  const { create } = await openDrawer({ ...answer, open: [] }, unchangedPreview())
+  fireEvent.click(create)
+  const question = await screen.findByRole('alertdialog')
+  expect(question.textContent).toMatch(/Zu „Grundsteuer“ gibt es schon eine Nachberechnung/)
+  expect(question.textContent).not.toMatch(/Vorbehalt|steht die Rechnung noch aus/i)
+})
+
+test('#1525: Ohne Änderung drängt der Knopf nicht, mit einer Änderung schon', async () => {
+  expect((await openDrawer(answer, unchangedPreview())).create.className).toBe('btn secondary')
+  cleanup()
+  expect((await openDrawer(answer, preview(true))).create.className).toBe('btn')
+})

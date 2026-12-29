@@ -1151,9 +1151,9 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   (Auslegung). Nachstufung des Messdienstes über `adjust` von `restage`. Etagenheizung je Wohnung.
   Ausnahme des § 5d Abs. 3 (selbst bewohnt, höchstens zwei Wohnungen) nur bei festgestellten
   Voraussetzungen. Contracting eingeschlossen; ob Gas, entscheidet `generatorEnergy`.
-- **Teils gekennzeichnete Positionen** (#1505, #1540): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
+- **Teils gekennzeichnete Positionen** (#1505, #1540, #1550): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
   als die CO₂-Kosten, während eine Lieferung an keiner Position hängt und eine Position ohne Angabe danebensteht, zählt
-  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
+  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
 - Zeilen `gmodgRelief` unter `gmodg:<Anlage>:<Heizperiode>` (Grund `gmodgShare`); **jede Stelle, die
   die CO₂-Abzugszeile an `reliefKey` erkennt, fragt `reliefKeysOf`**. Fehlende Netzentgelte oder
   Biobrennstoff: `co2.half-split-missing` mit 3 %; Biobrennstoff aus dem Vorrat rechnet Mietfuchs nicht.

@@ -6950,6 +6950,29 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const degreeOf = (t: TenancyWithUnit, table: DegreeDayTable): number =>
       degreeDayPermille([boundsIn(t, period)], table)
     const dayShare = (t: TenancyWithUnit): number => (degreeTable && fullDegree > 0 ? degreeOf(t, degreeTable) / fullDegree : t.days / diy)
+    // **Vorschlag nach § 560 beim Personenschlüssel (#1511).** Der Anteil eines Jahres hängt daran, wie viele Personen an jedem Tag in
+    // seiner Wohnung zählten. Stand sie vor dem Einzug leer, wohnte dort ein Vormieter mit anderer Personenzahl oder hat sich seine
+    // eigene geändert, sagt der Anteil nach Tagen nichts über das nächste Jahr. Deshalb gelten alle Tage der eigenen Wohnung mit der
+    // Personenzahl am Ende des Zeitraums, auch solche, an denen niemand im Haus Personen trägt (#1421) oder sie nicht zur Abrechnung gehörte.
+    // Nur, wo ohnehin hochgerechnet wird: Wer den ganzen Zeitraum da war, zahlt künftig ein Zwölftel seiner Jahreskosten, wie abgerechnet.
+    // `unitDays`: die Personentage der Wohnung in `total`; `carriedDays`: die Tage, deren Teil des Betrags verteilt wird. 1, wenn dort das
+    // ganze Jahr gleich viele Personen zählten.
+    const settledFactor = (t: TenancyWithUnit, personDays: number, total: number, unitDays: number, carriedDays = diy): number => {
+      const end = snapshot.tenancies.find((x) => x.id === t.id)?.end ?? null
+      if ((end !== null && end <= yTo) || t.days >= diy || !(personDays > 0 && t.days > 0)) return 1
+      const last = boundsIn(t, period).to
+      const persons = personDaysInPeriod(t, last, last)
+      if (!(persons > 0)) return 1
+      const factor = (diy / carriedDays) * ((persons * t.days) / personDays) * (total / (total - unitDays + persons * diy))
+      return Math.abs(factor - 1) < 1e-12 ? 1 : factor
+    }
+    const unitPersonDays = (t: TenancyWithUnit, basis: typeof fullBasis, vacancies: readonly Vacancy[]): number =>
+      basis.partTenancies.reduce((a, x) => a + (x.unitId === t.unitId ? personDaysInPeriod(x, yFrom, yTo) : 0), 0)
+      + vacancies.reduce((a, v) => a + (v.unit.id === t.unitId ? v.personDays : 0), 0)
+      + basis.selfUnits.reduce((a, u) => a + (u.id === t.unitId ? selfPersonsOf(u) * selfDaysOf(u) : 0), 0)
+    // Je Mieter die Teile seines Anteils, die nach Personen geteilt sind, mit diesem Faktor
+    const settledParts = new Map<string, { raw: number, factor: number }[]>()
+    const settled = (t: TenancyWithUnit, raw: number, factor: number): void => { if (factor !== 1) settledParts.set(t.id, [...(settledParts.get(t.id) ?? []), { raw, factor }]) }
     // Der Anteil eines Mieters auf den ganzen Zeitraum, für den Vorschlag nach § 560. `null`: nach seinen Tagen, wie jede andere
     // Position. Die Gradtagstabelle friert erst ein, wenn ein Vorschlag sie braucht.
     // Bei Verbrauch nach Zähler: der Verbrauch des Mieters je Teil, mit den Gradtagen der Tage, aus denen er kommt. Zwischen zwei Ständen
@@ -7319,6 +7342,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           // den Mieter nicht auf (#177).
           const vacancyNote = basis.vacancyPersonDays > 0 ? ` (davon ${fmtNum(basis.vacancyPersonDays)} Leerstand)` : ''
           targets.push({ t, raw, basisText: `${fmtNum(pd)} von ${fmtNum(basis.basisPersonDays)} Personentagen${vacancyNote}${daysNote}` })
+          settled(t, raw, settledFactor(t, pd, basis.basisPersonDays, unitPersonDays(t, basis, basis.vacancies), dayCount))
         }
         selfRaw = carried * (basis.selfPersonDays / basis.basisPersonDays) + selfOnlyRaw
         if (vacantOwn.length > 0) ownMoves.push({ from: 'vacancy', raw: carried * (vacantOwnDays(vacantOwn) / basis.basisPersonDays), pieces: vacantOwn })
@@ -7541,12 +7565,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     type FlatSplit = { tenancy: Map<string, number>; self: Map<string, number>; roomTotal: Map<string, number>; excluded: Map<string, number>; measuredOut: Map<string, number>; landlord: number; outside: { unit: SnapshotUnit; qty: number }[]; text: Map<string, string>; noBasis: string | null
       // Nach Personen geteilt, und beim selbst genutzten Zimmer fehlt die Personenzahl (#1450, wie #1424): je Zimmer sein Leerstand an diesen
       // Tagen, ohne Maßstab (`noBasis`) der Teil dieser Tage an der ganzen Menge (`whole`).
-      ownVacancy: Map<string, number>; whole: number; pieces: readonly SelfPiece[] }
+      ownVacancy: Map<string, number>; whole: number; pieces: readonly SelfPiece[]
+      // Nach Personen geteilt: je Mietverhältnis der Faktor für den Vorschlag (`settledFactor`).
+      settled: Map<string, number> }
     const splitFlat = (flatId: string, qty: number, basis: typeof fullBasis, unitText: string): FlatSplit => {
       const rooms = roomsOfFlat.get(flatId) ?? []
       const flatName = unitById.get(flatId)?.name ?? DELETED_UNIT
       const inside = new Set(basis.basisUnits.map((u) => u.id))
-      const out: FlatSplit = { tenancy: new Map(), self: new Map(), roomTotal: new Map(), excluded: new Map(), measuredOut: new Map(), landlord: 0, outside: [], text: new Map(), noBasis: null, ownVacancy: new Map(), whole: 0, pieces: [] }
+      const out: FlatSplit = { tenancy: new Map(), self: new Map(), roomTotal: new Map(), excluded: new Map(), measuredOut: new Map(), landlord: 0, outside: [], text: new Map(), noBasis: null, ownVacancy: new Map(), whole: 0, pieces: [], settled: new Map() }
       const qtyText = `${fmtNum(Math.round(qty * 100) / 100)}${unitText}`
       const own = (r: SnapshotUnit) => costTenancies.filter((t) => t.unitId === r.id)
       const selfOf = (r: SnapshotUnit) => (selfShare(r) > 0 ? 1 : 0)
@@ -7606,6 +7632,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             t, q: qty * (pd / total),
             text: `Personentagen: ${fmtNum(pd)} von ${fmtNum(total)}${vacancyAll > 0 ? ` (davon ${fmtNum(vacancyAll)} Leerstand)` : ''}`,
           })), qty * (x.self / total), qty * (x.excluded / total))
+          for (const { t, pd } of x.ts) out.settled.set(t.id, settledFactor(t, pd, total, x.sum))
           const days = cover.missing.reduce((a, m) => a + vacantDaysOf(x.r, m.span), 0)
           if (x.vacancy > 0 && days > 0 && inside.has(x.r.id)) out.ownVacancy.set(x.r.id, qty * ((days * vacancyPersons(x.r)) / total))
         }
@@ -7778,6 +7805,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           }
           if (awayDays > 0) personsGap.push({ gaps: minus(open, union(selfOnly)), gapRaw: amount - carried - selfOnlyRaw, selfOnly, selfOnlyRaw, selfOnlyPieces })
           if (cover.vacantOwn.length > 0) ownMoves.push({ from: 'vacancy', raw: carried * (vacantOwnDays(cover.vacantOwn) / total), pieces: cover.vacantOwn })
+          // Wechselt seine eigene Einheit die Art, sagen ihre Tage davor nichts über die künftige.
+          for (const t of basis.partTenancies) {
+            const own = pd.get(t.id) ?? 0
+            if (!changing.some((u) => u.id === t.unitId)) settled(t, carried * (own / total), settledFactor(t, own, total, unitPersonDays(t, basis, vacancies), diy - awayDays))
+          }
           const vacancyNote = vacancies.length > 0 ? ` (davon ${fmtNum(vacancies.reduce((a, v) => a + v.personDays, 0))} Leerstand)` : ''
           return {
             targets: basis.partTenancies.map((t) => ({ t, raw: carried * ((pd.get(t.id) ?? 0) / total), basisText: `${fmtNum(pd.get(t.id) ?? 0)} von ${fmtNum(total)} Personentagen (${sideText(side)})${vacancyNote}${daysNote(awayDays)}` })),
@@ -8329,6 +8361,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const c = tenancyUse(t)
           const e = accOf(t)
           e.raw += c * per
+          const split = splitOf(t.unitId)
+          settled(t, (split?.tenancy.get(t.id) ?? 0) * per, split?.settled.get(t.id) ?? 1)
           // Ohne Zähler hinter dem Bezug (Allgemeinstrom: die Wohnungsstromzähler hängen nicht dahinter) nichts Gemessenes.
           if (behindOf(t.unitId).length > 0 || splitOf(t.unitId)) e.texts.push(`${fmtNum(Math.round(c * 100) / 100)} von ${fmtNum(Math.round(plan.total * 100) / 100)}${unitSuffix} gemessen`)
           const flatText = splitOf(t.unitId)?.text.get(t.id)
@@ -8669,6 +8703,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const byDegrees = degreeTable && item.roomSplit !== 'persons' ? degreeOf(t, degreeTable) : null
           if (ofFlat !== 0) meterParts.set(t.id, [...(meterParts.get(t.id) ?? []), { value: ofFlat, degrees: byDegrees }])
           const raw = item.amountCents * (c / data.basis)
+          settled(t, item.amountCents * (ofFlat / data.basis), fromFlat?.settled.get(t.id) ?? 1)
           const flatText = fromFlat ? `; ${fromFlat.text.get(t.id) ?? ''}` : ''
           const estimated = item.meterType ? estimateSuffixFor(t, [item.meterType], yFrom, yTo, data.main !== null ? mainMeterIds(item.meterType) : []) : ''
           targets.push({ t, raw, basisText: `${fmtNum(Math.round(c * 100) / 100)} von ${fmtNum(Math.round(data.basis * 100) / 100)}${data.unit ? ` ${data.unit}` : ''} (${data.main !== null ? data.mainLabel : 'gemessen'})${flatText}${estimated}` })
@@ -9105,7 +9140,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       ? null
       : `${item.key}|${keyLabelOf(item)}|${item.serviceFrom ?? ''}|${item.serviceTo ?? ''}|${recipients.map((r) => `${r.key}:${r.landlord ? 1 : 0}:${(r.raw / item.amountCents).toFixed(9)}`).join(',')}`
     targets.forEach((x, i) => {
-      const scale = booked[i] && item.amountCents !== 0 ? yearScaleFor(x.t) : null
+      const plain = booked[i] && item.amountCents !== 0 ? yearScaleFor(x.t) : null
+      // Der Teil nach Personen gilt, als hätte die Personenzahl am Ende des Zeitraums in seiner Wohnung das ganze Jahr gegolten (#1511).
+      const parts = booked[i] && x.raw !== 0 ? settledParts.get(x.t.id) : undefined
+      const factor = parts ? 1 + parts.reduce((a, p) => a + p.raw * (p.factor - 1), 0) / x.raw : 1
+      const scale = factor === 1 ? plain : { ...(plain ?? { plantId: item.heatingPlantId ?? '', scale: diy / x.t.days, permille: 0, least: 0 }), scale: (plain?.scale ?? diy / x.t.days) * factor }
       if (scale) yearScales.set(rowKeyOf(x.t.id, item.id), scale)
     })
     targets.forEach((x, i) => {
@@ -10792,9 +10831,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Angabe der ganze Topf. Reicht auch er nicht, passen die Angaben nicht zusammen (`co2.exceeds-heating`). Ebenso, wenn jede Lieferung schon an
       // einer Position hängt: Dann fehlt keine Rechnung, und was ohne Angabe danebensteht, ist kein Brennstoff.
       const linked = new Set([...pot.items, ...snapshot.costItems].map((c) => c.fuelDeliveryId))
-      // Öl und andere Brennstoffe mit Vorrat haben keine Zeilen der Abgrenzung; ohne Bestandsrechnung zählen die Lieferungen der Heizperiode.
+      // Öl und andere Brennstoffe mit Vorrat haben keine Zeilen der Abgrenzung: Dort zählen die Lieferungen der Heizperiode, auch mit Bestandsrechnung (#1550).
       const deliveredIds = isStockEnergy(pot.energy)
-        ? (snapshot.fuel?.deliveries ?? []).filter((d) => { const r = rangeOf(d); return !own.stock && d.plantId === pot.plantId && (d.co2CostCents ?? 0) > 0 && r !== null && cutSpan(r, hPeriod) !== null }).map((d) => d.id)
+        ? (snapshot.fuel?.deliveries ?? []).filter((d) => { const r = rangeOf(d); return d.plantId === pot.plantId && (d.co2CostCents ?? 0) > 0 && r !== null && cutSpan(r, hPeriod) !== null }).map((d) => d.id)
         : (fuelOf?.lines ?? []).filter((l) => (l.co2Cents ?? 0) > 0).map((l) => l.deliveryId)
       const unlinked = deliveredIds.some((id) => !linked.has(id))
       const loose = afterService ? [] : pot.items.filter((c) => c.fuelDeliveryId == null && c.heatingPart == null && c.amountCents > 0)

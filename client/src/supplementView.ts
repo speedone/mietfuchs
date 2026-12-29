@@ -94,11 +94,13 @@ export function unchangedCategories(p: Pick<SupplementPreview, 'stand' | 'separa
   return categories.filter((c) => !p.separate?.categories.includes(c) &&
     !statements.some((s) => s.withheld?.categories.includes(c) || s.rows.some((r) => r.category === c && r.differenceCents !== 0)))
 }
-// Was dazu abgerechnet ist, für das ganze Haus: Damit lässt sich die Rechnung vergleichen. Ohne Zeile nichts; ein Abzug darin
-// (CO₂-Anteil des Vermieters) macht die Summe zu keiner Rechnung, dann ebenfalls nichts.
+// Was dazu abgerechnet ist, für das ganze Haus: Damit lässt sich die Rechnung vergleichen. Ohne Zeile steht das da; ein Abzug darin
+// (CO₂-Anteil des Vermieters) macht die Summe zu keiner Rechnung, dann kein Betrag.
+const UNBILLED = ' (bisher nichts abgerechnet)'
 function billedText(stand: Pick<SupplementStand, 'statements'>, category: string): string {
   const totals = new Map(stand.statements.flatMap((s) => s.rows.filter((r) => r.category === category).map((r) => [r.costItemId, r.totalCents])))
-  return totals.size === 0 || [...totals.values()].some((c) => c < 0) ? '' : ` (abgerechnet: ${fmtEuro([...totals.values()].reduce((a, b) => a + b, 0))})`
+  if (totals.size === 0) return UNBILLED
+  return [...totals.values()].some((c) => c < 0) ? '' : ` (abgerechnet: ${fmtEuro([...totals.values()].reduce((a, b) => a + b, 0))})`
 }
 export function unchangedQuestion(p: Pick<SupplementPreview, 'stand' | 'separate'>, open: readonly string[]): { title: string; parts: string[] } | null {
   const { categories } = p.stand
@@ -114,7 +116,8 @@ export function unchangedQuestion(p: Pick<SupplementPreview, 'stand' | 'separate
   if (pending.length > 0) {
     parts.push(`Bei ${andList(pending.map((c) => `„${c}“${billedText(p.stand, c)}`))} hat sich seit dem Abschluss nichts geändert. Steht ${one ? 'die Rechnung' : 'eine Rechnung'} noch aus, brechen Sie ab und ` +
       (pending.length < categories.length ? 'nehmen Sie dort den Haken weg.' : 'erfassen Sie sie, sobald sie da ist, auf der Seite Kosten in diesem Zeitraum.'))
-    parts.push('Legen Sie trotzdem an, gilt der Vorbehalt dazu als erledigt: Mietfuchs erinnert Sie nicht mehr an die Rechnung, und im Schreiben steht, dass sie vorliegt. Das passt nur, wenn sie da ist und genau so hoch ist wie abgerechnet.')
+    parts.push('Legen Sie trotzdem an, gilt der Vorbehalt dazu als erledigt: Mietfuchs erinnert Sie nicht mehr an die Rechnung, und im Schreiben steht, dass sie vorliegt. Das passt nur, wenn sie da ist und ' +
+      (pending.every((c) => billedText(p.stand, c) === UNBILLED) ? 'Sie daraus nichts umlegen.' : 'genau so hoch ist wie abgerechnet.'))
   }
   if (done.length > 0) parts.push(`Zu ${quotedCategories(done)} gibt es schon eine Nachberechnung, seitdem hat sich nichts geändert. Eine weitere brauchen Sie dafür nicht.`)
   if (separate && all) parts.push(`Das Guthaben aus ${quotedCategories(separate.categories)} (berechnet waren ${fmtEuro(separate.cents)}, vor Ihrem Anteil an den CO₂-Kosten) steht nicht in dieser Nachberechnung. Wie Sie es gesondert erstatten, steht im Hinweis im Fenster.`)

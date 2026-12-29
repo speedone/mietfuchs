@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, type CompareStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, vacantBeforeStock, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit } from '../src/snapshot.ts'
 import { plantRules, type PlantRhythm } from '../../shared/heatingPeriod.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf, previousPeriod } from '../../shared/period.ts'
@@ -739,6 +739,45 @@ const degreesOf = (days: readonly string[]): number => sum(days.map((day) => {
   return m >= 6 && m <= 8 ? 40 / 92 : (DEGREES[m - 1] ?? 0) / new Date(Date.UTC(Number(day.slice(0, 4)), m, 0)).getUTCDate()
 }))
 type Range = { low: number; high: number }
+// Nach Personen geteilt, und in der Wohnung zählten nicht jeden Tag gleich viele Personen (#1511): Der Anteil gilt, als hätte die Personenzahl
+// des letzten Tages das ganze Jahr gegolten; nur wer einen Teil des Jahres da war. `days`: seine Kostentage. Genau aus den Personentagen, die an der Zeile stehen, auch beim Vorwegabzug; wo nur ein Teil nach
+// Personen geht (Zimmer, Hauptzähler), eine Spanne. `null`: gleich viele Personen oder nicht nach Personen.
+function settledBefore(stock: CompareStock, statement: Loose, row: Loose, from: string, to: string, days: readonly string[]): Range | null {
+  const t = listOf(stock, 'tenancies').find((x) => x.id === statement.tenancyId)
+  const unit = stock.units.find((u) => u.id === t?.unitId)
+  const item = (stock.costItems as readonly unknown[]).filter(isRecord).find((x) => x.id === row.costItemId)
+  const last = days.at(-1)
+  // Wechselt die Wohnung selbst zu Gewerbe oder zurück, bleibt es beim Vorwegabzug bei den Tagen.
+  if (item?.commercialShare != null && records((unit as unknown as Loose | undefined)?.kindChanges).length > 0) return null
+  if (!t || !unit || !item || last === undefined || (t.end != null && String(t.end) <= to)) return null
+  if (item.key !== 'persons' && !(unit.parentUnitId && item.roomSplit === 'persons') && !JSON.stringify(item.meterRest ?? null).includes('"persons"')) return null
+  const held = listOf(stock, 'tenancies').filter((x) => x.unitId === unit.id)
+  const personsOf = (x: Loose, day: string): number => {
+    const steps = records(x.personHistory).slice().sort((a, b) => (String(a.from) < String(b.from) ? -1 : 1))
+    return Number((steps.filter((s) => String(s.from) <= day).at(-1) ?? steps[0] ?? x).persons ?? 0)
+  }
+  const whole = eachDay(from, to)
+  if (days.length >= whole.length) return null
+  const inUnit = sum(usageSpans(unit, from, to).flatMap(({ usage, from: a, to: b }) => eachDay(a, b).map((day) => {
+    if (usage === 'eigen') return Number((unit as unknown as Loose).selfPersons ?? 0)
+    const there = held.filter((x) => String(x.start) <= day && (x.end == null || String(x.end) >= day))
+    return usage !== 'vermietet' ? 0 : there.length > 0 ? sum(there.map((x) => personsOf(x, day))) : unit.areaM2 > 0 ? 1 : 0
+  })))
+  const [mine, persons] = [sum(days.map((day) => personsOf(t, day))), personsOf(t, last)]
+  if (!(mine > 0) || !(persons > 0)) return null
+  const year = persons * whole.length
+  const text = /^([\d.]+) von ([\d.]+) Personentagen(?: \([^)]*\))*(?:, für ([\d.]+) von [\d.]+ Tagen)?$/.exec(String(row.basisText ?? ''))
+  const [own, total, carried] = [text?.[1], text?.[2], text?.[3]].map((x) => (x === undefined ? null : Number(x.replace(/\./g, ''))))
+  if (item.key === 'persons' && own != null && total != null && unit.areaM2 > 0) {
+    const exact = (whole.length / (carried ?? whole.length)) * ((persons * days.length) / own) * (total / (total - inUnit + year))
+    return Math.abs(exact - 1) < 1e-9 ? null : { low: exact, high: exact }
+  }
+  // Je mehr Personen in den übrigen Wohnungen, desto näher an `most`; ohne sie an `alone`.
+  const most = (persons * days.length) / mine
+  const alone = most * (inUnit / year)
+  if (Math.abs(most - 1) < 1e-9 && Math.abs(alone - 1) < 1e-9) return null
+  return { low: Math.min(1, most, alone), high: Math.max(1, most, alone, whole.length / days.length) }
+}
 type Suggestion = { cents: Range; heatingCents: Range | null; scaling: string; none: 'must' | 'may' | 'no'; issues: ReadonlySet<number> }
 function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose): Suggestion | null {
   const period = at(settlement, '.period')
@@ -927,6 +966,15 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
       }
     }
     if ((factor.low !== byDays || factor.high !== byDays) && !issues.has(1481)) issues.add(1464)
+    // Eine Abzugszeile (CO₂, § 5a) folgt den Heizkosten ihrer Anlage: Gilt für alle derselbe Faktor, ist es auch ihrer.
+    const relief = row.kind === 'co2Relief' || row.kind === 'gmodgRelief'
+      ? once.filter((x) => x.item && x.plant === plant && x.own?.from === own?.from && num(x.row, 'shareCents') !== 0).map((x) => settledBefore(stock, statement, x.row, span.from, span.to, days) ?? exactly(1)) : []
+    const settled = num(row, 'shareCents') === 0 ? null
+      : relief.length > 0 ? { low: Math.min(...relief.map((x) => x.low)), high: Math.max(...relief.map((x) => x.high)) } : settledBefore(stock, statement, row, span.from, span.to, days)
+    if (settled && (Math.abs(settled.low - 1) > 1e-9 || Math.abs(settled.high - 1) > 1e-9)) {
+      factor = { low: factor.low * settled.low, high: factor.high * settled.high }
+      issues.add(1511)
+    }
     return { row, item, plant, factor, days, byDays, byDegrees }
   })
   // Rechnet die Anlage nach diesem Zeitraum getrennt ab, steckt ihre Heizung nicht mehr in dieser Vorauszahlung.
@@ -1059,7 +1107,8 @@ function suggestionHolds(stock: CompareStock, settlement: unknown, statement: un
     // Der Teil der Heizung steht nur da, wenn er über 0 und unter dem ganzen Betrag liegt.
     return now === undefined ? want.heatingCents.low <= 0 || want.heatingCents.high >= num(statement, 'suggestedMonthlyCents') : inside(now, want.heatingCents) && Number(now) > 0 && Number(now) < num(statement, 'suggestedMonthlyCents')
   }
-  return field === 'suggestionScaling' && now === want.scaling
+  // Wo zu #1511 nur eine Spanne bekannt ist, kann der Teil nach Personen auch 0 sein; dann bleibt es bei den Tagen.
+  return field === 'suggestionScaling' && (now === want.scaling || (now === 'days' && want.issues.has(1511) && want.cents.low < want.cents.high))
 }
 // Deckt ein Eintrag zum Vorschlag diese Stelle? Nur, wo die Zeilen des Mieters seine Lage zeigen, mit dem nachgerechneten Betrag,
 // Haben sich auch seine Zeilen geändert, deckt sie der Eintrag ihrer eigenen Korrektur; hier zählt, dass der Vorschlag zu den
@@ -1094,6 +1143,66 @@ function suggestionChanged(issue: number, d: Difference, stock: CompareStock, c:
   if (st === undefined || was === undefined) return false
   if (suggestionOf(stock, c.all.now[key], st)?.issues.has(issue) !== true) return false
   return suggestionHolds(stock, c.all.now[key], st, m[2] ?? '', d.now)
+}
+
+// Leerstand vor dem Einzug beim Personenschlüssel (#1511). Im Rumpf und mit Umsatzsteuer rechnet `suggestionOf` nicht nach. Das Maß ist dort **0.29.0** mit
+// vielfachen Beträgen, damit das Runden auf volle Euro nicht zählt: der ganze Vorschlag, und je Position nach Personen ihr Teil daran, einzeln
+// abgerechnet. Heute muss jeder dieser Teile mit seinem Faktor dastehen (`settledBefore`) und alles Übrige wie in 0.29.0.
+const MANY = 100_000
+const settledRuns = new WeakMap<object, Map<string, Loose>>()
+function settledChanged(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  if (suggestionChanged(1511, d, stock, c)) return true
+  const key = `abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`
+  const settlement = c.all.now[key]
+  const m = /\.statements\[(\d+)\]\.(suggest\w+)$/.exec(d.path)
+  const st = m ? records(at(settlement, '.statements'))[Number(m[1])] : undefined
+  const [from, to] = [String(at(settlement, '.period.from')), String(at(settlement, '.period.to'))]
+  if (!st || (at(settlement, '.period.short') !== true && records(at(st, '.charge.byRate')).length === 0)) return false
+  const t = listOf(stock, 'tenancies').find((x) => x.id === st.tenancyId)
+  const days = eachDay(from, to).filter((day) => day >= String(t?.start) && (t?.end == null || day <= String(t.end)))
+  const itemOf = (row: Loose): Loose | undefined => (stock.costItems as readonly unknown[]).filter(isRecord).find((x) => x.id === row.costItemId)
+  const settled = records(st.rows).flatMap((row) => { const by = num(row, 'shareCents') === 0 ? null : settledBefore(stock, st, row, from, to, days); return by === null ? [] : [{ row, by }] })
+  if (settled.length === 0) return false
+  if (m?.[2] === 'suggestionScaling') return d.now === 'mixed'
+  if (typeof d.now !== 'number') return false
+  const runs = settledRuns.get(c.all.now) ?? new Map<string, Loose>()
+  settledRuns.set(c.all.now, runs)
+  // `only`: diese Position allein, ohne CO₂-Kosten und Netzentgelte. `null`: alle zusammen, mit oder ohne diese.
+  const cents = (only: string | null, relief: boolean, field = 'suggestedMonthlyCents'): number => {
+    const name = `${only ?? ''}|${relief}`
+    const times = (x: unknown, by: number): unknown => (typeof x === 'number' ? x * by : x)
+    const run = runs.get(name) ?? run029With(stock, c, (x) => {
+      const by = only === null ? MANY : x.id !== only ? 0 : num(x, 'amountCents') < 0 ? -MANY : MANY
+      return { ...x, amountCents: num(x, 'amountCents') * by, inputVatCents: times(x.inputVatCents, by), ...(isRecord(x.tenancyAmounts) ? { tenancyAmounts: Object.fromEntries(Object.entries(x.tenancyAmounts).map(([k, v]) => [k, times(v, by)])) } : {}),
+        ...(isRecord(x.commercialShare) && x.commercialShare.mode === 'amount' ? { commercialShare: { ...x.commercialShare, amountCents: times(x.commercialShare.amountCents, by) } } : {}) }
+    }, (x) => { const by = relief ? MANY : 0; return { ...x, amountCents: times(x.amountCents, MANY), co2CostCents: times(x.co2CostCents, by), gridFeeCents: times(x.gridFeeCents, by), bioCostCents: times(x.bioCostCents, by) } })
+    runs.set(name, run)
+    const there = records(at(run[key], '.statements')).find((x) => x.tenancyId === st.tenancyId)
+    return there === undefined ? 0 : num(there, field) / MANY
+  }
+  const heating = m?.[2] === 'suggestedHeatingMonthlyCents'
+  const counts = (row: Loose): boolean => !heating || row.category === 'Heizung und Warmwasser' || (st.secondPrepaymentCoversWater === true && row.category === 'Wasser/Abwasser')
+  const field = m?.[2] ?? ''
+  const all = cents(null, true, field)
+  // Bei 0 kann 0.29.0 einen negativen Vorschlag gekappt haben: Dann sagt der Lauf nichts.
+  if (all <= 0) return false
+  let [low, high] = [all, all]
+  for (const { row, by } of settled.filter((x) => counts(x.row))) {
+    const part = cents(String(row.costItemId), false) * (num(itemOf(row) ?? {}, 'amountCents') < 0 ? -1 : 1)
+    low += Math.min(part * (by.low - 1), part * (by.high - 1))
+    high += Math.max(part * (by.low - 1), part * (by.high - 1))
+  }
+  // Eine Abzugszeile (CO₂, § 5a) folgt den Heizkosten ihrer Anlage: kein Faktor außerhalb dessen, was für diese gilt.
+  const ofHeating = settled.filter(({ row }) => itemOf(row)?.heatingPlantId != null)
+  if (ofHeating.length > 0 && records(st.rows).some((r) => (r.kind === 'co2Relief' || r.kind === 'gmodgRelief') && num(r, 'shareCents') !== 0)) {
+    const whole = records(st.rows).every((r) => itemOf(r)?.heatingPlantId == null || num(r, 'shareCents') === 0 || ofHeating.some((x) => x.row === r))
+    const relief = all - cents(null, false, field)
+    const factors = [...ofHeating.flatMap(({ by }) => [by.low, by.high]), ...(whole ? [] : [1])].map((x) => relief * (x - 1))
+    low += Math.min(...factors)
+    high += Math.max(...factors)
+  }
+  const round = (x: number, by: number): number => Math.max(0, Math.round(x / 100 + by) * 100)
+  return d.now >= round(low, -1e-4) && d.now <= round(high, 1e-4)
 }
 
 // Rumpf mit Brennstoff aus dem Vorrat (#1478): Der Verbrauch ist Rechnung plus Übertrag. Das Maß ist **0.29.0** an einem Bestand, in dem
@@ -1225,9 +1334,21 @@ function creditOnly(d: Difference, stock: CompareStock, c: DifferenceContext): b
     const potOf = (x: Loose): string => `${String(x.heatingPlantId)}|${String(x.period)}`
     const freed = new Set(Object.keys(c.all.old).filter((k) => k.startsWith('abrechnung/')).flatMap((k) => plantsWith(c.all.old[k], 'co2.exceeds-heating').map(plantOf)
       .filter((id) => !plantsWith(c.all.now[k], 'co2.exceeds-heating').some((n) => plantOf(n) === id))))
-    const sums = new Map([...new Set(items.filter(marked).map(potOf))].map((pot) => [pot, sum(items.filter((x) => marked(x) && potOf(x) === pot).map((x) => num(x, 'amountCents')))] as const)
+    // Mit Bestandsrechnung (#1550) zählen Übertragszeilen immer als gekennzeichnet, und ohne eine gekennzeichnete Position rechnet 0.29.0 sie gar nicht. Dort ist das Maß
+    // 0.29.0 mit **allen** Positionen als Brennstoff (mit einer Lieferung, die es nicht gibt, damit der Vorrat bleibt): auch das ist der ganze Topf.
+    const carried = new Map<string, number>()
+    for (const row of new Map(Object.entries(c.all.now).filter(([k]) => k.startsWith('abrechnung/')).flatMap(([, x]) => landlordRowsOf(x)).map((r) => [String(r.costItemId), r] as const)).values()) {
+      const m = /^stock:([^:]+):(\d{4}-\d{2})/.exec(String(row.costItemId))
+      if (m) carried.set(`${m[1]}|${m[2]}`, (carried.get(`${m[1]}|${m[2]}`) ?? 0) - num(row, 'totalCents'))
+    }
+    const sums = new Map([...new Set(items.filter(marked).map(potOf))].map((pot) => [pot, sum(items.filter((x) => marked(x) && potOf(x) === pot).map((x) => num(x, 'amountCents'))) + (carried.get(pot) ?? 0)] as const)
       .filter(([pot, cents]) => cents <= 0 || (freed.has(pot.split('|')[0] ?? '') && items.some((x) => !marked(x) && x.heatingPart == null && potOf(x) === pot && num(x, 'amountCents') > 0))))
-    known = sums.size === 0 ? null : { sums, run: run029With(stock, c, (x) => (sums.has(potOf(x)) ? { ...x, heatingPart: undefined, fuelDeliveryId: null } : x)) }
+    const plants = new Set([...sums.keys()].map((pot) => pot.split('|')[0]))
+    const stocked = new Set(Object.values(c.all.now).flatMap((x) => records(at(x, '.heating'))).filter((h) => isRecord(h.stock) && plants.has(String(h.plantId))).map((h) => h.plantId))
+    const freeing = (x: Loose): Loose => (!sums.has(potOf(x)) ? x : stocked.has(x.heatingPlantId) ? (marked(x) ? x : { ...x, fuelDeliveryId: 'ohne-lieferung' }) : { ...x, heatingPart: undefined, fuelDeliveryId: null })
+    const approximated = (run: Loose): Loose => (stocked.size > 0
+      ? JSON.parse(JSON.stringify(run).replaceAll('nach Ihrem Anteil an den Brennstoffkosten', 'nach Ihrem Anteil an den Heizkosten').replaceAll('"approximated":false', '"approximated":true')) as Loose : run)
+    known = sums.size === 0 ? null : { sums, run: approximated(run029With(stock, c, freeing)) }
     creditCache.set(c.all.now, known)
   }
   if (known === null) return false
@@ -2788,7 +2909,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
     path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
     when: creditOnly,
-    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
+    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540, #1550). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
     example: () => creditOnlyStock(),
   },
   {
@@ -2935,6 +3056,16 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     when: (d, stock, c) => suggestionChanged(1456, d, stock, c),
     sentence: 'Vorschlag für die Vorauszahlung: Hat die Heizung einen eigenen Zeitraum und ist der Mieter im Lauf des Jahres eingezogen, rechnete Version 0.29.0 seine Heizkosten nach den falschen Tagen auf ein Jahr hoch. Jetzt zählen seine Tage in der Heizperiode (#1456). Die Abrechnung selbst ändert sich nicht; haben Sie den Vorschlag übernommen, prüfen Sie die Vorauszahlung.',
     example: () => baseCompareStock(17),
+  },
+  {
+    id: 'vorschlag-leerstand-vor-einzug',
+    issue: 1511,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: SUGGESTION_PATH,
+    when: settledChanged,
+    sentence: 'Vorschlag für die Vorauszahlung: Werden Kosten nach Personen verteilt und zog ein Mieter im Lauf des Jahres ein, rechnete Version 0.29.0 seinen Anteil auch dann nur nach Tagen auf ein Jahr hoch, wenn die Wohnung vorher leer stand, der Vormieter eine andere Personenzahl hatte oder sich seine eigene änderte; das war zu hoch oder zu niedrig. Jetzt zählt die Personenzahl am Ende des Zeitraums für das ganze Jahr (#1511). Die Abrechnung selbst ändert sich nicht; haben Sie den Vorschlag übernommen, prüfen Sie die Vorauszahlung.',
+    example: () => vacantBeforeStock(),
   },
   {
     id: 'vorschlag-gradtage',

@@ -132,7 +132,8 @@ export async function fuzzKernel(options: FuzzOptions): Promise<FuzzResult> {
     result.compared++
     if (now.kind === 'error' && then.kind === 'error') result.refusedBoth++
     const notice = noticeOf(now)
-    if (notice !== null) { if (!result.notices.includes(notice)) result.notices.push(notice); continue }
+    // Fehlt durch die Abwandlung ein Name, steht „undefined“ am Satzanfang: Das sagt nichts über die Gliederung des Hinweises.
+    if (notice !== null) { if (!result.notices.includes(notice) && !(now.kind === 'error' && now.message.includes('undefined'))) result.notices.push(notice); continue }
     if (!sameOutcome(now, then) && namedDeviation(mutated.args, now, then)) { result.stricter++; continue }
     if (!sameOutcome(now, then) && result.differences.length < 50) result.differences.push(finding(`heute ${firstDifference(now, then)}`))
   }
