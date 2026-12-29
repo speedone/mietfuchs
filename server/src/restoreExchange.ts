@@ -101,6 +101,52 @@ export async function clearRestoreNote(dataDir: string): Promise<void> {
   }
 }
 
+// ---------- Die Vorbereitung: auspacken und prüfen, vor dem Austausch (#1562) ----------
+//
+// Endet Mietfuchs dabei, sagt der nächste Start, dass nichts eingespielt wurde. **Der Satz kommt nur, wenn das feststeht**: Der
+// Vermerk steht vom Beginn bis unmittelbar bevor sich am Bestand etwas ändert, und er geht auch mit jedem regulären Ende, denn
+// das hat sein Ergebnis schon gezeigt. Liegen gebliebene Zwischendateien allein beweisen nichts.
+export const PREPARATION_NAME = 'einspielen-vorbereitung.json'
+
+// Wirft nie: Ohne Vermerk fehlt nach einem harten Ende nur der Satz.
+export function markPreparation(dataDir: string): void {
+  try {
+    const fd = fs.openSync(path.join(dataDir, PREPARATION_NAME), 'w')
+    try {
+      fs.writeFileSync(fd, JSON.stringify({ at: new Date().toISOString() }), 'utf8')
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch (err) {
+    console.error(`Der Beginn des Einspielens ließ sich nicht vermerken: ${fileErrorCode(err) ?? messageOf(err)}`)
+  }
+}
+
+// Wirft nie. Lässt er sich nicht löschen, wird er geleert und gilt damit als keiner.
+export async function clearPreparation(dataDir: string): Promise<void> {
+  const file = path.join(dataDir, PREPARATION_NAME)
+  try {
+    await removeFile(file)
+  } catch {
+    try {
+      if (fs.existsSync(file)) fs.writeFileSync(file, '')
+    } catch { /* dann zählt die Zeit der Sicherung, siehe takeUnfinishedPreparation */ }
+  }
+}
+
+// Beim Start: Endete ein Einspielen sicher vor dem Austausch? Der Vermerk ist danach weg. Blieb er liegen, weil ihn ein anderes
+// Programm festhielt, verrät die beim Austausch angelegte Sicherung (sie trägt dessen Zeitpunkt), dass doch getauscht wurde.
+export async function takeUnfinishedPreparation(dataDir: string): Promise<boolean> {
+  let begun = NaN
+  try {
+    begun = Date.parse((JSON.parse(fs.readFileSync(path.join(dataDir, PREPARATION_NAME), 'utf8')) as { at: string }).at)
+  } catch { /* keiner, oder nicht lesbar: im Zweifel kein Satz */ }
+  await clearPreparation(dataDir)
+  const exchanged = stampOf(path.join(dataDir, DB_BEFORE_RESTORE))
+  return !Number.isNaN(begun) && (exchanged === null || Math.round(exchanged.mtimeMs) < begun)
+}
+
 // Eine db.json neben dem bisherigen Stand (ihr Umstieg war gescheitert oder unterblieben) gehört nicht zum eingespielten: Der
 // Umstieg hielte sie für einen zu übernehmenden Bestand. **Sie geht erst, wenn die neue Datenbank liegt**, denn bis dahin kann
 // sie der einzige Bestand an seinem Platz sein. Und nur, wenn es dieselbe ist, die applyBackup als db.json.vor-restore

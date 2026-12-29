@@ -102,6 +102,8 @@ export async function exchangeName(staged: string, ops: MoveOps = {}): Promise<s
   return target
 }
 
+// Reste sagen nichts darüber, ob eingespielt wurde (#1562): Sie bleiben auch nach einem fertigen Einspielen liegen, wenn ein
+// anderes Programm sie festhält. Dafür gibt es den Vermerk über die Vorbereitung (restoreExchange.ts).
 export function cleanRestoreLeftovers(dataDir: string): void {
   let entries: fs.Dirent[]
   try {

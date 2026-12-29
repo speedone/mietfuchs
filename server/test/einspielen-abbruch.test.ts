@@ -13,7 +13,7 @@ import { DB_BEFORE_RESTORE } from '../src/db/backup.ts'
 import { UPDATE_START_NAME } from '../src/db/migrationNotice.ts'
 import { databaseFile } from '../src/db/open.ts'
 import { readDecision, writePending } from '../src/relocation.ts'
-import { beginExchange, exchangeDatabase, readRestoreNote, RESTORE_NOTE_NAME } from '../src/restoreExchange.ts'
+import { beginExchange, exchangeDatabase, markPreparation, PREPARATION_NAME, readRestoreNote, RESTORE_NOTE_NAME, takeUnfinishedPreparation } from '../src/restoreExchange.ts'
 import { type ClientSettings, archive, errorFrom, type HealthReport, jsonOf, restore, type Server, serverRoot, startServerIn, waitForExit } from '../testing/api.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
@@ -76,6 +76,8 @@ async function verdict(dir: string, where: string): Promise<string> {
   try {
     units = (await s.api<{ name: string }[]>('/api/units')).map((u) => u.name).join()
     assert.equal((await s.api<ClientSettings>('/api/settings')).updateCheck, 'off', `${where}: Ein Widerruf darf nicht zurückkommen`)
+    // Der Satz über ein nicht erfolgtes Einspielen (#1562) nie neben dem neuen Stand
+    if (units !== 'alt') assert.doesNotMatch(s.output(), NOT_DONE, where)
   } finally {
     await stop(s)
   }
@@ -423,6 +425,176 @@ test('Übernahme aus einem bisherigen Mietfuchs: Nach dem Beenden steht auch fes
   } finally {
     await stop(s)
   }
+})
+
+// ---------- Ein Ende vor dem Austausch (#1562) ----------
+// Der Start sagt, dass nichts eingespielt wurde, aber nur, wenn das feststeht: Reste allein beweisen es nicht, sie bleiben auch
+// nach einem gelungenen oder abgelehnten Einspielen liegen, wenn ein anderes Programm sie festhält.
+const NOT_DONE = /Einspielen .* hat nicht stattgefunden.* gilt weiter der bisherige Bestand/s
+const LEFTOVERS = ['restore-upload-0123456789abcdef.zip', 'mietfuchs.sqlite.kopie-0123456789abcdef']
+function addLeftovers(dir: string): void {
+  for (const name of LEFTOVERS) fs.writeFileSync(path.join(dir, name), 'halb')
+  fs.mkdirSync(path.join(dir, 'restore-0123456789abcdef'))
+}
+// Die Zeile steht vor der Bereitschaft des Servers in der Ausgabe; danach noch einen Augenblick für die Pipe
+async function printedBy(dir: string): Promise<string> {
+  const s = await startServerIn(dir)
+  try {
+    await new Promise((r) => setTimeout(r, 300))
+    return s.output()
+  } finally {
+    await stop(s)
+  }
+}
+const restoringSnapshot = async (s: Server): Promise<void> => {
+  const route = `/api/prior-versions/${DB_BEFORE_RESTORE}/restore`
+  const { token } = await s.api<{ token: string }>(`${route}/preview`, { method: 'POST', body: '{}' })
+  await s.api(route, { method: 'POST', body: JSON.stringify({ token }) })
+}
+
+for (const [name, work, after] of [
+  ['Backup', restoring, 'neu'], ['Sicherung', () => restoringSnapshot, 'uralt'], ['Backup von vor der Datenbank', () => restoring(jsonBackup()), 'neu'],
+] as const) {
+  test(`Ende vor dem Austausch, ${name}: Der Start sagt es einmal, und nach einem fertigen Einspielen nie`, async () => {
+    const dir = agedCopy()
+    const list = await snapshots(dir, work(backup))
+    const last = list.find((x) => x.step === `rmSync ${PREPARATION_NAME}`)
+    assert.ok(last, list.map((x) => x.step).join('\n'))
+    addLeftovers(last.dir)
+    const printed = await printedBy(last.dir)
+    assert.match(printed, NOT_DONE)
+    assert.ok(!printed.includes('0123456789abcdef'), 'keine Namen der Reste')
+    assert.equal(await unitsIn(databaseFile(last.dir)), 'alt')
+    assert.deepEqual(fs.readdirSync(last.dir).filter((n) => n.startsWith('restore-') || n.includes('.kopie-') || n === PREPARATION_NAME), [])
+    assert.doesNotMatch(await printedBy(last.dir), NOT_DONE)
+
+    // Fertig eingespielt, aber die Reste ließen sich nicht löschen
+    assert.equal(fs.existsSync(path.join(dir, PREPARATION_NAME)), false)
+    addLeftovers(dir)
+    assert.doesNotMatch(await printedBy(dir), NOT_DONE)
+    assert.equal(await unitsIn(databaseFile(dir)), after)
+  })
+}
+
+const relocating = (home: string): NodeJS.ProcessEnv => ({ NKA_RUNTIME: 'desktop', NKA_TEST_HOME: home, NKA_TEST_LOCATIONS_FILE: path.join(home, 'orte.json'), NKA_TEST_OLD_PORT: '9' })
+
+test('Übernahme bisheriger Daten, vor dem Umschalten beendet: Der Start sagt es', async () => {
+  const [home, source, dir] = [scratch(), copyOfOld(), agedCopy()]
+  const s = await startServerIn(dir, { ...relocating(home), NKA_TEST_EXIT_BEFORE_SWITCH: '1' })
+  try {
+    const { candidate } = await s.api<{ candidate: { id: string } }>('/api/relocation/inspect', { method: 'POST', body: JSON.stringify({ folder: source }) })
+    await s.api('/api/relocation/adopt', { method: 'POST', body: JSON.stringify({ id: candidate.id, replace: true }) }).catch(() => null)
+    await waitForExit(s.child)
+  } finally {
+    await stop(s)
+  }
+  assert.ok(fs.existsSync(path.join(dir, PREPARATION_NAME)))
+  assert.match(await printedBy(dir), NOT_DONE)
+})
+
+test('Abgelehntes Backup: Der Fehler ist gezeigt, liegen gebliebene Reste lösen beim Start keinen Satz aus', async () => {
+  const dir = copyOfOld()
+  const s = await startServerIn(dir)
+  try {
+    assert.equal((await restore(s, Buffer.from('kein Archiv'))).status, 400)
+  } finally {
+    await stop(s)
+  }
+  assert.equal(fs.existsSync(path.join(dir, PREPARATION_NAME)), false)
+  addLeftovers(dir)
+  assert.doesNotMatch(await printedBy(dir), NOT_DONE)
+})
+
+// Sobald die Antwort hinausgeht, kennt der Nutzer das Ergebnis; endet Mietfuchs dann, darf der nächste Start nichts mehr
+// behaupten. Der Server stirbt hier im selben Atemzug, in dem er antwortet (killAt.mjs).
+const inspect = async (s: Server, folder: string): Promise<{ candidate?: { id: string }, backup?: { id: string } }> =>
+  s.api('/api/relocation/inspect', { method: 'POST', body: JSON.stringify({ folder }) })
+const zipFile = (content: Buffer): string => {
+  const file = path.join(scratch(), 'mietfuchs-backup.zip')
+  fs.writeFileSync(file, content)
+  return file
+}
+const sendJson = async (s: Server, route: string, body: unknown): Promise<number> =>
+  (await fetch(`${s.base}${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).status
+const relocateBackup = (content: () => Buffer) => async (s: Server): Promise<number> =>
+  sendJson(s, '/api/relocation/restore-backup', { id: (await inspect(s, zipFile(content()))).backup?.id, replace: true })
+const adoptFrom = (spoil: (folder: string) => void) => async (s: Server): Promise<number> => {
+  const folder = copyOfOld()
+  const id = (await inspect(s, folder)).candidate?.id
+  spoil(folder)
+  return sendJson(s, '/api/relocation/adopt', { id, replace: true })
+}
+const restoreSnapshot = (spoil: boolean) => async (s: Server, dir: string): Promise<number> => {
+  if (spoil) fs.writeFileSync(path.join(dir, DB_BEFORE_RESTORE), 'keine Datenbank')
+  const route = `/api/prior-versions/${DB_BEFORE_RESTORE}/restore`
+  const { token } = await s.api<{ token: string }>(`${route}/preview`, { method: 'POST', body: '{}' })
+  return sendJson(s, route, { token })
+}
+const damaged = (): Buffer => archive({ 'mietfuchs.sqlite': 'keine Datenbank' }, null)
+for (const [name, status, work] of [
+  ['Backup, kein Archiv', 400, async (s) => (await restore(s, Buffer.from('kein Archiv'))).status],
+  ['Backup mit beschädigter Datenbank', 400, async (s) => (await restore(s, damaged())).status],
+  ['Backup eingespielt', 200, async (s) => (await restore(s, backup)).status],
+  ['Backup beim Umzug, beschädigte Datenbank', 400, relocateBackup(damaged)],
+  ['Backup beim Umzug eingespielt', 200, relocateBackup(() => backup)],
+  ['Übernahme abgelehnt', 400, adoptFrom((folder) => fs.writeFileSync(databaseFile(folder), 'keine Datenbank'))],
+  ['Übernahme fertig', 200, adoptFrom(() => undefined)],
+  ['Sicherung abgelehnt', 400, restoreSnapshot(true)],
+  ['Sicherung eingespielt', 200, restoreSnapshot(false)],
+] as [string, number, (s: Server, dir: string) => Promise<number>][]) {
+  test(`Ende gleich nach der Antwort, ${name}: Der Vermerk über die Vorbereitung ist schon weg`, async () => {
+    const dir = agedCopy()
+    const s = await startServerIn(dir, { ...hook({ NKA_KILL_ANSWER: '^POST /api/(restore|relocation/(adopt|restore-backup)|prior-versions/[^/]+/restore)$' }), ...relocating(scratch()) })
+    try {
+      assert.equal(await work(s, dir), status)
+      await waitForExit(s.child)
+    } finally {
+      await stop(s)
+    }
+    assert.equal(s.child.signalCode, 'SIGKILL', 'sonst prüft der Test nichts')
+    assert.equal(fs.existsSync(path.join(dir, PREPARATION_NAME)), false)
+  })
+}
+
+test('Lässt sich der Vermerk über die Vorbereitung nicht löschen, behauptet der Start nach dem Einspielen trotzdem nichts', async () => {
+  const dir = agedCopy()
+  const s = await startServerIn(dir, hook({ NKA_KILL_HOLD: `^rmSync ${PREPARATION_NAME}$` }))
+  try {
+    await restoring(backup)(s)
+  } finally {
+    await stop(s)
+  }
+  assert.ok(fs.existsSync(path.join(dir, PREPARATION_NAME)), 'sonst prüft der Test nichts')
+  assert.doesNotMatch(await printedBy(dir), NOT_DONE)
+})
+
+test('Vermerk über die Vorbereitung: Er gilt nur lesbar und nur ohne Sicherung von einem späteren Austausch', async () => {
+  const dir = scratch()
+  const before = path.join(dir, DB_BEFORE_RESTORE)
+  const setBefore = (offsetMs: number): void => {
+    fs.writeFileSync(before, 'x')
+    const at = new Date(Date.now() + offsetMs)
+    fs.utimesSync(before, at, at)
+  }
+  assert.equal(await takeUnfinishedPreparation(dir), false, 'kein Vermerk')
+  markPreparation(dir)
+  assert.equal(await takeUnfinishedPreparation(dir), true)
+  assert.equal(await takeUnfinishedPreparation(dir), false, 'nur einmal')
+  setBefore(-60_000)
+  markPreparation(dir)
+  assert.equal(await takeUnfinishedPreparation(dir), true, 'eine frühere Sicherung stört nicht')
+  markPreparation(dir)
+  setBefore(1000)
+  assert.equal(await takeUnfinishedPreparation(dir), false, 'seither wurde ausgetauscht')
+  fs.writeFileSync(path.join(dir, PREPARATION_NAME), '{"at":')
+  assert.equal(await takeUnfinishedPreparation(dir), false, 'halb geschrieben')
+})
+
+test('Abbruch im Austausch: Der Start führt das Einspielen zu Ende und sagt nicht, es habe nicht stattgefunden', async () => {
+  const dir = await interrupted()
+  addLeftovers(dir)
+  assert.doesNotMatch(await printedBy(dir), NOT_DONE)
+  assert.equal(await unitsIn(databaseFile(dir)), 'neu')
 })
 
 test('Ein wirklich leerer Datenordner startet wie bisher, auch neben einer alten Sicherung', async () => {

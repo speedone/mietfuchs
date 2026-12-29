@@ -445,6 +445,42 @@ const networkWarning = (beschreibung: string): string =>
 // Der Zwischenname, unter dem sie entsteht (#1523, unten begründet).
 export const PARTIAL_BACKUP = '.sicherung-unfertig'
 
+// Umbenennen wie `replaceFile` (changeover.ts): Unter Windows hält ein Virenscanner oder der Abgleich mit einem
+// Online-Speicher eine frisch geschriebene Datei kurz fest (#1561). Hier ohne `await`, weil die Sicherung zwischen dem
+// Vermerk und dem ersten Schritt entsteht und dort nichts anderes dazwischenkommen soll; gewartet wird höchstens 0,4 s.
+// Hineingereicht für den Test: Das Festhalten lässt sich unter Linux nicht herstellen.
+export type RenameFile = (from: string, to: string) => void
+const RENAME_ATTEMPTS = 5
+const RENAME_PAUSE_MS = 100
+// Node, Bun und der Serverprozess des Programmfensters erlauben `Atomics.wait` im Hauptstrang. Eine Umgebung, die es verbietet,
+// wirft; dann wird die Zeit abgezählt, damit weder die Wiederholung ausfällt noch der eigentliche Fehler verloren geht.
+function pauseSync(ms: number): void {
+  const until = Date.now() + ms
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  } catch {
+    while (Date.now() < until);
+  }
+}
+function renamePatiently(from: string, to: string, rename: RenameFile): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rename(from, to)
+      return
+    } catch (err) {
+      if (attempt >= RENAME_ATTEMPTS) throw err
+      pauseSync(RENAME_PAUSE_MS)
+    }
+  }
+}
+
+// Die Sicherung ist vollständig geschrieben, bekommt aber ihren Namen nicht, weil ein anderes Programm sie festhält.
+// Eigener Fehler, damit die Meldung diese Ursache nennt und niemand nach Speicherplatz sucht, wo keiner fehlt. Als Text trägt
+// er nur den Code: Der von Node nennt den ganzen Pfad.
+export class BackupHeldError extends Error {}
+const HELD_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+const codeOf = (err: unknown): string => (err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : '')
+
 // Legt vor dem Anwenden ausstehender Schritte eine Kopie des bisherigen Stands daneben, als
 // `mietfuchs.sqlite.vor-<erster ausstehender Schritt>`, und gibt ihren Pfad zurück.
 //
@@ -464,11 +500,18 @@ export const PARTIAL_BACKUP = '.sicherung-unfertig'
 //
 // Geschrieben wird unter einem Zwischennamen, umbenannt erst die vollständige Datei (#1523): Bei voller Platte oder einem
 // harten Abbruch bliebe sonst eine unbrauchbare Teil-Datei unter dem Namen einer Sicherung liegen.
-export function backupBeforeMigrating(connection: Connection, file: string, migrations: Migration[]): string | null {
+export function backupBeforeMigrating(connection: Connection, file: string, migrations: Migration[], rename: RenameFile = fs.renameSync): string | null {
   const target = backupTarget(connection, file, migrations)
   if (target === null) return null
   const partial = `${file}${PARTIAL_BACKUP}`
   const clear = () => { for (const name of [partial, `${partial}-journal`]) fs.rmSync(name, { force: true }) }
+  const clearQuietly = () => {
+    try {
+      clear()
+    } catch {
+      // Der nächste Start räumt sie weg; es zählt der erste Fehler.
+    }
+  }
   clear() // von einem Start, der dabei beendet wurde
   try {
     connection.exec(`VACUUM INTO '${partial.replace(/'/g, "''")}'`)
@@ -480,11 +523,17 @@ export function backupBeforeMigrating(connection: Connection, file: string, migr
       fs.closeSync(fd)
     }
   } catch (err) {
-    clear()
+    clearQuietly()
     throw err
   }
-  if (fs.existsSync(target)) fs.renameSync(target, setAsideName(target))
-  fs.renameSync(partial, target)
+  try {
+    if (fs.existsSync(target)) renamePatiently(target, setAsideName(target), rename)
+    renamePatiently(partial, target, rename)
+  } catch (err) {
+    clearQuietly()
+    if (HELD_CODES.has(codeOf(err))) throw new BackupHeldError(codeOf(err), { cause: err })
+    throw err
+  }
   return target
 }
 
@@ -625,10 +674,12 @@ export type OpenOptions = {
   fromStore?: boolean
   // Den Vermerk über das Update (#1523) stehen lassen: Der Aufrufer räumt ihn weg, sobald er die Sicherung festgehalten hat.
   keepUpdateStart?: boolean
+  // Womit die Sicherung vor dem Update ihren Namen bekommt (#1561); hineingereicht für den Test.
+  rename?: RenameFile
 } & NetworkOptions
 
 export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase> {
-  const { dataDir, canWrite = writable, fromStore = false, keepUpdateStart = false } = options
+  const { dataDir, canWrite = writable, fromStore = false, keepUpdateStart = false, rename = fs.renameSync } = options
   const file = databaseFile(dataDir)
 
   // Schritt 5 zuerst, denn die Antwort hängt nur am Pfad, und sie gehört auch an jede Meldung,
@@ -761,11 +812,11 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
         const start = { backup: path.basename(target), steps: appliedSteps(connection).length, group: newestGroup(connection) }
         recordUpdateStart(dataDir, start)
         begun = true
-        backupBeforeMigrating(connection, file, migrations)
+        backupBeforeMigrating(connection, file, migrations, rename)
         update = start
       } else if (update.backup === null && !fs.existsSync(target)) {
         // Ohne die erste Sicherung wenigstens eine des heutigen Stands. Genannt wird sie nie als Weg zur vorigen Version.
-        backupBeforeMigrating(connection, file, migrations)
+        backupBeforeMigrating(connection, file, migrations, rename)
       }
     } catch (err) {
       const partly = unfinished(err)
@@ -777,10 +828,20 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
         // Der Stand vom Beginn verrät auch so, dass nichts angefangen ist.
       }
       if (isLocked(messageOf(err))) return failUnreadable(null, messageOf(err), err)
+      // Der Rat hängt am Grund (#1561): Hält ein anderes Programm die fertige Sicherung fest, fehlt kein Speicherplatz.
+      if (err instanceof BackupHeldError) {
+        return fail(
+          `Die Sicherung vor dem Update der Datenbank ließ sich nicht fertigstellen, weil ein anderes Programm ` +
+            `die Datei festhält, vermutlich ein Virenscanner oder der Abgleich mit einem Online-Speicher. Mietfuchs ändert ` +
+            `die Datenbank deshalb nicht und arbeitet nicht damit; an Ihren Daten ist nichts verändert. Bitte starten Sie ` +
+            `Mietfuchs neu; meist ist die Datei dann wieder frei. Technischer Befund: ${err.message}`,
+          err,
+        )
+      }
       return fail(
         `Vor dem Update der Datenbank ${file} ließ sich keine Sicherung anlegen. Mietfuchs ändert ` +
           `die Datenbank deshalb nicht und arbeitet nicht damit; an Ihren Daten ist nichts ` +
-          `verändert. Bitte prüfen Sie den freien Speicherplatz. Technischer Befund: ${messageOf(err)}`,
+          `verändert. ${adviceFor(messageOf(err))}. Technischer Befund: ${messageOf(err)}`,
         err,
       )
     }

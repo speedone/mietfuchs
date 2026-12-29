@@ -4,8 +4,10 @@
 //
 // Mit `NKA_KILL_SNAP` stirbt er nicht, sondern legt vor jeder Handlung eine Kopie des Datenordners unter ihrer Nummer ab: Das
 // ist, was ein Absturz dort hinterließe, und ein einziger Lauf liefert alle Stellen. `NKA_KILL_HOLD` (Muster gegen
-// „Handlung Dateiname“) hält Dateien fest wie ein Virenscanner unter Windows.
+// „Handlung Dateiname“) hält Dateien fest wie ein Virenscanner unter Windows. `NKA_KILL_ANSWER` (Muster gegen „POST /pfad“)
+// beendet ihn im selben Atemzug, in dem die Antwort auf diese Anfrage hinausgeht: Der Nutzer hat sie, der Server tut nichts mehr.
 import fs from 'node:fs'
+import { ServerResponse } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { syncBuiltinESMExports } from 'node:module'
 import path from 'node:path'
@@ -50,3 +52,14 @@ const { exec, prepare } = DatabaseSync.prototype
 const commits = (sql) => { if (/^\s*(commit|insert|update|delete)\b/i.test(sql)) step(sql.trim().slice(0, 40).replace(/\s+/g, ' ')) }
 DatabaseSync.prototype.exec = function (sql) { commits(sql); return exec.call(this, sql) }
 DatabaseSync.prototype.prepare = function (sql, ...rest) { commits(sql); return prepare.call(this, sql, ...rest) }
+if (process.env.NKA_KILL_ANSWER) {
+  const answer = new RegExp(process.env.NKA_KILL_ANSWER)
+  const { end } = ServerResponse.prototype
+  /** @type {any} */
+  const response = ServerResponse.prototype
+  response.end = function (/** @type {any[]} */ ...args) {
+    const sent = Reflect.apply(end, this, args)
+    if (answer.test(`${this.req.method} ${/** @type {any} */ (this.req).originalUrl ?? this.req.url}`)) process.kill(process.pid, 'SIGKILL')
+    return sent
+  }
+}
