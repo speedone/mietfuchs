@@ -114,7 +114,11 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   Zeitraum ohne Kosten, oder keiner), gibt es auch dann keinen Betrag, statt zu schätzen (`uncoveredFrom`, #1485); ebenso umgekehrt, wenn nur die neue Kosten hat (#1491). Eine Wartung zählt nicht als solche Kosten.
   Die **getrennte Heizkostenabrechnung** enthält nur eine Anlage: Heizte sie nicht die ganze Heizperiode, gibt es dort keinen Betrag (`ownPart`, #1500).
   Zusammengerechnet wird nicht, denn die Kosten der anderen stehen in deren Abrechnung, die offen oder schon abgeschlossen sein kann.
-  Eine **Abzugszeile** (CO₂, § 5a) geht mit dem Faktor der Positionen aufs Jahr, nach deren Anteil sie verteilt ist (`reliefBases`, #1499). Trug er in keiner Heizperiode Kosten, gibt es keinen
+  Eine **Abzugszeile** (CO₂, § 5a) geht mit dem Faktor der Positionen aufs Jahr, nach deren Anteil sie verteilt ist (`reliefBases`, #1499).
+  Trägt er im Rumpf an einer Anlage Kosten ohne Angabe und keine Brennstoffrechnung, gibt es keinen Vorschlag (#1504): Eine Direktposition kann auch eine Wartung sein.
+  **Ob der Vorschlag „ohne Heizung“ gilt**, richtet sich nach der Anlage, die danach heizt (`separateLater`, #1506). Endet hier eine getrennte Heizperiode und steht
+  daneben Brennstoff derselben Heizung (eine Wartung zählt nicht), enthält er sie; `suggestionIncludesHeating` sagt es dem abgeschlossenen Stand, denn ein früherer mit `suggestionWithoutHeating: false`
+  kann trotzdem ohne Heizung sein (#435, `frozenWithoutHeating`). Trug er in keiner Heizperiode Kosten, gibt es keinen
   Vorschlag (#1466), außer er nimmt an der Heizung nicht teil (`sharesHeating`). Ebenso, wenn eine Heizposition nicht
   verteilt ist (auch, wenn die Einrichtung niemanden nennt oder für ihn der Betrag des Messdienstes, der
   Zähler oder ein Stand fehlt, `unread`; fehlen sie einer anderen beteiligten Wohnung, tragen alle deren Verbrauch mit, also keiner, `unreadUnits`, #1491.

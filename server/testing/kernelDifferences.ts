@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, type CompareStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, overlappingRoomStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit } from '../src/snapshot.ts'
 import { plantRules, type PlantRhythm } from '../../shared/heatingPeriod.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf, previousPeriod } from '../../shared/period.ts'
@@ -763,7 +763,19 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
     const parsed = parsePeriodKey(key)
     return parsed === null ? null : periodOfKey(plantRules(plant as unknown as PlantRhythm, objectRules), parsed)
   }
-  const rows = records(statement.rows).filter((row) => row.kind !== 'co2Refund').map((row) => {
+  // Rechnet ein Nachfolger im Monat nach diesem Zeitraum getrennt ab, auch wenn der Tausch erst kurz bevorsteht, steckt auch die alte Anlage nicht in der Vorauszahlung (#1506).
+  const next = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 7)
+  const without = at(settlement, '.suggestionWithoutHeating') === true
+  const heirsOf = (plant: Loose): Loose[] => { const heir = plants.find((p) => p.replacesPlantId === plant.id); return heir ? [heir, ...heirsOf(heir)] : [] }
+  const goneBy = (plant: Loose): boolean => typeof plant.endsOn === 'string' && plant.endsOn <= to && heirsOf(plant).length > 0
+  const leaves = (plant: Loose | undefined): boolean => without && records(plant?.separateSpans).some((x) => String(x.from) <= next && (x.until == null || String(x.until) >= next))
+  if (at(settlement, '.suggestionIncludesHeating') === true) issues.add(1506)
+  const rows = records(statement.rows).filter((row) => row.kind !== 'co2Refund').filter((row) => {
+    const plant = plants.find((p) => p.id === (made(row)?.[0] ?? itemOf(row)?.heatingPlantId))
+    if (!plant || !heirsOf(plant).some((p) => !goneBy(p) && leaves(p))) return true
+    issues.add(1506)
+    return false
+  }).map((row) => {
     const item = itemOf(row)
     const plant = plants.find((p) => p.id === (made(row)?.[0] ?? item?.heatingPlantId))
     const own = plant?.periodStartMonth == null ? { from, to, short: false } : ownPeriod(plant, made(row)?.[1] ?? item?.period)
@@ -777,9 +789,11 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
     const before = plants.find((q) => q.id === p.replacesPlantId)
     return !(typeof before?.endsOn === 'string' && day <= before.endsOn) && !(typeof p.endsOn === 'string' && day > p.endsOn)
   })
+  const apart = new Set(records(at(settlement, '.separateHeating')).map((x) => x.plantId))
   // Die Anlagen der Folge, die im Zeitraum einer Zeile abrechnen, und dessen Tage, an denen eine davon heizt.
   const servedDays = (plant: Loose, own: { from: string; to: string }): string[] => {
-    const billed = lineOf(plant).filter((p) => (p.periodStartMonth == null ? own.from === from && own.to === to
+    // Was in diesem Zeitraum getrennt abgerechnet ist, steht hier nicht (#1506).
+    const billed = lineOf(plant).filter((p) => !apart.has(p.id)).filter((p) => (p.periodStartMonth == null ? own.from === from && own.to === to
       : (stock.costItems as readonly unknown[]).filter(isRecord).some((x) => { const q = x.heatingPlantId === p.id ? ownPeriod(p, x.period) : null; return q?.from === own.from && q.to === own.to })))
     return eachDay(own.from, own.to).filter((day) => runs(billed, day))
   }
@@ -916,9 +930,7 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
     return { row, item, plant, factor, days, byDays, byDegrees }
   })
   // Rechnet die Anlage nach diesem Zeitraum getrennt ab, steckt ihre Heizung nicht mehr in dieser Vorauszahlung.
-  const next = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 7)
-  const without = at(settlement, '.suggestionWithoutHeating') === true
-  const counted = measured.filter(({ plant }) => !(without && records(plant?.separateSpans).some((x) => String(x.from) <= next && (x.until == null || String(x.until) >= next))))
+  const counted = measured.filter(({ plant }) => !leaves(plant))
   // Nimmt dieser Mieter an einer Heizposition teil? Ein Stellplatz oder Lager ohne Fläche und eine nicht beteiligte Wohnung nicht.
   const own = [unit.id, ...(unit.parentUnitId ? [unit.parentUnitId] : [])]
   const takesPart = (x: Loose): boolean => {
@@ -1024,6 +1036,7 @@ const REASONS: readonly (readonly [issue: number, text: RegExp])[] = [
   [1464, /nur [\d.,]+ von 1\.000 Teilen der Heizkosten eines Jahres/], [1466, /in dieser Zeit trug der Mieter (?:noch )?keine Kosten/],
   [1480, /Heizkosten sind noch nicht verteilt|fehlt der Betrag des Messdienstes|endet keine Heizperiode/],
   [1481, /Heizungsanlage wurde getauscht/], [1500, /(?:wurde getauscht|außer Betrieb)\. (?:Diese Heizkostenabrechnung enthält nur|Sie heizte in dieser Heizperiode nicht\.)|die Anlage heizte darin nicht durchgehend/], [1485, /für die Zeit (?:ab dem [\d.]+|danach) sind keine Heizkosten erfasst/],
+  [1504, /ist keine Rechnung als Brennstoff gekennzeichnet/],
   [1491, /fehlt der abgelesene Verbrauch \(.+\)|für die Zeit bis zum [\d.]+ sind keine Heizkosten erfasst/],
 ]
 const refusalTold = (settlement: unknown, statement: Loose, issues: ReadonlySet<number>): boolean => records(at(settlement, '.notices')).some((n) => {
@@ -1144,6 +1157,111 @@ function shortStockHolds(d: Difference, stock: CompareStock, c: DifferenceContex
   return want > 0 && typeof less === 'number' && typeof more === 'number' && d.now >= less && d.now <= more
 }
 
+// Endete hier eine getrennte Heizperiode, und dieselbe Anlage oder ihre Folge rechnet danach nicht mehr getrennt ab (#1506): Der Vorschlag heißt nicht
+// „ohne Heizung“, wo Brennstoff der Folge darin steht oder die getrennte Anlage in der Heizperiode gar nicht mehr heizte.
+function includesHeating(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const settlement = c.all.now[`abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`]
+  const plants = listOf(stock, 'heatingPlants')
+  const apart = records(at(settlement, '.separateHeating'))
+  const items = (stock.costItems as readonly unknown[]).filter(isRecord)
+  const included = apart.every((x) => {
+    const line = new Set([x.plantId])
+    for (let more = true; more;) { more = false; for (const p of plants) if (line.has(p.replacesPlantId) && !line.has(p.id)) { line.add(p.id); more = true } }
+    const fuel = new Set(items.filter((i) => line.has(i.heatingPlantId) && (i.heatingPart ?? 'fuel') === 'fuel').map((i) => i.id))
+    const here = sum(records(at(settlement, '.statements')).flatMap((st) => records(st.rows)).filter((r) => fuel.has(r.costItemId)).map((r) => num(r, 'shareCents')))
+    const ended = plants.find((p) => p.id === x.plantId)?.endsOn
+    return here > 0 || (typeof ended === 'string' && ended < String(at(x, '.period.from')) && line.size > 1)
+  })
+  if (apart.length === 0 || !included) return false
+  // Der Heizteil des Vorschlags: derselbe, als hätte es die beendete getrennte Abrechnung nie gegeben.
+  if (d.path.endsWith('.suggestedHeatingMonthlyCents')) {
+    const never = { ...stock, heatingPlants: plants.map((p) => (apart.some((x) => x.plantId === p.id) ? { ...p, separateSettlement: false, separateSpans: [] } : p)) } as unknown as CompareStock
+    return typeof d.now === 'number' && at(currentOutputs(never, { asOf: c.asOf })[c.at], c.inner) === d.now
+  }
+  return d.now === !d.path.endsWith('.suggestionWithoutHeating')
+}
+
+// Etagenheizung im Rumpf (#1504): Der Mieter trägt eine Position seiner Anlage ohne Angabe und keine Rechnung als Brennstoff; dann kein Vorschlag.
+function shortUnmarked(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const settlement = c.all.now[`abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`]
+  const m = /\.statements\[(\d+)\]\.(suggest\w+)$/.exec(d.path)
+  const named = m ? [records(at(settlement, '.statements'))[Number(m[1])]] : namedIn(d, settlement, 'prepayment.no-suggestion', REFUSED)
+  const items = (stock.costItems as readonly unknown[]).filter(isRecord)
+  return at(settlement, '.period.short') === true && named.length > 0 && named.every((st) => {
+    if (!st) return false
+    const own = records(st.rows).flatMap((r) => items.filter((x) => x.id === r.costItemId && x.heatingPlantId != null && num(r, 'shareCents') !== 0))
+    return own.some((x) => x.heatingPart == null) && sum(own.filter((x) => x.heatingPart === 'fuel').map((x) => num(x, 'amountCents'))) <= 0
+      && num(st, 'suggestedMonthlyCents') === 0 && st.suggestionScaling === undefined && refusalTold(settlement, st, new Set([1504]))
+  }) && (!m || d.now === (m[2] === 'suggestedMonthlyCents' ? 0 : undefined))
+}
+
+// Ein Lauf von **0.29.0** an einem berichtigten Bestand als Maß.
+function run029With(stock: CompareStock, c: DifferenceContext, item: (x: Loose) => Loose, delivery: (x: Loose) => Loose = (x) => x): Loose {
+  const snapshot = c.snapshot as unknown as Loose | undefined
+  if (snapshot === undefined) return outputsOf(asKernel(modules029), { ...stock, costItems: (stock.costItems as readonly unknown[]).filter(isRecord).map(item), fuelDeliveries: listOf(stock, 'fuelDeliveries').map(delivery) } as unknown as CompareStock, c.asOf) as unknown as Loose
+  // Ein mitgeschriebener Aufruf hat nur den Schnappschuss seiner Abrechnung.
+  const changed = { ...snapshot, costItems: records(snapshot.costItems).map(item), ...(Array.isArray(snapshot.heatingParts) ? { heatingParts: records(snapshot.heatingParts).map((x) => ({ ...x, items: records(x.items).map(item) })) } : {}),
+    ...(isRecord(snapshot.fuel) ? { fuel: { ...snapshot.fuel, deliveries: records(snapshot.fuel.deliveries).map(delivery) } } : {}) }
+  return Object.fromEntries(Object.keys(c.all.now).filter((key) => key.startsWith('abrechnung/')).map((key) => [key, settle029.computeSettlement(changed as unknown as Snapshot)]))
+}
+// Außer den genannten Feldern und den Hinweisen muss die ganze Ausgabe gleich sein und die gemeldete Stelle selbst auch, der Vorschlag eingeschlossen.
+function matchesRun(d: Difference, run: Loose, c: DifferenceContext, apart?: RegExp): boolean {
+  // Der Schlüssel der ganzen Ausgabe ist '': Ein Muster, das ihn trifft, ließe von beiden Seiten nichts übrig.
+  const amounts = (side: unknown): string => JSON.stringify(side, (key, value: unknown) => (key !== '' && apart?.test(key) || /^(?:suggest\w+|notices|warnings|letters|legalBasis)$/.test(key) ? undefined : value))
+  return c.at in run && amounts(run[c.at]) === amounts(c.all.now[c.at]) && JSON.stringify(at(run[c.at], c.inner)) === JSON.stringify(at(c.all.now[c.at], c.inner))
+}
+
+// Gekennzeichnet sind nur eine Gutschrift (#1505) oder weniger Kosten als die CO₂-Kosten (#1540): Heute muss dasselbe herauskommen wie in 0.29.0
+// ohne jedes Kennzeichen an dieser Anlage, und der neue Hinweis nennt die Summe der gekennzeichneten.
+const creditCache = new WeakMap<object, { run: Loose, sums: ReadonlyMap<string, number> } | null>()
+const APPROXIMATED = /: Die Positionen der Heizanlage, die als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft sind, ergeben zusammen (?:(keine Kosten)|nur ([\d.,]+)\s€, weniger als die CO₂-Kosten der Lieferungen \([\d.,]+\s€\))(?:; an „.+“ fehlt die Angabe, ob es Brennstoff ist)?\. Mietfuchs verteilt den CO₂-Anteil des Vermieters deshalb nach dem Anteil an allen Heizkosten\. Das ist eine Näherung, /
+function creditOnly(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const plantsWith = (side: unknown, code: string): Loose[] => records(at(side, '.notices')).filter((n) => n.code === code)
+  const plantOf = (n: Loose): string => String(at(n, '.subject.id'))
+  let known = creditCache.get(c.all.now)
+  if (known === undefined) {
+    const items = (stock.costItems as readonly unknown[]).filter(isRecord)
+    const marked = (x: Loose): boolean => x.heatingPlantId != null && (x.heatingPart === 'fuel' || x.fuelDeliveryId != null)
+    const potOf = (x: Loose): string => `${String(x.heatingPlantId)}|${String(x.period)}`
+    const freed = new Set(Object.keys(c.all.old).filter((k) => k.startsWith('abrechnung/')).flatMap((k) => plantsWith(c.all.old[k], 'co2.exceeds-heating').map(plantOf)
+      .filter((id) => !plantsWith(c.all.now[k], 'co2.exceeds-heating').some((n) => plantOf(n) === id))))
+    const sums = new Map([...new Set(items.filter(marked).map(potOf))].map((pot) => [pot, sum(items.filter((x) => marked(x) && potOf(x) === pot).map((x) => num(x, 'amountCents')))] as const)
+      .filter(([pot, cents]) => cents <= 0 || (freed.has(pot.split('|')[0] ?? '') && items.some((x) => !marked(x) && x.heatingPart == null && potOf(x) === pot && num(x, 'amountCents') > 0))))
+    known = sums.size === 0 ? null : { sums, run: run029With(stock, c, (x) => (sums.has(potOf(x)) ? { ...x, heatingPart: undefined, fuelDeliveryId: null } : x)) }
+    creditCache.set(c.all.now, known)
+  }
+  if (known === null) return false
+  const { run, sums } = known
+  const key = `abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`
+  const told = plantsWith(c.all.now[key], 'co2.share-approximated')
+  const right = (n: Loose): boolean => {
+    const m = APPROXIMATED.exec(String(n.text))
+    const cents = m?.[1] !== undefined ? 0 : Math.round(Number(m?.[2]?.replaceAll('.', '').replace(',', '.')) * 100)
+    return m !== null && [...sums].some(([pot, x]) => pot.startsWith(`${plantOf(n)}|`) && Math.max(0, x) === cents)
+  }
+  // Wo 0.29.0 den Fehler meldete und heute nicht, steht der neue Hinweis; jeder zu einer dieser Anlagen hat den richtigen Text.
+  const open = plantsWith(c.all.now[key], 'co2.exceeds-heating').map(plantOf)
+  if (plantsWith(c.all.old[key], 'co2.exceeds-heating').some((n) => !open.includes(plantOf(n)) && !told.some((x) => plantOf(x) === plantOf(n)))) return false
+  if (told.some((n) => [...sums.keys()].some((pot) => pot.startsWith(`${plantOf(n)}|`)) && !right(n))) return false
+  if (/\.notices\{/.test(d.path)) return /\{(?:-co2\.exceeds-heating|\+co2\.share-approximated)(?:@|\}|#)/.test(d.path)
+  return matchesRun(d, run, c)
+}
+
+// Etagenheizung ohne CO₂-Angaben an einer Rechnung (#1505): 0.29.0 teilte dort auch die Netzentgelte nicht. Mit Ausstoß und CO₂-Kosten von
+// 0 € tat es das; daran hängen nur die Angaben zum CO₂ selbst.
+const flatCache = new WeakMap<object, Loose | null>()
+function flatWithoutCo2(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  let run = flatCache.get(c.all.now)
+  if (run === undefined) {
+    const flats = new Set(listOf(stock, 'heatingPlants').filter((p) => p.supply === 'perUnit').map((p) => p.id))
+    const bare = (x: Loose): boolean => flats.has(x.plantId) && (x.emissionsKg == null || x.co2CostCents == null)
+    const deliveries = c.snapshot === undefined ? listOf(stock, 'fuelDeliveries') : records(at(c.snapshot, '.fuel.deliveries'))
+    run = !deliveries.some(bare) ? null : run029With(stock, c, (x) => x, (x) => (bare(x) ? { ...x, emissionsKg: x.emissionsKg ?? 1, co2CostCents: x.co2CostCents ?? 0 } : x))
+    flatCache.set(c.all.now, run)
+  }
+  return run !== null && !/\.(?:notices|warnings|legalBasis)\b/.test(d.path) && matchesRun(d, run, c, /^(?:booked|emissionsKg|co2Cents|co2CostCents)$/)
+}
+
 // Im Rumpf endet keine Heizperiode einer Anlage, an der der Mieter hängt: kein Vorschlag aus den übrigen Kosten (#1480).
 function noPeriodEnds(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
   const settlement = c.all.now[`abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`]
@@ -1188,7 +1306,7 @@ function heatingUnbilled(d: Difference, stock: CompareStock, c: DifferenceContex
 // zwischen zwei Heizperioden einer Anlage entscheidet, die in diesem Zeitraum enden (auch wenn keine Kosten erfasst sind).
 function degreeDaysCited(stock: CompareStock, c: DifferenceContext): boolean {
   const settlement = c.all.now[c.at]
-  if (records(at(settlement, '.statements')).some((st) => { const issues = suggestionOf(stock, settlement, st)?.issues; return [1464, 1465, 1481].some((i) => issues?.has(i) === true) })) return true
+  if (records(at(settlement, '.statements')).some((st) => { const issues = suggestionOf(stock, settlement, st)?.issues; return [1464, 1465, 1481, 1506].some((i) => issues?.has(i) === true) })) return true
   return listOf(stock, 'heatingPlants').some((p) => p.periodStartMonth != null && Array.isArray(p.periodChanges) && p.periodChanges.length > 0)
     || listOf(stock, 'heatingPlants').some((p) => p.periodStartMonth != null && new Set((stock.costItems as readonly unknown[]).filter(isRecord).filter((x) => x.heatingPlantId === p.id).map((x) => x.period)).size > 1)
 }
@@ -2632,6 +2750,57 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     when: (d, stock, c) => suggestionChanged(1500, d, stock, c),
     sentence: 'Vorschlag für die Vorauszahlung: Heizte eine getrennt abgerechnete Anlage nur einen Teil der Heizperiode, etwa vor oder nach einem Tausch, schlug Version 0.29.0 ein Zwölftel nur dieses Teils vor, und das war zu niedrig. Jetzt gibt es dann keinen Vorschlag, und ein Hinweis sagt warum (#1500). Die Abrechnung selbst ändert sich nicht; haben Sie den Vorschlag übernommen, prüfen Sie die Vorauszahlung.',
     example: () => separateSwapStock(),
+  },
+  {
+    id: 'vorschlag-tausch-neue-getrennt',
+    issue: 1506,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: SUGGESTION_PATH,
+    when: (d, stock, c) => suggestionChanged(1506, d, stock, c),
+    sentence: 'Vorschlag für die Vorauszahlung: Rechnet nach einem Tausch der Heizanlage nur die neue getrennt ab, hieß der Vorschlag in Version 0.29.0 „ohne Heizung“ und enthielt trotzdem die Heizkosten der alten Anlage. Jetzt fehlen sie darin; rechnet nur die alte getrennt ab, heißt er nicht mehr so (#1506). Die Abrechnung selbst ändert sich nicht; haben Sie den Vorschlag übernommen, prüfen Sie die Vorauszahlung.',
+    example: () => halfSeparateSwapStock('new'),
+  },
+  {
+    id: 'vorschlag-tausch-alte-getrennt',
+    issue: 1506,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: /^(abrechnung|export)\/[^/]+\/[^/.]+(\.json)?\.(?:suggestion(?:WithoutHeating|IncludesHeating)|statements\[\d+\]\.suggestedHeatingMonthlyCents)$/,
+    when: includesHeating,
+    sentence: 'Vorschlag für die Vorauszahlung: War die getrennte Heizkostenabrechnung beendet, etwa vor einem Tausch der Heizanlage, hieß der Vorschlag in Version 0.29.0 „ohne Heizung“, obwohl spätere Heizkosten darin stecken. Jetzt gilt er als ganze Vorauszahlung (#1506). Haben Sie den Vorschlag neben einer eigenen Heizvorauszahlung übernommen, prüfen Sie beide.',
+    example: () => halfSeparateSwapStock('old'),
+  },
+  {
+    id: 'vorschlag-rumpf-ohne-kennzeichen',
+    issue: 1504,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: SUGGESTION_PATH,
+    when: shortUnmarked,
+    sentence: 'Vorschlag für die Vorauszahlung: War nach einem verkürzten Zeitraum an den Heizkosten eines Mieters kein Brennstoff gekennzeichnet, wohl aber an denen eines anderen, rechnete Version 0.29.0 sein Gas nach Tagen aufs Jahr, meist zu hoch. Jetzt gibt es für ihn keinen Vorschlag, und ein Hinweis sagt, was fehlt (#1504). Die Abrechnung selbst ändert sich nicht.',
+    example: () => shortUnmarkedStock(),
+  },
+  {
+    id: 'co2-nur-gutschrift-gekennzeichnet',
+    issue: 1505,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
+    when: creditOnly,
+    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
+    example: () => creditOnlyStock(),
+  },
+  {
+    id: 'co2-etage-ohne-angaben',
+    issue: 1505,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
+    when: flatWithoutCo2,
+    sentence: 'Heizkosten: Fehlten bei einer Etagenheizung an einer Rechnung die CO₂-Angaben, zog Version 0.29.0 auch den Anteil des Vermieters an den Netzentgelten nicht ab. Jetzt wird er abgezogen, und der Hinweis auf die fehlenden CO₂-Angaben bleibt (#1505). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
+    example: () => flatWithoutCo2Stock(),
+    exampleOptions: () => ({ asOf: '2029-03-15' }),
   },
   {
     id: 'heizung-nur-vermietete-zeit',

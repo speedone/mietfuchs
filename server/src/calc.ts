@@ -139,7 +139,7 @@ import { deliveryShare, notInvoiceDeliveries, plantFuel, rangeOf, type FuelCarry
 import { gasUnitSuspicion } from './gasMeterUnit.ts'
 import { co2Plausibility, etsExempt as etsExemptPlant, plausibilityText } from './co2Plausibility.ts'
 import { billMissingText, deductionMissingText, generationPowerText, notReportedDeductions, notReportedText, selfSupplyPowerText, missingOperatingPowerText, missingPowerFindings, operatingPowerBalance, operatingPowerFindings, operatingPowerText, unmarkedPowerCredits, type OperatingPowerBalance } from './operatingPower.ts'
-import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
+import { GENERAL_POWER_CATEGORY, OPERATING_PART_LABEL } from '../../shared/operatingPower.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
 import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, stockVatOf, valueOf as stockValueOf, withLayerVat, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
 import { isStockEnergy, STOCK_FUEL_NAMES, STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
@@ -10787,8 +10787,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // gekennzeichnet, samt den Übertragszeilen (Task 7); fehlt beides, der ganze Topf. Beim Messdienst
       // der Anteil an seinen Beträgen.
       const marked = afterService ? pot.serviceItems : pot.items.filter((c) => c.fuelDeliveryId != null || c.heatingPart === 'fuel')
-      const approx = afterService || marked.length === 0
-      const base = marked.length === 0 ? pot.items : marked
+      // Eine Rechnung ohne Angabe daneben fehlt darin. Ergeben die gekennzeichneten zusammen keine Kosten (nur eine Gutschrift, #1505) oder
+      // weniger als die CO₂-Kosten, die in ihnen stecken müssten (#1540), messen sie keinen Anteil am Brennstoff: Dann gilt wie ohne jede
+      // Angabe der ganze Topf. Reicht auch er nicht, passen die Angaben nicht zusammen (`co2.exceeds-heating`). Ebenso, wenn jede Lieferung schon an
+      // einer Position hängt: Dann fehlt keine Rechnung, und was ohne Angabe danebensteht, ist kein Brennstoff.
+      const linked = new Set([...pot.items, ...snapshot.costItems].map((c) => c.fuelDeliveryId))
+      // Öl und andere Brennstoffe mit Vorrat haben keine Zeilen der Abgrenzung; ohne Bestandsrechnung zählen die Lieferungen der Heizperiode.
+      const deliveredIds = isStockEnergy(pot.energy)
+        ? (snapshot.fuel?.deliveries ?? []).filter((d) => { const r = rangeOf(d); return !own.stock && d.plantId === pot.plantId && (d.co2CostCents ?? 0) > 0 && r !== null && cutSpan(r, hPeriod) !== null }).map((d) => d.id)
+        : (fuelOf?.lines ?? []).filter((l) => (l.co2Cents ?? 0) > 0).map((l) => l.deliveryId)
+      const unlinked = deliveredIds.some((id) => !linked.has(id))
+      const loose = afterService ? [] : pot.items.filter((c) => c.fuelDeliveryId == null && c.heatingPart == null && c.amountCents > 0)
+      const looseText = `an ${andList(loose.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist`
+      const [markedCents, potCents] = [marked, pot.items].map((list) => list.reduce((a, c) => a + c.amountCents, 0)) as [number, number]
+      const unmarked = marked.length === 0 || (!afterService && potCents > 0 && (markedCents <= 0 || (unlinked && loose.length > 0 && C > markedCents && C <= potCents)))
+      const approx = afterService || unmarked
+      const base = unmarked ? pot.items : marked
       const F = base.reduce((a, c) => a + c.amountCents, 0)
       const baseIds = new Set(base.map((c) => c.id))
       const shares: ReliefShare[] = [...statements.values()].flatMap((s) => {
@@ -10817,7 +10831,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const halfRaw = amounts.gridFeeRaw + amounts.bioRaw
       let halfBooked = false
       const bookHalf = (perUnitList: readonly PerUnitFuel[] | null): void => {
-        if (halfBooked || !(halfRaw > 0) || !(F > 0)) return
+        // `F` gilt nur für den ganzen Topf; je Wohnung zählen deren Direktpositionen (`fuelCents`), gekennzeichnet oder nicht (#1505).
+        if (halfBooked || !(halfRaw > 0) || (perUnitList === null && !(F > 0))) return
         halfBooked = true
         const deliveryUnit = new Map((snapshot.fuel?.deliveries ?? []).map((d) => [d.id, d.unitId ?? null]))
         const raws = perUnitList
@@ -10842,7 +10857,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }, { kind: 'gmodgRelief', key: gmodgKeyOf(pot.reliefKey), label: GMODG_RELIEF_LABEL, keyLabel: 'Kostenaufteilung nach § 5a', reason: 'gmodgShare' })
       }
       // Vor den Hinweisen mit Kürzungsbeträgen, denn die rechnen auf die Heizkosten nach beiden Abzügen (6.5).
-      if (!perUnit) bookHalf(null)
+      // Etagenheizungen mit CO₂-Angaben erst nach deren Abzug, ohne sie schon hier (#1505).
+      if (!perUnit || gaps.length > 0) bookHalf(perUnit)
       if (gaps.length > 0) {
         warn('co2.incomplete',
           `${where}: Für die Aufteilung der CO₂-Kosten fehlen ${andList(gaps)}. Die Heizkostenabrechnung muss den Anteil der Mieter, die Einstufung des Gebäudes und die Berechnungsgrundlagen ausweisen (§ 7 Abs. 3 CO2KostAufG); ` +
@@ -10890,8 +10906,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         bookHalf(perUnit)
       } else if (C > 0 && (F <= 0 || C > F)) {
         warn('co2.exceeds-heating',
-          `${where}: Die CO₂-Kosten der Lieferungen (${fmtCents(C)}) sind höher als die Brennstoffkosten, die verteilt werden (${fmtCents(F)}). Das passt nicht zusammen; Mietfuchs bucht keine CO₂-Aufteilung. ` +
-            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen.`,
+          `${where}: Die CO₂-Kosten der Lieferungen (${fmtCents(C)}) sind höher als die Brennstoffkosten, die verteilt werden (${fmtCents(F)}). Das passt nicht zusammen; Mietfuchs bucht keine CO₂-Aufteilung. ${loose.length > 0 ? `Und ${looseText}. ` : ''}` +
+            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen${loose.length > 0 ? ' und verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung' : ''}.`,
           plantSubject)
       } else {
         booked = true
@@ -10924,9 +10940,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('co2.share-approximated',
             `${where}: Der Messdienst weist den Brennstoffanteil je Nutzer nicht aus. Mietfuchs verteilt den CO₂-Anteil des Vermieters deshalb nach dem Anteil an den Heiz- und Warmwasserkosten des Messdienstes; das bleibt eine Näherung.`,
             plantSubject)
-        } else if (marked.length === 0) {
+        } else if (unmarked) {
           warn('co2.share-approximated',
-            `${where}: Keine Position der Heizanlage ist als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft. Mietfuchs verteilt den CO₂-Anteil des Vermieters deshalb nach dem Anteil an allen Heizkosten. ` +
+            `${where}: ${marked.length === 0 ? 'Keine Position der Heizanlage ist als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft.'
+              : `Die Positionen der Heizanlage, die als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft sind, ergeben zusammen ${markedCents <= 0 ? 'keine Kosten' : `nur ${fmtCents(markedCents)}, weniger als die CO₂-Kosten der Lieferungen (${fmtCents(C)})`}${loose.length > 0 ? `; ${looseText}` : ''}.`} Mietfuchs verteilt den CO₂-Anteil des Vermieters deshalb nach dem Anteil an allen Heizkosten. ` +
               `Das ist eine Näherung, denn die CO₂-Kosten folgen dem Schlüssel des Brennstoffs (§ 7 Abs. 1 Satz 2 CO2KostAufG). ${TODO}Verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung.`,
             plantSubject)
         } else {
@@ -13416,11 +13433,36 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // künftig über die Heizvorauszahlung. Der Vorschlag heißt dann „Vorauszahlung für die übrigen Nebenkosten (ohne
   // Heizung)“ und lässt ihre Zeilen aus, auch im Übergangsjahr, das ihre letzte Heizperiode davor noch enthält.
   const nextMonth = dayAfter(period.to).slice(0, 7)
-  const separateLater = new Set(scope === 'all' ? plants.filter((p) => separateOwner(wayOf(p), objectRules, nextMonth) !== null).map((p) => p.id) : [])
+  // Nach einem Kesseltausch heizt der Nachfolger: Wie er abrechnet, gilt auch für die Kosten der alten Anlage (#1506). Auch wenn der Tausch erst
+  // kurz bevorsteht: Rechnet die Folge im nächsten Monat schon getrennt ab, läuft die Heizung dort über die Heizvorauszahlung.
+  const lineFrom = (p: SnapshotHeatingPlant): SnapshotHeatingPlant[] => {
+    const chain = [p]
+    for (const _ of plants) {
+      const next = plants.find((q) => q.replacesPlantId === chain.at(-1)?.id)
+      if (!next || chain.includes(next)) break
+      chain.push(next)
+    }
+    return chain
+  }
+  const endedBefore = (p: SnapshotHeatingPlant, day: string): boolean => p.endsOn != null && p.endsOn < day && plants.some((q) => q.replacesPlantId === p.id)
+  // Stehen hier Heizkosten der Anlage oder ihrer Folge? Eine Wartung ist keine, ebenso eine Rechnung, die ihre Gutschrift aufhebt (Maß wie `uncoveredFrom`).
+  const heatingHere = (id: string): boolean => heatingLines.some((line) => line.ids.has(id)
+    && line.sources.some((x) => x.items.reduce((a, c) => a + ((c.heatingPart ?? 'fuel') === 'fuel' ? c.amountCents : 0), 0) > 0))
+  // Eine beendete Anlage zählt nur noch selbst, wenn sie in diesem Zeitraum heizte und hier keine Heizkosten der Folge stehen.
+  const separateLater = new Set(scope === 'all' ? plants.filter((p) => lineFrom(p)
+    .some((q) => (!endedBefore(q, `${nextMonth}-01`) || (q === p && !endedBefore(q, period.from) && !heatingHere(p.id))) && separateOwner(wayOf(q), objectRules, nextMonth) !== null)).map((p) => p.id) : [])
   // Integrationsdurchsicht 0.13.0 (#435): Endet in P eine getrennt abgerechnete Heizperiode, fehlen ihre Heizkosten in P und
   // damit im Vorschlag, auch wenn Weg d danach endet. Ohne diese Angabe hieße der Betrag „Vorauszahlung“ für alles, und die
   // Übernahme in die Staffel ersetzte die ganze Vorauszahlung durch die ohne Heizung.
-  if (scope === 'all') result.suggestionWithoutHeating = separateLater.size > 0 || separateHeating.length > 0
+  // Stehen daneben Kosten derselben Heizung in P, etwa der neuen Anlage nach einem Kesseltausch, und rechnet sie danach nicht getrennt ab,
+  // enthält der Vorschlag die Heizung (#1506). `suggestionIncludesHeating` sagt es dem abgeschlossenen Stand (`frozenWithoutHeating`).
+  // Eine Anlage, die in der Heizperiode gar nicht mehr heizte, hat darin keine Heizkosten, die fehlen könnten.
+  const heatedApart = separateHeating.filter((x) => !plants.some((p) => p.id === x.plantId && endedBefore(p, x.period.from)))
+  const includedHeating = new Set(heatedApart.map((x) => x.plantId).filter((id) => !separateLater.has(id) && heatingHere(id)))
+  if (scope === 'all') {
+    result.suggestionWithoutHeating = separateLater.size > 0 || heatedApart.some((x) => !includedHeating.has(x.plantId))
+    if (separateHeating.length > 0 && !result.suggestionWithoutHeating) result.suggestionIncludesHeating = true
+  }
   const laterSeparate = (row: SettlementRow): boolean => {
     if (separateLater.size === 0) return false
     const relief = /^(?:co2|gmodg):([^:]*):/.exec(row.costItemId)
@@ -14118,7 +14160,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (found.length > 1 && st.rows.length > 0) degreeDays()
 
       // Zahlt er diese Heizung nicht über diese Vorauszahlung, ist nach ihr nichts zu fragen.
-      if (!settlesHeating(t.heatingModel) || (plant && !line.plants.some((p) => servesUnit(p, t.unit))) || line.plants.some((p) => separateLater.has(p.id) || separateHeating.some((x) => x.plantId === p.id))) continue
+      if (!settlesHeating(t.heatingModel) || (plant && !line.plants.some((p) => servesUnit(p, t.unit))) || line.plants.some((p) => separateLater.has(p.id) || (heatedApart.some((x) => x.plantId === p.id) && !includedHeating.has(p.id)))) continue
       if (line.sources.some((x) => x.items.some((c) => c.category === HEATING_CATEGORY && c.amountCents !== 0))) billed = true
       else if (!outsideHeating(t.unit) && line.plants.some(activeIn)) {
         if (line.sources.length === 0) refuse(`In diesem Zeitraum endet keine Heizperiode, also stehen noch keine Heizkosten darin. ${tooLow} ${next}`, plant && { kind: 'heatingPlant', id: plant.id })
@@ -14130,7 +14172,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const { source, own, state, open, uncovered, fuel, thin } = told
       if (state === 'open') {
         fixable = true
-        const [still, after] = ownPart ? ['Auch danach gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend. ', '.'] : ['', '; danach steht der Vorschlag wieder da.']
+        const [still, after] = ownPart ? ['Auch wenn das behoben ist, gibt es für diese Heizperiode keinen Vorschlag, denn die Anlage heizte darin nicht durchgehend. ', '.'] : ['', '; danach steht der Vorschlag wieder da.']
         const names = andList(open.map((c) => `„${c.description}“`))
         refuse(open.every((c) => c.key === 'meter' && !unspread.has(c.id))
           ? `Für ${names} fehlt der abgelesene Verbrauch (${andList([...new Set(open.flatMap((c) => { const units = unreadUnits(c, source).map((u) => u.name); return units.length > 0 ? units : [t.unit.name] }))])}). Ein Vorschlag daraus wäre zu hoch oder zu niedrig, auch für die übrigen Wohnungen. ${still}${TODO}Tragen Sie auf der Seite Zähler die Stände am Anfang und am Ende ein, auch wenn nichts verbraucht ist${after} ${open.some((c) => [t.unit, ...unreadUnits(c, source)].some((u) => sameStart(metersFor(u, c)))) ? 'Wurde der Zähler getauscht, führen Sie beide Geräte als einen Zähler und kreuzen bei der Ablesung am Tag des Tauschs „Zählerwechsel“ an, oder lassen Sie die Ablesungen des neuen Zählers erst am Einbautag beginnen. ' : ''}Hat eine Wohnung keinen Anschluss, entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`
@@ -14158,7 +14200,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         refuse(`Die Heizungsanlage wurde getauscht, und ${own !== null && spanDays(own) >= spanDays(source.period) ? 'ein Teil der Heizkosten dieser Zeit steht in einer anderen Heizperiode' : 'der Mieter trug nur in einem Teil der Zeit Kosten, für die abgerechnet ist'}. Daraus lässt sich nicht verlässlich auf ein ganzes Jahr schließen. ${next}`)
       } else if (state === 'yes') {
         const parts = (x: readonly number[]): string => `nach den Gradtagen nur ${fmtNum(Math.round(Math.min(...x) * 10) / 10)} von 1.000 Teilen der Heizkosten eines Jahres. Daraus lässt sich nicht auf ein ganzes Jahr schließen. ${next}`
-        if (fuel.length > 0) refuse(`Auf die Zeit, für die der Brennstoff darin gilt, entfallen ${parts(fuel)}`)
+        // Im Rumpf geht Brennstoff nach Gradtagen aufs Jahr, alles andere nach Tagen. Ohne Kennzeichen an dem, was er trägt, weiß Mietfuchs
+        // nicht, was Verbrauch ist (#1504); `annualFactors` merkt das nur, wenn in der ganzen Abrechnung keines steht. Nach einem Tausch
+        // nimmt `partlyActive` eine Position ohne Angabe schon als Brennstoff.
+        const carried = plant && source.period.short ? source.items.filter((c) => sharesHeating(t, c)) : []
+        const loose = carried.filter((c) => c.heatingPart == null && c.amountCents > 0 && !partly.some((b) => b.ok && b.factors.has(c.id)))
+        if (loose.length > 0 && carried.reduce((a, c) => a + (c.heatingPart === 'fuel' ? c.amountCents : 0), 0) <= 0) {
+          refuse(`Die Heizkosten gelten für einen Rumpf (${periodLabel(source.period)}), und an ${andList(loose.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist; für den Mieter ist keine Rechnung als Brennstoff gekennzeichnet. ` +
+            `${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch. Bei einer Wartung oder anderen Betriebskosten der Heizung wählen Sie dort „${OPERATING_PART_LABEL}“.`,
+          loose[0] && { kind: 'costItem', id: loose[0].id })
+        } else if (fuel.length > 0) refuse(`Auf die Zeit, für die der Brennstoff darin gilt, entfallen ${parts(fuel)}`)
         else if (thin.length > 0) refuse(`Auf die Zeit, für die der Mieter Heizkosten trägt, entfallen ${parts(thin)}`)
       }
     }

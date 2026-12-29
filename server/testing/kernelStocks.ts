@@ -84,6 +84,54 @@ export function separateSwapStock(endsOn = '2025-12-31'): CompareStock {
   return { ...stock, heatingPlants: stock.heatingPlants.flatMap((p) => [{ ...p, ...own, endsOn }, { ...p, ...own, id: 'hp2', endsOn: null, replacesPlantId: p.id }]),
     costItems: [...stock.costItems.filter((c) => c.id !== 'heizung'), { ...heating, amountCents: 86000 }, { ...heating, id: 'heizung-neu', description: 'heizung-neu', amountCents: 60000, heatingPlantId: 'hp2' }] } as unknown as CompareStock
 }
+// Derselbe Tausch, und nur eine der beiden rechnet getrennt ab (#1506): die neue oder die alte.
+export function halfSeparateSwapStock(separate: 'new' | 'old'): CompareStock {
+  const stock = separateSwapStock() as unknown as Loose & { heatingPlants: Loose[] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ((p.id === 'hp2') === (separate === 'new') ? p : { ...p, separateSettlement: false, separateSpans: [] })) } as unknown as CompareStock
+}
+// Etagenheizungen im Rumpf Januar bis Juni 2025, gekennzeichnet nur das Gas der einen Wohnung (#1504).
+export function shortUnmarkedStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'properties' | 'units' | 'tenancies' | 'heatingPlants' | 'costItems', Loose[]>
+  const heating = { ...stock.costItems.find((c) => c.id === 'heizung'), period: periodKey('2025-01'), taxYear: undefined, amountCents: 170000, key: 'direct', serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }
+  return { ...stock, properties: stock.properties.map((p) => ({ ...p, periodRules: { startMonth: 1, changes: ['2025-07'] } })), units: [...stock.units, selfUnit('b', 60)],
+    tenancies: [...stock.tenancies, { ...stock.tenancies[0], id: 'M', unitId: 'b', tenantName: 'M' }], heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null, supply: 'perUnit' })),
+    costItems: [...stock.costItems.filter((c) => c.id !== 'heizung'), { ...heating, directUnitId: 'a', heatingPart: undefined }, { ...heating, id: 'heizung-b', directUnitId: 'b', heatingPart: 'fuel' }] } as unknown as CompareStock
+}
+// Heizung nach § 43 GModG, gekennzeichnet nur eine Gutschrift von 50 € (#1505).
+export function creditOnlyStock(): CompareStock {
+  const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', 1)
+  return { ...stock, costItems: stock.costItems.flatMap((c) => (c.heatingPart === 'fuel'
+    ? [{ ...c, heatingPart: undefined, fuelDeliveryId: null }, { ...c, id: `${c.id}-gut`, description: 'Gutschrift', amountCents: -5000, fuelDeliveryId: null }] : [c])) } as unknown as CompareStock
+}
+// Dieselbe Heizung, gekennzeichnet nur 1 € und weniger als die CO₂-Kosten (#1540).
+export function smallMarkedStock(): CompareStock {
+  const stock = creditOnlyStock()
+  return { ...stock, costItems: stock.costItems.map((c) => (c.description === 'Gutschrift' ? { ...c, description: 'Nachtrag', amountCents: 100 } : c)) } as unknown as CompareStock
+}
+// Dieselbe kleine Rechnung mit der Lieferung verknüpft: Der CO₂-Abzug fehlt weiter, der Hinweis nennt die Rechnung ohne Angabe.
+export function smallLinkedStock(): CompareStock {
+  const stock = smallMarkedStock()
+  return { ...stock, costItems: stock.costItems.map((c) => (c.description === 'Nachtrag' ? { ...c, fuelDeliveryId: stock.fuelDeliveries?.[0]?.id } : c)) } as unknown as CompareStock
+}
+// Eine gewöhnliche Heizung statt einer nach § 43 GModG.
+export const withoutGmodg = (stock: CompareStock): CompareStock =>
+  ({ ...stock, heatingPlants: stock.heatingPlants?.map((p) => ({ ...p, gmodg43InstalledOn: null })) }) as unknown as CompareStock
+// Etagenheizung nach § 43 GModG, an deren Rechnung die CO₂-Angaben fehlen (#1505).
+export function flatWithoutCo2Stock(seed = 3): CompareStock {
+  const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', seed)
+  const directUnitId = stock.units[0]?.id
+  return { ...stock, heatingPlants: stock.heatingPlants?.map((p) => ({ ...p, supply: 'perUnit' })), costItems: stock.costItems.map((c) => (c.heatingPart === 'fuel' ? { ...c, key: 'direct', directUnitId } : c)),
+    fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, unitId: directUnitId, emissionsKg: null, co2CostCents: null })) } as unknown as CompareStock
+}
+// Getrennt abgerechnet bis April 2025, danach mit dem Haus und ab 2026 im Kalenderjahr: Mai bis Dezember 2025 steht in der Abrechnung 2025 (#1506).
+// So lässt es sich in der App einstellen; mit `swap` samt Kesseltausch zum 01.05.2025.
+export function separateEndedStock(swap: boolean): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', ['2026-01']) as unknown as Loose & Record<'tenancies' | 'heatingPlants' | 'costItems', Loose[]>
+  const separateSpans = [{ from: '2024-05', until: '2025-05' }]
+  return { ...stock, tenancies: stock.tenancies.map((t) => ({ ...t, heatingPrepayments: [{ from: '2024-05', monthlyCents: 10000 }] })),
+    heatingPlants: stock.heatingPlants.flatMap((p): Loose[] => (swap ? [{ ...p, separateSpans, endsOn: '2025-04-30' }, { ...p, id: 'hp2', replacesPlantId: p.id }] : [{ ...p, separateSpans }])),
+    costItems: stock.costItems.filter((c) => c.id !== 'heizung-rest').map((c) => (c.id === 'heizung' ? { ...c, period: periodKey('2025-05'), taxYear: 2025, heatingPlantId: swap ? 'hp2' : c.heatingPlantId, serviceFrom: '2025-05-01', serviceTo: '2025-12-31' } : c)) } as unknown as CompareStock
+}
 // Umgekehrt: Nur die neue hat Kosten (#1491).
 export function plantStartStock(): CompareStock {
   const stock = plantSwapStock() as unknown as Loose & { heatingPlants: Loose[]; costItems: Loose[] }

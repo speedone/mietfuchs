@@ -132,6 +132,8 @@ export type FrozenExtract = {
   // Getrennt abgerechnete Heizperioden (Weg d): gelesen wird nur, ob es welche gibt.
   separateHeating?: unknown[]
   suggestionWithoutHeating?: boolean
+  // Nur mit getrennter Heizperiode und Heizung im Vorschlag (#1506)
+  suggestionIncludesHeating?: true
   // Die Sperre der Übernahme in die Staffel (`blockingErrors`)
   notices?: { code: string; level: string; title: string }[]
   legalBasis?: { values: { id: string; title: string; text: string; value: unknown; validFrom?: string }[] }
@@ -222,7 +224,7 @@ export const FROZEN_EXTRACT_PATHS = [
   ...(['opening', 'closing', 'handover'] as const).flatMap((w) => [`heating[].stock.${w}.layers`, ...(['label', 'date', 'quantity', 'costCents', 'emissionsKg', 'co2Cents', 'co2Counted', 'vatCents'] as const).map((f) => `heating[].stock.${w}.layers[].${f}` as const)] as const),
   'heating[].self', 'heating[].self.units', 'heating[].self.units[].readings', 'heating[].self.units[].readings[].meterId',
   'heating[].self.units[].readings[].boundary', 'heating[].self.units[].readings[].date', 'heating[].self.units[].readings[].value',
-  'separateHeating', 'suggestionWithoutHeating',
+  'separateHeating', 'suggestionWithoutHeating', 'suggestionIncludesHeating',
   'notices', 'notices[].code', 'notices[].level', 'notices[].title',
   'legalBasis', 'legalBasis.values', 'legalBasis.values[].id', 'legalBasis.values[].title', 'legalBasis.values[].text', 'legalBasis.values[].value', 'legalBasis.values[].validFrom',
   'notSettled', 'notSettled[].tenancyId', 'notSettled[].tenantName', 'notSettled[].unitName', 'notSettled[].costModel', 'notSettled[].heatingModel', 'notSettled[].usageConflict', 'notSettled[].usageConflict.prepaymentCents',

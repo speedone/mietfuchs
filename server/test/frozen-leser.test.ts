@@ -27,7 +27,7 @@ import { chargeOf } from '../../shared/vat.ts'
 import { frozenExportable, settlementExportJson } from '../src/settlementExport.ts'
 import { closedVersionOf, frozenReplayed } from '../src/deviationCause.ts'
 import { compareWithFrozen, frozenBases } from '../src/settlementDiff.ts'
-import { frozenStepLetters } from '../src/prepaymentSteps.ts'
+import { frozenStepLetters, frozenWithoutHeating } from '../src/prepaymentSteps.ts'
 import { heatingKeysOf as reopenedHeatingKeys } from '../src/db/fuel.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 import { periodKey } from '../../shared/period.ts'
@@ -74,6 +74,8 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   heatingKeysOf: (stand) => reopenedHeatingKeys(stand),
   // Übernahme in die Staffel (#317): Betrag und Monat, die das eingefrorene Anschreiben ankündigt
   frozenStepLetters: (stand) => frozenStepLetters(stand),
+  // Übernahme in die Staffel (#1506): ob der Vorschlag des Stands ohne Heizung war
+  frozenWithoutHeating: (stand) => frozenWithoutHeating(stand),
   // Anzeige: Export als Daten (nur, ob er sich ausgeben lässt, und die Zahl der Mieterabrechnungen) und der Vergleich mit
   // der heutigen Rechnung (gegen eine leere: lesbar und je Mietverhältnis der eingefrorene Saldo)
   frozenExportable: (stand) => {
@@ -238,7 +240,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|closedVersionOf|frozenReplayed|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn|reservationsIn)\(/
+  const READER_CALL = /\b(openFrozen|closedVersionOf|frozenReplayed|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|frozenWithoutHeating|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn|reservationsIn)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],

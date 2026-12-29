@@ -234,12 +234,13 @@ export function stepWrites(
 // abgeschlossene Abrechnung hat kein Anschreiben und damit nichts zu übernehmen.
 // Gelesen über `openFrozen` (frozenStand.ts, #759); stand bis #759 in index.ts.
 // Durchsicht 2 zu #1041: ob der Vorschlag eines Abschlusses ohne Heizung war, dieselbe Regel wie `separate` in
-// `stepInputOf` (index.ts): `suggestionWithoutHeating` oder eine getrennte Heizung.
+// `stepInputOf` (index.ts): `suggestionWithoutHeating` oder eine getrennte Heizung, außer der Stand sagt, dass der Vorschlag die
+// Heizung trotzdem enthält (`suggestionIncludesHeating`, #1506). `suggestionWithoutHeating: false` allein genügt nicht (#435).
 export function frozenWithoutHeating(raw: unknown): boolean {
   const stand = openFrozen(raw) ?? {}
   const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
   const separate: unknown = Reflect.get(stand, 'separateHeating')
-  return without === true || (Array.isArray(separate) && separate.length > 0)
+  return without === true || (Array.isArray(separate) && separate.length > 0 && Reflect.get(stand, 'suggestionIncludesHeating') !== true)
 }
 
 export function frozenStepLetters(raw: unknown): StepLetter[] {
