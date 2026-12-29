@@ -22,7 +22,7 @@ Hintergrund: `docs/entwicklung/kontoauszug-tabellen.md` (vor größeren Änderun
 ## Kontoauszug
 
 - **Kontoauszüge gehen nie an die KI**: Kein Modul unter `bank/` importiert aus `ai/`, und `ai/` nimmt höchstens `looksLikeBankFile`. Jede neue Route, die Dateien annimmt, weist Auszüge mit `refuseBankFile` ab.
-- **Mischkonto ist die Voreinstellung**: Gespeichert wird nur, was zur Vermietung gehört. Unbekannte Eingänge sind Rückfragen, Ausgänge an Unbekannt privat und werden nicht gespeichert.
+- **Mischkonto ist die Voreinstellung**: Gespeichert wird nur, was zur Vermietung gehört. Unbekannte Eingänge sind Rückfragen, Ausgänge an Unbekannt privat und werden nicht gespeichert; nur die Rückgabe eines gespeicherten Eingangs derselben IBAN bleibt (`returnsStoredCredit`).
 - **Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto, Quelle die einzelne Seite** (`bank/overlap.ts`, eine Regel für ZIP, Datei und gespeicherten Tag). Eine Kennung der Bank entscheidet zuerst; weglassen darf nur ein Beweis über Kennung, Salden oder gleichen Inhalt; sonst ist es eine Frage (`line`), nie still. Keine Sonderregel je Aufteilung ergänzen, die Invariante in bank-overlap.test.ts erweitern.
 - **`bank_days` ist der Beitrag eines Imports**, die Tagessumme die Summe aller Importe: nie eine Zeile allein als Tag lesen.
 - **CSV der Bank** (`bank/table.ts`): Ein Tag mit vorgemerktem oder unlesbarem Umsatz bleibt ganz aus, ein unlesbares Datum lehnt die Datei ab. Halb gespeichert gälte der Tag als bekannt. Jeder ausgelassene Tag, auch der laufende aus camt.052, steht in `skippedDays` am Import und bleibt offen (`openDaysOf`), sonst fehlte er unbemerkt.

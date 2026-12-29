@@ -108,7 +108,20 @@ export function gapNotice(c: MeterConsumption | undefined): string | null {
     `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`,
     ...(idle ? [`Zuletzt abgelesen am ${day(idle)}. Wurde der Zähler getauscht, ${REPLACED_WAY}`] : []),
     ...(startsLate(c) ? [LATE_WAY] : []),
+    // #1560: Abgelesen ist nur vor der Lücke, also fehlt der Stand zu ihrem letzten Tag. Bei einem lange nicht abgelesenen
+    // Zähler steht stattdessen der Satz zum Tausch.
+    ...(!idle && c?.lastReadingOn && c.lastReadingOn < gap.from ? [`Es fehlt der Stand zum ${day(gap.to)}.`] : []),
   ].join(' ')
+}
+
+// #1560: Der Zähler, den „Hier beheben → Zähler“ zeigt, wenn der Hinweis an der Wohnung hängt: zuerst einer mit Lücke im Zeitraum,
+// sonst der erste der Wohnung. Ein Zimmer ohne eigenen Zähler hängt an dem seiner Wohnung. `null`, wenn es keinen gibt.
+export function unitJumpMeter(unitId: string, meters: readonly Meter[], consumption: readonly MeterConsumption[], units: readonly Pick<Unit, 'id' | 'parentUnitId'>[] = []): string | null {
+  const at = (id: string | null | undefined) => meters.filter((m) => !!id && m.unitId === id)
+  const room = at(unitId)
+  const own = room.length > 0 ? room : at(units.find((u) => u.id === unitId)?.parentUnitId)
+  const withGap = own.find((m) => consumption.some((c) => c.meterId === m.id && !!c.periodGap))
+  return (withGap ?? own[0])?.id ?? null
 }
 
 // Ruhiger Zusatz der grünen Zeile: Tage am Rand des Zeitraums, die keine Ablesung deckt und die der Server hinnimmt.

@@ -16,6 +16,7 @@
 import type { Notice } from './types'
 import { fmtDate } from './api'
 import { PROTECTED, sentences } from '../../shared/noticeText.ts'
+import { andList } from '../../shared/wording.ts'
 
 export type NoticePerson = { tenantName: string, unitName: string, periodStart?: string, periodEnd?: string }
 
@@ -80,8 +81,51 @@ function split(notices: readonly Notice[], people: ReadonlyMap<string, NoticePer
   return { common: (parts[0] ?? []).filter((_, i) => same[i]).join('').trim(), members }
 }
 
+// #1560: Die Berechnung meldet einen Zählerhinweis je Kostenposition; mit Frischwasser und Abwasser steht derselbe Satz zweimal da.
+// Zusammengefasst wird nur, was nach „Position“: **wörtlich** gleich ist, in `text`, `finding`, `todo` und `reason`, bei gleichem
+// Code, Titel, Bezug und gleicher Stufe. Mit einem Betrag im Text bleibt jeder einzeln, auch mit demselben: Es ist zweimal Geld.
+// Der zusammengefasste steht an der Stelle des ersten und nennt alle Positionen.
+// Diese hängen an der Position, behoben werden sie aber an den Zählern oder in den Stammdaten; dort zählt der Bezug nicht mit. Wo die
+// Position selbst zu ändern ist (`meter.rest-mixed`, `meter.main-rest-shared`), braucht jede ihren Knopf.
+const NOT_FIXED_AT_ITEM = new Set(['meter.main-gap', 'meter.sub-exceeds-main'])
+const EURO = /\d\s*€/
+const POSITION = /^„([^“]+)“: /
+const stripPosition = (text: string | undefined): { position: string | null, rest: string | undefined } => {
+  const m = text === undefined ? null : POSITION.exec(text)
+  return m && text !== undefined ? { position: m[1] ?? null, rest: text.slice(m[0].length) } : { position: null, rest: text }
+}
+export function mergePositions(notices: readonly Notice[]): Notice[] {
+  const keyOf = (n: Notice): string | null => {
+    const text = stripPosition(n.text)
+    if (!n.code.startsWith('meter.') || text.position === null) return null
+    if ([n.text, n.finding, n.todo, n.reason].some((t) => t !== undefined && EURO.test(t))) return null
+    const finding = stripPosition(n.finding)
+    const subjectId = n.subject?.kind === 'costItem' && NOT_FIXED_AT_ITEM.has(n.code) ? null : n.subject?.id
+    if (n.finding !== undefined && finding.position !== text.position) return null
+    return JSON.stringify([n.code, n.level, n.title, n.subject?.kind, subjectId, text.rest, finding.rest, n.todo, n.reason, n.rule, n.terms])
+  }
+  const keys = notices.map(keyOf)
+  const positions = new Map<string, string[]>()
+  notices.forEach((n, i) => {
+    const k = keys[i]
+    const p = stripPosition(n.text).position
+    if (k && p !== null) positions.set(k, [...(positions.get(k) ?? []), p])
+  })
+  const placed = new Set<string>()
+  return notices.flatMap((n, i) => {
+    const k = keys[i]
+    const names = k ? positions.get(k) : undefined
+    if (!k || !names || names.length < 2) return [n]
+    if (placed.has(k)) return []
+    placed.add(k)
+    const head = `${andList(names.map((p) => `„${p}“`))}: `
+    return [{ ...n, text: head + (stripPosition(n.text).rest ?? ''), ...(n.finding === undefined ? {} : { finding: head + (stripPosition(n.finding).rest ?? '') }) }]
+  })
+}
+
 // Die Hinweise in ihrer Reihenfolge, gleiche je Mieter zu einem Kasten zusammengefasst.
-export function groupNotices(notices: readonly Notice[], people: ReadonlyMap<string, NoticePerson>): NoticeItem[] {
+export function groupNotices(all: readonly Notice[], people: ReadonlyMap<string, NoticePerson>): NoticeItem[] {
+  const notices = mergePositions(all)
   const keys = notices.map((n) => groupKey(n, people))
   const byKey = new Map<string, Notice[]>()
   notices.forEach((n, i) => {

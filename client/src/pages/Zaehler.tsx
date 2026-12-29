@@ -40,7 +40,7 @@ import CutoffReadingForm from '../components/CutoffReadingForm'
 import { CROSSED_LABEL, CROSSED_TITLE, CROSSED_TITLE_HCA, crossedReplacement, replacementUndo, SAME_DEVICE_LABEL, UNDO_TITLE } from '../../../shared/meterReplacement.ts'
 import { hcaSummary, isCutoffReading, ratedText } from '../hcaForm'
 import { isSubject, useFocusTarget, useScrollToFocus, type FocusProps } from '../focus'
-import { gapNotice, heatingDeviceMeter, reportedMeters, type MeterConsumption } from '../meterCheck'
+import { gapNotice, heatingDeviceMeter, reportedMeters, unitJumpMeter, type MeterConsumption } from '../meterCheck'
 import { itemsOfSettlement } from '../costPeriods'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { tenancyUnitWord } from '../tenancyModel'
@@ -164,6 +164,13 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   }, [param, propertyId])
 
   const { state: loadState, retry, reload: load } = useLoad(fetchAll)
+  // #1560: Ein Hinweis, der an der Wohnung hängt und mit einer Ablesung behoben wird (noticeTarget): einen Zähler dieser Wohnung
+  // zeigen, zuerst einen mit Lücke. Erst wenn die Zähler geladen sind; hat die Wohnung keinen, bleibt die Liste, wie sie ist.
+  useFocusTarget(focus, 'unit', loadState.phase === 'ready' ? units : null, (u) => u.id, (u) => {
+    const id = unitJumpMeter(u.id, meters, consumption, units)
+    if (id === null) return
+    meterView.reveal(); meterView.pin(id); setOpenMeterId(id); setFocusedId(id); scrollToFocus()
+  }, onFocusDone)
 
   async function saveMeter() {
     if (!meterForm) return

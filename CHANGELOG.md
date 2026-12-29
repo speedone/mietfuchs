@@ -175,6 +175,30 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   der Bank: Nennt auch der Verwendungszweck sie nicht, legt „Alle Ausgänge ohne Vorschlag beiseitelegen“ sie mit beiseite. Prüfen
   Sie vorher die offenen Ausgänge
   ([#1512](https://github.com/speedone/mietfuchs/issues/1512)).
+- **Kontoauszug auf einem Mischkonto: Eine zurückgegangene Miete galt als privat, wenn die IBAN des Zahlers bei keinem
+  Mietverhältnis stand**, auch wenn der Eingang von genau dieser IBAN kurz vorher eingelesen war. Beispiel: 650 € Miete am
+  02.01., in der Rückfrage als Mieteingang beantwortet, ohne das Konto als Zahler zu merken; am 12.01. gehen 650 € als
+  Rücklastschrift zurück: Der Januar blieb bezahlt. Jetzt speichert Mietfuchs die Rückgabe, wenn von derselben IBAN auf dem
+  Konto ein Eingang gleicher Höhe steht, der noch nicht zurückging (auch mit bis zu 20 € Entgelt der Bank und auch, wenn beide am
+  selben Tag gebucht sind), und sie steht unter „Offene Umsätze“; gebucht
+  wird erst mit Ihrer Wahl. Sonst nennt der Hinweis der Vorschau jetzt die Gegenseite und sagt, ob die Datei keine IBAN nennt
+  oder die IBAN nur bei keinem Mietverhältnis steht. Zahlen Sie eine Kaution oder das Guthaben einer Abrechnung an eine IBAN
+  zurück, die bei keinem Mietverhältnis steht, fiel der Ausgang ebenfalls still weg; die Vorschau nennt ihn jetzt mit Tag,
+  Betrag und dem Weg, ihn von Hand zu erfassen. Was zu tun ist: nichts, wenn die IBAN Ihrer Mieter am Mietverhältnis steht.
+  Sonst vergleichen Sie auf einem Mischkonto Rücklastschriften und Auszahlungen an Mieter mit dem Mietkonto
+  ([#1558](https://github.com/speedone/mietfuchs/issues/1558)).
+- Kontoauszug: Für die Gutschrift eines Versorgers passte keine Antwort der Rückfrage. Beispiel: 120 € „Gutschrift
+  Jahresabrechnung Wasser“ von den Stadtwerken, zur Wahl standen nur „Mieteingang“, „Kaution“ und „privat“. Die Rückfrage
+  nennt jetzt den Weg: „privat“ wählen und die Gutschrift auf der Seite Kosten als Kostenposition mit Minus erfassen, damit
+  sie die Abrechnung mindert ([#1559](https://github.com/speedone/mietfuchs/issues/1559)).
+- Bedienung: „Hier beheben“ am Hinweis „Zähler deckt nicht die ganze Zeit ab“ öffnete die Wohnung in den Stammdaten, wo sich
+  keine Ablesung nachtragen lässt; der Knopf führt jetzt auf die Seite Zähler zu einem Zähler dieser Wohnung. Meldet die
+  Abrechnung denselben Zählerhinweis für mehrere Kostenpositionen wortgleich, etwa für Frischwasser und Abwasser, steht er
+  einmal da und nennt beide, und das Cockpit zählt ihn einmal; ein Hinweis mit einem Betrag in Euro oder mit einer Einstellung,
+  die an jeder Position zu ändern ist, bleibt einzeln. Die Seite Zähler sagt, welcher Stand fehlt
+  („Es fehlt der Stand zum 31.12.2025.“). Der Hinweis zum privaten Teil auf der Seite Steuer ist ein ganzer Satz, und die
+  Frage zum Wärmeschutz beim Einrichten der eigenen Heizkostenabrechnung hat ein „Woran erkenne ich das?“. An Beträgen ändert
+  sich nichts ([#1560](https://github.com/speedone/mietfuchs/issues/1560)).
 - **Kontoauszug: Eine Kaution in Höhe der Monatsmiete wurde grün als Miete vorgeschlagen**, auch mit „Kaution“ im
   Verwendungszweck. Beispiel: Miete und Kaution je 850 €, Eingänge am 02.01. („Kaution“) und am 03.01. („Miete“): Mit „Alle grünen
   übernehmen“ galt der Februar als bezahlt und die Kaution als offen. Jetzt ist der erste Eingang gelb als Kaution

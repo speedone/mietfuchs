@@ -316,7 +316,7 @@ const LAGEN: Record<TaxHint, Lage> = {
   mixedUseSplit: { report: MIXED(), text: /durch direkte Zuordnung ermittelt/ },
   mixedUseKeyNotArea: {
     report: MIXED([POS({ allocation: 'settlement', category: 'Müllabfuhr', privateCents: 50000, deductibleCents: 50000, amountCents: 100000, areaPrivateCents: 25000 })]),
-    text: /Nach Fläche wären es/,
+    text: /Nach der Fläche gerechnet weicht er zusammen/,
   },
   mixedUseAreaMissing: { report: MIXED([POS({ allocation: 'unsplittable', privateCents: 0, deductibleCents: 330000, deductiblePercent: null })]), text: /ließ sich nicht aufteilen/ },
   mixedUseDirectOutside: { report: MIXED([POS({ allocation: 'direct-outside', privateCents: 0, deductibleCents: 330000, deductiblePercent: null })]), text: /außerhalb der Abrechnungseinheit zugeordnet/ },
@@ -519,12 +519,12 @@ test('Ohne eigene Wohnung: keine Spalte „privat“ und kein „davon privat“
 
 test('Der Unterschied zum Flächenmaßstab wird beziffert (#163)', async () => {
   await zeige(MIXED([POS({ allocation: 'settlement', category: 'Müllabfuhr', description: 'Müll', privateCents: 50000, deductibleCents: 50000, amountCents: 100000, areaPrivateCents: 25000 })]))
-  expect(screen.getByText(/Nach Fläche wären es/).textContent).toMatch(/250,00/)
+  expect(screen.getByText(/Nach der Fläche gerechnet weicht er zusammen/).textContent).toMatch(/250,00/)
 })
 
 test('Der Hinweis zum Personenschlüssel beschreibt Leerstand wie die Abrechnung seit #177 (#163, Durchsicht)', async () => {
   await zeige(MIXED([POS({ allocation: 'settlement', category: 'Müllabfuhr', description: 'Müll', privateCents: 50000, deductibleCents: 50000, amountCents: 100000, areaPrivateCents: 25000 })]))
-  const kasten = screen.getByText(/Nach Fläche wären es/)
+  const kasten = screen.getByText(/Nach der Fläche gerechnet weicht er zusammen/)
   // Seit 0.9.0 zählt eine leere Wohnung mit einer Person je Tag, und ihr Anteil bleibt beim
   // Vermieter; er fällt nicht mehr auf die übrigen Bewohner.
   expect(kasten.textContent).not.toMatch(/trägt eine leere Wohnung keine Personen/)

@@ -2,6 +2,7 @@
 // prüfbar. Die Stufen sind in shared/types.ts fachlich bestimmt.
 
 import { fmtDate } from './api'
+import { mergePositions } from './noticeGroups'
 import type { LegalBasis, Notice, NoticeLevel, NoticeSubject, Settlement } from './types'
 import { INFORMATIONAL } from '../../shared/notices.ts'
 
@@ -67,9 +68,9 @@ export function attentionDetail(settlement: Pick<Settlement, 'notices' | 'warnin
 
 // Sichtprüfung S12/E54: Im Cockpit eine Zeile je Hinweis, der etwas verlangt, statt aller Texte
 // in einem Absatz. Steht ein Titel da, genügt er (der Text steht auf der Seite Abrechnung);
-// gleiche Titel werden zusammengefasst. Ohne Titel (abgeschlossen vor #112) der Text wie bisher.
+// gleiche Titel werden zusammengefasst, gezählt wie auf der Seite Abrechnung (`mergePositions`, #1560). Ohne Titel (abgeschlossen vor #112) der Text wie bisher.
 export function attentionLines(settlement: Pick<Settlement, 'notices' | 'warnings'>): string[] {
-  const open = noticesOf(settlement).filter((n) => !INFORMATIONAL.has(n.code))
+  const open = mergePositions(noticesOf(settlement).filter((n) => !INFORMATIONAL.has(n.code)))
   const counts = new Map<string, number>()
   for (const n of open) {
     const line = n.title || n.text
@@ -111,8 +112,14 @@ export const plantOfSubject = (s: NoticeSubject | undefined): string | null =>
 
 // Wohin „Hier beheben →“ führt: zur Seite und dort zum Eintrag (#142). `focus` reicht die App an
 // die Zielseite weiter; die öffnet den Eintrag, sobald er geladen ist (useFocusTarget in focus.ts).
-export function noticeTarget(subject: NoticeSubject | undefined): { tab: NoticeTab, label: string, focus: NoticeSubject } | null {
+// `code` (#1560): Ein Hinweis, der an einer Wohnung hängt und mit einer Ablesung behoben wird, führt zur Seite Zähler; die zeigt
+// dann einen Zähler dieser Wohnung (`unitJumpMeter`). Der Bezug kommt aus der Berechnung und bleibt, wie er ist.
+const AT_METERS = new Set(['meter.unit-partial'])
+export function noticeTarget(subject: NoticeSubject | undefined, code?: string): { tab: NoticeTab, label: string, focus: NoticeSubject } | null {
   if (!subject) return null
+  if (subject.kind === 'unit' && code !== undefined && AT_METERS.has(code)) {
+    return { tab: 'zaehler', label: 'Hier beheben → Zähler', focus: { kind: subject.kind, id: subject.id } }
+  }
   // Noch keine Heizanlage (Heizung PR 6, Entwurf 11.1): Der Knopf führt zur Einrichtung in den
   // Stammdaten und heißt so.
   if (subject.kind === 'heatingPlant' && subject.id === '') {

@@ -9,7 +9,7 @@ import { formatIban } from '../../../shared/iban.ts'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
 import type { BankTableDecisions, BankTablePreview } from '../../../shared/bankTable.ts'
 import { BANK_COLUMNS_KEY } from '../bankTableView'
-import { LATER_ENTRY_HINT } from '../bankView'
+import { LATER_ENTRY_HINT, REFUND_ENTRY_HINT } from '../bankView'
 import Kontoauszug from './Kontoauszug'
 
 const OWN = 'DE89370400440532013000'
@@ -957,4 +957,16 @@ test('#1524: Solange ein Eingang offen ist, steht der Weg über „später zuord
   expect(within(drawer).getByText('Bitte sagen Sie noch, was der Eingang vom 02.06.2025 ist.')).toBeTruthy()
   fireEvent.change(within(drawer).getByLabelText(/^Was ist der Eingang/), { target: { value: 'private' } })
   await waitFor(() => expect(within(drawer).queryByText(LATER_ENTRY_HINT)).toBeNull())
+})
+
+test('#1559: Solange ein Eingang offen ist, nennt die Rückfrage den Weg für die Gutschrift eines Versorgers, auch ohne Mietverhältnis', async () => {
+  const entry = { type: 'entry' as const, key: '1', bookingDate: '2025-06-02', amountCents: 12000, counterpartyName: 'Stadtwerke Musterstadt', counterpartyIban: null, purpose: 'Gutschrift Jahresabrechnung Wasser' }
+  planReply = () => preview({ questions: [entry] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  expect(REFUND_ENTRY_HINT).toBe('Eine Erstattung oder Gutschrift, etwa der Stadtwerke oder einer Versicherung, ist kein Mieteingang: Wählen Sie „privat“ und erfassen Sie sie auf der Seite Kosten als Kostenposition mit Minus, damit sie die Abrechnung mindert.')
+  expect(await within(drawer).findByText(REFUND_ENTRY_HINT)).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Was ist der Eingang/), { target: { value: 'private' } })
+  await waitFor(() => expect(within(drawer).queryByText(REFUND_ENTRY_HINT)).toBeNull())
 })

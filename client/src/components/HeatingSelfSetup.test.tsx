@@ -55,6 +55,8 @@ describe('HeatingSelfSetup', () => {
     render(<HeatingSelfSetup plant={plant} period="2025-01" periodLabel="2025" onDone={() => {}} onCancel={() => {}} />)
     expect(screen.getByText(/er gilt ab der Heizperiode 2025/)).toBeTruthy()
     expect(screen.getByText(/Steht im Mietvertrag ein Anteil, gilt er/)).toBeTruthy()
+    // #1560: Die Frage zum Wärmeschutz hat ihr „Woran erkenne ich das?“ wie die übrigen der Heizung
+    expect(screen.getByText(/^Woran erkenne ich das\? Als Faustregel von Mietfuchs: .*Bauantrag ab 1995.*„Weiß ich nicht“/)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Wärmeschutz/), { target: { value: 'unknown' } })
     fireEvent.change(screen.getByLabelText(/Heizung in %/), { target: { value: '50' } })
     expect(screen.getByText(/Mit 70 % liegen Sie in jedem Fall richtig/)).toBeTruthy()

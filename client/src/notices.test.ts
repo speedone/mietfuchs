@@ -19,6 +19,10 @@ describe('Hinweise (#112)', () => {
     expect(noticeTarget({ kind: 'unit', id: 'u' })?.tab).toBe('stammdaten')
     expect(noticeTarget({ kind: 'tenancy', id: 't' })?.tab).toBe('stammdaten')
     expect(noticeTarget({ kind: 'meter', id: 'm' })?.tab).toBe('zaehler')
+    // #1560: Der Hinweis zur Lücke eines Wohnungszählers hängt an der Wohnung, behoben wird er mit einer Ablesung
+    expect(noticeTarget({ kind: 'unit', id: 'u' }, 'meter.unit-partial')).toEqual({ tab: 'zaehler', label: 'Hier beheben → Zähler', focus: { kind: 'unit', id: 'u' } })
+    expect(noticeTarget({ kind: 'unit', id: 'u' }, 'persons.own-missing')?.tab).toBe('stammdaten')
+    expect(noticeTarget({ kind: 'meter', id: 'm' }, 'meter.unit-partial')?.focus).toEqual({ kind: 'meter', id: 'm' })
     expect(noticeTarget(undefined)).toBeNull()
   })
 
@@ -222,6 +226,11 @@ describe('Cockpit: eine Zeile je Hinweis', () => {
       n({ code: 'tenancy.overlap', level: 'error', title: 'Mietverhältnisse überschneiden sich', text: 'c' }),
       n({ code: 'heating.remote-reading', level: 'hint', title: 'Fernablesung', text: 'd' }),
     ] })).toEqual(['Mietverhältnisse überschneiden sich', 'Hauptzähler mit Lücke (2×)'])
+  })
+  test('gezählt wie auf der Seite Abrechnung: ein Zählerhinweis mehrerer Positionen einmal (#1560)', () => {
+    const of = (position: string, rest = 'keine Ablesungen.') => n({ code: 'meter.unit-not-read', title: 'Zähler nicht abgelesen', text: `„${position}“: ${rest}`, subject: { kind: 'meter', id: 'm' } })
+    expect(attentionLines({ warnings: [], notices: [of('Frischwasser'), of('Abwasser')] })).toEqual(['Zähler nicht abgelesen'])
+    expect(attentionLines({ warnings: [], notices: [of('Frischwasser'), of('Abwasser'), of('Garten', 'anders.')] })).toEqual(['Zähler nicht abgelesen (2×)'])
   })
   test('vor #112 abgeschlossen: der Text, eine Zeile je Hinweis', () => {
     expect(attentionLines({ warnings: ['a', 'b'] })).toEqual(['a', 'b'])

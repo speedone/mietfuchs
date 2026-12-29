@@ -290,7 +290,7 @@ test('Hinweise am Zähler stehen in eigener Zeile unter der Zeile mit Namen und 
   })
   renderPage()
   const hint = (await screen.findByText(notice.text, undefined, { timeout: 5000 })).closest('.notice-item')
-  const gap = (await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')).closest('.notice-item')
+  const gap = (await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.')).closest('.notice-item')
   const meterRow = screen.getByRole('button', { name: /Ablesungen \(0\)/ }).closest('tr')
   if (!hint || !gap || !meterRow) return assert.fail('Hinweise oder Zeile des Zählers fehlen')
   for (const box of [hint, gap]) {
@@ -323,7 +323,7 @@ const stubGap = (rows: unknown[], costItems: unknown[]) => vi.stubGlobal('fetch'
 test('#693: ist der Zeitraum nicht durch Ablesungen gedeckt und meldet das Cockpit den Zähler, steht es am Zähler, mit Knopf zur neuen Ablesung', async () => {
   stubGap([gapRow], [waterCost])
   renderPage()
-  const box = (await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.', undefined, { timeout: 5000 })).closest('.notice-item') as HTMLElement
+  const box = (await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.', undefined, { timeout: 5000 })).closest('.notice-item') as HTMLElement
   // Dieselbe Stufe wie die Cockpit-Zeile: rot, also Fehler (notices.ts, `cockpitLevel`).
   expect(box.textContent).toContain('Fehler')
   expect(box.textContent).not.toContain('Warnung')
@@ -339,10 +339,10 @@ test('#693: ist der Zeitraum nicht durch Ablesungen gedeckt und meldet das Cockp
 test('#693: aufgeklappt steht „+ Ablesung anlegen“ nur einmal', async () => {
   stubGap([gapRow], [waterCost])
   renderPage()
-  await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.', undefined, { timeout: 5000 })
+  await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.', undefined, { timeout: 5000 })
   fireEvent.click(screen.getByRole('button', { name: /Ablesungen \(\d+\)/ }))
   await waitFor(() => expect(screen.getAllByRole('button', { name: '+ Ablesung anlegen' })).toHaveLength(1))
-  expect(screen.getByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')).toBeTruthy()
+  expect(screen.getByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.')).toBeTruthy()
 })
 
 test('#693: kein Satz am Zähler, wo das Cockpit nichts meldet: gedeckt, keine Umlage nach Verbrauch, andere Sparte, nur nicht Umlagefähiges', async () => {

@@ -25,7 +25,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead, sheetAddress } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -776,12 +776,13 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             {hints.includes('mixedUseKeyNotArea') && keyDiff && (
               <NoticeBox
                 level="hint"
-                title={`Privater Teil nach dem Umlageschlüssel, nach der Fläche ${fmtEuro(keyDiff.differenceCents)} anders`}
+                title={keyNotAreaTitle(keyDiff.differenceCents)}
                 action="Bitte klären Sie den Maßstab mit Ihrem Steuerberater."
                 more={<div>
                   Bei {keyDiff.count === 1 ? 'einer Position' : `${keyDiff.count} Positionen`} verteilt die
                   Betriebskostenabrechnung nach Personen, Wohneinheiten oder vereinbarten Anteilen, und der private Teil
-                  folgt diesem Schlüssel. Nach Fläche wären es zusammen <strong>{fmtEuro(keyDiff.differenceCents)}</strong> anders.
+                  folgt diesem Schlüssel. Nach der Fläche gerechnet weicht er zusammen um <strong>{fmtEuro(keyDiff.differenceCents)}</strong> ab,
+                  je Position nach oben oder nach unten.
                   Eine leerstehende Wohnung zählt beim Personenschlüssel mit einer Person je Tag; ihr Anteil bleibt als
                   Leerstand bei Ihnen und ist nicht privat. Kosten einer leerstehenden Wohnung bleiben abziehbar, solange
                   Sie sie vermieten wollen (Vermietungsabsicht).

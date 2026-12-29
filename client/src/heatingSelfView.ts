@@ -15,6 +15,9 @@ import { andList } from '../../shared/wording.ts'
 // fragt Mietfuchs nicht.
 export const insulationAsked = (energy: HeatingEnergy): boolean => ['oil', 'gas', 'lpg'].includes(energy)
 export const INSULATION_QUESTION = 'Liegt der Wärmeschutz Ihres Hauses unter dem Anforderungsniveau der Wärmeschutzverordnung vom 16. August 1994, und sind die freiliegenden Leitungen der Wärmeverteilung überwiegend gedämmt?'
+// #1560: „Woran erkenne ich das?“ wie bei den übrigen Fragen der Heizung (heatingForm.ts). Die Wärmeschutzverordnung vom 16.08.1994
+// trat am 01.01.1995 in Kraft; dass ein Haus mit späterem Bauantrag sie erfüllt, ist eine Faustregel und heißt so.
+export const INSULATION_HELP = 'Woran erkenne ich das? Als Faustregel von Mietfuchs: Ein Haus mit Bauantrag ab 1995 erfüllt die Verordnung in der Regel, dann wählen Sie „Nein“. Ein älteres Haus liegt meist darunter, solange es nicht nachträglich entsprechend gedämmt wurde; ob eine Dämmung dafür reicht, sagt ein Energieberater. Freiliegend sind Heizungsrohre, die sichtbar verlaufen, etwa im Keller; gedämmt sind sie, wenn sie ummantelt sind. Sind Sie nicht sicher, wählen Sie „Weiß ich nicht“.'
 export const INSULATION_OPTIONS: { value: InsulationRule; label: string }[] = [
   { value: 'applies', label: 'Ja, beides' },
   { value: 'notApplies', label: 'Nein' },
