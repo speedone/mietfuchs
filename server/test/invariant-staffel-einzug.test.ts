@@ -10,7 +10,8 @@ import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger } from '../src/calc.ts'
 import { personDaysInPeriod, personsAt } from '../src/kernel/context.ts'
 import { snapshotFor } from '../src/snapshot.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

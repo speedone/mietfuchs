@@ -7,6 +7,7 @@ import { baseDescription, deriveSourceParts, scaleInputVat, splitByService, spli
 import type { PeriodRules } from '../../shared/types.ts'
 import { periodsBetween, formatDayRange } from '../../shared/period.ts'
 import { largestRemainder } from '../src/calc.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
 const WECHSEL: PeriodRules = { startMonth: 1, changes: ['2025-05'] }
@@ -75,11 +76,7 @@ test('H1: zwei Abzüge zusammen gleich der Rechnung: je Teil genau die Rechnung,
 // jeder Teil genau die gemeinsame Quote, kein Vorzeichenwechsel; auch bei drei und vier Teilen und wenn die Abzüge die
 // ganze Rechnung ergeben. Nach Tagen geteilt bräche die erste Eigenschaft (Alabama-Paradox, Geldprüfung F7).
 test('Eigenschaften: Σ Abzüge je Teil ≤ Teil der Rechnung, Zeilen- und Spaltensummen, Vorzeichen', () => {
-  let seed = 20261011
-  const rnd = (n: number): number => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed % n
-  }
+  const rnd = makeDice(20261011)
   for (let fall = 0; fall < 4000; fall++) {
     const anzahl = 1 + rnd(4)
     const tage = Array.from({ length: anzahl }, () => 1 + rnd(200))
@@ -114,7 +111,7 @@ test('Eigenschaften: Σ Abzüge je Teil ≤ Teil der Rechnung, Zeilen- und Spalt
       const spalte = -out.reduce((a, z) => a + (z[k]?.amountCents ?? 0), 0)
       assert.ok(spalte <= b, `Fall ${fall}: aus Teil ${k} (${b}) sind ${spalte} abgezogen`)
     })
-    if (gesamt === rechnung) beträge.forEach((b, k) => assert.equal(-out.reduce((a, z) => a + (z[k]?.amountCents ?? 0), 0), b, `Fall ${fall}: Teil ${k} nicht genau`))
+    if (gesamt === rechnung) beträge.forEach((b, k) => assert.equal(0 - out.reduce((a, z) => a + (z[k]?.amountCents ?? 0), 0), b, `Fall ${fall}: Teil ${k} nicht genau`))
   }
 })
 
@@ -166,11 +163,7 @@ test('deriveSourceParts: Ein Span ergibt genau splitByService (F18 und 300 Zufal
   const f18 = { id: 'g', description: 'Grundsteuer 2025', amountCents: 48000, serviceFrom: '2025-01-01', serviceTo: '2025-12-31' }
   assert.deepEqual(bare(splitByService(MAI, f18)), frozenSplit(MAI, f18))
   assert.deepEqual(bare(splitByService(WECHSEL, f18)), frozenSplit(WECHSEL, f18))
-  let seed = 455455
-  const next = (n: number): number => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed % n
-  }
+  const next = makeDice(455455)
   const ruleSets: PeriodRules[] = [MAI, WECHSEL, { startMonth: 1, changes: [] }, { startMonth: 7, changes: ['2026-01'] }]
   for (let i = 0; i < 300; i++) {
     const rules = ruleSets[next(ruleSets.length)] ?? MAI

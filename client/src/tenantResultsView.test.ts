@@ -6,6 +6,7 @@ import type { UnitKind } from '../../shared/types.ts'
 import { EMPTY_REPORT_FILTER, type GroupingId, type ReportFilter } from './reportFilter'
 import { blockFoot, hiddenResultsText, resultsCsv, resultsPrint, resultsView, type ResultsPart } from './tenantResultsView'
 import { announced, settledRow } from './testing/tenantOverview'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
 const filter = (patch: Partial<ReportFilter>): ReportFilter => ({ ...EMPTY_REPORT_FILTER, ...patch })
@@ -18,13 +19,9 @@ const one = (id: string, name: string, rows: OverviewRow[], { period = Y2025 as 
   id, name, parts: [overviewPart({ id, name: raw }, period, state, rows, { problems })], tenancies: new Map(rows.map((r) => [r.tenancyId, { kind: kinds[r.tenancyId] ?? 'wohnung', areaM2: 50 }])),
 })
 
-function random(seed: number) {
-  let s = seed
-  return (n: number): number => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-}
 const pick = <T,>(list: readonly T[], n: number): T => list[n] as T
 function stock(seed: number): ResultsPart[] {
-  const next = random(seed)
+  const next = makeDice(seed)
   return Array.from({ length: 1 + next(4) }, (_, p) => {
     const rows = Array.from({ length: next(6) }, (_x, i): OverviewRow => next(6) === 0 ? { ...unsettled, tenancyId: `${p}-${i}` } : settledRow({
       tenancyId: `${p}-${i}`, kind: next(3) === 0 ? 'heating' : 'operating', state: pick([{ kind: 'draft' }, CLOSED, SENT] as const, next(3)), caveat: pick([null, null, null, 'running', 'undistributed', 'errors'] as const, next(6)),

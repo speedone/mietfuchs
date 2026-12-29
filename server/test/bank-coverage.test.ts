@@ -8,6 +8,7 @@ import { addIsoDays, candidateOf, coverageOf, foreignDaysOf, openDaysOf, openPer
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const imp = (fromDate: string, toDate: string, opening: number | null, closing: number | null): BankImport => ({
   id: `${fromDate}`, accountId: 'a', fileSha256: fromDate, fileName: 'x.xml', format: 'camt.053', statementId: null,
@@ -541,4 +542,71 @@ test('#1462 eine vor langer Zeit fällige Zeile, die ein anderer Auszug nachtrug
   // Beginnt ein längerer Auszug am selben Tag wie der, der sie nachtrug, kann sein Anfangssaldo sie schon enthalten: keine Meldung über 0,00 €
   const [short, long] = [imp('2025-05-14', '2025-05-28', 100000, 72344), { ...imp('2025-05-14', '2025-05-29', 72344, 72344), id: 'lang' }]
   assert.deepEqual(coverageOf([short, long], [day(short.id, '2025-05-07', -27656)]), { from: '2025-05-14', to: '2025-05-29' })
+})
+
+const daySum = (importId: string, date: string, cents: number): BankDay => ({ accountId: 'a', date, entryCount: 1, creditCents: Math.max(cents, 0), debitCents: Math.max(-cents, 0), importId })
+test('#1546 ein Auszug ohne neue Umsätze zählt mit, wenn nur er einen Tag enthält', () => {
+  const known = (i: BankImport, id: string, day: string): BankImport => ({ ...i, id, skippedDays: [{ day, known: true }] })
+  // Nur der dritte enthält den 13.07.; sein Umsatz vom 20.07. war schon da
+  const [a, c] = [imp('2025-07-01', '2025-07-12', 500, 500), imp('2025-07-14', '2025-08-02', 500, 600)]
+  const b = known(imp('2025-07-13', '2025-08-01', 500, 600), 'b', '2025-07-20')
+  assert.deepEqual(coverageOf([a, c, b], [daySum(c.id, '2025-07-20', 100)]), { from: '2025-07-01', to: '2025-08-02' })
+  // Nur der zweite enthält den ersten Tag des Kontos
+  const first = imp('2025-06-22', '2025-07-11', 500, 600)
+  const earlier = known(imp('2025-06-21', '2025-07-07', 500, 600), 'frueher', '2025-06-25')
+  for (const list of [[first, earlier], [earlier, first]]) assert.deepEqual(coverageOf(list, [daySum(first.id, '2025-06-25', 100)]), { from: '2025-06-21', to: '2025-07-11' })
+})
+
+test('#1546 passt ein Auszug ohne neue Umsätze mit seinem ersten Tag nicht zu den anderen, reißt er weiter keine Lücke auf (#1437)', () => {
+  const [a, b] = [imp('2025-06-02', '2025-06-04', 1000, 800), imp('2025-06-06', '2025-06-09', 800, 500)]
+  // Der eine nennt andere Salden (Nachgebuchtes), der andere passt, sein Anfangssaldo ist aber der vom Abend des 03.06.
+  const late: BankImport = { ...imp('2025-06-02', '2025-06-08', 1100, 600), id: 'spaet', skippedDays: [{ day: '2025-06-03', known: true }, { day: '2025-06-07', known: true }] }
+  const good: BankImport = { ...imp('2025-06-03', '2025-06-09', 800, 500), id: 'gut', skippedDays: [{ day: '2025-06-07', known: true }] }
+  const said = coverageOf([a, b, late, good], [daySum(a.id, '2025-06-03', -200), daySum(b.id, '2025-06-07', -300)])
+  assert.ok(said && !('gapAfter' in said), JSON.stringify(said))
+})
+
+// Orakel: die Menge der Tage, die ein Auszug enthält. Die Salden kommen alle aus denselben Umsätzen, die Saldenkette geht also immer
+// auf, und eine Lücke ist genau ein Tag, den kein Auszug enthält; genannt wird die jüngste.
+test('#1546 Invariante: „lückenlos“ und die Lücke stimmen mit den Tagen der Auszüge überein, in jeder Reihenfolge des Einlesens', () => {
+  const seen = { whole: 0, gap: 0, onlyBalances: 0, needed: 0 }
+  for (let seed = Number(process.env.INV_FROM ?? 1); seed <= Number(process.env.INV_TO ?? 4000); seed++) {
+    const dice = makeDice(seed * 7919 + 5)
+    const day = (n: number): string => addIsoDays('2025-06-01', n)
+    const length = 8 + dice(30)
+    const amounts = Array.from({ length }, () => (dice(3) === 0 ? (dice(3) - 1 || 1) * (1 + dice(3)) * 100 : 0))
+    const before = (n: number): number => 1000 + amounts.slice(0, n).reduce((x, y) => x + y, 0)
+    const owner = new Map<number, string>()
+    const spans = Array.from({ length: 2 + dice(6) }, (_, k) => {
+      const from = dice(length)
+      return { id: `i${k}`, from, to: Math.min(length - 1, from + dice(12)) }
+    })
+    // In der Reihenfolge des Einlesens: Einen Umsatz bringt der erste Auszug, der ihn zeigt, jeder spätere bestätigt ihn nur
+    const imports = spans.map(({ id, from, to }): BankImport => {
+      const known: { day: string; known: true }[] = []
+      for (let n = from; n <= to; n++) {
+        if (amounts[n] === 0) continue
+        if (owner.has(n)) known.push({ day: day(n), known: true })
+        else owner.set(n, id)
+      }
+      return { ...imp(day(from), day(to), before(from), before(to + 1)), id, skippedDays: known.length > 0 ? known : null }
+    })
+    const days = [...owner].map(([n, id]) => daySum(id, day(n), amounts[n] ?? 0))
+    const covers = (list: typeof spans, n: number): boolean => list.some((s) => s.from <= n && n <= s.to)
+    const expected = (list: typeof spans): unknown => {
+      const to = Math.max(...list.map((s) => s.to))
+      let from = to
+      while (covers(list, from - 1)) from--
+      const earlier = Math.max(...list.filter((s) => s.to < from).map((s) => s.to))
+      return earlier === -Infinity ? { from: day(from), to: day(to) } : { gapAfter: day(earlier), gapBefore: day(from) }
+    }
+    const want = expected(spans)
+    assert.deepEqual(coverageOf(imports, days), want, `Startwert ${seed}: ${JSON.stringify(imports.map((i) => [i.id, i.fromDate, i.toDate, i.openingBalanceCents, i.closingBalanceCents, i.skippedDays?.map((s) => s.day)]))}, ${JSON.stringify(days.map((d) => [d.date, d.importId, d.creditCents - d.debitCents]))}`)
+    if (typeof want === 'object' && want !== null && 'gapAfter' in want) seen.gap++
+    else seen.whole++
+    const silent = spans.filter((s, k) => imports[k]?.skippedDays && !days.some((d) => d.importId === s.id))
+    if (silent.length > 0) seen.onlyBalances++
+    if (silent.some((s) => spans.length > 1 && JSON.stringify(expected(spans.filter((x) => x !== s))) !== JSON.stringify(want))) seen.needed++
+  }
+  assert.ok(Object.values(seen).every((n) => n > 100) || process.env.INV_TO !== undefined, JSON.stringify(seen))
 })

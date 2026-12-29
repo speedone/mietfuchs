@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { estimateLoanBalance, estimateLoanYears, estimateReasonText, paymentFromInitialRepayment } from '../../shared/loanEstimate.ts'
 import type { LoanEstimateInput, LoanEstimateYear } from '../../shared/loanEstimate.ts'
 import type { LoanTerm, LoanYear } from '../../shared/types.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const term = (over: Partial<LoanTerm>): LoanTerm => ({ validFrom: null, rateMilli: 3800, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: null, ...over })
 const loan = (over: Partial<LoanEstimateInput>): LoanEstimateInput => ({

@@ -7,6 +7,7 @@ import type { ContractorImportAnswer, ContractorImportDecisions } from '../../sh
 import { textField } from '../../shared/csv.ts'
 import { CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportToken, planContractorImport } from '../src/tableImport/contractorImport.ts'
 import { csvTemplate, readCsv } from '../src/tableImport/csv.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const contractor = (id: string, name: string, over: Partial<Contractor> = {}): Contractor =>
   ({ id, name, trade: null, contactPerson: null, address: null, phone: null, emergencyPhone: null, email: null, customerNumber: null, note: null, ...over })
@@ -259,8 +260,8 @@ test('#1277 5.001 Zeilen ohne Kopfzeile: Die Vorschau sagt es, nicht erst das Ei
 })
 
 test('#1277 zufällige Listen: Kein Name entsteht zweimal, kein ähnlicher ohne Bestätigung, und jede Zeile hat einen Befund', () => {
-  let seed = 7
-  const pick = <T>(list: readonly T[]): T => list[(seed = (seed * 48271) % 2147483647) % list.length]!
+  const dice = makeDice(7)
+  const pick = <T>(list: readonly T[]): T => list[dice(list.length)]!
   const names = ['Hans Müller', 'hans  müller', 'Müller GmbH', 'Fa.Müller', 'Hans Müller München', 'Klar', 'Klar AG', 'Firma', '']
   const places = ['Weg 1;01067;Dresden', 'Ring 2;80331;München', 'Allee 3;80331;München', ';;']
   const answers: (ContractorImportAnswer | undefined)[] = [undefined, 'create', 'skip', 'fill', 'fill:c0']
@@ -339,7 +340,10 @@ test('#1277 fünf Listen aus der Nachprüfung', () => {
 })
 
 // ---------- Invarianten über zufällige Listen ----------
-const randomPick = (seed: number) => <T>(list: readonly T[]): T => list[(seed = (seed * 48271) % 2147483647) % list.length]!
+const randomPick = (seed: number) => {
+  const dice = makeDice(seed)
+  return <T>(list: readonly T[]): T => list[dice(list.length)]!
+}
 
 test('#1277 dieselbe Liste ein zweites Mal: nichts Neues und keine Frage nach einem neuen Eintrag', () => {
   const pick = randomPick(11)

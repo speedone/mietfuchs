@@ -141,7 +141,7 @@ import { co2Plausibility, etsExempt as etsExemptPlant, plausibilityText } from '
 import { billMissingText, deductionMissingText, generationPowerText, notReportedDeductions, notReportedText, selfSupplyPowerText, missingOperatingPowerText, missingPowerFindings, operatingPowerBalance, operatingPowerFindings, operatingPowerText, unmarkedPowerCredits, type OperatingPowerBalance } from './operatingPower.ts'
 import { GENERAL_POWER_CATEGORY, OPERATING_PART_LABEL } from '../../shared/operatingPower.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
-import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, stockVatOf, valueOf as stockValueOf, withLayerVat, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
+import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, problemTodo, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, stockVatOf, valueOf as stockValueOf, withLayerVat, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
 import { isStockEnergy, STOCK_FUEL_NAMES, STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
 import { claimDeadline, nextSettlement, prepaymentAgreed, refundDueDate, refundLawAt, refundProposal, refundSteps, type LawAsk } from './co2Refund.ts'
@@ -5145,7 +5145,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Der Schlüssel (Festlegung 5 des Plans): die Brennstoffposition dieser Heizperiode mit dem größten
   // Betrag, sonst die jüngste der Vorperiode; Einzelbeträge und „laut Gemeinschaftsabrechnung“ taugen
   // nicht, denn sie nennen feste Beträge. Ohne Schlüssel gilt „ohne Bestand“.
-  const stockManualNotes: { plant: SnapshotHeatingPlant; text: string; invalid: boolean }[] = []
+  const stockManualNotes: { plant: SnapshotHeatingPlant; text: string; todo: string; invalid: boolean }[] = []
   // Weitere Hinweise zum Vorrat je Anlage (Durchsicht von #237): Verlust beim Vermieter (`lost`), ein
   // schon umgelegter Anfangsbestand (`settled`), Brennstoffpositionen ohne Lieferung (`unlinked`).
   const stockNotes: { plant: SnapshotHeatingPlant; code: 'fuel.stock-remaining' | 'fuel.stock-not-taken-over' | 'fuel.opening-settled' | 'fuel.opening-settled-assumed' | 'fuel.opening-check-loose' | 'fuel.opening-not-settled' | 'fuel.stock-unlinked'; text: string }[] = []
@@ -5187,7 +5187,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     if (!entry.result.ok) {
       if (!ownSettlement && (stockTouched(entry.chain) || mine.length > 0)) {
-        stockManualNotes.push({ plant: entry.plant, text: problemText(entry.result.problem), invalid: entry.result.problem.kind === 'invalid' })
+        stockManualNotes.push({ plant: entry.plant, text: problemText(entry.result.problem), todo: problemTodo(entry.result.problem), invalid: entry.result.problem.kind === 'invalid' })
       }
       notTaken('die Bestandsrechnung hier fehlt oder nicht aufgeht')
       // Hat die abgeschlossene Folgeperiode den Endbestand übernommen, wird er hier immer als „im
@@ -5251,7 +5251,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       continue
     }
     if (!template) {
-      stockManualNotes.push({ plant: entry.plant, text: 'Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt.', invalid: false })
+      stockManualNotes.push({ plant: entry.plant, text: 'Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt.', todo: '', invalid: false })
       notTaken('es hier keinen Schlüssel für den Übertrag gibt')
       continue
     }
@@ -5838,7 +5838,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const kind = stocked.result.problem.kind
       blocked.push({
         code: kind === 'missing' ? 'fuel.stock-missing-self' : 'fuel.stock-invalid',
-        text: `${problemText(stocked.result.problem)} ${REASON}Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. ${TODO}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
+        text: `${problemText(stocked.result.problem)} ${REASON}Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. ${TODO}${problemTodo(stocked.result.problem)}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
       })
     }
     if (stockWithoutTemplate.has(plant.id)) {
@@ -10477,7 +10477,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           plantSubject)
       } else {
         warn('fuel.stock-invalid',
-          `${where}: ${problemText(problem)} Bis das geklärt ist, teilt Mietfuchs die CO₂-Kosten nicht auf.${tail} ${TODO}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
+          `${where}: ${problemText(problem)} Bis das geklärt ist, teilt Mietfuchs die CO₂-Kosten nicht auf.${tail} ${TODO}${problemTodo(problem)}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
           plantSubject)
       }
     }
@@ -12006,7 +12006,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const co2 = CO2_FUELS.includes(n.plant.energy) ? ' Auch die CO₂-Einstufung beruht dann auf den gelieferten statt den verbrauchten kg (§ 5 Abs. 1 CO2KostAufG).' : ''
     if (n.invalid) {
       warn('fuel.stock-invalid',
-        `${where}: ${n.text} Bis das geklärt ist, verteilt Mietfuchs die Brennstoffrechnungen, wie sie sind, nach ihrem Schlüssel; umzulegen sind aber die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV).${co2} ${TODO}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
+        `${where}: ${n.text} Bis das geklärt ist, verteilt Mietfuchs die Brennstoffrechnungen, wie sie sind, nach ihrem Schlüssel; umzulegen sind aber die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV).${co2} ${TODO}${n.todo}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
         subject)
     } else {
       // Durchsicht von #237, Recht I1: BGH VIII ZR 156/11, Leitsätze 1 und 2 (gelesen am 06.10.2026):

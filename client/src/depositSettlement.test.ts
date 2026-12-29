@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest'
 import type { DepositEntry, DepositStatementInfo, Tenancy } from './types'
 import { depositAppliedText, depositSettlement, depositsAfterMoveOut } from './depositSettlement'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const TENANCY: Tenancy = {
   id: 't', unitId: 'u', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2022-01-01', end: '2025-12-31',
@@ -186,11 +187,7 @@ test('letzte Heizkostenabrechnung einer Anlage als eigene Zeile', () => {
 // Einbehalt ergeben zusammen den Stand; keiner ist negativ; der Einbehalt übersteigt den Stand nie; die Zeilen summieren
 // sich zum Stand, solange er nicht unter 0 liegt.
 test('Invariante: Auszahlung plus Einbehalt ist der Stand, nichts negativ', () => {
-  let seed = 228
-  const rand = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed % n
-  }
+  const rand = makeDice(228)
   const kinds = ['received', 'interest', 'applied', 'refunded'] as const
   for (let run = 0; run < 500; run++) {
     const entries: DepositEntry[] = Array.from({ length: 1 + rand(6) }, (_, i) => {

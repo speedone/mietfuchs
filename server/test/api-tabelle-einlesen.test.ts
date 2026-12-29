@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { postJson, EXTERNAL, chatRequests, errorFrom, jsonOf, ollamaSlot, putAi, startServer, withEnv, withOllama, type Server } from '../testing/api.ts'
 import { dumpStock, journalOf, newest, revert } from '../testing/revert.ts'
 import type { Meter, Property, Reading, ReadingImportDecisions, ReadingImportPreview, ReadingListResult, Unit } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const jsonPost = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 const formOf = (csv: string | Buffer, fields: Record<string, string> = {}): FormData => {
@@ -243,11 +244,7 @@ test('Datei: keine Datei, keine Tabelle, fehlende Spalte, unlesbare Antworten, z
 // genau die angekündigten Stände im Bestand, und Rückgängig stellt jede Tabelle des Bestands Zeile für Zeile wieder
 // her, samt `rowid`.
 test('Zufallstest: Einlesen gefolgt von Rückgängig lässt den Bestand zeilengleich', async () => {
-  let seed = 695
-  const rnd = (): number => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
-    return seed / 0x7fffffff
-  }
+  const rnd = makeRng(695)
   const int = (n: number): number => Math.floor(rnd() * n)
   const pick = <T>(list: readonly T[]): T => list[int(list.length)] ?? assert.fail('leere Liste')
   const s = await startServer()

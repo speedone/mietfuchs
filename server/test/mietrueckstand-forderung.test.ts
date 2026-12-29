@@ -11,7 +11,8 @@ import { arrearsSuperseded, tenantClaimsView, type ClaimStock } from '../src/ten
 import { isTracked, isTrackedMonth, ledgerTenancy } from '../src/rentAllocation.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import type { TenantClaimView } from '../../shared/types.ts'
 
 const H = 'h'

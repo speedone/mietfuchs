@@ -24,7 +24,7 @@ import {
 import { monthSoll } from '../../shared/monthRate.ts'
 import { rentLedger } from '../src/calc.ts'
 import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
 import { CALENDAR_RULES } from '../../shared/period.ts'
 

@@ -2,7 +2,7 @@
 // Minol, Rundung je Posten, Altbestand vor 2023, Prüfungen, Kette und eingefrorener Endbestand.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { measuredOffset, problemText, readFrozenStock, stockOf, type StockDeliveryInput, type StockOptions, type StockPeriodInput } from '../src/fuelStock.ts'
+import { measuredOffset, problemText, problemTodo, readFrozenStock, stockOf, type StockDeliveryInput, type StockOptions, type StockPeriodInput } from '../src/fuelStock.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { StockValue } from '../../shared/types.ts'
 
@@ -199,7 +199,8 @@ test('#251: Eine Lieferung mit negativem Betrag ist keine Schicht im Vorrat; nac
   // Als jüngste Schicht bewertete die Gutschrift den Endbestand mit −100,00 €: 900 + 2.000 − 100 − (−100) = 2.900,00 €.
   const r = mit([lieferung2000, gutschrift])
   assert.ok(!r.ok, `die Gutschrift ging als Schicht durch: ${r.ok ? r.statement.consumed.costCents : ''}`)
-  assert.match(problemText(r.problem), /die Lieferung „Gutschrift Oktober“ ergibt zusammen -100,00 €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt: Ordnen Sie sie auf der Seite Heizkosten zu und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge/)
+  assert.match(problemText(r.problem), /die Lieferung „Gutschrift Oktober“ ergibt zusammen -100,00 €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt\.$/)
+  assert.equal(problemTodo(r.problem), 'Ordnen Sie die Gutschrift „Gutschrift Oktober“ auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge. ')
   // Richtig zugeordnet, je nach Lesart (§ 3 Abs. 3 CO2KostAufG: nur eine Rücknahme ändert die Menge):
   // Rücknahme von 100 l zu 1 €/l: 1.900 l zu 1.900 €, Endbestand 100 € → 900 + 1.900 − 100 = 2.700,00 €.
   assert.equal(ok(mit([{ ...lieferung2000, quantity: 1900, costCents: 190000 }])).consumed.costCents, 270000)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, PeriodRules, UploadInfo } from './types'
 import { attachGroups, amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices, buildFolder, coverage, coverageCheck, duplicateHints, filesByItem, inboxFor, inboxOf, inboxPage, INBOX_STEP, isItemCovered, matchesQuery, partsBySource, receiptCards, receiptName, registerCount, yearSections } from './receipts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const upload = (file: string, extra: Partial<UploadInfo> = {}): UploadInfo => ({
   file, size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: file.replace(/^\d+_/, ''),
@@ -165,8 +166,7 @@ describe('Ordner: Doppelte bei vielen Belegen', () => {
   }
   // Fester Startwert: wenige Prüfsummen, Steller und Beträge, damit Zwillinge und Verdachtsfälle häufig sind
   const random = (seed: number) => {
-    let x = seed
-    const next = (n: number) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n }
+    const next = makeDice(seed)
     const uploads: UploadInfo[] = []
     const items: CostItem[] = []
     for (let i = 0; i < 300; i++) {

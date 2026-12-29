@@ -5,7 +5,7 @@ import type { snapshotFor } from '../src/snapshot.ts'
 import { periodsBetween } from '../../shared/period.ts'
 import { usageSpans } from '../../shared/unitUsage.ts'
 import { addDays } from '../../shared/time/day.ts'
-import { makeRng } from './taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { eachDay } from './dayByDay.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]

@@ -19,7 +19,8 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { allowsSpread, spreadQuestions } from '../../shared/spread.ts'
 import type { CostItem, SpreadYears } from '../../shared/types.ts'
 import { actualOf, loadFixtures } from '../testing/fixtures.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

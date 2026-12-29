@@ -6,7 +6,7 @@ import { lastBalance, loanYearShares, propertyCents, sharesOnDay } from '../../s
 import { loanEnd, loanExistedIn, openFixedRateEnd } from '../../shared/loanLife.ts'
 import { partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
 import type { Loan, LoanPart } from '../../shared/types.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const loan = (over: Partial<Loan>): Loan => ({
   id: 'l1', label: 'Darlehen', lender: null, iban: null, amountCents: null, paidOutOn: null, firstPaymentOn: null, endsOn: null, note: null,

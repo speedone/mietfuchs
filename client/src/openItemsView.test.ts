@@ -5,6 +5,7 @@ import { ageOf, openItemsCsv, openItemsPrint, openItemsView, type OpenItemsPart 
 import { arrearsOf } from './overviewExtras'
 import { EMPTY_REPORT_FILTER, type GroupingId } from './reportFilter'
 import type { InstallmentPlan, InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, RentStatement, SettlementClaim, TenantClaimView } from './types'
+import { makeDice } from '../../shared/testing/random.ts'
 
 // Stand der Raten und Mietkonto rechnet hier der Server selbst. Über `importActual`, weil seine Module die Typen von Node brauchen, die
 // der Client nicht hat; deshalb stehen die Formen dabei
@@ -209,8 +210,7 @@ test('was in keiner Rate steht, behält seinen eigenen Tag', () => {
 })
 
 test('Zufallsraten: die Zeilen ergeben den offenen Betrag, „Fällig“ den überfälligen Betrag des Servers', () => {
-  let seed = 7
-  const pick = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const pick = makeDice(7)
   for (let run = 0; run < 300; run++) {
     const first = pick(9)
     let paid = pick(5) * 7001

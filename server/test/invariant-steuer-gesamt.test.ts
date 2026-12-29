@@ -23,7 +23,8 @@ import { surplusRows } from '../../shared/surplusYears.ts'
 import { allowsSpread } from '../../shared/spread.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
 import type { PropertyKind, SpreadYears, TaxOverviewSums, TaxReport } from '../../shared/types.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withExtraProperty, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withExtraProperty, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 12)

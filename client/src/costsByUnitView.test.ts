@@ -6,13 +6,10 @@ import type { CostsByUnit, CostsByUnitItem, CostsByUnitRow, UnitKind } from '../
 import { costsPrint, costsView, houseText, narrowCosts, sumsOf, type CostsPart, type CostSums } from './costsByUnitView'
 import { EMPTY_REPORT_FILTER, type GroupingId, type ReportFilter } from './reportFilter'
 import frozenRaw from './testing/costsByUnitCsv.json?raw'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const CATEGORIES = [['Grundsteuer', false], ['Wasserversorgung', false], ['Nicht umlagefähig', true], ['Entnahme Erhaltungsrücklage', true]] as const
 const KINDS: UnitKind[] = ['wohnung', 'gewerbe', 'stellplatz', 'lager']
-function random(seed: number) {
-  let s = seed
-  return (n: number): number => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-}
 function row(unitId: string | null, name: string, items: CostsByUnitItem[]): CostsByUnitRow {
   return { unitId, name, ...sumsOf([{ items }]), items }
 }
@@ -32,7 +29,7 @@ const ZERO: CostSums = { runningCents: 0, maintenanceCents: 0, fromWorksCents: 0
 const filter = (patch: Partial<ReportFilter>): ReportFilter => ({ ...EMPTY_REPORT_FILTER, ...patch })
 const reported = (r: CostsByUnit): CostSums => r.rows.reduce<CostSums>((s, x) => add(s, x), ZERO)
 
-const STOCKS = Array.from({ length: 60 }, (_, i) => { const next = random(i + 1); return Array.from({ length: 1 + next(4) }, (_, k) => part(`p${k}`, next)) })
+const STOCKS = Array.from({ length: 60 }, (_, i) => { const next = makeDice(i + 1); return Array.from({ length: 1 + next(4) }, (_, k) => part(`p${k}`, next)) })
 const GROUPINGS: GroupingId[] = ['none', 'property', 'category']
 
 describe('Invarianten über zufällige Bestände', () => {
@@ -80,7 +77,7 @@ test('narrow ohne Bedingung gibt dieselbe Antwort zurück, nicht nur eine gleich
 })
 
 test('das Objekt steht vor der Einheit, wo nicht nach Objekt gruppiert ist und mehrere gewählt sind', () => {
-  const next = random(5)
+  const next = makeDice(5)
   const two = [part('p0', next), part('p1', next)]
   expect(costsView(two, EMPTY_REPORT_FILTER, 'none').blocks[0]?.rows[0]?.label).toBe('Haus p0 · Whg 0')
   expect(costsView(two, EMPTY_REPORT_FILTER, 'property').blocks[0]?.rows[0]?.label).toBe('Whg 0')
@@ -105,7 +102,7 @@ describe('Datei', () => {
 })
 
 test('Blatt: mehrere Objekte mit Summe je Objekt, je Gruppe eine Summenzeile, Sätze darunter', () => {
-  const next = random(9)
+  const next = makeDice(9)
   const parts = [part('p0', next), part('p1', next)]
   const v = costsView(parts, filter({ filters: ['usage:wohnung'] }), 'property')
   const sheet = costsPrint(v, [{ label: 'Objekte', value: 'Haus p0, Haus p1' }])

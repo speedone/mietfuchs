@@ -14,7 +14,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, FuelDelivery, PeriodRules, PersonEntry, TenancyVatStep } from '../../shared/types.ts'
 import type { StockDeliveryInput, StockPeriodInput } from '../src/fuelStock.ts'
 import { caseCOption, vatMonthsFor } from '../testing/vatCases.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { taxableTenancies, vatNoticeProblems, vatSourceProblems } from '../testing/vatSources.ts'
 
 // Rechnet und prüft I9; gibt die Zahl der geprüften Quellen mit Steuer zurück.

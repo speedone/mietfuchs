@@ -12,15 +12,9 @@ import { selfMeter, selfReading, selfSnapshot, selfTenancy, selfUnit } from '../
 import { periodKey } from '../../shared/period.ts'
 import { knownUnit } from '../../shared/meterUnits.ts'
 import type { CostItem, HeatingPlant, Meter, MeterType, Reading, Tenancy, Unit } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 type Rng = () => number
-function makeRng(seed: number): Rng {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff
-    return s / 0x7fffffff
-  }
-}
 
 const RUNS = Number(process.env.INV_RUNS ?? 150)
 const DAY = 86400000

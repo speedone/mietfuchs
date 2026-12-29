@@ -11,7 +11,7 @@ import { snapshotOf, type SnapshotCostItem } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems } from '../../shared/vat.ts'
 import { caseCOption } from '../testing/vatCases.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 500)

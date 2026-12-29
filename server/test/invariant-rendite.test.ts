@@ -14,7 +14,8 @@ import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { returnRows, type PropertyReturn } from '../../shared/propertyReturn.ts'
 import type { MonthVat } from '../../shared/types.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 40)

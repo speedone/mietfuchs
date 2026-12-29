@@ -14,7 +14,8 @@ import { baseRentArrears, rentLedger } from '../src/calc.ts'
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { offsetBookings, planOffsets } from '../src/letterOffset.ts'
 import { allocateRentPayments, recordingStart } from '../src/rentAllocation.ts'
-import { makeRng, randomRentStock } from '../testing/rentStock.ts'
+import { randomRentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 120)

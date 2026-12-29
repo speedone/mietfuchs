@@ -17,7 +17,7 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { lastReadingOf } from '../../shared/meterState.ts'
 import { tariffReadings } from '../../shared/tariffs.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const stand = (date: string, value: number, over: Partial<SnapshotReading> = {}): SnapshotReading => ({ meterId: 'm', date, value, ...over })
 const swap = (date: string, oldEndValue: number, value: number, over: Partial<SnapshotReading> = {}): SnapshotReading => stand(date, value, { replacement: true, oldEndValue, ...over })
@@ -416,7 +416,7 @@ test('Invariante: ohne Rücksprung am Rand bleibt die gespeicherte Reihenfolge; 
 // Derselbe Grundsatz über zufällige Zähler mit zwei Tarifen, falschen Ständen und beliebigen Zeiträumen (#1393). Gerechnet ohne
 // readingOrder.ts: Der Ausschnitt ist die ganze Liste in ihrer Reihenfolge, von Hand abgeschritten.
 test('Invariante: Ausschnitt eines Zeitraums liest wie die ganze Liste, HT + NT = Summe', () => {
-  // Ein eigener Zufall (mulberry32): `makeRng` wiederholt sich zu früh und trifft die Lage hier nie.
+  // Ein eigener Zufall (mulberry32), mit dem die Lage hier vorkommt
   let state = 1393
   const rnd = (): number => {
     state = (state + 0x6d2b79f5) | 0

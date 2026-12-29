@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, type AllocationTrace } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { CONVERSION_PROPERTY, conversionStock, roomConversionStock } from '../testing/conversionStock.ts'
-import { dayByDay, eachDay, holdersOn, kindOn, personsOn, usageOn } from '../testing/dayByDay.ts'
+import { dayByDay, eachDay, holdersOn, isDwellingIn, kindOn, personsOn, usageOn } from '../testing/dayByDay.ts'
 import { addDays } from '../../shared/time/day.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 600)
@@ -51,7 +51,7 @@ function fewestCarryingDays(snapshot: ReturnType<typeof snapshotFor>, item: Retu
   for (const shops of [true, false]) {
     const isIn = (u: U, d: string): boolean => usageOn(u, d) !== 'ausgenommen'
     const on = (u: U, d: string): boolean => isIn(u, d) && (kindOn(u, d) === 'gewerbe') === shops
-    const persons = (u: U, d: string): number => holdersOn(snapshot, item, u, d).reduce((a, h) => a + (h.tenancy ? personsOn(h.tenancy, d) : h.recipient === 'selfUse' ? u.selfPersons ?? 0 : 1), 0)
+    const persons = (u: U, d: string): number => holdersOn(snapshot, item, u, d).reduce((a, h) => a + (h.tenancy ? personsOn(h.tenancy, d) : h.recipient === 'selfUse' ? u.selfPersons ?? 0 : isDwellingIn(snapshot, u, days) ? 1 : 0), 0)
     const hasDevice = (u: U, d: string): boolean => (snapshot.equipment ?? []).some((e) => e.unitId === u.id && (e.installedOn ?? '') <= d && (!e.removedOn || d <= e.removedOn))
     const carries = (u: U, d: string): boolean => (item.key === 'units' ? true : shops || item.key === 'area' ? u.areaM2 > 0 : item.key === 'persons' ? persons(u, d) > 0 : hasDevice(u, d))
     counts.push(days.filter((d) => units.some((u) => on(u, d))).length, days.filter((d) => units.some((u) => on(u, d) && u.areaM2 === 0)).length)

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import { recipientLines, unitAddress } from '../../shared/landlord.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { countDays, wasteReport, wasteReportCsv } from '../src/wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
 

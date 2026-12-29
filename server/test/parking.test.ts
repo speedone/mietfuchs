@@ -7,7 +7,7 @@ import type { CostKey, Tenancy, Unit } from '../../shared/types.ts'
 import { computeSettlement, rentLedger, taxReport } from '../src/calc.ts'
 import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
 import { vacancyReport } from '../src/vacancy.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const unit = (id: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id, areaM2: 50, participates: true, ...extra })
 const garage = (id: string, extra: Partial<Unit> = {}): Unit => unit(id, { kind: 'stellplatz', areaM2: 0, ...extra })

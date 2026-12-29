@@ -11,7 +11,8 @@ import { planMarkPaid } from '../src/markPaid.ts'
 import { taxOverview } from '../src/taxOverview.ts'
 import { rentTransferMonth } from '../../shared/archive.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import type { ArchiveReason, RentLedgerRow } from '../../shared/types.ts'
 
 type Tenancy = TaxSource['tenancies'][number]

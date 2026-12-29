@@ -6,6 +6,7 @@ import type { Unit } from '../../shared/types.ts'
 import { quantityStyle, readQuantity } from '../src/tableImport/cellValues.ts'
 import { csvTemplate, readCsv } from '../src/tableImport/csv.ts'
 import { planUnitImport, UNIT_TABLE, UNIT_TEMPLATE, unitImportTitle, unitImportToken, type UnitBody, type UnitImportPlan, type UnitImportStock } from '../src/tableImport/unitImport.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const stockOf = (more: Partial<UnitImportStock> = {}): UnitImportStock => ({ property: { id: 'p1', name: 'Haus A', kind: null }, properties: [{ id: 'p1', name: 'Haus A' }], units: [], today: '2026-02-01', ...more })
 const plan = (csv: string, decisions: Partial<UnitImportDecisions> = {}, more: Partial<UnitImportStock> = {}, refusal: string | null = null) => {
@@ -147,8 +148,7 @@ test('#1019 Hinweis für das ganze Haus: vorhandene Fläche, abgeschlossene Abre
 })
 
 test('#1019 Invariante: jede Zeile genau einmal, die Fläche stimmt, zweimal ergibt nichts Neues', async () => {
-  let seed = 1019
-  const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  const next = makeDice(1019)
   const pick = <T,>(list: readonly T[]): T => list[next(list.length)]!
   for (let run = 0; run < 150; run++) {
     const lines = Array.from({ length: 1 + next(10) }, () => [pick(['A', 'B', 'EG links', 'Summe', '']), pick(['', 'EG', '1. OG']), pick(['60', '65,5 m²', '12.5', '', 'groß', '4000']), pick(['Wohnung', 'Garage', 'Mansarde', '']), pick(['vermietet', 'Eigennutzung', 'leer', ''])].join(';'))

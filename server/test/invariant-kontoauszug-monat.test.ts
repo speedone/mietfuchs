@@ -8,7 +8,8 @@ import { rentLedger, taxReport } from '../src/calc.ts'
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { monthSoll, type SollComponent } from '../../shared/monthRate.ts'
 import { designationChangesNothing } from '../src/bank/monthEffect.ts'
-import { addMonths, makeRng, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { addMonths, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

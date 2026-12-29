@@ -22,7 +22,8 @@ import { monthSoll, type SollComponent } from '../../shared/monthRate.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage } from '../src/rentAllocation.ts'
 import { fifoLedgerRows } from '../testing/fifoLedger.ts'
 import { oracleArrearsFrom, oracleRule } from '../testing/dueOracle.ts'
-import { addMonths, makeRng, monthsBetween, randomRentStock, type RentStock } from '../testing/rentStock.ts'
+import { addMonths, monthsBetween, randomRentStock, type RentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import type { RentLedgerRow, RentMonth } from '../../shared/types.ts'
 import { planMarkPaid } from '../src/markPaid.ts'
 
@@ -519,7 +520,8 @@ test('#913: genannter Folgemonat an der ersten Zahlung: derselbe Beginn wie ohne
       if (m.sollCents > 0) assert.equal(m.status, 'notRecorded', `Startwert ${seed}: ${month} nicht erfasst`)
     } else {
       kept++
-      assert.equal(named.named, undefined, `Startwert ${seed}: nicht genannt`)
+      // Genannt sein kann M trotzdem, durch eine andere Zahlung, die M nennt (#911); die erste ändert daran nichts
+      assert.equal(named.named, payments.some((p) => p.id !== first.id && p.designatedMonth === month) ? true : undefined, `Startwert ${seed}: nicht genannt`)
       if (m.sollCents > 0) assert.notEqual(m.status, 'notRecorded', `Startwert ${seed}: ${month} geführt`)
     }
   }

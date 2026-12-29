@@ -18,7 +18,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng as makeBoundRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 200)
@@ -82,9 +83,10 @@ test('Invariante: privater Teil der Ausgleichszeilen über alle Steuerjahre, hö
 
 // Der Fall aus der Durchsicht mit Zahlen: Startwert 123 (Kalenderobjekt, Anlage ohne eigene Heizperiode, Eigennutzung).
 // Ohne Datum tragen die Ausgleichszeilen über alle Jahre 34,15 € privat; mit Datum waren es 35,48 €, weil der Heizanteil
-// eines Jahres nur aus den dort bezahlten Heizpositionen kam.
+// eines Jahres nur aus den dort bezahlten Heizpositionen kam. Die Beträge gehören zum Bestand aus der alten Zufallsfolge
+// (`makeBoundRng`, #1543), ebenso beim Startwert 3 unten.
 test('Startwert 123: der private Teil der Ausgleichszeilen bleibt mit Zahlungsdatum bei 34,15 €', () => {
-  const rnd = makeRng(123 * 104729)
+  const rnd = makeBoundRng(123 * 104729)
   const { source } = randomTaxStock(rnd)
   const items = source.costItems.map((c) => {
     if (c.operatingPower === 'deduction' || c.key === 'external' || rnd() < 0.4) return c
@@ -131,7 +133,7 @@ test('Invariante: Jahr der Zahlung t und Zahlungsdatum im Jahr t ergeben dieselb
 })
 
 test('Startwert 3 (Mai bis April): 2024 privat 4.825,91 €, als Jahr der Zahlung wie als Datum (N1)', () => {
-  const { source } = randomTaxStock(makeRng(3 * 104729))
+  const { source } = randomTaxStock(makeBoundRng(3 * 104729))
   assert.equal(taxReportFor(source, TAX_STOCK_PROPERTY, 2024).expenses.privateCents, 482591)
   assert.equal(taxReportFor(asDate(source), TAX_STOCK_PROPERTY, 2024).expenses.privateCents, 482591)
 })

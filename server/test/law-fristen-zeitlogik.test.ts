@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eventPeriodEnd, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftDays, shiftWeeks, shiftYears, yearEnd } from '../../shared/law/register.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 const parts = (day: string): [number, number, number] => day.split('-').map(Number) as [number, number, number]

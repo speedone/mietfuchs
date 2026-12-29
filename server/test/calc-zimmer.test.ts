@@ -13,7 +13,7 @@ import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, t
 import { servesUnit } from '../../shared/heatingPeriod.ts'
 import type { MeterRestTarget } from '../../shared/types.ts'
 import { dwellingsOf, roomView } from '../../shared/rooms.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { assertControlSums, assertLandlordParts } from '../testing/landlordParts.ts'
 import { selfMeter, selfMeters, selfReading, selfReadings, selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
 import { agreeableFor } from '../src/db/heatingInfo.ts'

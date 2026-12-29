@@ -11,7 +11,8 @@ import { computeSettlement, rentLedger, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { taxOverview } from '../src/taxOverview.ts'
 import { periodOfKey, periodKey } from '../../shared/period.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const CALENDAR = { startMonth: 1, changes: [] }
 

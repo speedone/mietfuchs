@@ -28,7 +28,8 @@ import { taxArchiveItems } from '../src/taxReceipts.ts'
 import { largestRemainder } from '../src/apportion.ts'
 import { allowsSpread } from '../../shared/spread.ts'
 import type { SpreadYears, TaxReport } from '../../shared/types.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY as P, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY as P, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 25)

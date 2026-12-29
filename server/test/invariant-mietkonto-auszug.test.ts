@@ -10,7 +10,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rentLedger, rentStatement, type LedgerStatement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
-import { addMonths, makeRng, monthsBetween, randomRentStock, rentPayment, rentTenancy, type RentStock } from '../testing/rentStock.ts'
+import { addMonths, monthsBetween, randomRentStock, rentPayment, rentTenancy, type RentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

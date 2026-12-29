@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem } from '../src/snapshot.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const item = (id: string, amountCents: number): SnapshotCostItem => ({ id, period: calendarPeriod(2025), category: 'Grundsteuer', description: id, amountCents, key: 'area' })
 
@@ -34,11 +35,7 @@ test('Gutschrift bei Leerstand: der Eigenanteil sinkt höchstens um den Teil, de
 })
 
 test('Invariante mit Gutschriften: je Position hat der Eigenanteil das Vorzeichen des Vermieteranteils und ist betraglich nicht größer', () => {
-  let seed = 129
-  const rnd = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
-    return seed / 0x7fffffff
-  }
+  const rnd = makeRng(129)
   for (let i = 0; i < 300; i++) {
     const units = [
       { id: 'eigen', name: 'Eigen', areaM2: 10 + Math.floor(rnd() * 90), participates: false, selfUsed: true },

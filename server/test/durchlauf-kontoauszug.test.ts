@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm'
 import type { BankAccountInfo } from '../../shared/types.ts'
 import { bankDays, bankImports, bankTransactions } from '../src/db/schema.ts'
 import { besideServer, startServerIn, type Server } from '../testing/api.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { onceProbe, statementProbe, type Booked, type NamedGap, type StatementFile } from '../testing/durchlauf/passThrough.ts'
 
 // Ein fester Tag (#1257): Die Daten nennen feste Jahre, und der Server soll sie an jedem Tag gleich lesen.
@@ -129,7 +129,7 @@ test('P3: zufällige Auszüge eines Kontos, überlappend, doppelt, als ZIP, mit 
         whole++
         const all = w.slices.map((x) => x.from).sort()[0]
         const end = w.slices.map((x) => x.to).sort().at(-1)
-        assert.deepEqual(now.said.covered, { from: all, to: end }, `${at}: lückenlos über alle Auszüge`)
+        assert.deepEqual(now.said.covered, { from: all, to: end }, `${at}: lückenlos über alle Auszüge, ${JSON.stringify([now.said, w.slices])}`)
       }
     } finally { await s.stop() }
   }

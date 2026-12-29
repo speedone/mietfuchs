@@ -14,7 +14,8 @@ import path from 'node:path'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { createEntity, PeriodConflict, PeriodError, removeEntity, saveCostItemSplit, updateEntity } from '../src/db/repository.ts'
 import { readStock } from '../src/db/read.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { compareCases } from '../testing/kernelStocks.ts'
 import { taxSplitProbe, totalsProbe, totalsRows, type TotalsRow } from '../testing/durchlauf/passThrough.ts'
 import { itemsOf, RESERVE_CATEGORY, totalsInput } from '../testing/durchlauf/stockFacts.ts'
@@ -188,8 +189,13 @@ test('P4 über die Schreibwege: Belege aus den Eingaben = Positionen = Einträge
 })
 
 test('P4 schlägt an: die Steuer teilt einen Betrag nicht restlos auf, oder eine verschobene Rate kommt nie zurück', () => {
-  const source = spread(randomTaxStock(makeRng(502)).source, 2)
-  const input = totalsInput(source, TAX_STOCK_PROPERTY, TODAY)
+  // Der erste Bestand mit einer Rate aus einem Vorjahr und einem privaten Teil
+  const drawn = (seed: number) => { const source = spread(randomTaxStock(makeRng(seed)).source, 2); return { source, input: totalsInput(source, TAX_STOCK_PROPERTY, TODAY) } }
+  const fits = ({ input }: ReturnType<typeof drawn>): boolean => input.tax.some((t) => t.of !== undefined && t.split?.deferredCents !== 0) && input.tax.some((t) => t.split && t.split.privateCents > 0)
+  let seed = 502
+  let stock = drawn(seed)
+  while (!fits(stock) && seed < 600) stock = drawn(++seed)
+  const { source, input } = stock
   const items = itemsOf(source, TAX_STOCK_PROPERTY).filter((c) => c.category !== RESERVE_CATEGORY)
   assert.deepEqual(taxSplitProbe(items, input.tax), [])
   const rate = input.tax.find((t) => t.of !== undefined && t.split?.deferredCents !== 0) ?? assert.fail('keine Rate aus einem Vorjahr')

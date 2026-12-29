@@ -13,7 +13,8 @@ import { incomeCsv } from '../src/taxReceipts.ts'
 import { planMarkPaid } from '../src/markPaid.ts'
 import { earliestElsewhere, elsewhereQuestion } from '../src/rentElsewhere.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import type { RentLedgerRow, TaxReport } from '../../shared/types.ts'
 
 type Tenancy = TaxSource['tenancies'][number]

@@ -11,7 +11,8 @@ import { monthSoll } from '../../shared/monthRate.ts'
 import { allocateRentPayments } from '../src/rentAllocation.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import type { RentLedgerRow } from '../../shared/types.ts'
-import { makeRng, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { monthsBetween, randomRentStock } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 // 600 € Kaltmiete, 200 € Vorauszahlung ab 01.01.2025; der Stellplatz kostet 50 €, ab Juli 55 €.
 const PARKING = [{ from: '2025-01', monthlyCents: 5000 }, { from: '2025-07', monthlyCents: 5500 }]

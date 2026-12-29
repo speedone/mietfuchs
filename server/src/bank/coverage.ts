@@ -312,16 +312,23 @@ function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex)
 // `days`: die Tagessummen aller Importe des Kontos, private Umsätze eingeschlossen; ohne sie gilt jede teilweise Überlappung als
 // Lücke, und ob die Auszüge mit ihren Umsätzen aufgehen, bleibt ungeprüft. `explained`: Importe, zu denen schon die Meldung über
 // doppelte Umsätze (#1324) sagt, was los ist; ein Sachverhalt, eine Meldung. `rows`: die einzeln gespeicherten Umsätze des Kontos (#1404).
-// `skipped`: Importe, die beim Aneinanderreihen nicht mitreden.
-export function coverageOf(imports: readonly BankImport[], given?: readonly DaySum[], explained: ReadonlySet<string> = new Set(), rows: readonly Row[] = [], skipped: ReadonlySet<string> = new Set()): Coverage | null {
+// Ein Auszug, der nichts brachte, zählt mit allen Tagen, auch wenn nur er seinen ersten enthält (#1546). An diesem steht aber oft nur der
+// Anfangssaldo des Vortags. Passt er so nicht zu den anderen, gilt sein erster Tag nicht: Er soll keine Lücke aufreißen (#1437).
+export function coverageOf(imports: readonly BankImport[], given?: readonly DaySum[], explained: ReadonlySet<string> = new Set(), rows: readonly Row[] = []): Coverage | null {
+  const said = chainOf(imports, given, explained, rows, false)
+  if (said === null || !('gapAfter' in said)) return said
+  const without = chainOf(imports, given, explained, rows, true)
+  return without === null || 'gapAfter' in without ? said : without
+}
+
+// `dayBefore`: Der erste Tag eines Auszugs, der nichts brachte, gilt als Vortag. `skipped`: Importe, die beim Aneinanderreihen nicht mitreden.
+function chainOf(imports: readonly BankImport[], given: readonly DaySum[] | undefined, explained: ReadonlySet<string>, rows: readonly Row[], dayBefore: boolean, skipped: ReadonlySet<string> = new Set()): Coverage | null {
   const index = indexDays(imports, given ?? [], rows)
   const balanced = imports.filter((i) => i.format !== 'csv' && i.openingBalanceCents !== null && i.closingBalanceCents !== null)
   // Ein Auszug, der ganz in einem anderen liegt (etwa März neben Februar bis März), sagt nichts Neues über die Lücken;
   // bei gleichem Zeitraum bleibt der erste. Ohne diese Regel stieße die Kette auf zwei Auszüge mit gleichem Ende.
-  // Waren alle seine Umsätze schon da (#1437), zählt der Vortag seines Beginns nicht: Meist steht dort nur der Anfangssaldo, und ein
-  // Auszug, der nichts brachte, soll keine Lücke aufreißen.
   const contained = (i: BankImport, k: number, all: readonly BankImport[]): boolean => all.some((o, j) => j !== k
-    && (compareText(o.fromDate, i.fromDate) <= 0 || (index.onlyKnown(i) && o.fromDate === addIsoDays(i.fromDate, 1) && i.toDate !== o.toDate))
+    && (compareText(o.fromDate, i.fromDate) <= 0 || (dayBefore && index.onlyKnown(i) && o.fromDate === addIsoDays(i.fromDate, 1) && i.toDate !== o.toDate))
     && compareText(i.toDate, o.toDate) <= 0 && (o.fromDate !== i.fromDate || o.toDate !== i.toDate || j < k))
   const chained = balanced.filter((i) => !skipped.has(i.id))
   const withBalances = chained.filter((i, k) => !contained(i, k, chained))
@@ -345,7 +352,7 @@ export function coverageOf(imports: readonly BankImport[], given?: readonly DayS
       if (compareText(previous.fromDate, from) >= 0) continue
       // Auch in der Überlappung reißt ein Auszug, der nichts brachte, keine Lücke auf: Dann geht es ohne ihn weiter (#1437)
       const silent = touches ? [current, previous].find((x) => index.onlyKnown(x)) : undefined
-      if (silent) return coverageOf(imports, given, explained, rows, new Set([...skipped, silent.id]))
+      if (silent) return chainOf(imports, given, explained, rows, dayBefore, new Set([...skipped, silent.id]))
       return overlaps ? { gapAfter: current.fromDate, gapBefore: previous.toDate, overlapping: true } : { gapAfter: previous.toDate, gapBefore: current.fromDate }
     }
     if (compareText(previous.fromDate, from) < 0) from = previous.fromDate

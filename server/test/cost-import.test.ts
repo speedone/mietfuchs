@@ -8,6 +8,7 @@ import type { CostImportDecisions } from '../../shared/costImport.ts'
 import { periodKey, periodLabel, periodOfKey, periodsBetween } from '../../shared/period.ts'
 import { splitByService, SPLIT_TIE } from '../src/serviceSplit.ts'
 import type { CostItem, PeriodRules } from '../../shared/types.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const CALENDAR: PeriodRules = { startMonth: 1, changes: [] }
 const stockOf = (more: Partial<CostImportStock> = {}): CostImportStock => ({
@@ -172,8 +173,7 @@ test('#1024 Antworten nur in bekannter Gestalt; die Marke hängt an Antworten un
 
 // Jede Zeile der Tabelle steht genau einmal im Ergebnis, angelegt wird genau, was die Zeilen sagen, und ein zweites Einlesen ergibt nichts Neues
 test('#1024 Invariante: keine Zeile verschwindet, die Summe stimmt, und zweimal Einlesen legt nichts doppelt an', async () => {
-  let seed = 1024
-  const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  const next = makeDice(1024)
   const pick = <T,>(list: readonly T[]): T => list[next(list.length)]!
   for (let run = 0; run < 60; run++) {
     const lines = Array.from({ length: 1 + next(12) }, () => [

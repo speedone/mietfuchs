@@ -8,8 +8,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { lateSwaps } from '../src/kernel/readings.ts'
-import { makeRng } from '../testing/taxStock.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const tenancy = (id: string, unitId: string): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [], start: '2024-01-01', end: null,
@@ -148,11 +148,7 @@ test('Mit Teilnehmern zählt der Hauptzähler nicht, denn er misst das ganze Hau
 })
 
 test('Invariante (#116): mit zufälligen Haupt- und Zwischenzählern gehen die Summen auf', () => {
-  let seed = 116
-  const rnd = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
-    return seed / 0x7fffffff
-  }
+  const rnd = makeRng(116)
   for (let i = 0; i < 300; i++) {
     const units = Array.from({ length: 1 + Math.floor(rnd() * 4) }, (_, k) =>
       unit(`u${k}`, rnd() < 0.3 ? { participates: false, selfUsed: true } : {}))

@@ -7,11 +7,8 @@ import { wasteReportsCsv } from '../../shared/wasteReportCsv.ts'
 import type { Property, Tenancy, Unit } from './types'
 import { MONTH_SHORT } from './monthText'
 import { cellText, sumTexts, wasteBlocks, wasteFacts, wasteIssues, wastePrint } from './wasteReportView'
+import { makeDice } from '../../shared/testing/random.ts'
 
-function random(seed: number) {
-  let s = seed
-  return (n: number): number => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-}
 
 // `bare`: jede vierte Einheit ohne Fläche, damit auch weggelassene Einheiten vorkommen
 function stock(rnd: (n: number) => number, bare: boolean) {
@@ -35,7 +32,7 @@ function stock(rnd: (n: number) => number, bare: boolean) {
 }
 
 test('Kurzfassung gegen ganze Tabelle, 400 Zufallsbestände', () => {
-  const rnd = random(7)
+  const rnd = makeDice(7)
   let hidden = 0
   let several = 0
   for (let run = 0; run < 400; run++) {
@@ -69,7 +66,7 @@ test('Kurzfassung gegen ganze Tabelle, 400 Zufallsbestände', () => {
 })
 
 test('Nur Summen gegen ganze Tabelle (#1392), 400 Zufallsbestände: jede Summe gleich, kein Name auf Blatt und Datei', () => {
-  const rnd = random(11)
+  const rnd = makeDice(11)
   const seen = { single: 0, several: 0, issues: 0, omitted: 0, hidden: 0 }
   for (let run = 0; run < 400; run++) {
     const r = stock(rnd, true)

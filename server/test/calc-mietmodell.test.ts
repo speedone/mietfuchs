@@ -9,6 +9,7 @@ import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTe
 import { assertLandlordParts } from '../testing/landlordParts.ts'
 import { getsSettlement, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import type { CostModel, HeatingModel } from '../../shared/types.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
@@ -92,11 +93,7 @@ test('Ohne Angabe gilt die Abrechnung wie bisher', () => {
 })
 
 test('Invariante (#93): Summen gehen auf, und ein Modell ändert den Eigenanteil nie', () => {
-  let seed = 93
-  const rnd = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
-    return seed / 0x7fffffff
-  }
+  const rnd = makeRng(93)
   const pick = <T>(arr: readonly T[]): T => {
     const x = arr[Math.floor(rnd() * arr.length)]
     if (x === undefined) throw new Error('leere Auswahl')

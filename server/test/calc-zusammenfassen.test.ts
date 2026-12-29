@@ -21,7 +21,8 @@ import type { SettlementRow, Statement } from '../../shared/types.ts'
 import { combineRows } from '../src/combineRows.ts'
 import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)

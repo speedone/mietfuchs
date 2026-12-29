@@ -26,7 +26,7 @@ import { monthSollWithVat, vatMonthOf, type MonthSollVat, type SollComponent } f
 import { vatInPaid } from '../../shared/vat.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import type { TenancyVatStep } from '../../shared/types.ts'
-import { makeRng } from '../testing/rentStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { vatMonthsFor } from '../testing/vatCases.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)

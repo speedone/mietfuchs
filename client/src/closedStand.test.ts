@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { euro } from '../../shared/costItem.ts'
 import type { SettlementComparison, SettlementDeviation } from './types'
 import { closedStandView, deviationSentence, deviationSum, reopenQuestion } from './closedStand'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const dev = (tenantName: string, frozen: number, current: number): SettlementDeviation => ({
   tenancyId: tenantName, tenantName, unitName: 'EG', frozenBalanceCents: frozen, currentBalanceCents: current, differenceCents: current - frozen,
@@ -14,8 +15,7 @@ const SENT = { closedAt: '2026-03-10T10:00:00.000Z', sentAt: '2026-03-12' }
 // Invariante: Der Unterschied der zwei Stände ist die Summe der Unterschiede je Mieter, über zufällige Abweichungen mit
 // festem Startwert, auch mit Mietverhältnissen, die nur auf einer Seite stehen (sie tragen keinen Betrag bei).
 test('Invariante: Summe der Abweichung = Summe der Unterschiede je Mieter', () => {
-  let seed = 762
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  const rnd = makeRng(762)
   for (let run = 0; run < 200; run++) {
     const list: SettlementDeviation[] = []
     const n = Math.floor(rnd() * 6)

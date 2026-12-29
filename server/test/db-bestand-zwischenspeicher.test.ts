@@ -25,6 +25,7 @@ import { dryRun } from '../src/db/dryRun.ts'
 import { createEntity, insertEntityIn } from '../src/db/repository.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { besideServer } from '../testing/api.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 async function withDatabase(work: (opened: OpenedDatabase, dataDir: string) => Promise<void>): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-zwischenspeicher-'))
@@ -318,18 +319,19 @@ test('Zwischenspeicher: nach einer neuen Ablesung bleiben die übrigen Ablesunge
 // und mit vielen Zeilen auf einmal): Der nachgelesene Bestand gleicht nach jedem Schritt dem frisch gelesenen.
 test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zufälligen Schritten dem frisch gelesenen', async () => {
   await withDatabase(async (opened) => {
+    // Jedes Mietverhältnis mit einer Forderung, auf die Zahlungen der Art „Forderung“ gehen
+    const tenancyOf = async (db: Parameters<Parameters<typeof opened.write>[0]>[0], u: string): Promise<void> => {
+      await createEntity(db, 'tenancies', `t-${u}`, { unitId: u, tenantName: `Mieter ${u}`, start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+      await db.run(sql`INSERT INTO tenant_claims (id, tenancy_id, kind, date, amount_cents, reason) VALUES (${`f-${u}`}, ${`t-${u}`}, 'key', '2024-01-01', 5000000, 'Schlüssel')`)
+    }
     await opened.write(async (db) => {
       for (const u of ['u1', 'u2']) {
         await createEntity(db, 'units', u, unitBody(u))
         await createEntity(db, 'meters', `m-${u}`, { propertyId: 'objekt-1', unitId: u, type: 'kaltwasser', label: `KW ${u}` })
-        await createEntity(db, 'tenancies', `t-${u}`, { unitId: u, tenantName: `Mieter ${u}`, start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+        await tenancyOf(db, u)
       }
     })
-    let seed = 1079
-    const rand = (n: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed % n
-    }
+    const rand = makeDice(1079)
     let next = 0
     const ids = { readings: [] as string[], payments: [] as string[] }
     const day = () => `2024-${String(1 + rand(12)).padStart(2, '0')}-${String(1 + rand(28)).padStart(2, '0')}`
@@ -344,11 +346,13 @@ test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zuf�
         const id = `${table}-${next++}`
         await opened.write((db) => table === 'readings'
           ? createEntity(db, 'readings', id, { meterId: `m-${unit}`, date: day(), value: rand(1000) })
-          : createEntity(db, 'payments', id, { tenancyId: `t-${unit}`, date: day(), amountCents: rand(50000), ...(rand(4) === 0 ? { kind: 'tenantClaim' } : {}) }))
+          : createEntity(db, 'payments', id, { tenancyId: `t-${unit}`, date: day(), amountCents: rand(50000), ...(rand(4) === 0 ? { kind: 'tenantClaim', designatedClaim: `forderung:f-${unit}` } : {}) }))
         list.push(id)
       } else if (kind === 3) {
         const id = list[rand(list.length)] as string
-        await opened.write((db) => (table === 'readings' ? db.run(sql`UPDATE readings SET value = ${rand(1000)} WHERE id = ${id}`) : db.run(sql`UPDATE payments SET amount_cents = ${rand(50000)}, kind = ${rand(3) === 0 ? 'tenantClaim' : 'rent'} WHERE id = ${id}`)))
+        const claim = rand(3) === 0
+        await opened.write((db) => (table === 'readings' ? db.run(sql`UPDATE readings SET value = ${rand(1000)} WHERE id = ${id}`)
+          : db.run(sql`UPDATE payments SET amount_cents = ${rand(50000)}, kind = ${claim ? 'tenantClaim' : 'rent'}, designated_claim = ${claim ? `forderung:f-${unit}` : null} WHERE id = ${id}`)))
       } else if (kind === 4) {
         const id = list.splice(rand(list.length), 1)[0] as string
         await opened.write((db) => (table === 'readings' ? db.run(sql`DELETE FROM readings WHERE id = ${id}`) : db.run(sql`DELETE FROM payments WHERE id = ${id}`)))
@@ -367,7 +371,7 @@ test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zuf�
         const t = `t-${unit}`
         await opened.write(async (db) => {
           await db.run(sql`DELETE FROM tenancies WHERE id = ${t}`)
-          await createEntity(db, 'tenancies', t, { unitId: unit, tenantName: `Mieter ${unit}`, start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+          await tenancyOf(db, unit)
         })
         const left = new Set((await freshStock(opened)).payments.map((p) => p.id).concat((await freshStock(opened)).claimPayments.map((p) => p.id)))
         ids.payments = ids.payments.filter((id) => left.has(id))

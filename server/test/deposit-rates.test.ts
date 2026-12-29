@@ -7,6 +7,7 @@ import { CALENDAR_RULES } from '../../shared/period.ts'
 import type { DepositEntry, PeriodKey } from '../../shared/types.ts'
 import { calendarText } from '../src/calendar.ts'
 import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const tenancy = (over: Partial<DepositRatesTenancy> = {}): DepositRatesTenancy => ({
   start: '2026-03-01', end: null, depositCents: 240000, baseRents: [{ from: '2026-03', monthlyCents: 80000 }], ...over,
@@ -77,8 +78,7 @@ test('Keine Raten: alles da, ausgezogen, Sparbuch oder Bürgschaft, kein Wohnrau
 })
 
 test('Invariante: Raten ergeben die Kaution, Gezahltes und Offenes gehen auf, Fälligkeiten steigen streng', () => {
-  let seed = 7
-  const rnd = (k: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k }
+  const rnd = makeDice(7)
   const pad = (v: number): string => String(v).padStart(2, '0')
   for (let i = 0; i < 400; i++) {
     const start = `${2001 + rnd(28)}-${pad(1 + rnd(12))}-${pad(1 + rnd(28) + (i % 4 === 0 ? 3 : 0))}`

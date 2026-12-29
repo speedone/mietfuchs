@@ -21,7 +21,7 @@ import { conflictOf, daysOf, holdersOf, livedSpans, occupancyOf, type UnitOccupa
 import { costDays, vacantRanges } from '../src/ownedWindow.ts'
 import { snapshotOf, type Snapshot, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { distributionStock, roomStock } from '../testing/distributionStocks.ts'
-import { makeRng } from '../testing/taxStock.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 150)
 const USAGES: readonly UnitUsage[] = ['vermietet', 'eigen', 'ausgenommen']

@@ -7,6 +7,7 @@ import type { DepositEntry } from '../../shared/types.ts'
 import { readMonth } from '../src/tableImport/cellValues.ts'
 import { csvTemplate, readCsv } from '../src/tableImport/csv.ts'
 import { PAYMENT_TABLE, PAYMENT_TEMPLATE, paymentImportSentence, paymentImportToken, planPaymentImport, type PaymentImportPlan, type PaymentImportStock, type RecordedMoney } from '../src/tableImport/paymentImport.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 
 const tenancy = (id: string, tenantName: string, unitId: string, start = '2020-01-01', end: string | null = null) => ({ id, tenantName, unitId, start, end })
 const stockOf = (more: Partial<PaymentImportStock> = {}): PaymentImportStock => ({
@@ -174,8 +175,7 @@ test('#1024 unlesbare Zeilen fragen nichts und sperren nichts; je Monat eine Spa
 })
 
 test('#1024 Invariante: keine Zahlung verschwindet, die Summe stimmt, die Kaution wird nie negativ, zweimal ergibt nichts Neues', async () => {
-  let seed = 4711
-  const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  const next = makeDice(4711)
   const pick = <T,>(list: readonly T[]): T => list[next(list.length)]!
   for (let run = 0; run < 150; run++) {
     const lines = Array.from({ length: 1 + next(14) }, () => [pick(['03.01.2024', '15.08.2024', '03/04/2025', '2025-02-03', 'kaputt', '']), pick(['Erika Muster', 'Hans Alt', 'Neu', 'Fremd', '']), pick(['', 'EG links', 'OG', 'DG']),
