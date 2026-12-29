@@ -100,7 +100,11 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   (Festlegung). **Hochgerechnet wird mit dem Kehrwert des Maßes, nach dem die Zeile geteilt ist** (`yearScaleFor`, #1464):
   nach Gradtagen geteilte Heizkosten nach Gradtagen, Verbrauch nach Zähler nach den Gradtagen der Tage zwischen den Ständen, aus
   denen er kommt (`meterScale`: mit Zwischenablesung die des Mieters, ohne sie der Durchschnitt des Zeitraums, also seine Tage),
-  alles andere (auch Warmwasser und Heizkosten mit `changeSplit: 'time'`) nach Tagen. **Näherung**: Der Betrag eines Messdienstes für
+  alles andere (auch Warmwasser und Heizkosten mit `changeSplit: 'time'`) nach Tagen. **Ein Anteil nach Personen gilt bei Einzug im
+  Zeitraum so, als hätte die Personenzahl des letzten Tages in der Wohnung das ganze Jahr gegolten** (`settledFactor`, #1511), gleich ob
+  dort vorher Leerstand, ein Vormieter, der Eigentümer oder er selbst mit anderer Personenzahl zählte. Die übrigen Wohnungen zählen wie
+  abgerechnet, auch wenn dort jemand neu einzog. Wer den ganzen Zeitraum da war, bekommt ein Zwölftel seiner Kosten (Festlegung). Auch beim Rest des Hauptzählers, beim Zähler der Wohnung auf die Zimmer und beim Vorwegabzug. Nicht beim
+  Verbrauch nach Zähler (mehr Verbrauch, mehr Kosten). **Näherung**: Der Betrag eines Messdienstes für
   Heizung und Warmwasser zusammen zählt ganz nach Gradtagen, denn den Teil des Warmwassers kennt Mietfuchs nicht. Gezählt wird
   jeweils nach seinen Kostentagen, bei einer eigenen Heizperiode denen darin (#1456); in der eigenen
   Heizkostenabrechnung je Teil (`yearScaleOf` in heating.ts). Trägt der Mieter weniger als 10 ‰ der Gradtage

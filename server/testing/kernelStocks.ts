@@ -84,6 +84,13 @@ export function separateSwapStock(endsOn = '2025-12-31'): CompareStock {
   return { ...stock, heatingPlants: stock.heatingPlants.flatMap((p) => [{ ...p, ...own, endsOn }, { ...p, ...own, id: 'hp2', endsOn: null, replacesPlantId: p.id }]),
     costItems: [...stock.costItems.filter((c) => c.id !== 'heizung'), { ...heating, amountCents: 86000 }, { ...heating, id: 'heizung-neu', description: 'heizung-neu', amountCents: 60000, heatingPlantId: 'hp2' }] } as unknown as CompareStock
 }
+// Müll nach Personen, die Wohnung stand bis zum Einzug zweier Personen am 01.07.2025 leer (#1511).
+export function vacantBeforeStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'units' | 'tenancies' | 'costItems', Loose[]>
+  const moved = { ...stock.tenancies[0], id: 'M', unitId: 'b', tenantName: 'M', persons: 2, start: '2025-07-01', personHistory: [{ from: '2025-07-01', persons: 2 }] }
+  const waste = { ...stock.costItems.find((c) => c.id !== 'heizung'), id: 'muell', category: 'Müllabfuhr', description: 'muell', amountCents: 60000, key: 'persons' }
+  return { ...stock, heatingPlants: [], units: [...stock.units, selfUnit('b', 60)], tenancies: [...stock.tenancies, moved], costItems: [waste] } as unknown as CompareStock
+}
 // Derselbe Tausch, und nur eine der beiden rechnet getrennt ab (#1506): die neue oder die alte.
 export function halfSeparateSwapStock(separate: 'new' | 'old'): CompareStock {
   const stock = separateSwapStock() as unknown as Loose & { heatingPlants: Loose[] }
@@ -112,6 +119,17 @@ export function smallMarkedStock(): CompareStock {
 export function smallLinkedStock(): CompareStock {
   const stock = smallMarkedStock()
   return { ...stock, costItems: stock.costItems.map((c) => (c.description === 'Nachtrag' ? { ...c, fuelDeliveryId: stock.fuelDeliveries?.[0]?.id } : c)) } as unknown as CompareStock
+}
+// Gewöhnliche Heizung mit Heizöl und Bestandsrechnung, verknüpft nur eine Lieferung für 1 € (#1550); `row`: Anfangs- und Restbestand.
+export function smallLinkedOilStock(row: Loose = {}): CompareStock {
+  const stock = withoutGmodg(smallLinkedStock()) as unknown as Loose & Record<'heatingPlants' | 'costItems' | 'fuelDeliveries', Loose[]>
+  const [first, small] = [stock.fuelDeliveries[0] ?? {}, stock.costItems.find((c) => c.description === 'Nachtrag') ?? {}]
+  const oil = { ...first, invoiceFrom: null, invoiceTo: null, deliveredAt: first.invoiceFrom, quantity: 1000, quantityUnit: 'l' }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, energy: 'oil' })),
+    fuelDeliveries: [oil, { ...oil, id: 'klein', label: 'Nachtrag', quantity: 5, emissionsKg: 10, co2CostCents: 50, amountCents: 100 }],
+    costItems: stock.costItems.map((c) => (c === small ? { ...c, fuelDeliveryId: 'klein' } : c)),
+    heatingPeriodRows: [{ plantId: first.plantId, period: small.period, dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 0, openingCostCents: 0, openingEmissionsKg: 0, openingCo2Cents: 0,
+      openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 0, closingMeasuredOn: first.invoiceTo, ...row }] } as unknown as CompareStock
 }
 // Eine gewöhnliche Heizung statt einer nach § 43 GModG.
 export const withoutGmodg = (stock: CompareStock): CompareStock =>

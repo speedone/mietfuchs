@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallLinkedOilStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, vacantBeforeStock, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1200,6 +1200,48 @@ test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede
     changed += result.differences.filter((d) => d.path.includes('.suggested')).length
   }
   assert.ok(changed > 0)
+})
+
+test('Leerstand, Vormieter und geänderte Personenzahl beim Personenschlüssel: Nur der nachgerechnete Vorschlag ist gedeckt, auch im Rumpf (#1511)', () => {
+  const plain = vacantBeforeStock()
+  const short = { ...plain, properties: plain.properties?.map((p) => ({ ...p, periodRules: { startMonth: 1, changes: ['2025-10'] } })) } as unknown as CompareStock
+  // Zwei von drei Personen an 600 €: 33 € statt 40 €; im Rumpf bis September, 600 € als Jahresbetrag, 33 € statt 43 €
+  // Vormieter mit fünf Personen, danach zwei: ebenso 33 €, vorher 22 €. Aus zwei Personen wird im Oktober eine: 300 € im Jahr, 25 €
+  const [first] = plain.tenancies.filter((t) => t.unitId === 'b')
+  const before = { ...plain, tenancies: [...plain.tenancies, { ...first, id: 'V', tenantName: 'V', persons: 5, start: '2020-01-01', end: '2025-06-30', personHistory: [{ from: '2020-01-01', persons: 5 }] }] } as unknown as CompareStock
+  const fewer = { ...plain, tenancies: plain.tenancies.map((t) => (t.unitId === 'b' ? { ...t, persons: 1, personHistory: [{ from: '2025-07-01', persons: 2 }, { from: '2025-10-01', persons: 1 }] } : t)) } as unknown as CompareStock
+  // Vorwegabzug von 30 % an einen Laden: Zwei von drei Personen an 420 €, 23 € statt 28 €; im Rumpf dasselbe
+  const shop = (stock: CompareStock) => ({ ...stock, units: [...stock.units, { ...selfUnit('l', 40), kind: 'gewerbe' }], tenancies: [...stock.tenancies, { ...stock.tenancies[0], id: 'L', unitId: 'l', tenantName: 'L' }],
+    costItems: stock.costItems.map((x) => ({ ...x, commercialShare: { mode: 'percent', basisPoints: 3000 } })) }) as unknown as CompareStock
+  // Im Rumpf daneben 480 € nach Fläche, die Hälfte davon seine: 20 € mehr
+  const both = { ...short, costItems: [...short.costItems, { ...short.costItems[0], id: 'steuer', category: 'Grundsteuer', description: 'steuer', amountCents: 48000, key: 'area' }] } as unknown as CompareStock
+  for (const [name, stock, cents] of [['volles Jahr', plain, 3300], ['Rumpf', short, 3300], ['Vormieter', before, 3300], ['weniger Personen', fewer, 2500],
+    ['Vorwegabzug', shop(plain), 2300], ['Vorwegabzug im Rumpf', shop(short), 2300], ['Rumpf mit Grundsteuer', both, 5300]] as const) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const wrong = (value: number) => {
+      const copy = structuredClone(now)
+      const st = (copy['abrechnung/objekt-1/2025-01'] as unknown as { statements: { tenancyId: string, suggestedMonthlyCents: number }[] }).statements.find((x) => x.tenancyId === 'M') ?? assert.fail(name)
+      assert.equal(st.suggestedMonthlyCents, cents, name)
+      st.suggestedMonthlyCents = value
+      return judge('kern029', stock, old, copy, COMPARE_TODAY).unexplained.map((d) => d.path)
+    }
+    assert.deepEqual(wrong(cents), [], name)
+    for (const off of [-100, 100]) assert.ok(wrong(cents + off).length > 0, `${name}: ${cents + off} gedeckt`)
+  }
+})
+
+test('Heizöl mit Bestandsrechnung, verknüpft nur eine kleine Lieferung: Gedeckt ist genau der Abzug, den 0.29.0 mit lauter Brennstoffpositionen macht (#1550)', () => {
+  for (const [name, row] of [['ohne Vorrat', {}], ['Anfang und Rest', { openingQuantity: 300, openingCostCents: 9000, openingEmissionsKg: 800, openingCo2Cents: 1500, closingQuantity: 320 }], ['Rest', { closingQuantity: 500 }]] as const) {
+    const stock = smallLinkedOilStock(row)
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+    assert.deepEqual(right.unexplained.map((d) => d.path), [], name)
+    assert.ok(right.used.has('co2-nur-gutschrift-gekennzeichnet'), name)
+    const wrong = structuredClone(now)
+    const relief = Object.entries(wrong).filter(([key]) => key.startsWith('abrechnung/')).flatMap(([, x]) => (x as unknown as { statements?: { rows: { kind?: string, shareCents: number }[] }[] }).statements ?? []).flatMap((x) => x.rows).find((r) => r.kind === 'co2Relief') ?? assert.fail(name)
+    relief.shareCents += 1
+    assert.ok(judge('kern029', stock, old, wrong, COMPARE_TODAY).unexplained.length > 0, `${name}: falscher Abzug gedeckt`)
+  }
 })
 
 test('Teils gekennzeichnete Heizkosten und ein Tausch, nach dem nur eine Anlage getrennt abrechnet: Jede Abweichung ist erklärt (#1504, #1505, #1506, #1540)', () => {

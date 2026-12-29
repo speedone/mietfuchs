@@ -6,7 +6,7 @@
    "anlage-v-besitzzeit": 135,
    "boiler-nicht-doppelt": 15,
    "co2-etage-ohne-angaben": 14,
-   "co2-nur-gutschrift-gekennzeichnet": 90,
+   "co2-nur-gutschrift-gekennzeichnet": 110,
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 123,
    "fehlende-staende-nur-flaeche": 9,
    "guthaben-nach-auszug": 1,
@@ -31,11 +31,12 @@
    "rueckstand-evtl-mehr": 7,
    "vorschlag-anlage-endet": 19,
    "vorschlag-eigene-heizperiode": 14,
-   "vorschlag-gradtage": 184,
+   "vorschlag-gradtage": 177,
    "vorschlag-gradtage-grundlage": 7,
    "vorschlag-heizkosten-unvollstaendig": 39,
    "vorschlag-keine-heizkosten-erfasst": 5,
    "vorschlag-kesseltausch": 6,
+   "vorschlag-leerstand-vor-einzug": 18,
    "vorschlag-nicht-verteilt": 27,
    "vorschlag-ohne-heizung": 3,
    "vorschlag-rumpf-ohne-kennzeichen": 3,
@@ -308,27 +309,32 @@
    "anlage-v-besitzzeit": 111,
    "kaltmiete-fehlt": 10,
    "leerstand-ohne-flaeche-mit-wechsel": 195,
+   "vorschlag-leerstand-vor-einzug": 3,
    "zaehler-lueckenlos-bei-ueberschneidung": 4
   },
   "2": {
    "anlage-v-besitzzeit": 129,
    "kaltmiete-fehlt": 4,
-   "leerstand-ohne-flaeche-mit-wechsel": 362
+   "leerstand-ohne-flaeche-mit-wechsel": 360,
+   "vorschlag-leerstand-vor-einzug": 3
   },
   "3": {},
   "4": {
    "anlage-v-besitzzeit": 137,
-   "leerstand-ohne-flaeche-mit-wechsel": 206,
-   "vorschlag-brennstoffvorrat": 2
+   "leerstand-ohne-flaeche-mit-wechsel": 204,
+   "vorschlag-brennstoffvorrat": 2,
+   "vorschlag-leerstand-vor-einzug": 4
   },
   "5": {
    "anlage-v-besitzzeit": 109,
    "kaltmiete-fehlt": 8,
-   "leerstand-ohne-flaeche-mit-wechsel": 119
+   "leerstand-ohne-flaeche-mit-wechsel": 119,
+   "vorschlag-leerstand-vor-einzug": 4
   },
   "6": {
    "anlage-v-besitzzeit": 51,
-   "leerstand-ohne-flaeche-mit-wechsel": 63
+   "leerstand-ohne-flaeche-mit-wechsel": 63,
+   "vorschlag-leerstand-vor-einzug": 6
   },
   "7": {
    "vorschlag-keine-heizkosten-erfasst": 1
@@ -397,30 +403,37 @@
  },
  "Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl": {
   "1": {
-   "personen-tage-ohne-einheit": 385
+   "personen-tage-ohne-einheit": 383,
+   "vorschlag-leerstand-vor-einzug": 4
   },
   "2": {
-   "personen-tage-ohne-einheit": 354
+   "personen-tage-ohne-einheit": 352,
+   "vorschlag-leerstand-vor-einzug": 10
   },
   "3": {
    "hinweis-zimmer-ohne-personenzahl": 2,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
-   "personen-tage-ohne-einheit": 272
+   "personen-tage-ohne-einheit": 270,
+   "vorschlag-leerstand-vor-einzug": 6
   },
   "4": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
-   "personen-tage-ohne-einheit": 263
+   "personen-tage-ohne-einheit": 257,
+   "vorschlag-leerstand-vor-einzug": 8
   },
   "5": {
-   "personen-tage-ohne-einheit": 454
+   "personen-tage-ohne-einheit": 450,
+   "vorschlag-leerstand-vor-einzug": 4
   },
   "6": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 3,
-   "personen-tage-ohne-einheit": 385
+   "personen-tage-ohne-einheit": 383,
+   "vorschlag-leerstand-vor-einzug": 6
   },
   "7": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
-   "personen-tage-ohne-einheit": 307
+   "personen-tage-ohne-einheit": 301,
+   "vorschlag-leerstand-vor-einzug": 10
   },
   "8": {
    "personen-tage-ohne-einheit": 227
@@ -467,31 +480,37 @@
    "leerstand-ist-eigenanteil-ohne-personenzahl": 148
   },
   "2": {
-   "vorwegabzug-umbau-und-laden": 217
+   "vorschlag-leerstand-vor-einzug": 8,
+   "vorwegabzug-umbau-und-laden": 209
   },
   "3": {
-   "personen-tage-ohne-einheit": 53,
-   "vorwegabzug-umbau-und-laden": 241
+   "personen-tage-ohne-einheit": 49,
+   "vorschlag-leerstand-vor-einzug": 8,
+   "vorwegabzug-umbau-und-laden": 237
   },
   "4": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
-   "vorwegabzug-umbau-und-laden": 285
+   "vorschlag-leerstand-vor-einzug": 6,
+   "vorwegabzug-umbau-und-laden": 279
   },
   "5": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 158
   },
   "6": {
-   "personen-tage-ohne-einheit": 40,
-   "vorwegabzug-umbau-und-laden": 177
+   "personen-tage-ohne-einheit": 36,
+   "vorschlag-leerstand-vor-einzug": 10,
+   "vorwegabzug-umbau-und-laden": 171
   },
   "7": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
-   "personen-tage-ohne-einheit": 38,
-   "vorwegabzug-umbau-und-laden": 164
+   "personen-tage-ohne-einheit": 34,
+   "vorschlag-leerstand-vor-einzug": 8,
+   "vorwegabzug-umbau-und-laden": 160
   },
   "8": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
-   "vorwegabzug-umbau-und-laden": 156
+   "vorschlag-leerstand-vor-einzug": 6,
+   "vorwegabzug-umbau-und-laden": 154
   }
  },
  "Umsatzsteuer auf die Miete": {
@@ -506,9 +525,10 @@
  },
  "Verteilung": {
   "1": {
-   "personentage-vor-einzug": 1343,
+   "personentage-vor-einzug": 1345,
    "rest-nach-flaeche-und-tagen": 25,
-   "vorschlag-gradtage": 147,
+   "vorschlag-gradtage": 10,
+   "vorschlag-leerstand-vor-einzug": 137,
    "vorschlag-nicht-verteilt": 7,
    "zaehler-lueckenlos-bei-ueberschneidung": 43,
    "zaehlerluecke-nach-lage": 6,
@@ -517,7 +537,8 @@
   "2": {
    "leerstand-statt-rest-des-hauptzaehlers": 6,
    "personentage-vor-einzug": 1620,
-   "vorschlag-gradtage": 133,
+   "vorschlag-gradtage": 17,
+   "vorschlag-leerstand-vor-einzug": 116,
    "vorschlag-nicht-verteilt": 7,
    "zaehlerluecke-nach-lage": 2,
    "zwei-tarife-verbrauch": 19
@@ -525,13 +546,14 @@
   "3": {
    "leerstand-statt-rest-des-hauptzaehlers": 4,
    "personentage-vor-einzug": 1530,
-   "vorschlag-gradtage": 107,
+   "vorschlag-gradtage": 22,
+   "vorschlag-leerstand-vor-einzug": 89,
    "vorschlag-nicht-verteilt": 8,
    "zwei-tarife-verbrauch": 17
   },
   "4": {
    "personentage-vor-einzug": 1610,
-   "vorschlag-gradtage": 83,
+   "vorschlag-leerstand-vor-einzug": 83,
    "vorschlag-nicht-verteilt": 7,
    "zaehler-luecke-eigene-wohnung": 17,
    "zaehler-lueckenlos-bei-ueberschneidung": 8,
@@ -539,16 +561,17 @@
    "zwei-tarife-verbrauch": 19
   },
   "5": {
-   "personentage-vor-einzug": 1365,
-   "vorschlag-gradtage": 59,
+   "personentage-vor-einzug": 1369,
+   "vorschlag-leerstand-vor-einzug": 63,
    "vorschlag-nicht-verteilt": 4,
    "zaehlerluecke-nach-lage": 4,
    "zwei-tarife-verbrauch": 19
   },
   "6": {
    "leerstand-statt-rest-des-hauptzaehlers": 12,
-   "personentage-vor-einzug": 729,
-   "vorschlag-gradtage": 40,
+   "personentage-vor-einzug": 731,
+   "vorschlag-gradtage": 6,
+   "vorschlag-leerstand-vor-einzug": 34,
    "vorschlag-nicht-verteilt": 4,
    "zaehler-luecke-eigene-wohnung": 13,
    "zaehler-lueckenlos-bei-ueberschneidung": 8,
@@ -556,8 +579,9 @@
    "zwei-tarife-verbrauch": 23
   },
   "7": {
-   "personentage-vor-einzug": 843,
-   "vorschlag-gradtage": 90,
+   "personentage-vor-einzug": 849,
+   "vorschlag-gradtage": 6,
+   "vorschlag-leerstand-vor-einzug": 84,
    "vorschlag-nicht-verteilt": 16,
    "zaehler-luecke-eigene-wohnung": 42,
    "zaehlerluecke-nach-lage": 6,
@@ -566,7 +590,7 @@
   "8": {
    "personentage-vor-einzug": 1202,
    "rest-nach-den-zaehlern": 112,
-   "vorschlag-gradtage": 80,
+   "vorschlag-leerstand-vor-einzug": 78,
    "vorschlag-nicht-verteilt": 2,
    "zaehlerluecke-nach-lage": 2,
    "zwei-tarife-verbrauch": 17
@@ -626,28 +650,36 @@
  },
  "Zimmer": {
   "1": {
-   "leeres-zimmer-leerstand": 117
+   "leeres-zimmer-leerstand": 147,
+   "vorschlag-leerstand-vor-einzug": 51
   },
   "2": {
-   "leeres-zimmer-leerstand": 149
+   "leeres-zimmer-leerstand": 191,
+   "vorschlag-leerstand-vor-einzug": 47
   },
   "3": {
-   "leeres-zimmer-leerstand": 133
+   "leeres-zimmer-leerstand": 163,
+   "vorschlag-leerstand-vor-einzug": 48
   },
   "4": {
-   "leeres-zimmer-leerstand": 132
+   "leeres-zimmer-leerstand": 174,
+   "vorschlag-leerstand-vor-einzug": 54
   },
   "5": {
-   "leeres-zimmer-leerstand": 135
+   "leeres-zimmer-leerstand": 167,
+   "vorschlag-leerstand-vor-einzug": 40
   },
   "6": {
-   "leeres-zimmer-leerstand": 168
+   "leeres-zimmer-leerstand": 196,
+   "vorschlag-leerstand-vor-einzug": 44
   },
   "7": {
-   "leeres-zimmer-leerstand": 134
+   "leeres-zimmer-leerstand": 164,
+   "vorschlag-leerstand-vor-einzug": 49
   },
   "8": {
-   "leeres-zimmer-leerstand": 114
+   "leeres-zimmer-leerstand": 136,
+   "vorschlag-leerstand-vor-einzug": 40
   }
  },
  "Zufallsbestand": {
@@ -665,6 +697,7 @@
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 24,
    "rueckstand-evtl-mehr": 10,
+   "vorschlag-leerstand-vor-einzug": 9,
    "vorschlag-nicht-verteilt": 4,
    "zaehlerluecke-nach-lage": 1
   },
@@ -687,6 +720,8 @@
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
    "rueckstand-evtl-mehr": 6,
+   "vorschlag-eigene-heizperiode": 3,
+   "vorschlag-leerstand-vor-einzug": 3,
    "zaehlerluecke-nach-lage": 1
   },
   "6": {
@@ -704,8 +739,8 @@
    "kaltmiete-fehlt": 20,
    "rueckstand-evtl-mehr": 8,
    "vorschlag-keine-heizkosten-erfasst": 2,
+   "vorschlag-leerstand-vor-einzug": 4,
    "vorschlag-nicht-verteilt": 4,
-   "vorschlag-ohne-heizung": 4,
    "zaehlerluecke-nach-lage": 2
   },
   "8": {
@@ -714,7 +749,8 @@
    "kaltmiete-fehlt": 18,
    "rueckstand-evtl-mehr": 9,
    "vorschlag-brennstoffvorrat": 1,
-   "vorschlag-keine-heizkosten-erfasst": 2
+   "vorschlag-keine-heizkosten-erfasst": 2,
+   "vorschlag-leerstand-vor-einzug": 9
   }
  },
  "Zählerwechsel am selben Tag": {
@@ -784,6 +820,7 @@
   "3": {},
   "4": {},
   "5": {
+   "vorschlag-leerstand-vor-einzug": 6,
    "zaehlerluecke-nach-lage": 1
   },
   "6": {},
@@ -834,7 +871,8 @@
    "vorschlag-brennstoffvorrat": 1
   },
   "2": {
-   "vorschlag-brennstoffvorrat": 6
+   "vorschlag-brennstoffvorrat": 6,
+   "vorschlag-leerstand-vor-einzug": 1
   },
   "3": {
    "vorschlag-eigene-heizperiode": 4
@@ -898,7 +936,7 @@
   "2": {
    "heizinfo-nur-abgerechnete": 44,
    "heizung-nur-vermietete-zeit": 496,
-   "heizung-ueberschneidung": 1409,
+   "heizung-ueberschneidung": 1410,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 6,
    "mietverhaeltnis-ohne-abrechnung": 12,
    "rueckstand-evtl-mehr": 1,
@@ -908,13 +946,13 @@
   "3": {
    "heizinfo-nur-abgerechnete": 4,
    "heizung-nur-vermietete-zeit": 692,
-   "heizung-ueberschneidung": 2165,
+   "heizung-ueberschneidung": 2166,
    "hinweis-auszug-vor-einzug": 3,
    "vorschlag-tausch-getrennt": 2
   },
   "4": {
    "heizung-nur-vermietete-zeit": 988,
-   "heizung-ueberschneidung": 663,
+   "heizung-ueberschneidung": 665,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 3,
    "rueckstand-evtl-mehr": 1,
    "vorschlag-keine-heizkosten-erfasst": 1
@@ -945,7 +983,7 @@
   "8": {
    "heizinfo-nur-abgerechnete": 4,
    "heizung-nur-vermietete-zeit": 898,
-   "heizung-ueberschneidung": 1246,
+   "heizung-ueberschneidung": 1248,
    "rueckstand-evtl-mehr": 2,
    "vorschlag-keine-heizkosten-erfasst": 2
   }

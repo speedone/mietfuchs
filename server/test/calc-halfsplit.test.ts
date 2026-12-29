@@ -573,6 +573,30 @@ test('#1505, #1540: Dasselbe ohne Heizung nach § 43 GModG: 2025, 2028, 2029 und
   assert.deepEqual(oil(loose), oil({}))
 })
 
+test('#1550: Mit Bestandsrechnung entfällt der CO₂-Abzug bei Heizöl auch dann nicht, wenn nur die kleine Rechnung verknüpft ist', () => {
+  const d = (id: string, emissionsKg: number, co2CostCents: number, quantity: number, amountCents: number) =>
+    delivery({ id, invoiceFrom: null, invoiceTo: null, deliveredAt: '2025-06-01', emissionsKg, co2CostCents, quantity, quantityUnit: 'l', amountCents })
+  const oil = (part: Partial<Parameters<typeof item>[0]>, stock: Record<string, number>) => settle('2025-05', {
+    heatingPlants: [plant({ energy: 'oil', gmodg43InstalledOn: null })], fuelDeliveries: [d('d', 30000, 60000, 11210, 600000), d('d2', 300, 1000, 112, 10000)],
+    heatingPeriodRows: [{ plantId: 'hp', period: periodKey('2025-05'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 0, openingCostCents: 0, openingEmissionsKg: 0, openingCo2Cents: 0,
+      openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 0, closingMeasuredOn: '2026-04-30', ...stock }],
+    costItems: [item({ id: 'oel', period: periodKey('2025-05'), amountCents: 600000, ...part }), item({ id: 'klein', period: periodKey('2025-05'), amountCents: 10000, fuelDeliveryId: 'd2' })],
+  })
+  const loose = { heatingPart: undefined, fuelDeliveryId: null }
+  // 80 % der CO₂-Kosten des Verbrauchs: ohne Vorrat 488 €, mit 3.000 l am Anfang und 5.000 l Rest 293,03 €, nur mit Rest 135,35 €.
+  for (const [stock, reliefCents] of [
+    [{}, [-24400, -14640, -9760]],
+    [{ openingQuantity: 3000, openingCostCents: 285000, openingEmissionsKg: 8028, openingCo2Cents: 15000, closingQuantity: 5000 }, [-14651, -8791, -5861]],
+    [{ closingQuantity: 5000 }, [-6768, -4060, -2707]],
+  ] as const) {
+    const [linked, open] = [oil({}, stock), oil(loose, stock)]
+    assert.deepEqual(reliefs(linked, 'co2Relief'), reliefCents)
+    assert.deepEqual(reliefs(open, 'co2Relief'), reliefCents)
+    assert.ok(codesOf(open).includes('co2.share-approximated') && !codesOf(open).includes('co2.exceeds-heating'))
+    assert.ok(!codesOf(linked).includes('co2.share-approximated'))
+  }
+})
+
 test('Invariante #1505: Ob eine Gutschrift gekennzeichnet ist, ändert die Abzüge nie um mehr als einen Rest-Cent', () => {
   let seed = 1505
   const next = (n: number): number => { seed = (seed * 48271) % 2147483647; return seed % n }

@@ -136,8 +136,9 @@ test('#1525: Gefragt wird je Kostenart ohne Änderung, mit dem abgerechneten Bet
   expect(asked(drafted([['Grundsteuer', 500], ['Aufzug', 300]]), ['Grundsteuer', 'Aufzug'])).toBeNull()
   // Ändert sich gar nichts, hilft kein Haken, sondern nur die Rechnung
   expect(asked(drafted([['Grundsteuer', 0], ['Aufzug', 0]]), ['Grundsteuer', 'Aufzug'])).toMatch(/^Nachberechnung ohne Änderung anlegen\? .*sobald sie da ist, auf der Seite Kosten/)
-  // Ohne Zeile und mit einem Abzug darin nennt die Frage keinen Betrag
-  expect(asked(drafted([['Grundsteuer', 500]]), ['Grundsteuer', 'Aufzug'])).toMatch(/Bei „Aufzug“ hat sich/)
+  // Ohne Zeile sagt die Frage das; mit einem Abzug darin nennt sie keinen Betrag
+  expect(asked(drafted([['Grundsteuer', 500]]), ['Grundsteuer', 'Aufzug'])).toMatch(/Bei „Aufzug“ \(bisher nichts abgerechnet\) hat sich.+wenn sie da ist und Sie daraus nichts umlegen\./)
+  expect(text).toMatch(/wenn sie da ist und genau so hoch ist wie abgerechnet\./)
   expect(asked(drafted([['Aufzug', 0], ['Aufzug', 0, -5000, 'abzug']], {}, ['Aufzug']), ['Aufzug'])).toMatch(/Bei „Aufzug“ hat sich/)
 })
 

@@ -388,18 +388,26 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   eine Gutschrift von 50 €: abgezogen wurden 0 €, jetzt 200 €. Was zu tun ist: Haben Sie so abgerechnet, prüfen Sie die
   Kennzeichnung der Rechnungen und rechnen Sie neu ab ([#1505](https://github.com/speedone/mietfuchs/issues/1505)).
 - **CO₂-Kosten: Der Abzug für Ihren Anteil fehlte, wenn nur eine kleine Rechnung als Brennstoff gekennzeichnet war.** Betroffen ist eine
-  Heizung für das ganze Haus, bei der die CO₂-Kosten höher sind als die gekennzeichneten Rechnungen zusammen. Beispiel: 6.000 € Gas ohne
+  Heizung für das ganze Haus, auch mit Heizöl und Bestandsrechnung, bei der die CO₂-Kosten höher sind als die gekennzeichneten Rechnungen zusammen. Beispiel: 6.000 € Gas ohne
   Kennzeichen, gekennzeichnet 100 € und eine Gutschrift von 50 €, CO₂-Kosten 600 €, davon 80 % für Sie: abgezogen wurden 0 €, jetzt 480 €. Ein Hinweis nennt die
   Rechnung, an der die Angabe fehlt. Weiter 0 € mit einem Fehler sind es, wenn jede Lieferung schon mit einer kleinen Rechnung verknüpft ist, etwa
   mit dem Grundpreis, und am Arbeitspreis die Angabe fehlt; auch dann nennt die Meldung jetzt diese Rechnung.
-  Ebenso bei Heizöl mit Bestandsrechnung, bis die Position mit ihrer Lieferung verknüpft ist ([#1550](https://github.com/speedone/mietfuchs/issues/1550)). Was zu tun ist: Haben Sie trotz des Fehlers „CO₂-Kosten höher als die Brennstoffkosten“ abgeschlossen, kennzeichnen
-  Sie die Rechnungen und rechnen Sie neu ab ([#1540](https://github.com/speedone/mietfuchs/issues/1540)).
+  Was zu tun ist: Haben Sie trotz des Fehlers „CO₂-Kosten höher als die Brennstoffkosten“ abgeschlossen, kennzeichnen
+  Sie die Rechnungen und rechnen Sie neu ab ([#1540](https://github.com/speedone/mietfuchs/issues/1540),
+  [#1550](https://github.com/speedone/mietfuchs/issues/1550)).
 - **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizanlage im Jahr endete und danach keine Kosten erfasst sind.** Das kommt vor, wenn
   die neue Anlage noch keine Kosten hat oder noch gar nicht angelegt ist. Beispiel: alte Anlage bis 30.06. mit 851 €, Grundsteuer 365 €: vorgeschlagen
   waren 101 € im Monat, mit einem ganzen Jahr Heizung wären es 152 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis nennt den Tag,
   ab dem Heizkosten fehlen. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Erfassen Sie die Kosten der neuen Anlage; haben Sie einen
   solchen Vorschlag übernommen, prüfen Sie, ob die Vorauszahlung die Heizkosten deckt
   ([#1485](https://github.com/speedone/mietfuchs/issues/1485)).
+- **Vorschlag für die Vorauszahlung: falsch bei Einzug im Lauf des Jahres, wenn in der Wohnung vorher nicht gleich viele Personen wohnten.**
+  Betroffen sind Kosten, die Sie nach Personen verteilen, nach Leerstand, nach einem Vormieter mit anderer Personenzahl oder wenn sich die
+  Personenzahl nach dem Einzug ändert. Beispiel: Müll 600 €, Einzug zu zweit am 1. Juli nach einem halben Jahr Leerstand, im Haus wohnt sonst eine Person. Künftig trägt
+  der neue Mieter zwei Drittel, 400 € im Jahr; der Vorschlag rechnete mit 479 €, also 40 statt 33 € im Monat. Zog
+  nach einem Alleinstehenden am 1. November eine fünfköpfige Familie ein, waren es sogar 94 statt 42 €. Jetzt zählt für die Wohnung das
+  ganze Jahr die Personenzahl am Ende des Zeitraums. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen,
+  prüfen Sie die Vorauszahlung ([#1511](https://github.com/speedone/mietfuchs/issues/1511)).
 - **Vorschlag für die Vorauszahlung: zu hoch oder zu niedrig, wenn einer Wohnung der Zähler oder ein Stand fehlte.** Werden die Heizkosten nach
   Zählern verteilt, tragen die übrigen Wohnungen dann auch deren Verbrauch. Beispiel: zwei gleiche Wohnungen, 2.920 € Heizung, je 365 €
   Grundsteuer, eine ohne Zähler: vorgeschlagen waren 274 € und 30 € im Monat, richtig sind je 152 €. Jetzt gibt es für beide keinen Vorschlag, und
