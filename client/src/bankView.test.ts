@@ -495,7 +495,9 @@ describe('Rückgabe einer Zahlung (#1512)', () => {
     // Nur im Zweck genannt und ohne IBAN: Das Kennzeichen kommt vom Server
     const named: BankTransactionView = { ...tx('n', -85000), noSuggestion: { reason: 'noIban', returned: true } }
     expect(untouchedWithoutSuggestion([initialRow(named)])).toEqual([])
-    expect(noSuggestionText(named, list)).toMatch(/^Eine Zahlung an Sie ging vermutlich zurück, ihre IBAN fehlt oder steht bei keinem Mietverhältnis\./)
+    // #1558: Der Satz sagt, ob die IBAN fehlt oder nur bei keinem Mietverhältnis steht
+    expect(noSuggestionText(named, list)).toBe('Eine Zahlung an Sie ging vermutlich zurück. Der Umsatz nennt keine IBAN. War es eine Miete, wählen Sie das Mietverhältnis und die Art „Miete“.')
+    expect(noSuggestionText({ ...tx('u', -85000), reversal: true, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Eine Zahlung an Sie ging vermutlich zurück. Ihre IBAN steht bei keinem Mietverhältnis. War es eine Miete, wählen Sie das Mietverhältnis und die Art „Miete“.')
     expect(untouchedWithoutSuggestion([returned(-85000), { ...plain, id: 'q', reversal: true }, plain].map(initialRow)).map((r) => r.tx.id)).toEqual(['p'])
   })
   test('Entgelt der Bank: Gebucht wird nur die Miete, der Betrag steht da', () => {

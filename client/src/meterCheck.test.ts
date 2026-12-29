@@ -2,7 +2,7 @@
 // kann er die Verteilbasis des Verbrauchsschlüssels sein.
 import { expect, test } from 'vitest'
 import type { CostItem, Meter, Notice } from './types'
-import { calibrationDetail, gapNotice, heatingWithoutConsumption, incompleteDetail, meterReadiness, lateSwapDetail, lateSwapMeters, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings, heatingDeviceMeter } from './meterCheck'
+import { calibrationDetail, gapNotice, unitJumpMeter, heatingWithoutConsumption, incompleteDetail, meterReadiness, lateSwapDetail, lateSwapMeters, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings, heatingDeviceMeter } from './meterCheck'
 import { meterTypesInUse } from './cockpitChecks'
 
 const meter = (id: string, unitId: string | null, type: Meter['type'] = 'kaltwasser'): Meter =>
@@ -67,7 +67,10 @@ test('Text der Zeile: fehlt der Anfang, nennt sie das Einbaudatum am Zähler als
 // #693: Die Seite Zähler sagt am Zähler dasselbe wie die Cockpit-Zeile, aus denselben Angaben des Servers.
 test('Satz am Zähler: dieselben Tage und Auswege wie die Cockpit-Zeile; gedeckt oder ohne Angabe des Servers kein Satz', () => {
   const gap = { meterId: 'm', readingCount: 2, periodCovered: false, periodGap: { from: '2025-12-17', to: '2025-12-31' }, lastReadingOn: '2025-12-16', longUnread: false, warnings: [] }
-  expect(gapNotice(gap)).toBe('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')
+  // #1560: Liegt nach der Lücke keine Ablesung mehr, fehlt der Stand zu ihrem letzten Tag
+  expect(gapNotice(gap)).toBe('Ohne Ablesung vom 17.12.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.')
+  expect(gapNotice({ ...gap, periodGap: { from: '2025-01-01', to: '2025-12-31' }, lastReadingOn: '2024-12-31' })).toBe('Ohne Ablesung vom 01.01.2025 bis 31.12.2025. Es fehlt der Stand zum 31.12.2025.')
+  expect(gapNotice({ ...gap, lastReadingOn: undefined })).toBe('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')
   expect(incompleteDetail([meter('m', 'u1')], [gap])).toContain('ohne Ablesung vom 17.12.2025 bis 31.12.2025')
   expect(gapNotice({ ...gap, periodGap: { from: '2025-01-01', to: '2025-12-31' }, lastReadingOn: '2023-06-30', longUnread: true }))
     .toBe('Ohne Ablesung vom 01.01.2025 bis 31.12.2025. Zuletzt abgelesen am 30.06.2023. Wurde der Zähler getauscht, erfassen Sie die erste Ablesung des neuen Geräts als Zählerwechsel.')
@@ -250,4 +253,17 @@ test('Ausgetauscht oder vergessen (#1496): Zählerstände vollständig, der Zäh
   expect(meterReadiness(zaehler, verbrauch, new Set(['kaltwasser'])).incomplete).toEqual([])
   expect(lateSwapMeters(zaehler, verbrauch).map((m) => m.id)).toEqual(['k1'])
   expect(lateSwapDetail([{ ...meter('k1', 'u1'), name: 'Küche' }])).toBe('Gilt als ausgetauscht, weil dort ein neuer Zähler beginnt: Küche. Hängt er noch, tragen Sie seinen Stand nach; ist er ausgebaut, steht am Zähler, was die Frage erledigt.')
+})
+
+// #1560: „Hier beheben → Zähler“ aus einem Hinweis, der an der Wohnung hängt
+test('Sprung zur Wohnung auf der Seite Zähler: zuerst ein Zähler der Wohnung mit Lücke, sonst ihr erster, sonst keiner', () => {
+  const meters = [meter('a', 'u1'), meter('b', 'u2'), meter('c', 'u2')]
+  const gap = { meterId: 'c', readingCount: 2, periodCovered: false, periodGap: { from: '2025-07-01', to: '2025-07-01' }, lastReadingOn: '2025-12-31', longUnread: false, warnings: [] }
+  expect(unitJumpMeter('u2', meters, [gap])).toBe('c')
+  expect(unitJumpMeter('u2', meters, [])).toBe('b')
+  expect(unitJumpMeter('u9', meters, [gap])).toBeNull()
+  // Ein Zimmer ohne eigenen Zähler: der Zähler seiner Wohnung; mit eigenem der eigene
+  const rooms = [{ id: 'z1', parentUnitId: 'u2' }, { id: 'u1', parentUnitId: 'u2' }, { id: 'u2', parentUnitId: null }]
+  expect(unitJumpMeter('z1', meters, [gap], rooms)).toBe('c')
+  expect(unitJumpMeter('u1', meters, [gap], rooms)).toBe('a')
 })

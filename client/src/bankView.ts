@@ -107,7 +107,8 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     if (why.rest) return 'Rest einer Rückgabe, vermutlich das Entgelt der Bank. Er ist keine Miete: Legen Sie ihn unter „Beiseitelegen“ beiseite. Tragen Sie es selbst, erfassen Sie es auf der Seite Kosten als „Nicht umlagefähig“. Verlangen Sie es vom Mieter, erfassen Sie dafür eine Forderung im Mietkonto.'
     return 'Eine Zahlung des Mieters ging vermutlich zurück, aber keine erfasste Miete passt eindeutig. Ging eine Miete zurück, wählen Sie „Miete“, bei einer Nachzahlung „Nachzahlung oder Guthaben“ mit der Abrechnung. Haben Sie selbst Geld ausgezahlt, wählen Sie, wofür.'
   }
-  if (tx.amountCents < 0 && isReturned(tx)) return 'Eine Zahlung an Sie ging vermutlich zurück, ihre IBAN fehlt oder steht bei keinem Mietverhältnis. War es eine Miete, wählen Sie das Mietverhältnis und die Art „Miete“.'
+  // #1558: „fehlt“ und „steht nirgends“ sind zwei Lagen; nur die zweite behebt die IBAN am Mietverhältnis
+  if (tx.amountCents < 0 && isReturned(tx)) return `Eine Zahlung an Sie ging vermutlich zurück. ${why.reason === 'noIban' ? 'Der Umsatz nennt keine IBAN.' : 'Ihre IBAN steht bei keinem Mietverhältnis.'} War es eine Miete, wählen Sie das Mietverhältnis und die Art „Miete“.`
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
   if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'
@@ -570,6 +571,8 @@ export function prefilledText(questions: readonly BankImportQuestion[], answers:
   }).length
   return n === 0 ? null : `${n === 1 ? 'Einen Eingang' : `${n.toLocaleString('de-DE')} Eingänge`} hat Mietfuchs schon beantwortet. Bitte prüfen Sie ${n === 1 ? 'den Vorschlag' : 'die Vorschläge'} unten. Gebucht wird beim Einlesen nichts; das Mietverhältnis können Sie danach unter „Offene Umsätze“ noch ändern.`
 }
+// #1559: Für die Gutschrift eines Versorgers passt keine der drei Antworten; der Satz nennt den Weg, eine Buchungsart dafür gibt es nicht.
+export const REFUND_ENTRY_HINT = 'Eine Erstattung oder Gutschrift, etwa der Stadtwerke oder einer Versicherung, ist kein Mieteingang: Wählen Sie „privat“ und erfassen Sie sie auf der Seite Kosten als Kostenposition mit Minus, damit sie die Abrechnung mindert.'
 export const LATER_ENTRY_HINT = 'Wissen Sie nur noch nicht, zu welchem Mietverhältnis ein Eingang gehört, wählen Sie „Mieteingang“ und lassen „später zuordnen“ stehen. Das holen Sie danach unter „Offene Umsätze“ nach.'
 
 // Worin sich die beiden Antworten zum Konto unterscheiden (#1524). Der zweite Satz ist die Bestätigung, ohne die kein Konto jeden

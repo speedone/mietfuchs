@@ -377,6 +377,10 @@ export function keyNotAreaDifference(report: TaxReport): { count: number; differ
   }
 }
 
+// #1560: der Titel des Hinweises dazu, als ganzer Satz. Ohne Richtung: Der Betrag ist die Summe der Abstände.
+export const keyNotAreaTitle = (differenceCents: number): string =>
+  `Der private Teil folgt dem Umlageschlüssel der Abrechnung. Nach der Fläche gerechnet weicht er um zusammen ${fmtEuro(differenceCents)} ab.`
+
 // Positionen, die wegen Einheiten außerhalb der Abrechnungseinheit nach der Gebäudefläche statt
 // laut Abrechnung aufgeteilt sind, und der Abstand zusammen (wie oben als Summe der Beträge).
 // **Die Richtung steht getrennt daneben** (Durchsicht): Beim Flächenschlüssel ergibt die

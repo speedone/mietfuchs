@@ -730,12 +730,134 @@ test('#1512 Mischkonto: eine Rückgabe ohne bekannte IBAN nennt die Vorschau mit
   for (const over of [{ reversal: true }, { purpose: 'Ruecklastschrift Miete Juni' }, { reversal: true, counterpartyIban: STRANGER }]) {
     const p = day(over)
     assert.deepEqual(p.writes.transactions, [])
-    assert.deepEqual(p.findings.map((f) => [f.level, /^Am 04\.06\.2025 ging eine Zahlung über 850,00 € zurück;.*als Zahlung der Art „Miete“ mit Minus\.$/.test(f.message)]), [['warning', true]])
+    assert.deepEqual(p.findings.map((f) => [f.level, /^Am 04\.06\.2025 ging eine Zahlung über 850,00 € zurück \(Erika Beispiel\)\. .*als Zahlung der Art „Miete“ mit Minus\.$/.test(f.message)]), [['warning', true]])
   }
+  // #1558: Der Satz nennt die Gegenseite und sagt, ob die IBAN fehlt oder nur bei keinem Mietverhältnis steht
+  const text = (over: Partial<BankEntry>) => day({ reversal: true, ...over }).findings.map((f) => f.message).join()
+  assert.match(text({}), /zurück \(Erika Beispiel\)\. Die Datei nennt dazu keine IBAN\. Auf diesem Konto/)
+  assert.match(text({ counterpartyIban: STRANGER }), /zurück \(Erika Beispiel\)\. Ihre IBAN steht bei keinem Mietverhältnis, und von ihr ist auf diesem Konto kein Eingang in dieser Höhe gespeichert\. Auf diesem Konto/)
+  assert.match(text({ counterpartyName: null }), /über 850,00 € zurück\. Die Datei nennt dazu keine IBAN\./)
   assert.deepEqual(day({ purpose: 'Einkauf' }).findings, [])
   const own = plan(read(statement([entry('2025-06-04', -85000, { reversal: true, counterpartyIban: STRANGER })])), stock({ ownIbans: [STRANGER] }))
   assert.deepEqual(own.findings, [], 'eigenes Konto')
   assert.deepEqual(day({ reversal: true, counterpartyIban: TENANT }).findings, [])
+})
+
+// ---------- Rückgabe und Auszahlung an eine IBAN, die bei keinem Mietverhältnis steht (#1558) ----------
+// Der Eingang kam über die Rückfrage herein; „Dieses Konto als Zahler merken“ blieb aus, die IBAN steht also nirgends.
+function withRentFrom(iban: string, cents = 85000, date = '2025-06-02'): BankStock {
+  const empty = stock()
+  const r = read(statement([entry(date, cents, { counterpartyIban: iban, counterpartyName: 'Paul Meier' })]))
+  const asked = plan(r, empty)
+  const [q] = asked.questions
+  if (q?.type !== 'entry') assert.fail('Rückfrage zum Eingang erwartet')
+  const stored = apply(empty, plan(r, empty, [{ type: 'entry', key: q.key, as: 'rent', tenancyId: 't1' }]))
+  assert.deepEqual([stored.transactions.map((t) => t.amountCents), stored.payers], [[cents], []])
+  return stored
+}
+const back = (cents: number, over: Partial<BankEntry> = {}, date = '2025-06-12') =>
+  read(statement([entry(date, -cents, { counterpartyIban: STRANGER, counterpartyName: 'Paul Meier', reversal: true, purpose: 'Miete Juni', ...over })]))
+
+test('#1558 Mischkonto: Eine Rückgabe an die IBAN eines gespeicherten Eingangs gleicher Höhe wird gespeichert, auch mit dem Wort nur im Zweck', () => {
+  const stored = withRentFrom(STRANGER)
+  for (const over of [{}, { reversal: false, purpose: 'Rücklastschrift Miete Juni mangels Deckung' }]) {
+    const p = plan(back(85000, over), stored, [], 'zwei')
+    assert.deepEqual([p.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban]), p.questions, p.findings], [[[-85000, STRANGER]], [], []])
+  }
+  // Mit dem Entgelt der Bank, bis 20 €
+  assert.deepEqual(plan(back(85450), stored, [], 'zwei').writes.transactions.map((t) => t.amountCents), [-85450])
+  assert.deepEqual(plan(back(87001), stored, [], 'zwei').writes.transactions, [])
+})
+
+test('#1558 Mischkonto: Ohne passenden gespeicherten Eingang bleibt die Rückgabe privat und der Hinweis stehen', () => {
+  const stored = withRentFrom(STRANGER)
+  const unsaved = (r: BankReadResult, s: BankStock, name: string) => {
+    const p = plan(r, s, [], 'zwei')
+    assert.deepEqual([p.writes.transactions, p.findings.length], [[], 1], name)
+  }
+  unsaved(back(60000), stored, 'anderer Betrag')
+  unsaved(back(84000), stored, 'weniger als der Eingang')
+  unsaved(back(85000, { counterpartyIban: PAYER }), stored, 'andere IBAN')
+  unsaved(back(85000, { counterpartyIban: null }), stored, 'ohne IBAN')
+  unsaved(back(85000, {}, '2025-06-01'), stored, 'vor dem Eingang')
+  unsaved(back(85000, {}, '2026-07-10'), stored, 'nach mehr als 13 Monaten')
+  unsaved(back(85000), { ...stored, transactions: stored.transactions.map((t) => ({ ...t, setAside: 'notRental' as const })) }, 'Eingang beiseitegelegt')
+  // Ein gewöhnlicher Ausgang an dieselbe IBAN bleibt privat und ohne Hinweis: Das Wort allein deutet nichts um, aber ohne Wort geschieht nichts
+  const shop = plan(back(85000, { reversal: false, purpose: 'Rechnung 4711' }), stored, [], 'zwei')
+  assert.deepEqual([shop.writes.transactions, shop.findings], [[], []])
+})
+
+test('#1558 Mischkonto: Miete und Rückgabe in derselben Datei, die Rückgabe folgt dem beantworteten Eingang', () => {
+  const empty = stock()
+  const r = read(statement([
+    entry('2025-06-02', 85000, { counterpartyIban: STRANGER, counterpartyName: 'Paul Meier' }),
+    entry('2025-06-05', -85000, { counterpartyIban: STRANGER, counterpartyName: 'Paul Meier', reversal: true }),
+  ]))
+  const asked = plan(r, empty)
+  const [q] = asked.questions
+  if (q?.type !== 'entry') assert.fail('Rückfrage zum Eingang erwartet')
+  assert.deepEqual(asked.writes.transactions, [])
+  const rent = plan(r, empty, [{ type: 'entry', key: q.key, as: 'rent', tenancyId: 't1' }])
+  assert.deepEqual([rent.writes.transactions.map((t) => t.amountCents), rent.findings], [[85000, -85000], []])
+  const privat = plan(r, empty, [{ type: 'entry', key: q.key, as: 'private' }])
+  assert.deepEqual([privat.writes.transactions, privat.findings.length], [[], 1])
+})
+
+// Der Tag gibt keine Reihenfolge vor: Die Bank nennt die Rückgabe auch vor der Miete
+test('#1558 Mischkonto: Miete und Rückgabe am selben Tag, in beiden Reihenfolgen und mit offener Frage', () => {
+  const credit = entry('2025-06-02', 85000, { counterpartyIban: STRANGER, counterpartyName: 'Paul Meier' })
+  const debit = entry('2025-06-02', -85000, { counterpartyIban: STRANGER, counterpartyName: 'Paul Meier', reversal: true })
+  for (const entries of [[credit, debit], [debit, credit]]) {
+    const r = read(statement(entries))
+    const asked = plan(r, stock())
+    const [q] = asked.questions
+    if (q?.type !== 'entry') assert.fail('Rückfrage zum Eingang erwartet')
+    // Solange die Frage offen ist, hängt die Rückgabe an ihr: kein Satz, der einen Eingang bestreitet
+    assert.deepEqual([asked.writes.transactions, asked.findings], [[], []])
+    const rent = plan(r, stock(), [{ type: 'entry', key: q.key, as: 'rent', tenancyId: 't1' }])
+    assert.deepEqual([rent.writes.transactions.map((t) => t.amountCents), rent.findings], [entries.map((e) => e.amountCents), []])
+    const privat = plan(r, stock(), [{ type: 'entry', key: q.key, as: 'private' }])
+    assert.deepEqual([privat.writes.transactions, privat.findings.length], [[], 1])
+  }
+})
+
+test('#1558 Mischkonto: Ein Eingang geht nur einmal zurück; jede Rückgabe braucht einen eigenen', () => {
+  const stored = withRentFrom(STRANGER)
+  const once = apply(stored, plan(back(85000), stored, [], 'zwei'))
+  const twice = plan(back(85000, {}, '2025-06-20'), once, [], 'drei')
+  assert.deepEqual([twice.writes.transactions, twice.findings.length], [[], 1])
+  assert.match(twice.findings[0]?.message ?? '', /von ihr ist auf diesem Konto kein weiterer Eingang in dieser Höhe gespeichert/)
+  // Zwei Rückgaben am selben Tag zu einem Eingang: nur eine
+  const both = read(statement([1, 2].map((n) => entry('2025-06-12', -85000, { counterpartyIban: STRANGER, reversal: true, bankReference: `R${n}` }))))
+  const p = plan(both, stored, [], 'zwei')
+  assert.deepEqual([p.writes.transactions.length, p.findings.length], [1, 1])
+  // Nach einer neuen Zahlung wieder eine; die mit Entgelt nimmt nicht den Eingang der anderen weg
+  const other = withRentFrom(STRANGER, 86000)
+  const pair: BankStock = { ...stored, transactions: [...stored.transactions, ...other.transactions.map((t) => ({ ...t, id: 'zweiter' }))] }
+  const fee = apply(pair, plan(back(86000), pair, [], 'zwei'))
+  assert.equal(plan(back(85000, {}, '2025-06-20'), fee, [], 'drei').writes.transactions.length, 1)
+  // Eine gewöhnliche Auszahlung an dieselbe IBAN verbraucht keinen Eingang
+  const paid: BankStock = { ...once, transactions: once.transactions.map((t) => (t.amountCents < 0 ? { ...t, reversal: false, purpose: 'Auslage' } : t)) }
+  assert.equal(plan(back(85000, {}, '2025-06-20'), paid, [], 'drei').writes.transactions.length, 1)
+})
+
+test('#1558 Mischkonto: Eine Auszahlung mit „Kaution“ oder dem Guthaben einer Abrechnung im Zweck an eine unbekannte IBAN nennt die Vorschau; gespeichert wird sie nicht', () => {
+  const out = (purpose: string, over: Partial<BankEntry> = {}) => plan(read(statement([entry('2025-06-13', -50000, { counterpartyIban: STRANGER, counterpartyName: 'Familie Braun', purpose, ...over })])), stock())
+  for (const purpose of ['Rückzahlung Kaution', 'Kautionsrueckzahlung Whg 3', 'Guthaben Nebenkostenabrechnung 2024', 'Betriebskostenabrechnung 2024 Guthaben', 'Nebenkosten 2024\nGuthaben', 'Kaution abzüglich Kautionsversicherung']) {
+    const p = out(purpose)
+    assert.deepEqual(p.writes.transactions, [], purpose)
+    assert.deepEqual(p.findings.map((f) => f.level), ['warning'], purpose)
+    assert.match(p.findings[0]?.message ?? '', /^Am 13\.06\.2025 gingen 500,00 € an Familie Braun hinaus, im Zweck steht „.+“\. Die IBAN steht bei keinem Mietverhältnis\. Auf diesem Konto gilt der Ausgang deshalb als privat und wird nicht einzeln gespeichert\. /, purpose)
+    assert.match(p.findings[0]?.message ?? '', /unter „Kautionen“.*„Nachzahlung oder Guthaben aus der Abrechnung“ mit Minus\.$/, purpose)
+  }
+  assert.match(out('Rückzahlung Kaution', { counterpartyIban: null, counterpartyName: null }).findings[0]?.message ?? '', /^Am 13\.06\.2025 gingen 500,00 € hinaus, im Zweck steht „Rückzahlung Kaution“\. Die Datei nennt dazu keine IBAN\. /)
+  // Kein Hinweis: gewöhnlicher Ausgang, Guthaben ohne Abrechnung, eigenes Konto, bekannte IBAN (wird gespeichert), Vermietungskonto
+  assert.deepEqual(out('Einkauf').findings, [])
+  assert.deepEqual(out('Guthaben aufladen Mobilfunk').findings, [])
+  for (const purpose of ['Kautionsversicherung Beitrag', 'Mietkautions-Versicherung 2025', 'Guthaben Kreditkarte Abrechnung 05', 'Kreditkartenabrechnung Mai Guthaben']) assert.deepEqual(out(purpose).findings, [], purpose)
+  assert.deepEqual(out('Rückzahlung Kaution', { counterpartyIban: TENANT }).findings, [])
+  assert.deepEqual(plan(read(statement([entry('2025-06-13', -50000, { counterpartyIban: STRANGER, purpose: 'Rückzahlung Kaution' })])), stock({ ownIbans: [STRANGER] })).findings, [])
+  assert.deepEqual(plan(read(statement([entry('2025-06-13', -50000, { counterpartyIban: STRANGER, purpose: 'Rückzahlung Kaution' })])), stock({ accounts: [account('rental')] })).findings, [])
 })
 
 // ---------- Rückgabe neben gleich hohem Privaten (#1512) ----------

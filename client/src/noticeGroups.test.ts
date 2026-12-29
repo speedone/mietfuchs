@@ -1,7 +1,7 @@
 // Gleiche Hinweise je Mieter zu einem Kasten: mit echten Texten der Berechnung, und ohne dass ein Wort verloren geht.
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
-import { groupNotices, memberLine, noticePeople, type NoticeItem } from './noticeGroups'
+import { groupNotices, memberLine, mergePositions, noticePeople, type NoticeItem } from './noticeGroups'
 import { sentences } from '../../shared/noticeText.ts'
 import { addressNotice } from './landlord'
 import samplesRaw from './testing/noticeSamples.json?raw'
@@ -175,4 +175,33 @@ test('gleicher Name und gleiche Wohnung: die Beschriftung nennt den Zeitraum, nu
     'Laura Gerber (Whg. 1.01, 01.07.2025 – 31.12.2025)',
     'Lena Jansen (Whg. 1.02)',
   ])
+})
+
+// #1560: Derselbe Zählerhinweis je Kostenposition
+test('gleichlautende Zählerhinweise mehrerer Positionen stehen einmal da und nennen die Positionen; was abweicht, bleibt einzeln', () => {
+  const rest = 'Der Zähler „Wasser 1. OG“ (1. OG) hat keine Ablesungen, die den Abrechnungszeitraum decken. Tragen Sie die fehlenden Stände nach.'
+  const of = (position: string, over: Partial<Notice> = {}): Notice => ({ code: 'meter.unit-not-read', level: 'warning', title: 'Zähler im Zeitraum nicht abgelesen', text: `„${position}“: ${rest}`, finding: `„${position}“: Der Zähler „Wasser 1. OG“ (1. OG) hat keine Ablesungen, die den Abrechnungszeitraum decken.`, todo: 'Tragen Sie die fehlenden Stände nach.', subject: { kind: 'meter', id: 'm1' }, ...over })
+  const merged = mergePositions([of('Frischwasser'), { code: 'x', level: 'hint', title: 'Anderes', text: 'Etwas anderes.' }, of('Abwasser'), of('Gutschrift')])
+  expect(merged.map((n) => n.text)).toEqual([`„Frischwasser“, „Abwasser“ und „Gutschrift“: ${rest}`, 'Etwas anderes.'])
+  expect(merged[0]?.finding).toBe('„Frischwasser“, „Abwasser“ und „Gutschrift“: Der Zähler „Wasser 1. OG“ (1. OG) hat keine Ablesungen, die den Abrechnungszeitraum decken.')
+  expect(merged[0]?.todo).toBe('Tragen Sie die fehlenden Stände nach.')
+  // Ein anderer Betrag, ein anderer Zähler, eine andere Stufe oder ein Hinweis ohne Position: nichts wird zusammengefasst
+  const amount = (position: string, euro: string): Notice => of(position, { code: 'meter.unit-partial', text: `„${position}“: der Rest bleibt beim Vermieter (${euro}).`, finding: undefined, todo: undefined })
+  for (const pair of [[amount('Frischwasser', '66,00 €'), amount('Gutschrift', '8,80 €')], [of('A'), of('B', { subject: { kind: 'meter', id: 'm2' } })], [of('A'), of('B', { level: 'error' })], [of('A'), of('B', { text: rest })], [of('A'), of('B', { todo: 'Etwas anderes.' })]]) {
+    expect(mergePositions(pair)).toEqual(pair)
+  }
+  // Derselbe Betrag an zwei Positionen ist zweimal Geld: Zusammengefasst stünde er nur einmal da
+  const same = [amount('Frischwasser', '12,00 €'), amount('Abwasser', '12,00 €')]
+  expect(mergePositions(same)).toEqual(same)
+  // Der Hinweis zum Rest des Hauptzählers hängt an der Position, behoben wird er nicht dort
+  const gap = (position: string, id: string, code = 'meter.main-gap'): Notice => ({ code, level: 'hint', title: 'T', text: `„${position}“: die Wohnungszähler erfassen zusammen nur 60 m³ von 100 m³.`, subject: { kind: 'costItem', id } })
+  expect(mergePositions([gap('Frischwasser', 'k1'), gap('Abwasser', 'k2')]).map((n) => n.text)).toEqual(['„Frischwasser“ und „Abwasser“: die Wohnungszähler erfassen zusammen nur 60 m³ von 100 m³.'])
+  // Ist die Position selbst zu ändern, braucht jede ihren Knopf
+  const own = [gap('Frischwasser', 'k1', 'meter.rest-mixed'), gap('Abwasser', 'k2', 'meter.rest-mixed')]
+  expect(mergePositions(own)).toEqual(own)
+  // Andere Hinweise fasst die Regel nicht an, auch wenn sie gleich beginnen
+  const cost: Notice[] = [{ code: 'cost.x', level: 'hint', title: 'T', text: '„A“: gleich.' }, { code: 'cost.x', level: 'hint', title: 'T', text: '„B“: gleich.' }]
+  expect(mergePositions(cost)).toEqual(cost)
+  // Über `groupNotices` kommt derselbe Kasten heraus
+  expect(groupNotices([of('Frischwasser'), of('Abwasser')], people).map((it) => it.notice.text)).toEqual([`„Frischwasser“ und „Abwasser“: ${rest}`])
 })

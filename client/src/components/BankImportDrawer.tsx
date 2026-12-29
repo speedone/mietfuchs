@@ -4,7 +4,7 @@
 // Browserspeicher; Schließen verwirft alles.
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { ACCOUNT_DOUBT_HINT, ACCOUNT_MIXED_HINT, ACCOUNT_RENTAL_HINT, importBlockText, importDecisionsOf, importDoneText, importPreviewText, LATER_ENTRY_HINT, LATER_HINT, LATER_OPTION, lineHintOf, lineQuestionView, NO_TENANCY_YET, prefilledText, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { ACCOUNT_DOUBT_HINT, ACCOUNT_MIXED_HINT, ACCOUNT_RENTAL_HINT, importBlockText, importDecisionsOf, importDoneText, importPreviewText, LATER_ENTRY_HINT, REFUND_ENTRY_HINT, LATER_HINT, LATER_OPTION, lineHintOf, lineQuestionView, NO_TENANCY_YET, prefilledText, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportPreview, BankImportQuestion } from '../types'
 import { NO_TABLE, rememberColumns, rememberedColumns, tableField } from '../bankTableView'
@@ -157,6 +157,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               bleibt nur die Tagessumme; gegebene Antworten und Vorschläge bleiben stehen. */}
           {prefilled && <p>{prefilled}</p>}
           {unanswered.length > 0 && tenancies.length > 0 && <p className="muted">{LATER_ENTRY_HINT}</p>}
+          {unanswered.length > 0 && <p className="muted">{REFUND_ENTRY_HINT}</p>}
           {unanswered.length > 1 && (
             <div>
               <button type="button" className="btn secondary" onClick={() => {

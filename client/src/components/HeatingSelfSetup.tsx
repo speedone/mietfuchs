@@ -11,7 +11,7 @@ import { SELF_PERIOD_FIRST, SELF_UNTIL_SWITCH } from '../heatingForm'
 import {
   AREA_BASIS_OPTIONS, areaBasisHint, CAPTURE_SELF_OPTIONS, captureHint, HOT_WATER_OPTIONS, PART_OPTIONS, emptySelfSetup, forcedShare, itemsFromConflict, selfSetupBody, shareBounds, targetOptions, type SelfSetupField,
 } from '../heatingSelfForm'
-import { INSULATION_OPTIONS, INSULATION_QUESTION, insulationAsked, insulationExplained, percentOf, unsureShareHint } from '../heatingSelfView'
+import { INSULATION_HELP, INSULATION_OPTIONS, INSULATION_QUESTION, insulationAsked, insulationExplained, percentOf, unsureShareHint } from '../heatingSelfView'
 import { NoticeBox } from './Notice'
 import { useOptionalProperty, withProperty } from '../property'
 
@@ -92,6 +92,7 @@ export default function HeatingSelfSetup({ plant, units = [], period, periodLabe
               {INSULATION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
+          <p className="muted">{INSULATION_HELP}</p>
           <p className="muted">{insulationExplained()}</p>
         </>
       )}

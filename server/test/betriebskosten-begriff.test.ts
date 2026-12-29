@@ -170,6 +170,7 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   { file: 'client/src/App.tsx', text: "'Nebenkosten im Griff'", reason: 'Leitsatz der Marke in der Seitenleiste' },
   // Erkennung im Verwendungszweck: Mieter schreiben das Wort, die Oberfläche zeigt es nicht
   { file: 'server/src/bank/purposeClaims.ts', text: 'vorbehalt|nebenkosten|nk|heizkosten', reason: 'Wort in Überweisungen der Mieter, nicht angezeigt' },
+  { file: 'server/src/bank/importPlan.ts', text: 'nebenkosten|betriebskosten|heizkosten', reason: 'Suchwort im Verwendungszweck fremder Umsätze (#1558), nicht angezeigt' },
   { file: 'server/src/tableImport/paymentImport.ts', text: "'kaltmiete', 'nebenkosten', 'nk'", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },
   { file: 'server/src/tableImport/paymentImport.ts', text: "'mieteundnebenkosten', 'vorauszahlung'", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },
   { file: 'server/src/tableImport/paymentImport.ts', text: "settlement: ['abrechnung', 'nebenkostenabrechnung'", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },

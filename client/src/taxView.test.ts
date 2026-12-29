@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, lateRentText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText } from './taxView'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, operatingPowerBalanceText, lateRentText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -229,6 +229,8 @@ describe('Teilweise Eigennutzung (#163)', () => {
     ])
     expect(taxHints(r, 'ist')).toContain('mixedUseKeyNotArea')
     expect(keyNotAreaDifference(r)).toEqual({ count: 1, differenceCents: 25000 })
+    // #1560: ein ganzer Satz; die Richtung nennt er nicht, denn der Betrag ist die Summe der Abstände
+    expect(keyNotAreaTitle(25000).replace(/\u00a0/g, ' ')).toBe('Der private Teil folgt dem Umlageschlüssel der Abrechnung. Nach der Fläche gerechnet weicht er um zusammen 250,00 € ab.')
     // Gleich oder ohne Vergleich: kein Hinweis.
     expect(taxHints(mixed([pos({ areaPrivateCents: 0 })]), 'ist')).not.toContain('mixedUseKeyNotArea')
   })

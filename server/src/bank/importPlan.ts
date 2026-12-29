@@ -20,7 +20,7 @@ import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf } fro
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, inPrivateSum, FORMAT_RANK, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, samePayment, sumsOf, textOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, RETURN_PARTY_VERSION, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
-import { namesReturn } from './returns.ts'
+import { namesReturn, RETURN_DAYS, RETURN_FEE_CENTS } from './returns.ts'
 import type { BankAccount, BankDay, BankImport, BankOpenLine, BankRefused, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
 
 export type ImportDecision = BankImportDecision
@@ -77,6 +77,14 @@ function groupedBy<T>(list: readonly T[], keyOf: (v: T) => string): Map<string, 
   return out
 }
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+// #1558: Im Zweck eines Ausgangs: die Kaution oder das Guthaben einer Abrechnung. „Guthaben“ allein steht auch beim Aufladen einer
+// Karte; der Beitrag einer Kautionsversicherung und die Kreditkarte gehören nicht dazu. Die Bank bricht den Zweck beliebig um.
+const COSTS_PURPOSE = /nebenkosten|betriebskosten|heizkosten/
+function namesTenantPayout(purpose: string): boolean {
+  const text = purpose.toLowerCase().replace(/\s+/g, ' ')
+  return /kaution(?!s?[- ]?versicherung)/.test(text)
+    || (text.includes('guthaben') && (COSTS_PURPOSE.test(text) || (text.includes('abrechnung') && !/kredit ?karte/.test(text))))
+}
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 const assertNever = (): never => {
   throw new Error('Tag fehlt im Plan')
@@ -165,6 +173,8 @@ export function planBankImport(
   let pending = 0
   const alreadyImported: string[] = []
 
+  // #1558: was dieser Lauf für die Vermietung behält oder noch erfragt, auch von Tagen, die auf eine Antwort warten
+  const met: (Pick<BankTransaction, 'accountId' | 'counterpartyIban' | 'bookingDate' | 'amountCents' | 'purpose' | 'reversal' | 'setAside'> & { asked?: true })[] = []
   const answered = new Map<string, Pick<BankTransaction, 'answerTenancyId' | 'answerAs'>>()
   const accountDecision = new Map<string, { accept: boolean; rental: boolean }>()
   const entryDecision = new Map<string, Extract<ImportDecision, { type: 'entry' }>>()
@@ -448,13 +458,21 @@ export function planBankImport(
     // Zeigt ein Auszug den ganzen Tag, ist auch entschieden, was andere Dateien offen ließen
     writes.openLines.removeIds.push(...before.filter((o) => o.fileSha256 === file.sha256 || (proven && o.sameAsImportId === null)).map((o) => o.id))
     let waits = false
+    // Zuerst die Eingänge: Eine Rückgabe vom selben Tag sucht ihren, und die Bank nennt sie in beliebiger Reihenfolge (#1558)
+    const verdicts = new Map<BankEntry, ReturnType<typeof classify>>()
+    const items = news.flatMap(({ line }) => line.items)
+    for (const { e, key } of [...items.filter((x) => x.e.amountCents >= 0), ...items.filter((x) => x.e.amountCents < 0)]) {
+      const verdict = classify(account, e, key)
+      verdicts.set(e, verdict)
+      if (verdict !== 'private') met.push({ ...e, accountId: account.id, setAside: verdict === 'transfer' ? 'transfer' : null, ...(verdict === 'question' ? { asked: true as const } : {}) })
+    }
     const byImport = new Map<Taken, { lines: Line[]; keep: BankTransaction[] }>()
     for (const { line, source } of news) {
       const owner = takenOf(source ?? first)
       const own = byImport.get(owner) ?? { lines: [], keep: [] }
       own.lines.push(line)
       for (const { e, key } of line.items) {
-        const verdict = classify(account, e, key)
+        const verdict = verdicts.get(e)
         if (verdict === 'question') waits = true
         else if (verdict !== 'private') own.keep.push({ ...toTransaction(e, '', account.id, owner.importId), setAside: verdict === 'transfer' ? 'transfer' : null, ...(answered.get(key) ?? {}) })
       }
@@ -750,6 +768,36 @@ export function planBankImport(
     return null
   }
 
+  // #1558: Ging mit dem Ausgang `e` ein Eingang zurück, der von derselben IBAN auf diesem Konto gespeichert ist? Gleich hoch oder
+  // um das Entgelt der Banken höher, in der Zeit, in der eine Lastschrift zurückgehen kann (returns.ts), und nicht beiseitegelegt.
+  // Ein Eingang geht nur einmal zurück: Frühere Rückgaben behalten ihren, notfalls einen anderen passenden. 'asked': Er steht noch in
+  // einer offenen Rückfrage; 'used': Der passende ging schon zurück.
+  function returnedCredit(account: BankAccount, e: BankEntry): 'stored' | 'asked' | 'used' | 'none' {
+    if (e.counterpartyIban === null) return 'none'
+    const here = [...stock.transactions, ...met].filter((t) => t.accountId === account.id && t.counterpartyIban === e.counterpartyIban)
+    const dayNumber = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86_400_000
+    type Sum = Pick<BankEntry, 'bookingDate' | 'amountCents'>
+    const fits = (credit: Sum, back: Sum): boolean => credit.bookingDate <= back.bookingDate && dayNumber(back.bookingDate) - dayNumber(credit.bookingDate) <= RETURN_DAYS
+      && -back.amountCents >= credit.amountCents && -back.amountCents - credit.amountCents <= RETURN_FEE_CENTS
+    const search = (credits: readonly Sum[]): boolean => {
+      const takenBy = new Map<Sum, Sum>()
+      const place = (back: Sum, tried: Set<Sum>): boolean => credits.some((c) => {
+        if (tried.has(c) || !fits(c, back)) return false
+        tried.add(c)
+        const holder = takenBy.get(c)
+        if (holder !== undefined && !place(holder, tried)) return false
+        takenBy.set(c, back)
+        return true
+      })
+      for (const t of here) if (t.amountCents < 0 && (t.reversal || namesReturn(t.purpose))) place(t, new Set())
+      return place(e, new Set())
+    }
+    const credits = here.filter((t) => t.amountCents > 0 && t.setAside === null)
+    if (search(credits.filter((t) => !('asked' in t)))) return 'stored'
+    if (search(credits)) return 'asked'
+    return credits.some((c) => fits(c, e)) ? 'used' : 'none'
+  }
+
   // Regel 7: einordnen. 'store' speichern, 'transfer' speichern und als Umbuchung beiseitelegen, 'private' nur in der
   // Tagessumme, 'question' fragt den Vermieter.
   function classify(account: BankAccount, e: BankEntry, entryKey: string): 'store' | 'transfer' | 'private' | 'question' {
@@ -759,9 +807,22 @@ export function planBankImport(
     const own = iban !== null && ownIbans.has(iban)
     if (account.kind === 'rental') return own ? 'transfer' : 'store'
     if (iban !== null && counterpartIbans.has(iban)) return 'store'
-    // Auf dem Mischkonto fiele eine zurückgegangene Miete ohne bekannte IBAN sonst still weg (#1512)
-    if (e.amountCents < 0 && !own && (e.reversal || namesReturn(e.purpose))) {
-      warn(file.name, `Am ${germanDate(e.bookingDate)} ging eine Zahlung über ${euro(-e.amountCents)} zurück; ihre IBAN fehlt oder steht bei keinem Mietverhältnis. Auf diesem Konto gilt sie deshalb als privat und wird nicht einzeln gespeichert. War es eine Miete, erfassen Sie die Rückgabe im Mietkonto als Zahlung der Art „Miete“ mit Minus.`)
+    if (e.amountCents < 0 && !own) {
+      const who = e.counterpartyName === null ? '' : e.counterpartyName
+      const unknown = iban === null ? 'Die Datei nennt dazu keine IBAN.' : null
+      if (e.reversal || namesReturn(e.purpose)) {
+        // #1558: Von dieser IBAN ist ein Eingang gespeichert, der zurückgegangen sein kann: Dann gehört die Rückgabe zur Vermietung,
+        // auch wenn die IBAN bei keinem Mietverhältnis steht. Gebucht ist damit nichts; sie steht unter „Offene Umsätze“.
+        const credit = returnedCredit(account, e)
+        if (credit === 'stored') return 'store'
+        // Erst die Antwort zum Eingang entscheidet, ob seine Rückgabe zur Vermietung gehört; eingelesen wird vorher nichts
+        if (credit === 'asked') return 'private'
+        // Auf dem Mischkonto fiele eine zurückgegangene Miete ohne bekannte IBAN sonst still weg (#1512)
+        warn(file.name, `Am ${germanDate(e.bookingDate)} ging eine Zahlung über ${euro(-e.amountCents)} zurück${who === '' ? '' : ` (${who})`}. ${unknown ?? `Ihre IBAN steht bei keinem Mietverhältnis, und von ihr ist auf diesem Konto kein ${credit === 'used' ? 'weiterer ' : ''}Eingang in dieser Höhe gespeichert.`} Auf diesem Konto gilt sie deshalb als privat und wird nicht einzeln gespeichert. War es eine Miete, erfassen Sie die Rückgabe im Mietkonto als Zahlung der Art „Miete“ mit Minus.`)
+      } else if (namesTenantPayout(e.purpose)) {
+        // #1558: Eine Kaution oder ein Guthaben, an eine IBAN zurückgezahlt, die nirgends steht, fiele sonst ebenso still weg
+        warn(file.name, `Am ${germanDate(e.bookingDate)} gingen ${euro(-e.amountCents)}${who === '' ? '' : ` an ${who}`} hinaus, im Zweck steht „${e.purpose.trim().replace(/\s+/g, ' ').slice(0, 80)}“. ${unknown ?? 'Die IBAN steht bei keinem Mietverhältnis.'} Auf diesem Konto gilt der Ausgang deshalb als privat und wird nicht einzeln gespeichert. War es eine Auszahlung an einen Mieter, erfassen Sie sie von Hand: eine Kaution im Mietkonto unter „Kautionen“, ein Guthaben als Zahlung der Art „Nachzahlung oder Guthaben aus der Abrechnung“ mit Minus.`)
+      }
     }
     if (e.amountCents < 0 || own) return 'private'
     const answer = entryDecision.get(entryKey)

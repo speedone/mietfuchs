@@ -410,7 +410,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const errorList = (errors: readonly Notice[], onFix: (target: { tab: NoticeTab, focus: NoticeSubject }) => void) => (
     <ul className="close-errors">
       {errors.map((n, i) => {
-        const target = noticeTarget(n.subject)
+        const target = noticeTarget(n.subject, n.code)
         return (
           <li key={i}>
             {/* Mehrere Fehler können zum selben Ziel führen; der Titel unterscheidet die Knöpfe (#319, K1). */}
@@ -493,7 +493,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // #316 (S1-6a.3): Steuersperre; kein Abschluss, „Zur ersten Angabe“ springt zu ihr.
     if (withErrors?.blocked) {
       if (await askDespiteErrors(withErrors)) {
-        const first = withErrors.errors.map((n) => noticeTarget(n.subject)).find((x) => x !== null)
+        const first = withErrors.errors.map((n) => noticeTarget(n.subject, n.code)).find((x) => x !== null)
         if (first && onNavigate) onNavigate(first.tab, first.focus)
       }
       return
@@ -1045,7 +1045,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       const fix = senderFix(n.code === 'page.iban' ? property?.iban != null : property?.landlordName != null)
       return { label: fix.label, onClick: () => onNavigate(fix.tab, fix.focus) }
     }
-    const t = noticeTarget(n.subject)
+    const t = noticeTarget(n.subject, n.code)
     return t && onNavigate ? { label: t.label, onClick: () => onNavigate(t.tab, t.focus) } : null
   }
   const deviation = data?.closed ? deviationView(data.deviation, { sent: !!data.closed.sentAt, supplemented: supplements.supplements.length > 0 }) : null
