@@ -66,7 +66,9 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
   Mischkonto, und die Meldung nach dem Einspielen nennt es,
 - `letztes-backup.json`, in der sich Mietfuchs merkt, wann zuletzt ein Backup heruntergeladen wurde.
   Sie gehört auch nicht in den Umzug ins Programmfenster: Ein eingespielter Stand brächte sonst seinen
-  alten Zeitpunkt mit.
+  alten Zeitpunkt mit,
+- `update-angefangen.json`, die nur während eines Updates der Datenbank da ist. Bleibt das Update stecken, merkt sich
+  Mietfuchs darin, welche Sicherung den Stand davor trägt.
 
 Lässt sich im Datenordner gerade nicht schreiben (Rechte geändert, Datenträger nur lesbar), entsteht das
 Backup über die Oberfläche trotzdem; den Zeitpunkt merkt sich Mietfuchs dann nur, bis es beendet wird.

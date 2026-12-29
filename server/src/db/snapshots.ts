@@ -164,6 +164,8 @@ export function cleanSnapshots(dataDir: string, tags: readonly string[], now: Da
     if (!point) continue
     try {
       fs.rmSync(snapshotFile(dataDir, point))
+      // Ein mitgezogenes Journal (#1530) gehört zu ihr
+      for (const suffix of ['-journal', '-wal']) fs.rmSync(`${snapshotFile(dataDir, point)}${suffix}`, { force: true })
       removed.push(name)
     } catch (err) {
       console.error(`Die alte Sicherung ${name} ließ sich nicht entfernen: ${messageOf(err)}`)

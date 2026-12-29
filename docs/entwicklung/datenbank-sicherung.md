@@ -62,6 +62,20 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Durchsicht Daten K2): Ab dann kann sie die einzige Kopie der neuen Daten sein, und unter diesem Namen bleibt sie liegen. Eine vorhandene
   `db.json.vor-restore` wird beim nächsten Einspielen wie die der Datenbank mit Datum beiseitegelegt (`setAsideName`).
   Der Kontoauszugsleser (`server/src/bank/read.ts`) liest noch mit adm-zip und eigenen Grenzen.
+- **Hartes Ende beim Einspielen** ([restoreExchange.ts](../../server/src/restoreExchange.ts), #1533): Zwischen dem Beiseitelegen
+  der bisherigen und dem Einsetzen der neuen Datenbank gibt es keine `mietfuchs.sqlite`, und der nächste Start legte früher
+  eine leere an. Vor dem ersten Handgriff steht deshalb `einspielen-angefangen.json` im Datenordner: Name und Größe der
+  geprüften Datei, Größe und Zeit der bisherigen, dazu Schranke, Zustimmungen, Belegnummern und geholte Dokumente. Der Start
+  (`resumeRestore`, vor Umzug, Zugang und Öffnen) macht dort weiter und gleicht nach dem Öffnen an (`finishRestore`); erst
+  dann geht der Vermerk. Liegt die bisherige noch da, wird sie nur ersetzt, wenn sie seit dem Beginn unverändert ist.
+  Eingesetzt wird nur die genannte Datei, mit passender Größe und bestandenem `integrity_check`; sonst bleibt die Datenbank
+  zu, und die Meldung nennt beide Stände (`restoreUnfinished`). Ein `restore-<id>` ohne Vermerk (frühere Fassung) wird nie
+  eingesetzt, verhindert ohne Datenbank und `db.json` aber die leere. Ein Archiv nur mit `db.json` baut der Start mit dem
+  Umstieg auf. Ein Ende vor dem Vermerk lässt den bisherigen Stand gelten; eine `db.json` daneben (gescheiterter
+  Umstieg) geht deshalb erst, wenn die neue Datenbank liegt. Die Schranke kommt beim Angleichen zuletzt: Steht sie mit dem
+  Zeitpunkt des Vermerks schon im Verlauf, ist er erledigt und tut nichts mehr. Hält ein anderes Programm eine Datei fest,
+  rät die Meldung zum Neustart statt die Datei unbrauchbar zu nennen. Test: `einspielen-abbruch.test.ts` mit
+  `server/testing/killAt.mjs`: Kopie des Ordners vor jeder Handlung, je Zustand ein Start, dazu zwei Stellen mit SIGKILL.
 - Wiederherstellen setzt **keinen vorhandenen Stand voraus** (siehe server/src/CLAUDE.md, API).
 - **Letztes Backup** ([../backupMark.ts](../../server/src/backupMark.ts)): Wann zuletzt ein Archiv **vollständig gesendet** wurde
   (`sendZip` meldet es; nur bei `GET`, ein `HEAD` sendet keinen Rumpf), steht in `letztes-backup.json` im Datenordner (Zwischendatei und Umbenennen wie secrets.json),

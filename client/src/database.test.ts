@@ -126,4 +126,14 @@ describe('Datenbank nicht geöffnet', () => {
   test('weggeklickt wird er nicht, denn ohne Datenbank geht nichts', () => {
     expect(databaseHint(closed, closed.detail)?.kind).toBe('closed')
   })
+
+  test('nach einem angefangenen Update stehen der Datenordner und die Anleitung dabei (#1523)', () => {
+    expect(databaseHint({ ...closed, file: 'C:\\daten\\mietfuchs.sqlite', updateUnfinished: true }, null))
+      .toEqual({ kind: 'closed', message: closed.detail, notes: ['Ihr Datenordner: C:\\daten'], guideUrl: MIGRATION_GUIDE_URL })
+  })
+
+  test('nach einem unterbrochenen Einspielen steht der Datenordner dabei (#1533)', () => {
+    expect(databaseHint({ ...closed, file: 'C:\\daten\\mietfuchs.sqlite', restoreUnfinished: true }, null))
+      .toEqual({ kind: 'closed', message: closed.detail, notes: ['Ihr Datenordner: C:\\daten'] })
+  })
 })

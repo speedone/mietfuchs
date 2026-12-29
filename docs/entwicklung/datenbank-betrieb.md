@@ -173,3 +173,17 @@ importieren, nachrechnen, erst dann per `rename` aktivieren. Danach heißt die D
   verschwindet mit „Verstanden“ (`POST /api/database/migrated/seen`, Schlüssel `Name@Zeitpunkt`),
   einem eingespielten Backup oder fehlender Sicherung. Entschieden wird erst nach dem Umstieg
   (`noteAfterChangeover`).
+- **Ein angefangenes Update** (#1523): Jeder Schritt hat seine eigene Transaktion, ein Fehler in einem späteren lässt die
+  früheren stehen. Vor der Sicherung schreibt open.ts `update-angefangen.json` (Sicherung, Schritte und jüngste
+  Journalgruppe beim Beginn), und erst wenn der Hinweis auf die Sicherung festgehalten ist (`keepUpdateStart`), räumt der
+  Server sie weg; sie übersteht also auch einen harten Abbruch. Der nächste
+  Start setzt fort (`resumedUpdate`), legt **keine** weitere Sicherung an (sie trüge den halb umgestellten Stand und
+  brauchte Platz, der bei voller Platte fehlt) und nennt die erste, im Fehler wie nach dem Gelingen. Neu gesichert wird,
+  wenn die Datei wieder auf dem Stand vom Beginn steht oder seitdem im Journal etwas dazukam (der Abbruch kann auf dem Stand
+  einer dazwischenliegenden Version stehen). Der Fehler ist `UnfinishedUpdateError`; Konsole, `/healthz`
+  (`updateUnfinished`), Datenrouten und Oberfläche tragen denselben Satz, ohne Pfad und ohne „nichts verändert“,
+  auch wenn die Datei beim nächsten Start gesperrt, schreibgeschützt oder beschädigt ist (`failBlocked`). Fehlt die Sicherung, ist sie
+  leer oder der Vermerk unlesbar, sagt der Satz das; eine Sicherung von mittendrin nennt er nie als Weg zurück. Grenze: Vor
+  0.13.0 gab es kein Journal, Arbeit mit einer so alten Zwischenversion bleibt unerkannt.
+- **Die Datenbankdatei bewegt nur [databaseFiles.ts](../../server/src/db/databaseFiles.ts)** (#1530): SQLite findet
+  ein liegengebliebenes `-journal` nur am Namen. Bleibt es allein zurück, sind die bewegte und die neue Datei unlesbar.

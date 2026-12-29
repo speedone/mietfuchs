@@ -2252,6 +2252,11 @@ export type DatabaseState = {
   file: string
   migrations: number
   detail: string
+  // Nur bei geschlossener Datenbank: Ein Update hat Schritte festgeschrieben und ist nicht fertig (#1523); `detail` nennt
+  // die Sicherung und den Weg zurück.
+  updateUnfinished?: true
+  // Nur bei geschlossener Datenbank: Ein Einspielen wurde unterbrochen, und welcher Stand gelten soll, ist unklar (#1533)
+  restoreUnfinished?: true
   changeover: {
     state: ChangeoverState
     // Ein Satz für die Oberfläche.

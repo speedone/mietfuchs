@@ -179,6 +179,19 @@ test('ohne Datenbank steht der Grund da, obwohl der Zustandsbericht mit 503 antw
   expect(screen.queryByRole('button', { name: 'Verstanden' })).toBeNull()
 })
 
+test('nach einem angefangenen Update: Grund, Datenordner und Link zur Anleitung, nirgends „nichts verändert“ (#1523)', async () => {
+  const detail = 'Das Update Ihrer Datenbank hat begonnen, ist aber nicht fertig geworden.'
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({
+    status: 'error',
+    database: { open: false, updateUnfinished: true, file: '/daten/mietfuchs.sqlite', migrations: 0, detail, changeover: { state: 'none', message: '', notes: [] }, migrated: null },
+  }), { status: 503, headers: { 'content-type': 'application/json' } }))
+  render(<DatabaseNotice />)
+  const box = (await screen.findByText(detail)).closest('section') as HTMLElement
+  screen.getByText('Ihr Datenordner: /daten')
+  expect(screen.getByRole('link', { name: 'Zur Anleitung: Zurück zu einer älteren Version' }).getAttribute('href')).toBe(MIGRATION_GUIDE_URL)
+  expect(box.textContent).not.toMatch(/nichts (verändert|geändert)/)
+})
+
 // Praxistest O: Der Grund stand doppelt (oben und als roter Kasten der Seite); App.tsx blendet die Seite aus, solange
 // dieser Hinweis steht, und „Mietfuchs beenden“ steht hier statt nur in der Seitenleiste
 test('ohne Datenbank: sagt es der App und trägt „Mietfuchs beenden“', async () => {
