@@ -67,6 +67,8 @@ export type HealthReport = {
     changeover: { state: string, message: string, notes: string[] }
     // Hat dieser Start Schritte nachgeholt, die Sicherung davor (#154), sonst null.
     migrated: { steps: number, backup: string, at: string, version?: string } | null
+    updateUnfinished?: true
+    restoreUnfinished?: true
   }
   // Antwortet derselbe Port auch über HTTPS (#528, Schritt 2)?
   tls?: boolean

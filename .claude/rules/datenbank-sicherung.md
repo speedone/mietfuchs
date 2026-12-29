@@ -22,7 +22,8 @@ Hintergrund: `docs/entwicklung/datenbank-sicherung.md` (vor größeren Änderung
 ## Backup und Einspielen
 - Die Datenbank kommt **nur per `VACUUM INTO`** ins Archiv, nie als Kopie der offenen Datei.
 - **Genau die Ablage, die den Bestand trägt**, kommt ins Archiv (Datenbank nur bei `databaseUnavailable === null`, sonst `db.json`); beim Einspielen gilt eine `db.json` im Archiv vor der Datenbank.
-- **Erst alles prüfen, dann austauschen**; die bisherige Datenbank bleibt als `….vor-restore`, nichts wird überschrieben (`setAsideName`). Danach die Einstellungen neu einlesen, sonst schreibt das nächste `PUT` den alten Stand zurück.
+- **Erst alles prüfen, dann austauschen**; die bisherige Datenbank bleibt als `….vor-restore`, nichts wird überschrieben (`setAsideName`). Bewegt und kopiert wird sie mit `moveDatabase`/`copyDatabase`, nie allein: Ein zurückgelassenes `-journal` macht beide Dateien unlesbar (#1530). Danach die Einstellungen neu einlesen, sonst schreibt das nächste `PUT` den alten Stand zurück.
+- **Der Austausch verträgt an jeder Stelle ein hartes Ende** (restoreExchange.ts, #1533): Was danach angeglichen wird, steht vorher im Vermerk. Ohne Datenbank, aber mit `restore-<id>` entsteht nie eine leere; eingesetzt wird nur, was der Vermerk nennt.
 - **Zustimmungen** (`CONSENT_COLUMNS`) bringt weder Einspielen noch Rücksprung mit: Ein Widerruf bleibt ein Widerruf. Einzige Ausnahme ist der Umzug ins Programmfenster.
 - **Gesperrte Dokumente** (`locked_until` ≥ heute) und gesperrte Zeilen aus `LOCKED_TABLES` überstehen Einspielen und Rücksprung.
 - Wann zuletzt gesichert wurde, steht in `letztes-backup.json`, nie in der Datenbank.

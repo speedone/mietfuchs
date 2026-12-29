@@ -29,6 +29,8 @@ export type DatabaseHint = {
   kind: 'done' | 'failed' | 'stale' | 'closed'
   message: string
   notes: string[]
+  // Nur nach einem angefangenen Update (#1523): der Weg zurück zur vorigen Version
+  guideUrl?: string
 }
 
 // Unter diesem Schlüssel merkt sich der Browser, welche Meldung schon weggeklickt wurde.
@@ -41,7 +43,12 @@ export const DISMISS_KEY = 'nka-umstieg-gelesen'
 export function databaseHint(database: DatabaseState | null | undefined, dismissed: string | null): DatabaseHint | null {
   if (!database) return null
   // Ohne Konsole (Store, Startmenü, Programmfenster) die einzige Stelle, an der der Grund zu lesen ist
-  if (!database.open) return { kind: 'closed', message: database.detail, notes: [] }
+  if (!database.open) {
+    if (!database.updateUnfinished && !database.restoreUnfinished) return { kind: 'closed', message: database.detail, notes: [] }
+    // Der Satz nennt die Sicherung nur beim Namen; wo der Datenordner liegt, wissen viele nicht
+    const folder = dataFolder(database.file)
+    return { kind: 'closed', message: database.detail, notes: folder ? [`Ihr Datenordner: ${folder}`] : [], ...(database.updateUnfinished ? { guideUrl: MIGRATION_GUIDE_URL } : {}) }
+  }
   const { state, message, notes } = database.changeover
   if (state === 'none' || !message) return null
   if (dismissed === message) return null

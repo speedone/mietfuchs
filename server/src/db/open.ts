@@ -19,6 +19,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { RELEASE_STEPS } from './releaseSteps.ts'
+import { clearUpdateStart, readUpdateStart, recordUpdateStart, type UpdateStart } from './migrationNotice.ts'
 import { applyMigrations, connect, loadMigrations, type Connection, type Database, type Migration } from './client.ts'
 import { beginGroup, endGroup, ensureJournal, pruneJournal, type JournalMeta, type JournalSchema } from './journal.ts'
 import { ensureStockCounts, readChangedRows, readRowLogSeq, readStockCounts, registerStockMark } from './stockCache.ts'
@@ -440,6 +442,9 @@ const networkWarning = (beschreibung: string): string =>
 
 // ---------- Öffnen ----------
 
+// Der Zwischenname, unter dem sie entsteht (#1523, unten begründet).
+export const PARTIAL_BACKUP = '.sicherung-unfertig'
+
 // Legt vor dem Anwenden ausstehender Schritte eine Kopie des bisherigen Stands daneben, als
 // `mietfuchs.sqlite.vor-<erster ausstehender Schritt>`, und gibt ihren Pfad zurück.
 //
@@ -456,18 +461,122 @@ const networkWarning = (beschreibung: string): string =>
 //
 // `VACUUM INTO` und keine Dateikopie, aus demselben Grund wie beim Backup (backup.ts): Es
 // liefert einen in sich stimmigen Stand ohne Beidateien.
+//
+// Geschrieben wird unter einem Zwischennamen, umbenannt erst die vollständige Datei (#1523): Bei voller Platte oder einem
+// harten Abbruch bliebe sonst eine unbrauchbare Teil-Datei unter dem Namen einer Sicherung liegen.
 export function backupBeforeMigrating(connection: Connection, file: string, migrations: Migration[]): string | null {
+  const target = backupTarget(connection, file, migrations)
+  if (target === null) return null
+  const partial = `${file}${PARTIAL_BACKUP}`
+  const clear = () => { for (const name of [partial, `${partial}-journal`]) fs.rmSync(name, { force: true }) }
+  clear() // von einem Start, der dabei beendet wurde
+  try {
+    connection.exec(`VACUUM INTO '${partial.replace(/'/g, "''")}'`)
+    // Auf den Datenträger, bevor der erste Schritt läuft: Danach ist sie der einzige Weg zurück.
+    const fd = fs.openSync(partial, 'r+')
+    try {
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch (err) {
+    clear()
+    throw err
+  }
+  if (fs.existsSync(target)) fs.renameSync(target, setAsideName(target))
+  fs.renameSync(partial, target)
+  return target
+}
+
+// Wie die Sicherung heißt, oder null, wenn es nichts zu sichern oder nichts nachzuholen gibt.
+function backupTarget(connection: Connection, file: string, migrations: Migration[]): string | null {
   const hasBookkeeping =
     connection.rows(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`).length > 0
   if (!hasBookkeeping) return null
   const done = new Set(connection.rows('SELECT hash FROM __drizzle_migrations').map((row) => String(row[0])))
   if (done.size === 0) return null
   const firstPending = migrations.find((m) => !done.has(m.hash))
-  if (!firstPending) return null
-  const target = `${file}.vor-${firstPending.tag}`
-  if (fs.existsSync(target)) fs.renameSync(target, setAsideName(target))
-  connection.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`)
-  return target
+  return firstPending ? `${file}.vor-${firstPending.tag}` : null
+}
+
+// ---------- Ein angefangenes, nicht fertiges Update (#1523) ----------
+
+// Die jüngste Gruppe im Änderungsjournal; 0 ohne Journal oder ohne Eintrag.
+function newestGroup(connection: Connection): number {
+  const has = connection.rows(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'change_groups'`).length > 0
+  return has ? Number(connection.rows('SELECT max(id) FROM change_groups')[0]?.[0] ?? 0) : 0
+}
+
+// Setzt dieser Start ein Update fort, das ein früherer angefangen hat? Dann gilt dessen Sicherung weiter, und eine
+// weitere entsteht nicht: Sie enthielte nur den halb umgestellten Stand und kostete bei voller Platte den Platz, an dem
+// es gerade fehlt. **Nur, solange seitdem niemand mit den Daten gearbeitet hat**: Der Abbruch kann genau auf dem Stand
+// einer dazwischenliegenden Version stehen, und in der alten Sicherung fehlte dann die Arbeit mit ihr. Steht die Datei
+// wieder auf dem Stand vom Beginn (der Vermieter ist zurückgegangen), beginnt das Update neu.
+//
+// **Grenze**: Vor 0.13.0 gab es kein Journal. Wer mit einer so alten Version auf dem Zwischenstand weitergearbeitet hat,
+// bekommt die ältere Sicherung genannt; seine Arbeit steht in mietfuchs.sqlite, die er beiseitelegen soll.
+//
+// Bei unlesbarem Vermerk entscheidet die Zahl der Schritte: Auf dem Stand einer veröffentlichten Version ist eine neue
+// Sicherung ein Weg zu ihr, dazwischen ist sie es nie.
+function resumedUpdate(connection: Connection, dataDir: string): UpdateStart | null {
+  const start = readUpdateStart(dataDir)
+  if (!start) return null
+  const applied = appliedSteps(connection).length
+  if (start.steps === null) return applied === 0 || RELEASE_STEPS.some((r) => r.steps === applied) ? null : start
+  if (applied <= start.steps) return null
+  return newestGroup(connection) === start.group ? start : null
+}
+
+// Dasselbe, wo sich die Datei womöglich gerade nicht lesen lässt (gesperrt): Dann gilt der Vermerk.
+function suspectedUpdate(connection: Connection | null, dataDir: string): UpdateStart | null {
+  if (connection === null) return readUpdateStart(dataDir)
+  try {
+    return resumedUpdate(connection, dataDir)
+  } catch {
+    return readUpdateStart(dataDir)
+  }
+}
+
+// Der Rat hängt am Grund, damit niemand Platz schafft, wo keiner fehlt.
+function adviceFor(technical: string): string {
+  if (isLocked(technical)) return 'Bitte beenden Sie das andere Programm, das die Datenbank benutzt, vermutlich ein zweites Mietfuchs, und starten Sie Mietfuchs neu'
+  if (/readonly|read-only|schreibgeschützt|nicht schreiben/i.test(technical)) return 'Bitte heben Sie den Schreibschutz der Datei mietfuchs.sqlite und des Datenordners auf und starten Sie Mietfuchs neu'
+  if (/disk is full|ENOSPC|SQLITE_FULL|disk I\/O/i.test(technical)) return 'Bitte schaffen Sie freien Speicherplatz und starten Sie Mietfuchs neu'
+  return 'Bitte starten Sie Mietfuchs neu'
+}
+
+// Ist der Vermerk unlesbar (`steps` null), kann die richtige Sicherung daliegen; nur welche es ist, weiß niemand mehr.
+const wayBack = ({ backup, steps }: UpdateStart): string =>
+  backup === null && steps === null
+    ? 'Welche Datei die Sicherung von vor dem Update ist, kann Mietfuchs nicht mehr feststellen. Zur vorigen Version kommen Sie ' +
+      'am sichersten mit einem eigenen Backup von vor dem Update zurück. Löschen Sie keine Datei, die mit mietfuchs.sqlite.vor- ' +
+      'beginnt: Die gesuchte Sicherung kann darunter sein, eine andere kann aber schon teilweise umgestellt sein.'
+    : backup === null
+    ? 'Die Sicherung von vor dem Update findet Mietfuchs im Datenordner nicht. Zur vorigen Version kommen Sie deshalb nur mit ' +
+      'einem eigenen Backup von vor dem Update zurück. Nehmen Sie dafür keine andere Datei, die mit mietfuchs.sqlite.vor- ' +
+      'beginnt; sie kann schon teilweise umgestellt sein.'
+    : 'Wollen Sie stattdessen zur vorigen Version zurück, brauchen Sie die Sicherung von vor dem Update. Sie liegt im ' +
+      `Datenordner und heißt „${backup}“; bitte löschen Sie sie nicht. Beenden Sie Mietfuchs und verschieben Sie dort ` +
+      'mietfuchs.sqlite und, falls vorhanden, mietfuchs.sqlite-journal gemeinsam in einen anderen Ordner. Kopieren Sie dann ' +
+      'die Sicherung, geben Sie der Kopie den Namen mietfuchs.sqlite und starten Sie die vorige Version.'
+
+// Die Datenbank steht zwischen zwei Versionen. Der Server erkennt es am Typ: Dann sagt er nirgends „nichts verändert“.
+// Der Ort steht bewusst nicht im Satz (er geht auch an Zugriffe über die Schnittstelle), nur der Dateiname.
+// **Das Journal gehört in den Satz** (#1530): Bliebe es liegen, spielte SQLite es in die Kopie der Sicherung ein.
+export class UnfinishedUpdateError extends Error {
+  readonly backup: string | null
+  readonly technical: string
+  // `damage`: Die Datei ist beschädigt; dann ist „es fehlen keine Daten“ nicht zu wissen, und die Meldung darüber führt.
+  constructor(start: UpdateStart, technical: string, warnings: string[], cause: unknown, damage: string | null = null) {
+    const text = damage !== null
+      ? `${damage} Vorher hat ein Update der Datenbank begonnen, das nicht fertig geworden ist. ${wayBack(start)}`
+      : 'Das Update Ihrer Datenbank hat begonnen, ist aber nicht fertig geworden. Es fehlen keine Daten, Mietfuchs arbeitet ' +
+        `nur noch nicht mit ihnen. ${adviceFor(technical)}; das Update geht dann dort weiter, wo es stehen geblieben ist. ` +
+        `${wayBack(start)} Technischer Befund: ${technical}`
+    super([text, ...warnings].join('\n'), cause === undefined ? undefined : { cause })
+    this.backup = start.backup
+    this.technical = technical
+  }
 }
 
 // Der Name, unter dem eine vorgefundene Sicherung beiseitegelegt wird. Gibt es ihn schon (zwei
@@ -485,10 +594,10 @@ export type OpenedDatabase = {
   db: Database
   file: string
   // Wie viele Änderungen am Aufbau dieser Start nachgeholt hat. Beim ersten Start sind es alle,
-  // danach in aller Regel keine.
+  // danach in aller Regel keine. Bringt dieser Start ein angefangenes Update zu Ende (#1523), zählt das ganze Update.
   migrations: number
-  // Die Sicherung, die dieser Start vor dem Nachholen angelegt hat (oder von einem früheren,
-  // gescheiterten Versuch vorgefunden), sonst null. Eine frisch angelegte Datenbank bekommt
+  // Die Sicherung von vor dem Update, das dieser Start gemacht oder zu Ende gebracht hat (dann die des ersten
+  // Versuchs), sonst null. Eine frisch angelegte Datenbank bekommt
   // keine, und deshalb steht hier auch dann null, wenn `migrations` alle Schritte zählt: Die
   // Oberfläche erzählt davon (#154) und darf keine Datei nennen, die es nicht gibt.
   backup: string | null
@@ -514,10 +623,12 @@ export type OpenOptions = {
   canWrite?: (dir: string) => boolean
   // Aus dem Microsoft Store: dann rät die Meldung zu einer Datei aus einer neueren Version zum Update im Store
   fromStore?: boolean
+  // Den Vermerk über das Update (#1523) stehen lassen: Der Aufrufer räumt ihn weg, sobald er die Sicherung festgehalten hat.
+  keepUpdateStart?: boolean
 } & NetworkOptions
 
 export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase> {
-  const { dataDir, canWrite = writable, fromStore = false } = options
+  const { dataDir, canWrite = writable, fromStore = false, keepUpdateStart = false } = options
   const file = databaseFile(dataDir)
 
   // Schritt 5 zuerst, denn die Antwort hängt nur am Pfad, und sie gehört auch an jede Meldung,
@@ -544,15 +655,27 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
     explained.add(error)
     throw error
   }
+  // Gesperrt, schreibgeschützt oder beschädigt, während ein Update angefangen ist (#1523): Auch dann nie „nichts verändert“.
+  const failBlocked = (at: Connection | null, text: string, technical: string, cause?: unknown, damage = false): never => {
+    const start = suspectedUpdate(at, dataDir)
+    if (start) throw new UnfinishedUpdateError(start, technical, warnings, cause, damage ? text : null)
+    return fail(text, cause)
+  }
+  const failUnreadable = (at: Connection | null, technical: string, cause?: unknown): never =>
+    isLocked(technical)
+      ? failBlocked(at, locked(file, technical), technical, cause)
+      : failBlocked(at, damaged(file, technical), technical, cause, true)
 
   // Schritt 1: früh und verständlich scheitern, nicht erst beim ersten Speichern. Dieselbe
   // Frage stellt schon chooseDataDir in store.ts, und sie wird hier mit derselben Funktion
   // beantwortet.
   if (!canWrite(dataDir)) {
-    fail(
+    failBlocked(
+      null,
       `In den Datenordner ${dataDir} lässt sich nicht schreiben. Dort legt Mietfuchs seine Daten ab, ` +
         `und ohne Schreibrecht kann es gar nicht erst anfangen. Bitte geben Sie den Ordner zum ` +
         `Schreiben frei oder wählen Sie mit der Umgebungsvariablen NKA_DATA_DIR einen anderen.`,
+      'In den Datenordner lässt sich nicht schreiben.',
     )
   }
   fs.mkdirSync(dataDir, { recursive: true })
@@ -564,13 +687,26 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
   } catch (err) {
     // Eine Datei, die es gibt, die SQLite aber nicht öffnen kann, ist für den Vermieter
     // dasselbe wie eine beschädigte. Gibt es sie noch nicht, liegt es am Ordner.
+    if (vorhanden) return failUnreadable(null, messageOf(err), err)
     return fail(
-      vorhanden
-        ? (isLocked(messageOf(err)) ? locked(file, messageOf(err)) : damaged(file, messageOf(err)))
-        : `Die Datenbank ${file} ließ sich nicht anlegen. Bitte prüfen Sie, ob der Ordner ` +
-          `beschreibbar ist, oder wählen Sie mit NKA_DATA_DIR einen anderen. Technischer Befund: ${messageOf(err)}`,
+      `Die Datenbank ${file} ließ sich nicht anlegen. Bitte prüfen Sie, ob der Ordner ` +
+        `beschreibbar ist, oder wählen Sie mit NKA_DATA_DIR einen anderen. Technischer Befund: ${messageOf(err)}`,
       err,
     )
+  }
+
+  // Das Update, das dieser Start macht oder fortsetzt, sobald seine Sicherung daliegt. Danach gilt jeder Fehler als
+  // „nicht fertig“, wenn seit dem Beginn Schritte festgeschrieben sind, auch einer nach dem letzten Schritt.
+  let update: UpdateStart | null = null
+  const unfinished = (err: unknown): UnfinishedUpdateError | null => {
+    if (update === null) return null
+    try {
+      if (update.steps !== null && appliedSteps(connection).length <= update.steps) return null
+    } catch {
+      // Nicht nachzulesen: Dann lieber den Weg über die Sicherung nennen als „nichts verändert“ behaupten.
+    }
+    const chain = causeChain(err)
+    return new UnfinishedUpdateError(update, chain.find(isLocked) ?? chain[0] ?? String(err), warnings, err)
   }
 
   try {
@@ -596,13 +732,13 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
     } catch (err) {
       befund = messageOf(err)
     }
-    if (befund !== null) fail(isLocked(befund) ? locked(file, befund) : damaged(file, befund))
+    if (befund !== null) failUnreadable(connection, befund)
 
     // Lässt sich in die Datei überhaupt schreiben? Erst danach hat es Sinn, über Migrationen
     // nachzudenken, und die Meldung soll vom Schreibschutz handeln und nicht von einem
     // Migrationsschritt, der daran gescheitert ist.
     const gesperrt = readonlyProblem(file, connection)
-    if (gesperrt !== null) fail(gesperrt)
+    if (gesperrt !== null) failBlocked(connection, gesperrt, 'Die Datei mietfuchs.sqlite ist schreibgeschützt.')
 
     // Schritt 4: eine Datei aus einer neueren Version wird erklärt, nicht migriert.
     const migrations = await loadMigrations()
@@ -610,12 +746,37 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
     if (problem) fail(problem)
 
     // Vor einem Update eine Sicherung des bisherigen Stands (#92). Scheitert sie, wird nicht
-    // migriert: Nichts anfassen, was man nicht zurückholen kann.
-    let backup: string | null
+    // migriert: Nichts anfassen, was man nicht zurückholen kann. Dasselbe gilt, wenn sich nicht festhalten lässt, welche
+    // Sicherung es ist (#1523).
+    let begun = false
     try {
-      backup = backupBeforeMigrating(connection, file, migrations)
+      update = resumedUpdate(connection, dataDir)
+      const target = backupTarget(connection, file, migrations)
+      if (target === null) {
+        // Nichts nachzuholen. Ein fortgesetztes Update, das nur noch zu öffnen war, behält seinen Vermerk bis zum Schluss.
+        if (update === null) clearUpdateStart(dataDir)
+      } else if (update === null) {
+        // Der Vermerk zuerst: Lässt er sich nicht schreiben, entsteht nicht bei jedem Start eine weitere Sicherung. Endet
+        // Mietfuchs dazwischen, steht die Datei noch auf dem Stand vom Beginn, und der nächste Start fängt neu an.
+        const start = { backup: path.basename(target), steps: appliedSteps(connection).length, group: newestGroup(connection) }
+        recordUpdateStart(dataDir, start)
+        begun = true
+        backupBeforeMigrating(connection, file, migrations)
+        update = start
+      } else if (update.backup === null && !fs.existsSync(target)) {
+        // Ohne die erste Sicherung wenigstens eine des heutigen Stands. Genannt wird sie nie als Weg zur vorigen Version.
+        backupBeforeMigrating(connection, file, migrations)
+      }
     } catch (err) {
-      if (isLocked(messageOf(err))) return fail(locked(file, messageOf(err)), err)
+      const partly = unfinished(err)
+      if (partly) throw partly
+      // Nur den eigenen Vermerk; einer von vorher gilt weiter, wenn sich die Datei gerade nicht lesen ließ.
+      if (begun) try {
+        clearUpdateStart(dataDir)
+      } catch {
+        // Der Stand vom Beginn verrät auch so, dass nichts angefangen ist.
+      }
+      if (isLocked(messageOf(err))) return failUnreadable(null, messageOf(err), err)
       return fail(
         `Vor dem Update der Datenbank ${file} ließ sich keine Sicherung anlegen. Mietfuchs ändert ` +
           `die Datenbank deshalb nicht und arbeitet nicht damit; an Ihren Daten ist nichts ` +
@@ -628,6 +789,14 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
     try {
       applied = applyMigrations(connection, migrations)
     } catch (err) {
+      const partly = unfinished(err)
+      if (partly) throw partly
+      // Kein Schritt ist festgeschrieben: Es ist kein angefangenes Update.
+      try {
+        clearUpdateStart(dataDir)
+      } catch {
+        // Der Stand vom Beginn verrät es auch so.
+      }
       // Auch hier keine Meldung von SQLite unverändert weiterreichen. Ein Schreibschutz, der
       // die Prüfung oben überstanden hat (ein Netzlaufwerk, das die Rechte anders meldet, als
       // es sich verhält), zeigt sich spätestens hier.
@@ -711,13 +880,17 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
         await endGroup(connection.db, group)
       }
     }
+    // Fertig: Ab hier ist es kein angefangenes Update mehr.
+    try {
+      if (!keepUpdateStart) clearUpdateStart(dataDir)
+    } catch (err) {
+      console.error(`Der Vermerk über das Update ließ sich nicht entfernen: ${messageOf(err)}`)
+    }
     return {
       db: connection.db,
       file,
-      migrations: applied,
-      // Nur wenn wirklich etwas nachgeholt wurde; ohne ausstehenden Schritt gibt
-      // backupBeforeMigrating ohnehin null zurück, das hier hält die Zusage aber an einer Stelle.
-      backup: applied > 0 ? backup : null,
+      migrations: update === null || update.steps === null ? applied : schemaSteps - update.steps,
+      backup: update === null || update.backup === null ? null : path.join(dataDir, update.backup),
       warnings,
       write: (work, journal) => lane.write(() => counted(() => (journal ? journaled(work, journal) : numbered(work)))),
       journalSchema,
@@ -726,14 +899,18 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
       close: connection.close,
     }
   } catch (err) {
+    // Auch ein Fehler nach dem letzten Schritt (Journal, Aufräumen): Die vorige Version kann die Datei schon nicht mehr lesen.
+    const partly = err instanceof UnfinishedUpdateError || (err instanceof Error && explained.has(err)) ? null : unfinished(err)
     // Eine offene Verbindung zu einer Datei, mit der wir nicht arbeiten, hält unter Windows nur
     // deren Sperre, und genau die bräuchte, wer die Datei jetzt austauschen will.
     connection.close()
+    if (partly) throw partly
+    if (err instanceof UnfinishedUpdateError) throw err
     // Sperrt ein zweites Mietfuchs die Datei erst nach der Prüfung (Journal, Aufräumen; #603, Durchsicht S1), käme
     // sonst die Meldung von SQLite roh an, bei Drizzle verpackt als „Failed query“ mit dem Grund in `cause`.
     if (err instanceof Error && !explained.has(err)) {
       const reason = causeChain(err).find(isLocked)
-      if (reason !== undefined) fail(locked(file, reason), err)
+      if (reason !== undefined) failUnreadable(null, reason, err)
     }
     throw err
   }

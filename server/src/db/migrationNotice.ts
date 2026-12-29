@@ -67,3 +67,72 @@ export function acknowledgeNotice(dataDir: string, key: string, remove: (dataDir
 export function clearNotice(dataDir: string): void {
   fs.rmSync(noticeFile(dataDir), { force: true })
 }
+
+// ---------- Ein angefangenes Update (#1523) ----------
+//
+// Jeder Schritt am Aufbau wird einzeln festgeschrieben. Scheitert ein späterer oder endet Mietfuchs mittendrin, steht die
+// Datenbank zwischen zwei Versionen, und zurück zur vorigen führt nur die Sicherung von vor dem **ersten** Schritt. Welche
+// das ist, weiß ein weiterer Start nicht von selbst; er hielte den halb umgestellten Stand für den bisherigen. Deshalb
+// steht es ab dem ersten Schritt in dieser Merkdatei, bis die Datenbank wieder offen ist (open.ts).
+//
+// `steps`: die Schritte beim Beginn. `group`: die jüngste Gruppe im Änderungsjournal beim Beginn (0 ohne).
+//
+// **Ein Vermerk ohne brauchbare Sicherung bleibt ein angefangenes Update**: `backup` ist null, wenn die genannte Datei
+// fehlt oder leer ist, und bei einem unlesbaren Vermerk auch `steps`. Fiele er weg, hielte der nächste Start den halb
+// umgestellten Stand für den bisherigen und nennte dessen Sicherung als Weg zur vorigen Version.
+export type UpdateStart = { backup: string | null, steps: number | null, group: number }
+
+export const UPDATE_START_NAME = 'update-angefangen.json'
+
+const startFile = (dataDir: string): string => path.join(dataDir, UPDATE_START_NAME)
+
+// Über eine Zwischendatei, auf den Datenträger geschrieben und umbenannt: Er zählt gerade nach einem harten Ende.
+export function recordUpdateStart(dataDir: string, start: { backup: string, steps: number, group: number }): void {
+  const temp = `${startFile(dataDir)}.tmp`
+  try {
+    const fd = fs.openSync(temp, 'w')
+    try {
+      fs.writeFileSync(fd, JSON.stringify(start, null, 2), 'utf8')
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    fs.renameSync(temp, startFile(dataDir))
+  } catch (err) {
+    try {
+      fs.rmSync(temp, { force: true })
+    } catch {
+      // Der erste Fehler zählt.
+    }
+    throw err
+  }
+}
+
+const usable = (file: string): boolean => {
+  try {
+    const stat = fs.statSync(file)
+    return stat.isFile() && stat.size > 0
+  } catch {
+    return false
+  }
+}
+
+export function readUpdateStart(dataDir: string): UpdateStart | null {
+  if (!fs.existsSync(startFile(dataDir))) return null
+  const unreadable: UpdateStart = { backup: null, steps: null, group: 0 }
+  let raw: unknown
+  try {
+    raw = JSON.parse(fs.readFileSync(startFile(dataDir), 'utf8'))
+  } catch {
+    return unreadable
+  }
+  if (typeof raw !== 'object' || raw === null) return unreadable
+  const { backup, steps, group } = raw as Record<string, unknown>
+  if (typeof backup !== 'string' || typeof steps !== 'number' || typeof group !== 'number') return unreadable
+  if (backup !== path.basename(backup) || !backup.startsWith('mietfuchs.sqlite.vor-')) return { backup: null, steps, group }
+  return { backup: usable(path.join(dataDir, backup)) ? backup : null, steps, group }
+}
+
+export function clearUpdateStart(dataDir: string): void {
+  fs.rmSync(startFile(dataDir), { force: true })
+}

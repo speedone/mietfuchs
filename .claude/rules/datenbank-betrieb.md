@@ -33,6 +33,7 @@ Hintergrund: `docs/entwicklung/datenbank-betrieb.md` (vor größeren Änderungen
 - **Erst prüfen, dann schreiben.** Eine beschädigte oder neuere Datei (`unknownSteps`) wird nie angefasst, auch nicht beiseitegelegt. `database is locked` ist nicht beschädigt und rät nicht zum Backup.
 - **Ohne lesbaren Bestand antworten Datenrouten 503** (`databaseUnavailable`), nie mit leeren Listen: Was der Vermieter dann hineinschriebe, hängte seine `db.json` für immer ab.
 - **Vor ausstehenden Migrationen** sichert `backupBeforeMigrating`; scheitert das, wird nicht migriert. Eine vorhandene Sicherung wird beiseitegelegt, nie überschrieben.
+- **Nach festgeschriebenen Schritten nie „nichts verändert“** (`UnfinishedUpdateError`, #1523): Genannt wird die Sicherung vor dem ersten Schritt, auch bei weiteren Starts.
 - Netzlaufwerk ist Warnung, kein Abbruch.
 
 ## Eingefrorener Eingang, Validator, Umstieg

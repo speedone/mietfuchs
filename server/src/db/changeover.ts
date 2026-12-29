@@ -298,8 +298,10 @@ function protocolText(protocol: Protocol): string {
 // neueren Version). Dann gibt es keinen Umstieg. Wer eine db.json hat, soll erfahren, warum
 // seine Daten nicht umgezogen sind, und zwar an derselben Stelle wie sonst auch; wer keine hat,
 // hat nichts versäumt und bekommt deshalb auch keine Meldung.
-export function changeoverWithoutDatabase(dataDir: string, problem: string): ChangeoverResult {
-  if (!fs.existsSync(path.join(dataDir, 'db.json'))) {
+// `updateUnfinished` (#1523): Die Datenbank steckt in einem angefangenen Update. Eine db.json daneben ist dann nicht der
+// Grund, und „Ihre Daten stehen in der db.json“ schickte den Vermieter zur falschen Datei.
+export function changeoverWithoutDatabase(dataDir: string, problem: string, updateUnfinished = false): ChangeoverResult {
+  if (updateUnfinished || !fs.existsSync(path.join(dataDir, 'db.json'))) {
     return { state: 'none', message: 'Ohne geöffnete Datenbank ist nichts zu übernehmen.', notes: [], protocol: null, database: null }
   }
   return {

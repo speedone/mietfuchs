@@ -338,10 +338,11 @@ Vor jedem Update der Datenbank legt Mietfuchs eine Sicherung daneben, im Datenor
 `mietfuchs.sqlite.vor-<Schritt>`. Mit ihr kommen Sie zurück:
 
 1. Mietfuchs beenden.
-2. `mietfuchs.sqlite` beiseitelegen, also umbenennen oder in einen anderen Ordner verschieben,
-   **nicht löschen**: Darin steht alles, was Sie nach dem Update eingetragen haben.
-3. Die Sicherung des **ersten** Schritts, den die neue Version angewandt hat, in
-   `mietfuchs.sqlite` umbenennen. Beim Update auf die Version mit mehreren Objekten ist das
+2. `mietfuchs.sqlite` in einen anderen Ordner verschieben, **nicht löschen**: Darin steht alles, was
+   Sie nach dem Update eingetragen haben. Liegt daneben eine Datei `mietfuchs.sqlite-journal`, etwa nach
+   einem Absturz, verschieben Sie sie mit. Bliebe sie liegen, wären danach beide Datenbanken unlesbar.
+3. Die Sicherung des **ersten** Schritts, den die neue Version angewandt hat, **kopieren** und der Kopie den
+   Namen `mietfuchs.sqlite` geben. Die Sicherung selbst bleibt so erhalten. Beim Update auf die Version mit mehreren Objekten ist das
    `mietfuchs.sqlite.vor-0001_objekte`. Liegen mehrere Sicherungen da, ist es die mit der
    kleinsten Nummer aus diesem Update, und zwar die ohne Zusatz am Ende: Eine Datei wie
    `….vor-0001_objekte.vom-2026-08-01-0930` ist ein älterer Stand von einem früheren Versuch,
@@ -354,8 +355,16 @@ Rechnungen müssen Sie aufbewahren (§ 14b Abs. 1 UStG). Umgekehrt ist nichts zu
 ältere Version erkennt eine Datenbank aus einer neueren, arbeitet nicht mit ihr, sondern sagt es
 in der Oberfläche, und verändert sie dabei nicht.
 
+**Ist ein Update angefangen, aber nicht fertig geworden**, etwa weil die Festplatte voll war, sagt Mietfuchs
+das beim Start und nennt die Sicherung für den Weg zurück; löschen Sie sie nicht. Meist genügt es, den genannten
+Grund zu beheben und Mietfuchs neu zu starten: Das Update geht dort weiter, wo es stehen geblieben ist. Nur die ältere
+Version zu starten reicht nicht, sie kann die angefangene Datenbank nicht lesen.
+
+**Wurde das Einspielen eines Backups unterbrochen**, etwa durch einen Stromausfall, starten Sie zuerst noch einmal die neue
+Version: Sie schließt es ab. Eine ältere Version weiß davon nichts und zeigt womöglich einen leeren Bestand.
+
 Wollen Sie bei der neuen Version bleiben und nur den Stand von vor dem Update zurück, geht das ohne
-Umbenennen: Im Verlauf (Einstellungen, Reiter „Verlauf“) steht die Sicherung als „Vor dem Update auf Version …“ (oder „Vor
+Kopieren von Hand: Im Verlauf (Einstellungen, Reiter „Verlauf“) steht die Sicherung als „Vor dem Update auf Version …“ (oder „Vor
 einem Update“). „Zu diesem Stand zurückkehren …“ spielt sie ein und bringt sie auf den Stand der neuen
 Version; Ihre aktuellen Daten bleiben vorher als `mietfuchs.sqlite.vor-restore` erhalten. Mietfuchs
 behält die Sicherungen vor einem Update aus den letzten zwölf Monaten, mindestens aber die drei

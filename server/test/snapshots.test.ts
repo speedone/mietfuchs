@@ -158,6 +158,8 @@ test('Sicherungspunkte: Aufräumen fasst nur Sicherungen an, nie andere Dateien'
     'mietfuchs.sqlite.vor-restore.vom-2020-01-03-0000', 'mietfuchs.sqlite.vor-restore.vom-2020-01-04-0000']
   for (const n of names) fs.writeFileSync(path.join(dir, n), 'x')
   fs.utimesSync(path.join(dir, 'mietfuchs.sqlite.vor-restore'), old, old)
+  // Beidateien (#1530) gehen mit ihrer Sicherung, die einer behaltenen bleiben
+  for (const n of names) for (const suffix of ['-journal', '-wal']) fs.writeFileSync(path.join(dir, `${n}${suffix}`), 'x')
   const others = ['mietfuchs.sqlite', 'db.json.vor-restore', 'mietfuchs.sqlite.vor-restore-journal', 'mietfuchs.sqlite.vor-restore.vom-2019-01-01-0000.bak', 'notiz.txt']
   for (const n of others) {
     fs.writeFileSync(path.join(dir, n), 'x')
@@ -168,6 +170,7 @@ test('Sicherungspunkte: Aufräumen fasst nur Sicherungen an, nie andere Dateien'
   // Alle älter als zwölf Monate: Es bleiben die drei jüngsten (die ohne Zusatz nach ihrer Dateizeit, dann die vom
   // 04. und 03.01.2020).
   assert.deepEqual(removed.sort(), ['mietfuchs.sqlite.vor-restore.vom-2020-01-01-0000', 'mietfuchs.sqlite.vor-restore.vom-2020-01-02-0000'])
+  for (const n of names) for (const suffix of ['-journal', '-wal']) assert.equal(fs.existsSync(path.join(dir, `${n}${suffix}`)), !removed.includes(n), `${n}${suffix}`)
   for (const n of others) assert.ok(fs.existsSync(path.join(dir, n)), n)
   assert.ok(fs.existsSync(path.join(dir, 'mietfuchs.sqlite.vor-restore.vom-2018-01-01-0000')), 'ein Ordner bleibt')
 })

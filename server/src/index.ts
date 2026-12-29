@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { backupTempPrefix, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
+import { beginExchange, clearRestoreNote, exchangeDatabase, readRestoreNote, resumeRestore, type RestoreNote } from './restoreExchange.ts'
 import type { Payment, DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
@@ -97,9 +98,10 @@ import { PRESETS, presetById } from './ai/presets.ts'
 import { providerConfig } from './ai/index.ts'
 import { isProviderError, reasonOf } from './ai/errors.ts'
 import { databaseUnavailable, healthReport, type DatabaseState } from './health.ts'
-import { databaseFile, openDatabase, setAsideName, type OpenedDatabase } from './db/open.ts'
+import { copyDatabase } from './db/databaseFiles.ts'
+import { databaseFile, openDatabase, setAsideName, UnfinishedUpdateError, type OpenedDatabase } from './db/open.ts'
 import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverResult } from './db/changeover.ts'
-import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
+import { acknowledgeNotice, clearNotice, clearUpdateStart, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
@@ -8370,40 +8372,22 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   // Die bisherige Datenbank beiseite, wie `db.json.vor-restore` daneben - und nur, wenn es
   // eine gab. Sie wandert und bleibt nicht liegen: Der Umstieg unten muss sie leer vorfinden,
   // sonst greift seine Regel „steht schon etwas darin, passiert nichts“, und genau die soll
-  // hier nicht weich werden.
-  //
-  // **Bewegt wird mit Wiederholungen** (`replaceFile`, dieselbe Funktion wie beim Umstieg). Unter
-  // Windows kann ein Virenscanner die eben geschlossene Datei kurz offen halten; ein nacktes
-  // `renameSync` scheiterte dann an etwas, das von selbst vergeht, und zwar ausgerechnet in dem
-  // Augenblick, in dem die einzige Kopie der wiederhergestellten Daten noch unter ihrem
-  // Zwischennamen liegt.
-  // **Eine vorhandene Sicherung wird beiseitegelegt, nicht überschrieben** (Durchsicht zu #318, M1):
-  // Wer zweimal einspielt, verlöre sonst den Stand vor dem ersten Mal, und genau der kann der sein,
-  // den er sucht. Dasselbe Muster wie bei der Sicherung vor einem Update (`….vom-JJJJ-MM-TT-HHMM`).
-  const before = path.join(DATA_DIR, DB_BEFORE_RESTORE)
-  if (fs.existsSync(target) && fs.existsSync(before)) await replaceFile(before, setAsideName(before))
-  // **Der Zeitpunkt der Sicherung ist der des Einspielens** (Durchsicht von PR #442, M1): `rename` behält die Dateizeit
-  // der Arbeitsdatei, also die letzte Änderung des Stands. Daraus lesen Zeitachse, Aufräumen und `setAsideName` den
-  // Zeitpunkt der Sicherung; mit der alten Zeit hielte das Aufräumen eine eben angelegte Sicherung für über zwölf Monate
-  // alt. Dieselbe Zeit trägt die Schranke im Verlauf.
+  // hier nicht weich werden. Danach die neue an ihren Platz, alles in restoreExchange.ts, damit der
+  // nächste Start nach einem harten Ende dort weitermacht (#1533).
   const at = new Date()
-  if (fs.existsSync(target)) {
-    await replaceFile(target, before)
-    try {
-      fs.utimesSync(before, at, at)
-    } catch (err) {
-      console.error(`Die Zeit der Sicherung ${DB_BEFORE_RESTORE} ließ sich nicht setzen: ${messageOf(err)}`)
-    }
-  }
-  if (staged) await replaceFile(staged, target)
-
-  // Die Sicherung vor einem früheren Update gehört nicht zum wiederhergestellten Stand; der
-  // Rückweg ist jetzt mietfuchs.sqlite.vor-restore (#154, #180).
+  const note = beginExchange(DATA_DIR, staged, {
+    at: at.toISOString(), barrier, barrierText: barrierText ?? null,
+    // Ein Aufbau aus der db.json bringt nie Zustimmungen mit, auch nicht beim Umzug
+    consent: staged && consentRule === 'archive' ? null : [...consent].map(([table, rows]) => [table, [...rows]]),
+    serials, fetched,
+  })
   try {
-    clearNotice(DATA_DIR)
-  } catch {
-    // Kein Grund, das Wiederherstellen abzubrechen: Schlimmstenfalls nennt der nächste Start
-    // noch einmal eine Sicherung, die es wirklich gibt.
+    await exchangeDatabase(DATA_DIR, note)
+  } catch (err) {
+    // Ab hier ist keine Datenbank mehr offen; was zu tun ist, sagen auch die Datenrouten und die Oberfläche, ohne Pfad
+    openProblem = 'Beim Einspielen ließ sich die Datenbank nicht austauschen. Starten Sie Mietfuchs neu, dann versucht es das noch einmal.'
+    restoreUnfinished = true
+    throw err
   }
   migrationNotice = null
 
@@ -8414,8 +8398,12 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
     const freshAfterRestore = freshBackupOf(database)
     if (freshAfterRestore) noteBackup(freshAfterRestore)
     openProblem = null
+    unfinishedUpdate = null
+    restoreUnfinished = false
   } catch (err) {
     openProblem = messageOf(err)
+    unfinishedUpdate = err instanceof UnfinishedUpdateError ? err : null
+    restoreUnfinished = false
     return [`Die Datenbank ließ sich nach dem Einspielen des Backups nicht öffnen: ${openProblem}`]
   }
 
@@ -8429,8 +8417,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       message: 'Das eingespielte Backup hat seine Datenbank mitgebracht; es war nichts zu übernehmen.',
       notes: [], protocol: null, database,
     }
-    await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepFetchedAfter(fetched), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+    return [...await finishRestore(note), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -8444,8 +8431,26 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   changeover = rebuilt
   database = rebuilt.database
   if (!database) openProblem = 'nach dem Einspielen des Backups nicht wieder geöffnet'
-  else await markBarrier(barrier, at, barrierText)
-  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+  // Gescheitert: Der Vermerk bleibt, der nächste Start baut auf und gleicht dann an
+  if (rebuilt.state === 'failed') return [rebuilt.message]
+  return [...rebuilt.notes, ...await finishRestore(note), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+}
+
+// Was nach dem Austausch zum neuen Stand gehört: die Schranke im Verlauf, Zustimmungen, Belegnummern und geholte Dokumente.
+// Gleich nach dem Einspielen oder, war es unterbrochen, beim nächsten Start (#1533). Erst danach ist es zu Ende.
+async function finishRestore(note: RestoreNote): Promise<string[]> {
+  const opened = database
+  if (!opened) return []
+  // **Die Schranke zuletzt**, denn an ihr ist ein erledigter Vermerk zu erkennen, der sich nicht löschen ließ: Angeglichen wird
+  // nur einmal, sonst käme bei jedem Start eine Zustimmung von damals zurück, auch eine seither widerrufene.
+  const done = await opened.read((db) => db.get<unknown[]>(sql`SELECT 1 FROM change_groups WHERE barrier = ${note.barrier} AND at = ${note.at}`)).catch(() => undefined)
+  const notes = done ? [] : [
+    ...note.consent ? await keepConsent(new Map(note.consent.map(([table, rows]) => [table, new Map(rows)]))) : [],
+    ...await keepSerials(note.serials), ...await keepFetchedAfter(note.fetched),
+  ]
+  if (!done) await markBarrier(note.barrier, new Date(note.at), note.barrierText ?? undefined)
+  await clearRestoreNote(DATA_DIR)
+  return notes
 }
 
 // Gesperrte Dokumente beim Einspielen (#802, Entwurf 11.3, `keepLocked` in retention.ts). Lässt sich die bisherige
@@ -8758,18 +8763,17 @@ async function applyBackup(backup: ReadBackup, stagedDatabase: string | null, co
   // Führt das Archiv keine db.json, wird auch keine angelegt. Eine leere wäre schlimmer als
   // keine: Der Umstieg beim nächsten Start hielte sie für einen zu übernehmenden Bestand.
   if (backup.dbText !== null) fs.writeFileSync(current, backup.dbText, 'utf8')
-  else fs.rmSync(current, { force: true })
+  // Bringt es eine Datenbank mit, geht die bisherige erst, wenn jene liegt (`dropLegacyJson` in restoreExchange.ts): Nach einem
+  // gescheiterten Umstieg ist sie der ganze Bestand, und ein hartes Ende dazwischen ließe eine leere Datenbank zurück.
+  else if (!stagedDatabase) fs.rmSync(current, { force: true })
 
   let notes: string[]
   try {
     notes = await restoreDatabase(stagedDatabase, 'restore', consent, barrierText)
   } catch (err) {
     // **Hier wird nicht versprochen, dass beim nächsten Start alles gut wird.** Das stand einmal
-    // so da und hielt nicht: Scheitert das Bewegen der Datei, kann die wiederhergestellte
-    // Datenbank unter ihrem Zwischennamen liegengeblieben sein, und der nächste Start legt dann
-    // eine frische leere an; oder die bisherige liegt noch an ihrem Platz, und der Vermieter
-    // arbeitet nach einer bestätigten Wiederherstellung mit dem alten Stand weiter. Beides sieht
-    // von hier aus gleich aus.
+    // so da und hielt nicht: Der nächste Start führt den Austausch zwar zu Ende (#1533), aber nur, wenn der Vermerk
+    // geschrieben war und die Dateien sich dann bewegen lassen. Von hier aus ist beides nicht zu wissen.
     //
     // Gesagt wird deshalb, was sicher stimmt: Nichts ist gelöscht, der Datenordner hat den
     // Stand, und dort liegt alles beieinander. Weggeräumt wird nichts, auch die Zwischendatei
@@ -8804,8 +8808,8 @@ function restoreFailedNote(err: unknown, what: string, ifStaged: string): string
     `nicht erneuern: ${messageOf(err)}. Gelöscht ist nichts; im Datenordner ` +
     `(${DATA_DIR}) liegen der vorherige Stand als „mietfuchs.sqlite.vor-restore“ und${ifStaged} ` +
     'die neue Datenbank noch unter einem Namen, der mit ' +
-    '„mietfuchs.sqlite.restore-“ beginnt. Bitte melden Sie diesen Fehler, bevor Sie etwas ' +
-    'von Hand verschieben.'
+    '„mietfuchs.sqlite.restore-“ beginnt. Starten Sie Mietfuchs neu: Ist der Austausch angefangen, schließt der Start ihn ab. ' +
+    'Hilft das nicht, melden Sie bitte diesen Fehler, bevor Sie etwas von Hand verschieben.'
   )
 }
 
@@ -9428,7 +9432,8 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   // in dem weitergearbeitet werden soll.
   try {
     if (switchedOver(DATA_DIR, pending)) writeDecision(DATA_DIR, { version: 1, decision: 'moved', at, from: folder, ...(mark ? { source: mark } : {}) })
-    clearPending(DATA_DIR)
+    // Ist der Austausch noch offen, beendet ihn der nächste Start (#1533) und braucht dann diese Angaben
+    if (switchedOver(DATA_DIR, pending) || !readRestoreNote(DATA_DIR)) clearPending(DATA_DIR)
   } catch (err) {
     console.error(`Die Entscheidung zum Umzug ließ sich nicht festhalten: ${messageOf(err)}`)
   }
@@ -9751,7 +9756,7 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
   const staged = stagedCopyName(databaseFile(DATA_DIR), newId())
   try {
     try {
-      fs.copyFileSync(source, staged)
+      copyDatabase(source, staged)
     } catch (err) {
       fs.rmSync(staged, { force: true })
       return res.status(500).json({ error: `Die Sicherung ließ sich nicht kopieren: ${messageOf(err)} ${NOTHING_CHANGED}` })
@@ -10222,6 +10227,10 @@ if (startProblem) {
 // eines Backups. Aus dem Startmenü gestartet sähe der Vermieter dann gar nichts.
 let database: OpenedDatabase | null = null
 let openProblem: string | null = null
+// Blieb das Öffnen in einem angefangenen Update stecken (#1523)? Dann sagt keine Stelle „nichts verändert“.
+let unfinishedUpdate: UnfinishedUpdateError | null = null
+// Ein unterbrochenes Einspielen, das Mietfuchs nicht selbst beenden kann (#1533): Es gibt keine Datenbank, `openProblem` sagt, was zu tun ist
+let restoreUnfinished = false
 
 // Der Hinweis auf die Sicherung vor einem Update (#154), für /healthz. Er übersteht einen
 // Neustart (#180, siehe db/migrationNotice.ts): Ohne frische Sicherung gilt, was die Merkdatei
@@ -10529,6 +10538,9 @@ if (STANDALONE && !MOVED_AWAY) {
 // Läuft schon ein Mietfuchs auf diesem Port, ist dieser Start oben ausgestiegen und räumt nichts
 // weg, was jener gerade auspackt.
 // Ein umgezogener Ordner (#517) wird nur gelesen: kein Aufräumen, kein Umstieg, keine Sicherung, kein Ort vermerkt.
+// Zuerst ein unterbrochenes Einspielen zu Ende führen (#1533, restoreExchange.ts): Der Umzug darunter, der Zugang und das
+// Öffnen fragen alle, ob es eine Datenbank gibt.
+const resumed = MOVED_AWAY ? { finish: null, blocked: null } : await resumeRestore(DATA_DIR)
 // Ein Umzug, der beim Umschalten endete (Durchsicht Daten K3), vor dem Aufräumen: Ob umgeschaltet wurde, zeigt die
 // geprüfte Kopie, die das Aufräumen wegnähme. Umgeschaltet: Entscheidung jetzt, den Vermerk holt der Block weiter unten
 // nach. Nicht umgeschaltet: Es gilt, was vorher galt.
@@ -10572,7 +10584,7 @@ if (startDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, startDe
 
 // Der Zugang (#528), bevor die Datenbank geöffnet wird: Danach läge in jedem Ordner ein Bestand (`hasStock`), und ein
 // neuer Datenordner im Netz soll in der Einrichtung starten (Stufe A)
-ACCESS.start({ hasStock: hasStock(DATA_DIR) })
+ACCESS.start({ hasStock: hasStock(DATA_DIR) || resumed.blocked !== null })
 await ACCESS.applyEnvPassword()
 
 // Ein umgezogener Ordner (#517) wird nur gelesen: Geöffnet wird eine Kopie außerhalb, sonst migrierte dieser Start die
@@ -10582,9 +10594,16 @@ const OPEN_DIR = MOVED_AWAY ? movedView(DATA_DIR) : DATA_DIR
 // #1084: Aus frisch gelesenen Abschlüssen in Pausen vorab ziehen, was Steuer und offene Posten aus ihnen brauchen.
 onFreshClosed(warmExtracts)
 try {
-  database = await openDatabase({ dataDir: OPEN_DIR, fromStore: RELOCATION_FROM_STORE })
+  if (resumed.blocked !== null) throw new Error(resumed.blocked)
+  database = await openDatabase({ dataDir: OPEN_DIR, fromStore: RELOCATION_FROM_STORE, keepUpdateStart: true })
 } catch (err) {
   openProblem = messageOf(err)
+  restoreUnfinished = resumed.blocked !== null
+  if (err instanceof UnfinishedUpdateError) {
+    // Umgezogen wird nur eine Kopie geöffnet: Im Ordner ist wirklich nichts verändert, und dort liegt auch keine Sicherung
+    if (MOVED_AWAY) openProblem = `Die Daten lassen sich hier nicht mehr anzeigen. Technischer Befund: ${err.technical}`
+    else unfinishedUpdate = err
+  }
 }
 // Die Sicherung, die dieser Start vor dem Nachholen angelegt hat, festgehalten **vor** dem
 // Umstieg: Öffnet der die Datenbank neu, ist sie an der neuen Verbindung nicht mehr vermerkt.
@@ -10606,10 +10625,12 @@ const backupBeforeChangeover = freshBackupOf(database)
 // Mittel behoben hat, das ihm dafür angeboten wird.
 let changeover: ChangeoverResult = database
   ? await runChangeover({ dataDir: OPEN_DIR, opened: database, reopen: () => openDatabase({ dataDir: OPEN_DIR }) })
-  : changeoverWithoutDatabase(OPEN_DIR, openProblem ?? 'unbekannter Grund')
+  : changeoverWithoutDatabase(OPEN_DIR, openProblem ?? 'unbekannter Grund', unfinishedUpdate !== null || restoreUnfinished)
 database = changeover.database
 if (!database) openProblem = openProblem ?? 'nach dem Umstieg nicht wieder geöffnet'
-if (changeover.state === 'done') await markBarrier('changeover')
+if (changeover.state === 'done' && !resumed.finish) await markBarrier('changeover')
+// Was nach einem unterbrochenen Einspielen noch fehlt; ohne Datenbank bleibt der Vermerk für den nächsten Start
+if (resumed.finish && changeover.state !== 'failed') for (const line of await finishRestore(resumed.finish)) console.log(line)
 // Gesperrte Dokumente aus einem Einspielen, dessen Stand sich damals nicht öffnen ließ (Gegenprüfung S-A, retention.ts).
 if (database && !MOVED_AWAY) {
   try {
@@ -10621,6 +10642,14 @@ if (database && !MOVED_AWAY) {
 }
 // Erst jetzt, denn ob die Sicherung ein Rückweg ist, hängt am Ausgang des Umstiegs.
 const backupOfThisStart = noteAfterChangeover(changeover.state, backupBeforeChangeover)?.file ?? null
+// Und erst danach ist das Update zu Ende (#1523): Endet Mietfuchs vorher, kennt der nächste Start die Sicherung noch.
+if (database && !MOVED_AWAY) {
+  try {
+    clearUpdateStart(DATA_DIR)
+  } catch (err) {
+    console.error(`Der Vermerk über das Update ließ sich nicht entfernen: ${messageOf(err)}`)
+  }
+}
 
 // Wo die Daten liegen, für den späteren Umzug ins Programm mit eigenem Fenster (#517); nur wenn dort ein Bestand liegt,
 // auch einer, der sich nicht öffnen ließ (siehe hasStock). Nie in Tests (siehe shouldRecord).
@@ -10673,7 +10702,7 @@ function databaseState(): DatabaseState {
   if (database) {
     return { open: true, file: database.file, migrations: database.migrations, detail: 'geöffnet', changeover: wie, migrated: migrationNotice }
   }
-  return { open: false, file: databaseFile(DATA_DIR), migrations: 0, detail: openProblem ?? 'nicht geöffnet', changeover: wie, migrated: null }
+  return { open: false, file: databaseFile(DATA_DIR), migrations: 0, detail: openProblem ?? 'nicht geöffnet', ...(unfinishedUpdate ? { updateUnfinished: true as const } : {}), ...(restoreUnfinished ? { restoreUnfinished: true as const } : {}), changeover: wie, migrated: null }
 }
 
 // Vorversion beim Start, bevor wartende Anfragen bedient werden (eine Kopie der Datenbank dauert
@@ -10726,7 +10755,9 @@ if (!MOVED_AWAY) {
   // und „arbeitet weiter mit db.json“ schickte den Vermieter zu einer Datei, die es nicht gibt.
   else {
     const jsonFile = path.join(DATA_DIR, 'db.json')
-    const then = fs.existsSync(jsonFile)
+    const then = unfinishedUpdate
+      ? `Mietfuchs startet ohne Daten und zeigt in der Oberfläche, was zu tun ist.${unfinishedUpdate.backup ? ` Die Sicherung von vor dem Update: ${path.join(DATA_DIR, unfinishedUpdate.backup)}` : ` Ihr Datenordner: ${DATA_DIR}`}`
+      : fs.existsSync(jsonFile) && !restoreUnfinished
       ? `Mietfuchs arbeitet weiter mit ${jsonFile}; es geht nichts verloren.`
       : `Mietfuchs startet ohne Daten und zeigt in der Oberfläche, was zu tun ist. An den Dateien in ${DATA_DIR} wurde nichts geändert.`
     console.error(`Datenbank: nicht geöffnet. ${openProblem ?? ''}\n${then}`)

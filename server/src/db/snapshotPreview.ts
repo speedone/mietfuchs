@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { and, inArray, sql } from 'drizzle-orm'
+import { copyDatabase } from './databaseFiles.ts'
 import { connect, loadMigrations, type Executor } from './client.ts'
 import { archiveDatabaseProblem } from './backup.ts'
 import { referencedFiles } from './fileRefs.ts'
@@ -130,7 +131,7 @@ export async function previewSnapshot(
   let snapshotInvoices: number | null = null
   const copy = path.join(dataDir, `mietfuchs.sqlite.vorschau-${newId()}`)
   try {
-    fs.copyFileSync(snapshotFile(dataDir, point), copy)
+    copyDatabase(snapshotFile(dataDir, point), copy)
     let older = false
     try {
       const c = await connect(copy)

@@ -160,6 +160,7 @@ export default function DatabaseNotice({ onClosed, quit, reloadPage = () => wind
             <h2>{hint.kind === 'closed' ? 'Mietfuchs kann Ihre Daten gerade nicht öffnen' : hint.kind === 'done' ? 'Ihre Daten sind umgezogen' : hint.kind === 'stale' ? 'Im Datenordner liegt noch eine alte Datei' : 'Der Umstieg der Daten ist nicht gelungen'}</h2>
             <p>{hint.message}</p>
             {hint.notes.map((note) => <p key={note} className="muted">{note}</p>)}
+            {hint.guideUrl && <p className="mt-2"><a href={hint.guideUrl} target="_blank" rel="noreferrer">Zur Anleitung: Zurück zu einer älteren Version</a></p>}
             {closed && <ClosedRestore reloadPage={reloadPage} />}
             {closed && quit && <div className="row mt-3">{quit}</div>}
             {mobile && hintButton && <div className="row mt-3">{hintButton}</div>}
