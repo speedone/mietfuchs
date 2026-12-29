@@ -36,6 +36,14 @@ export function RequiredLegend({ className }: { className?: string }) {
   return <p className={className ? `muted text-xs m-0 ${className}` : 'muted text-xs m-0'}><span aria-hidden="true" className="text-red">*</span> Pflichtangabe</p>
 }
 
+// Das Sternchen an der Legende einer Gruppe, die kein `<Field>` ist (Auswahlknöpfe); meldet sich wie ein Pflichtfeld am Fenster an.
+// Die Auswahlknöpfe selbst tragen `required`.
+export function RequiredMark() {
+  const register = useContext(RequiredScope)
+  useLayoutEffect(() => register?.(), [register])
+  return <span aria-hidden="true" className="text-red"> *</span>
+}
+
 export type FieldWidth = 's' | 'm' | 'l' | 'full'
 
 // Die Vorgabe nach Feldart, dieselbe wie die Regeln in tw.css (`.field:has(…)`), die auch für ein `label.field` von

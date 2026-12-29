@@ -283,3 +283,10 @@ test('#1018 Schreibweise der Beträge: drei feste Stellen sind bewiesen, gefragt
   assert.deepEqual([readAmount('1.850,000', 'cents'), readAmount('-120.500', 'cents'), readAmount('1,850.000', 'cents'), readAmount('850', 'cents')], [{ cents: 185000 }, { cents: -12050 }, { cents: 185000 }, { cents: 85000 }])
   assert.ok('problem' in readAmount('1.234', 'cents'))
 })
+
+test('#1525: Die Wahl „Nach dem Rechnungsdatum“ sagt, dass Zeilen ohne Datum ausbleiben; ein Satz ist keine Tabelle', async () => {
+  const p = await plan('Datum;Kostenart;Beschreibung;Betrag\n15.01.2026;Grundsteuer;Bescheid;600\n;Aufzug;Wartung;90\n')
+  assert.equal(p.questions[0]?.options.find((o) => o.value === 'invoiceDate')?.label, 'Nach dem Rechnungsdatum (Zeilen ohne Datum bleiben aus)')
+  assert.match((await plan('Hallo, das ist keine Tabelle\n')).problem ?? '', /^In der Datei steht nur eine Zeile und kein Betrag\./)
+  assert.equal((await plan('15.01.2025;Grundsteuer;Bescheid;600,00\n')).problem, null, 'eine einzelne Rechnung ohne Überschrift bleibt lesbar')
+})

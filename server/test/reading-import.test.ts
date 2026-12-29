@@ -519,3 +519,17 @@ test('Umstellung auf zwei Tarife am selben Tag: kein Zählerwechsel; HT allein u
   assert.match(other?.message ?? '', /schon ein anderer Stand erfasst/)
   assert.match((await at('30.06.2024;4200;'))?.message ?? '', /über dem folgenden Stand HT 4\.000 kWh vom 31\.12\.2024/)
 })
+
+test('#1525: Nach einem Zähler wird nur gefragt, wenn eine seiner Zeilen eingelesen werden kann', async () => {
+  const none = await plan(`${HEAD};Fremd;;32.12.2025;5\n;Fremd;;31.12.2025;abc\n`)
+  assert.deepEqual([none.rows.map((r) => r.status), none.choices], [['rejected', 'rejected'], []])
+  const some = await plan(`${HEAD};Fremd;;32.12.2025;5\n;Fremd;;31.12.2025;7\n`)
+  assert.deepEqual(some.choices.map((c) => [c.text, c.lines]), [['Fremd', [3]]])
+  // Eine mehrdeutige Zahl ist noch nicht abgelehnt: Mit der Schreibweise wird die Zeile lesbar, also gehört der Zähler gefragt
+  const unsure = await plan(`${HEAD};Fremd;;31.12.2025;123.456\n`)
+  assert.deepEqual([unsure.rows[0]?.status, unsure.choices.map((c) => c.lines)], ['ambiguous', [[2]]])
+  // Beantwortet bleibt die Frage stehen, auch wenn die Zeile danach aus einem anderen Grund ausfällt
+  const key = some.choices[0]!.key
+  const answered = await plan(`${HEAD};Fremd;;31.12.2025;7\n`, { ...NO_DECISIONS, meters: { [key]: 'm1' } }, { refusal: async () => 'geht nicht' })
+  assert.deepEqual([answered.rows[0]?.status, answered.choices.length], ['rejected', 1])
+})

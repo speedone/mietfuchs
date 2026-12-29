@@ -141,6 +141,9 @@ test('Zwei Anlagen, eine Gasposition gelöscht: Zurück gibt es den gezahlten Be
   assert.deepEqual(old.of, [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
   assert.equal(old.lateCents, 0)
   assert.match(old.notes.join(' '), /„gas“.*welcher Heizanlage.*9\.000,00/)
+  // #1525: Auch als Feld, und daneben behauptet kein Hinweis, es habe sich nichts geändert
+  assert.deepEqual([old.separate, kept.separate], [{ categories: [HEATING_CATEGORY], cents: 900000 }, undefined])
+  assert.doesNotMatch(old.notes.join(' '), /nichts geändert/)
 })
 
 test('Die Gasposition ist seit dem Abschluss einer anderen Heizanlage zugeordnet: Der Abzug wandert mit und ist kein neues Guthaben', () => {

@@ -154,7 +154,7 @@ import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, 
 import UstNachtragen from '../components/UstNachtragen'
 import { CostBulkBar, CostBulkDrawer, type BulkMode } from '../components/CostBulk'
 import CostImportDrawer from '../components/CostImportDrawer'
-import NotReadNotice from '../components/NotReadNotice'
+import NotReadNotice, { notReadOf, type NotRead } from '../components/NotReadNotice'
 import { SelectAllRow } from '../components/InboxBulk'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
 import { bulkDoneText, bulkRows, costDeleteQuestion, selectedPositionsText } from '../costSelection'
@@ -514,7 +514,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   }, onFocusDone)
   const [importing, setImporting] = useState(false)
   // Was sich beim Einlesen nicht lesen ließ, bleibt stehen, bis es jemand ausblendet
-  const [notRead, setNotRead] = useState<string | null>(null)
+  const [notRead, setNotRead] = useState<NotRead | null>(null)
   const newItemButton = useRef<HTMLButtonElement>(null)
   const descriptionInput = useRef<HTMLInputElement>(null)
   // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
@@ -1321,8 +1321,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           </>
         )}
       </>} />
-      {importing && <CostImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onDone={(message, rejected) => { setImporting(false); setNotRead(rejected); void load(); toast(message) }} />}
-      {notRead && <NotReadNotice text={notRead} onHide={() => setNotRead(null)} />}
+      {importing && <CostImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onDone={(message, rejected) => { setImporting(false); setNotRead(notReadOf(message, rejected)); void load(); toast(message) }} />}
+      {notRead && <NotReadNotice notRead={notRead} onHide={() => setNotRead(null)} />}
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (

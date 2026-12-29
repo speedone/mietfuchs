@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_LETTER_TEXTS, buildLetter } from '../../shared/letter.ts'
 import { supplementLetterOf } from '../../shared/supplement.ts'
-import { backdatedText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, reservationText, supplementLetterView } from './supplementView'
+import { backdatedText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, reservationText, supplementLetterView, unchangedCategories, unchangedQuestion } from './supplementView'
 import type { StatementLetter, SupplementStand, SupplementStatement } from './types'
 
 const letter = (over: Partial<StatementLetter> = {}): StatementLetter => ({
@@ -111,4 +111,50 @@ test('Versanddatum vor dem Anlegen: Hinweis, wann das stimmt und was mit Zahlung
   expect(backdatedText(s, '2027-02-01')).toBe('Das Versanddatum 01.02.2027 liegt vor dem Anlegen am 01.06.2027. Das stimmt nur, wenn Sie diese Nachberechnung schon außerhalb von Mietfuchs verschickt hatten. Zahlungen, die vor dem Anlegen dafür eingingen, ordnen Sie ihr im Mietkonto selbst zu.')
   expect(backdatedText(s, '2027-06-01')).toBeNull()
   expect(backdatedText(s, '')).toBeNull()
+})
+
+// Eine Zeile je Kostenart: [Kostenart, Unterschied, Gesamtkosten, Kennung]
+const drafted = (rows: [string, number, number?, string?][], over: Partial<SupplementStatement> = {}, categories = ['Grundsteuer', 'Aufzug']) => ({
+  stand: {
+    ...standOf(statement(), letter()), categories,
+    statements: ['t1', 't2'].map((tenancyId) => statement({
+      tenancyId, balanceCents: 0 - rows.reduce((a, [, d]) => a + d, 0),
+      rows: rows.map(([category, differenceCents, totalCents = 120000, costItemId = category]) => ({ costItemId, category, description: '', keyLabel: 'Wohnfläche', totalCents, beforeCents: 10000, nowCents: 10000 + differenceCents, differenceCents })), ...over,
+    })),
+  },
+})
+const asked = (...args: Parameters<typeof unchangedQuestion>) => { const q = unchangedQuestion(...args); return q && `${q.title} ${q.parts.join(' ')}` }
+
+test('#1525: Gefragt wird je Kostenart ohne Änderung, mit dem abgerechneten Betrag und dem Weg', () => {
+  const p = drafted([['Grundsteuer', 500], ['Aufzug', 0]])
+  expect(unchangedCategories(p)).toEqual(['Aufzug'])
+  const text = asked(p, ['Grundsteuer', 'Aufzug'])
+  expect(text).toMatch(/^„Aufzug“ ohne Änderung mit anlegen\? Bei „Aufzug“ \(abgerechnet: 1\.200,00.€\) hat sich seit dem Abschluss nichts geändert\. .* nehmen Sie dort den Haken weg\./)
+  expect(text).toMatch(/Vorbehalt dazu als erledigt.*im Schreiben steht, dass sie vorliegt/)
+  expect(text).toMatch(/nur, bis Sie ein Versanddatum eintragen.*nicht wieder öffnen/)
+  expect(text).not.toMatch(/„Grundsteuer“/)
+  expect(asked(drafted([['Grundsteuer', 500], ['Aufzug', 300]]), ['Grundsteuer', 'Aufzug'])).toBeNull()
+  // Ändert sich gar nichts, hilft kein Haken, sondern nur die Rechnung
+  expect(asked(drafted([['Grundsteuer', 0], ['Aufzug', 0]]), ['Grundsteuer', 'Aufzug'])).toMatch(/^Nachberechnung ohne Änderung anlegen\? .*sobald sie da ist, auf der Seite Kosten/)
+  // Ohne Zeile und mit einem Abzug darin nennt die Frage keinen Betrag
+  expect(asked(drafted([['Grundsteuer', 500]]), ['Grundsteuer', 'Aufzug'])).toMatch(/Bei „Aufzug“ hat sich/)
+  expect(asked(drafted([['Aufzug', 0], ['Aufzug', 0, -5000, 'abzug']], {}, ['Aufzug']), ['Aufzug'])).toMatch(/Bei „Aufzug“ hat sich/)
+})
+
+test('#1525: Heben sich zwei Positionen auf oder bleibt eine Erhöhung nach der Frist zurück, ist die Rechnung da: keine Frage', () => {
+  expect(asked(drafted([['Aufzug', 700, 50000, 'neu'], ['Aufzug', -700, 0, 'alt']], {}, ['Aufzug']), ['Aufzug'])).toBeNull()
+  expect(asked(drafted([], { withheld: { categories: ['Aufzug'], cents: 5000 } }, ['Aufzug']), ['Aufzug'])).toBeNull()
+  // Zurückgehalten ist nur die Grundsteuer; nach dem Aufzug wird weiter gefragt
+  expect(asked(drafted([], { withheld: { categories: ['Grundsteuer'], cents: 5000 } }), ['Grundsteuer', 'Aufzug'])).toMatch(/^„Aufzug“ ohne/)
+})
+
+test('#1525: Schon nachberechnet: kein Wort vom Vorbehalt; gesondertes Guthaben: nicht „nichts geändert“', () => {
+  const done = asked(drafted([['Aufzug', 0]], {}, ['Aufzug']), [])
+  expect(done).toMatch(/Zu „Aufzug“ gibt es schon eine Nachberechnung, seitdem hat sich nichts geändert\./)
+  expect(done).not.toMatch(/Vorbehalt|erinnert/)
+  const separate = { categories: ['Heizung'], cents: 40000 }
+  const text = asked({ ...drafted([], {}, ['Heizung']), separate }, ['Heizung'])
+  expect(text).toMatch(/Guthaben aus „Heizung“ \(berechnet waren 400,00.€, vor .*\) steht nicht in dieser Nachberechnung/)
+  expect(text).not.toMatch(/nichts geändert/)
+  expect(asked({ ...drafted([['Grundsteuer', 500]], {}, ['Grundsteuer', 'Heizung']), separate }, ['Grundsteuer', 'Heizung'])).toBeNull()
 })

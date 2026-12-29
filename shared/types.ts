@@ -3009,6 +3009,8 @@ export type SupplementPreview = {
   lateCents: number
   // Was davon schon bei einer früheren Nachberechnung zurückblieb, je Mieter. Fehlt ohne.
   lateEarlier?: { tenantName: string; cents: number }[]
+  // Guthaben, das nicht in der Nachberechnung steht und gesondert zu erstatten ist (`notes` sagt warum), vor dem CO₂-Abzug. Fehlt ohne.
+  separate?: { categories: string[]; cents: number }
   // Nach Ablauf der Frist: neue Positionen, die eine entfallene derselben Kostenart ersetzen können. Fehlt, wenn es keine gibt.
   replacements?: SupplementReplacement[]
   // #1373: woher der Unterschied kommt, und welcher Teil des Ergebnisses aller Mieter aus der Rechnung von Mietfuchs stammt

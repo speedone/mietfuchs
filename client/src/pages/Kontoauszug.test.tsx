@@ -9,6 +9,7 @@ import { formatIban } from '../../../shared/iban.ts'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
 import type { BankTableDecisions, BankTablePreview } from '../../../shared/bankTable.ts'
 import { BANK_COLUMNS_KEY } from '../bankTableView'
+import { LATER_ENTRY_HINT } from '../bankView'
 import Kontoauszug from './Kontoauszug'
 
 const OWN = 'DE89370400440532013000'
@@ -584,7 +585,7 @@ test('Nachtrag 13.11.: „Ja, ein Konto nur für die Vermietung“ schickt die B
   renderPage()
   await chooseFile()
   const drawer = await screen.findByRole('dialog')
-  expect(within(drawer).getByText(/Ab jetzt wird jeder Umsatz dieses Kontos einzeln gespeichert/)).toBeTruthy()
+  expect(within(drawer).getByText(/speichert jeden Umsatz einzeln, auch einen privaten/)).toBeTruthy()
   fireEvent.click(within(drawer).getByLabelText('Ja, ein Konto nur für die Vermietung'))
   await waitFor(() => expect(JSON.parse((posts('/api/bank/import/plan').at(-1)?.body as Record<string, string>).decisions ?? '[]'))
     .toEqual([{ type: 'account', iban: OWN, accept: true, rental: true }]))
@@ -911,6 +912,8 @@ test('#1018 CSV: Spalten, erste Umsätze und Rückfrage zur Datei; die Zuordnung
   expect(within(drawer).queryByText(/0 Umsätze/)).toBeNull()
   const button = within(drawer).getByRole('button', { name: 'Einlesen' }) as HTMLButtonElement
   expect(button.disabled).toBe(true)
+  // #1524: Der Fuß nennt die Fragen zur Datei, nicht „nichts einzulesen“
+  expect(within(drawer).getByText('Bitte beantworten Sie zuerst die Rückfragen zur Datei.')).toBeTruthy()
   fireEvent.change(within(drawer).getByLabelText(/^Text/), { target: { value: 'purpose' } })
   fireEvent.change(within(drawer).getByLabelText(/^Haben Sie die Datei/), { target: { value: 'yes' } })
   await waitFor(() => expect(button.disabled).toBe(false))
@@ -925,4 +928,31 @@ test('#1018 CSV: Spalten, erste Umsätze und Rückfrage zur Datei; die Zuordnung
   expect(await within(again).findByText('Die Spalten sind zugeordnet wie beim letzten Einlesen einer solchen Datei.')).toBeTruthy()
   expect((within(again).getByLabelText(/^Text/) as HTMLSelectElement).value).toBe('purpose')
   localStorage.removeItem(BANK_COLUMNS_KEY)
+})
+
+test('#1524: die Frage zum Konto ist Pflicht und am Fuß genannt; eingetragene Vorschläge und „später zuordnen“ stehen da', async () => {
+  const entry = (key: string, more = {}) => ({ type: 'entry' as const, key, bookingDate: '2025-06-02', amountCents: 85000, counterpartyName: 'Erika Beispiel', counterpartyIban: null, purpose: 'Miete', ...more })
+  planReply = () => preview({ questions: [entry('1', { suggestion: { tenancyId: 't1', reason: 'Name und Betrag passen zu Erika Beispiel.' } }), { type: 'account', iban: OWN, otherId: null }] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  expect(await within(drawer).findByText(/^Einen Eingang hat Mietfuchs schon beantwortet\./)).toBeTruthy()
+  expect(await within(drawer).findByText(`Bitte wählen Sie noch unter „Konto“, ob ${formatIban(OWN)} Ihr Konto für Mieteingänge ist.`)).toBeTruthy()
+  const group = within(drawer).getByRole('group', { name: 'Konto' })
+  const mixed = within(group).getByLabelText<HTMLInputElement>('Ja, mein Konto für Mieteingänge')
+  expect(mixed.required).toBe(true)
+  expect(document.getElementById(mixed.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/auch private Umsätze/)
+  expect(document.getElementById(within(group).getByLabelText('Ja, ein Konto nur für die Vermietung').getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/nichts Privates.*jeden Umsatz einzeln, auch einen privaten/)
+})
+
+test('#1524: Solange ein Eingang offen ist, steht der Weg über „später zuordnen“ da', async () => {
+  const entry = { type: 'entry' as const, key: '1', bookingDate: '2025-06-02', amountCents: 85000, counterpartyName: 'Erika Beispiel', counterpartyIban: null, purpose: 'Miete' }
+  planReply = () => preview({ questions: [entry] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  expect(await within(drawer).findByText(LATER_ENTRY_HINT)).toBeTruthy()
+  expect(within(drawer).getByText('Bitte sagen Sie noch, was der Eingang vom 02.06.2025 ist.')).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Was ist der Eingang/), { target: { value: 'private' } })
+  await waitFor(() => expect(within(drawer).queryByText(LATER_ENTRY_HINT)).toBeNull())
 })

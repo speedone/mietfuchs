@@ -433,3 +433,8 @@ test('#1277 Tel1, Tel 1, Tel 2 und Fax1 sind Spaltennamen', () => {
     assert.deepEqual([p.header, targets(p)], [true, want], head)
   }
 })
+
+test('#1525: eine E-Mail ohne @ bekommt einen Hinweis wie die kurze PLZ', () => {
+  const p = plan('Name;E-Mail\nMüller GmbH;keine-mail\nMeier GmbH;info@meier.example\n')
+  assert.deepEqual(p.rows.map((r) => r.notes), [['E-Mail: „keine-mail“ ist keine E-Mail-Adresse, es fehlt das @.'], []])
+})

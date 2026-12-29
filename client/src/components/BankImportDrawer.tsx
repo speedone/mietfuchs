@@ -4,16 +4,15 @@
 // Browserspeicher; Schließen verwirft alles.
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, lineHintOf, lineQuestionView, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { ACCOUNT_DOUBT_HINT, ACCOUNT_MIXED_HINT, ACCOUNT_RENTAL_HINT, importBlockText, importDecisionsOf, importDoneText, importPreviewText, LATER_ENTRY_HINT, LATER_HINT, LATER_OPTION, lineHintOf, lineQuestionView, NO_TENANCY_YET, prefilledText, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportPreview, BankImportQuestion } from '../types'
 import { NO_TABLE, rememberColumns, rememberedColumns, tableField } from '../bankTableView'
 import type { BankTableDecisions } from '../../../shared/bankTable.ts'
 import BankTableReview from './BankTableReview'
 import Drawer from './Drawer'
-import Field, { FieldMessage } from './Field'
+import Field, { FieldMessage, RequiredMark } from './Field'
 import { NoticeBox } from './Notice'
-import { RENTAL_QUESTION } from './BankAccountsCard'
 
 // `mayHandOver` (#1169): Objekt verkauft oder übertragen, die Kaution kann an den Erwerber gegangen sein;
 // `handOverQuestion`: was die Seite davor fragt
@@ -114,6 +113,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   const shown = questions.filter((q) => answers[questionKey(q)] !== undefined || (preview?.questions ?? []).some((p) => questionKey(p) === questionKey(q)))
   const open = questionProblems(shown, answers)
   const unanswered = shown.filter((q) => q.type === 'entry' && answers[questionKey(q)]?.as === undefined)
+  const prefilled = prefilledText(shown, answers)
   // Die Datei selbst ist noch nicht geklärt: Dann hat der Server keinen Plan und keine Marke
   const tableOpen = preview?.table !== undefined && preview.token === ''
   const csv = preview?.table !== undefined
@@ -155,6 +155,8 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
           {preview.findings.filter((f) => f.message !== preview.sentence).map((f, i) => <NoticeBox key={i} level={f.level} context={f.where} action={f.message} />)}
           {/* Nachtrag 13.11.: Hundert private Eingänge sollen nicht hundert Klicks kosten. „privat“ ist die sichere Wahl, davon
               bleibt nur die Tagessumme; gegebene Antworten und Vorschläge bleiben stehen. */}
+          {prefilled && <p>{prefilled}</p>}
+          {unanswered.length > 0 && tenancies.length > 0 && <p className="muted">{LATER_ENTRY_HINT}</p>}
           {unanswered.length > 1 && (
             <div>
               <button type="button" className="btn secondary" onClick={() => {
@@ -170,17 +172,19 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
             if (q.type === 'account') {
               return (
                 <fieldset key={key} className="field-group">
-                  <legend className="sr-only">Konto</legend>
+                  <legend className="field-legend">Konto<RequiredMark /></legend>
                   <p>{`Das Konto ${q.iban ? formatIban(q.iban) : q.otherId ?? ''} wurde noch nie eingelesen. Ist es Ihr Konto für Mieteingänge?`}</p>
                   <p className="muted">Ein Kautionskonto lesen Sie hier bitte nicht ein.</p>
+                  <p className="muted">{ACCOUNT_DOUBT_HINT}</p>
                   {/* Untereinander: nebeneinander liefen die beiden Antworten am schmalen Fenster in eine Zeile (Klicktest 13.11.). */}
                   <div className="flex flex-col gap-1">
-                    <label><input type="radio" name={key} checked={a.accept === true && !a.rental} onChange={() => answer(key, { accept: true, rental: false })} /> Ja, mein Konto für Mieteingänge</label>
+                    <label><input type="radio" name={key} required aria-describedby={`${key}-mixed`} checked={a.accept === true && !a.rental} onChange={() => answer(key, { accept: true, rental: false })} /> Ja, mein Konto für Mieteingänge</label>
+                    <p id={`${key}-mixed`} className="muted m-0">{ACCOUNT_MIXED_HINT}</p>
                     {/* Nachtrag 13.11.: Ein reines Vermieterkonto gleich als solches anlegen; dann gibt es keine Rückfrage je
-                        Eingang. Der Satz darunter ist dieselbe Bestätigung wie in der Karte „Konten“. */}
-                    <label><input type="radio" name={key} checked={a.accept === true && a.rental === true} aria-describedby={`${key}-rental`} onChange={() => answer(key, { accept: true, rental: true })} /> Ja, ein Konto nur für die Vermietung</label>
-                    <p id={`${key}-rental`} className="muted m-0">{RENTAL_QUESTION}</p>
-                    <label><input type="radio" name={key} checked={a.accept === false} onChange={() => answer(key, { accept: false, rental: false })} /> Nein, nicht einlesen</label>
+                        Eingang. Der Satz darunter ist die Bestätigung dazu, wie in der Karte „Konten“. */}
+                    <label><input type="radio" name={key} required checked={a.accept === true && a.rental === true} aria-describedby={`${key}-rental`} onChange={() => answer(key, { accept: true, rental: true })} /> Ja, ein Konto nur für die Vermietung</label>
+                    <p id={`${key}-rental`} className="muted m-0">{ACCOUNT_RENTAL_HINT}</p>
+                    <label><input type="radio" name={key} required checked={a.accept === false} onChange={() => answer(key, { accept: false, rental: false })} /> Nein, nicht einlesen</label>
                   </div>
                 </fieldset>
               )
@@ -246,7 +250,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               </fieldset>
             )
           })}
-          {!ready && !planning && <p id="bank-import-why" className="muted">{preview.table?.problem ? 'Bitte prüfen Sie zuerst die Spalten.' : open.length > 0 || tableOpen ? (!tableOpen && open.every((p) => p.field?.startsWith('line:')) ? 'Bitte berichtigen Sie zuerst die Anzahl.' : 'Bitte beantworten Sie zuerst die Rückfragen.') : 'In dieser Datei ist nichts einzulesen.'}</p>}
+          {!ready && !planning && <p id="bank-import-why" className="muted">{importBlockText({ columnsOpen: !!preview.table?.problem, fileOpen: tableOpen, questions: shown, answers })}</p>}
         </>
       )}
     </Drawer>

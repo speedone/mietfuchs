@@ -194,7 +194,7 @@ export async function planPaymentImport(table: CsvTable, stock: PaymentImportSto
   // Je Monat eine Spalte und nirgends ein Datum: Zuordnen hilft hier nicht
   const grid = header && perMonth(headCells) && !has('date') && !contents.some((c) => mostly(c, isDate))
   if (stock.properties.length > 1 && !has('property')) notices.push({ level: 'hint', text: `Eingelesen wird in das Objekt „${stock.property.name}“. Stehen mehrere Objekte in der Tabelle, ordnen Sie die Spalte mit dem Objekt zu.` })
-  if (inBankTable(table)) notices.push({ level: 'warning', text: 'Das ist die Umsatzliste Ihrer Bank. Lesen Sie sie im Reiter „Kontoauszug“ mit „Kontoauszug einlesen“ ein: Dort erkennt Mietfuchs, was schon eingelesen ist, und fragt bei Privatem nach. Hier legte jede Zeile eine Zahlung an.' })
+  if (inBankTable(table)) notices.push({ level: 'warning', text: 'Das ist die Umsatzliste Ihrer Bank. Lesen Sie sie im Reiter „Kontoauszug“ mit „Kontoauszug einlesen“ ein: Dort erkennt Mietfuchs, was schon eingelesen ist, und fragt bei Privatem nach. Hier würde aus jeder Zeile eine Zahlung, auch aus einer privaten.' })
   else if (header && headCells.some((c) => BANK_NAMES.includes(headerKey(c)))) notices.push({ level: 'hint', text: 'Stammt die Tabelle aus Ihrem Onlinebanking? Der Reiter „Kontoauszug“ liest die Datei Ihrer Bank ein, auch als CSV, und ordnet sie über die IBAN zu.' })
   if (!grid && header && perMonth(headCells)) notices.push({ level: 'warning', text: 'Die Tabelle hat je Monat eine Spalte. Eingelesen wird je Zeile eine Zahlung mit ihrem Datum. Sind die Mieten einfach bezahlt, geht es schneller im Mietkonto mit „Monate als bezahlt erfassen …“.' })
   notices.push(...aboveNotice(all, at, header))

@@ -200,6 +200,7 @@ export async function planCostImport(table: CsvTable, stock: CostImportStock, de
   if (rows.length > COST_IMPORT_MAX) return nothing(`Höchstens ${COST_IMPORT_MAX.toLocaleString('de-DE')} Zeilen lassen sich auf einmal einlesen. Bitte teilen Sie die Tabelle auf, ${COST_SPLIT}.`)
   const twice = targets.find((t, i) => t !== null && t !== 'note' && targets.indexOf(t) !== i)
   if (twice) return nothing(`„${columnLabel(twice)}“ ist zwei Spalten zugeordnet. Bitte wählen Sie eine davon, die andere lassen Sie aus oder nehmen sie in die Notiz.`)
+  if (!header && rows.length === 1 && !has('amount') && decisions.columns === undefined) return nothing('In der Datei steht nur eine Zeile und kein Betrag. Ist es die richtige Datei? Erwartet wird eine Tabelle mit einer Zeile je Rechnung, wie in der Vorlage.')
   if (!has('amount')) return nothing('Bitte wählen Sie, in welcher Spalte der Betrag steht.')
   if (!has('category') && !has('description')) return nothing('Bitte wählen Sie, in welcher Spalte die Kostenart oder die Beschreibung steht.')
 
@@ -360,7 +361,7 @@ export async function planCostImport(table: CsvTable, stock: CostImportStock, de
     else if (spanText !== '' && span === null) state = choosePeriod(spanText, periodChoices)
     else if (touched.length === 1) period = touched[0] ?? null
     else if (touched.length > 1 && heating) state = category === null ? 'open' : choosePeriod(formatDayRange(from ?? '', to ?? ''), touched.map(optionOf))
-    else if (touched.length === 0 && (from === null) === (to === null) && !open) state = from === null ? choosePeriod('', [...(has('invoiceDate') ? [{ value: 'invoiceDate', label: 'Nach dem Rechnungsdatum' }] : []), ...periodChoices], amountYear === null || !isCalendarRules(rules) ? null : periodChoices.find((o) => o.value === periodStartingIn(rules, amountYear)?.key)?.value ?? null) : null
+    else if (touched.length === 0 && (from === null) === (to === null) && !open) state = from === null ? choosePeriod('', [...(has('invoiceDate') ? [{ value: 'invoiceDate', label: 'Nach dem Rechnungsdatum (Zeilen ohne Datum bleiben aus)' }] : []), ...periodChoices], amountYear === null || !isCalendarRules(rules) ? null : periodChoices.find((o) => o.value === periodStartingIn(rules, amountYear)?.key)?.value ?? null) : null
     else if (touched.length === 0 && from === null && to === null) state = 'open'
     if (state === 'left') { end('left'); continue }
     if (state === 'open') open = true

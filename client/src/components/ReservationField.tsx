@@ -12,7 +12,7 @@ export default function ReservationField({ onChange }: { onChange: (categories: 
   }
   return (
     <details className="mt-3">
-      <summary>Eine Rechnung steht noch aus?</summary>
+      <summary>Eine Rechnung steht noch aus? <span className="font-normal">Kostenart wählen …</span></summary>
       <fieldset className="field-group mt-2">
         <legend className="field-legend">Abrechnung vorbehalten für</legend>
         <p className="muted m-0">

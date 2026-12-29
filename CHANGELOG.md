@@ -811,6 +811,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Verbrauch: Mit „wie bisher: nach den Wohnungszählern“ rechnete Mietfuchs anders als ohne Wahl, wenn ein Zimmer am Zähler seiner
   Wohnung das ganze Jahr nicht zur Abrechnung gehört; die Mieter trugen zu viel. Jetzt rechnet beides gleich. Auch ohne solches
   Zimmer kann sich ein Betrag dadurch um einen Cent ändern ([#1371](https://github.com/speedone/mietfuchs/issues/1371)).
+- Kontoauszug einlesen: Hatte Mietfuchs die Rückfrage zu einem Eingang schon mit einem Vorschlag beantwortet, war „Einlesen“ frei,
+  ohne dass das dastand. Jetzt sagt das Fenster, wie viele Eingänge es schon beantwortet hat; gebucht wird dabei nichts. Der Hinweis
+  am Ende des Fensters nennt die Frage, die noch offen ist, und bei der Frage zum Konto steht, worin sich die Antworten
+  unterscheiden ([#1524](https://github.com/speedone/mietfuchs/issues/1524)).
+- Zählerstände einlesen: Mietfuchs fragt nicht mehr nach dem Zähler, wenn alle seine Zeilen ohnehin abgelehnt sind
+  ([#1525](https://github.com/speedone/mietfuchs/issues/1525)).
 
 ## [0.29.0] – 2026-12-24
 
