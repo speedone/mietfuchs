@@ -2162,12 +2162,11 @@ const rowsOfItem = (s: ComputedSettlement, id: string) => ({
 })
 
 // #258 (Entwurf Entscheidung 2): Wer eine Position laut Vertrag nicht trägt, gibt seinen Anteil an den Vermieter ab, nicht
-// an die übrigen Mieter. Verglichen wird mit derselben Rechnung ohne den Eintrag: Die Summe der übrigen Mieter bleibt
-// gleich, der Anteil des Eingetragenen steht ganz beim Vermieter unter `notAgreed`.
-test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, der Anteil geht an den Vermieter (#258)', () => {
+// an die übrigen Mieter. Verglichen wird mit derselben Rechnung ohne den Eintrag: Jeder übrige Mieter zahlt
+// dasselbe (#1547), der Anteil des Eingetragenen steht ganz beim Vermieter unter `notAgreed`.
+test('Invariante: nicht vereinbart ändert keinen Anteil der übrigen Mieter, der Anteil geht an den Vermieter (#258)', () => {
   const rnd = makeRng(258)
   let seen = 0
-  let shifted = 0
   // Mehr Fälle als sonst: Nur ein Teil der Einträge trifft ein Mietverhältnis, das die Position sonst trüge.
   for (let i = 0; i < 2000; i++) {
     const db = randomDb(rnd)
@@ -2181,14 +2180,11 @@ test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, 
       const sum = (s: ComputedSettlement, keep: (id: string) => boolean) =>
         s.statements.filter((st) => keep(st.tenancyId)).flatMap((st) => st.rows.filter((r) => r.costItemId === item.id)).reduce((x, r) => x + r.shareCents, 0)
       const context = `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`
-      // Ein Rest-Cent darf wechseln: Bei genau gleichem Nachkommaanteil (zwei Hälften eines ungeraden Betrags) bekam ihn vorher der
-      // eine Mieter, jetzt der Vermieter (#1547, bleibt bis zum Umbau der Rundung).
-      const shift = sum(b, (id) => !out.has(id)) - sum(a, (id) => !out.has(id))
-      assert.ok(Math.abs(shift) <= 1, `übrige Mieter um ${shift} ct: ${context}`)
-      if (shift !== 0) shifted++
+      // Auf den Cent, je Mietverhältnis (#1547): Auch der Rest-Cent wechselt nicht.
+      for (const st of a.statements) if (!out.has(st.tenancyId)) assert.equal(sum(b, (id) => id === st.tenancyId), sum(a, (id) => id === st.tenancyId), `${st.tenancyId}: ${context}`)
       assert.equal(sum(b, (id) => out.has(id)), 0, `nicht vereinbart trägt etwas: ${context}`)
       const moved = sum(a, (id) => out.has(id))
-      assert.equal(rowsOfItem(b, item.id).landlord - rowsOfItem(a, item.id).landlord, moved - shift, `Vermieter: ${context}`)
+      assert.equal(rowsOfItem(b, item.id).landlord - rowsOfItem(a, item.id).landlord, moved, `Vermieter: ${context}`)
       const parts = b.landlord.rows.find((r) => r.costItemId === item.id)?.landlordParts ?? []
       // Unter `notAgreed` steht mindestens, was der Mieter vorher trug; bei Pauschale oder Inklusivmiete stand sein
       // Anteil vorher schon beim Vermieter und wechselt nur den Grund.
@@ -2198,7 +2194,7 @@ test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, 
     }
     assertLandlordParts(b, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
   }
-  assert.ok(seen >= 20 && shifted <= seen / 10, `${seen} Positionen mit einem verschobenen Anteil, ${shifted} mit gewechseltem Rest-Cent`)
+  assert.ok(seen >= 20, `${seen} Positionen mit einem verschobenen Anteil`)
 })
 
 // #830: Hauswarttätigkeiten über zufällige Bestände. Wer die Arbeit einer markierten Position die ganze Zeit selbst

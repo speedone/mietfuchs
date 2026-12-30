@@ -728,6 +728,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Bericht „Verbrauch je Wohnung“ nennt das Haus dann auch als ganz gemessen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu
   an; bei verschickten prüfen Sie, ob Sie den Mietern zu viel berechnet haben. Abgeschlossene bleiben, wie sie sind. Betroffen ist auch
   Version 0.29.0 ([#1545](https://github.com/speedone/mietfuchs/issues/1545)).
+- **Zwei Hausanschlüsse, an einem der Hauptzähler getauscht: Die Mieter zahlten zu viel**, wenn alter und neuer Zähler einige Tage zugleich
+  abgelesen waren. Beispiel: Wasser 1.000,00 €, Mieter 60 m³, Ihre eigene Wohnung ohne Zähler. Ein Anschluss zeigt das ganze Jahr 100 m³; am
+  anderen zeigt der alte Zähler bis 15.11. 250 m³, der neue ab 01.10. 50 m³. Bisher zahlte der Mieter 1.000,00 €, jetzt 150,00 €. Der neue
+  Zähler gehört jetzt zu dem Anschluss, dessen Zähler nicht bis zum Jahresende abgelesen ist. Fehlen an beiden Anschlüssen am Ende viele Tage,
+  bleibt es bei der Warnung. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an; bei verschickten prüfen Sie, ob Sie den
+  Mietern zu viel berechnet haben. Abgeschlossene bleiben, wie sie sind. Betroffen ist auch Version 0.29.0 ([#1580](https://github.com/speedone/mietfuchs/issues/1580)).
+- **Getauschter Zwischenzähler: Die Kosten wurden gar nicht verteilt.** Beispiel: Wasser 1.000,00 €, zwei Mieter mit 400 und 600 m³, dazu
+  200 m³ für den Garten über einen Zwischenzähler, der am 30.06. getauscht wurde. Bisher trugen Sie die ganzen 1.000,00 €; jetzt zahlen die
+  Mieter 400,00 und 600,00 €, wie mit einem durchgehenden Zähler. Auch die Anlage V teilt die Kosten so auf. Dafür müssen beide Zähler an der Kostenposition mit demselben Ziel
+  gewählt sein, und der erste Stand des neuen muss vom Tag des letzten Stands des alten sein. Fehlt ein Tag oder überschneiden sich beide,
+  bleibt es bei der Meldung in der Abrechnung. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an. Abgeschlossene bleiben, wie sie
+  sind. Betroffen ist auch Version 0.29.0 ([#1554](https://github.com/speedone/mietfuchs/issues/1554)).
+- „Nicht vereinbart“ bei einem Mieter ändert den Anteil der übrigen Mieter nicht mehr um einen Cent. Beispiel: 100,01 € auf zwei gleiche
+  Wohnungen, beim zweiten Mieter nicht vereinbart. Der erste zahlt jetzt 50,01 € wie ohne den Eintrag, bisher 50,00 €. Zu tun ist nichts;
+  abgeschlossene Abrechnungen bleiben, wie sie sind, und eine Nachberechnung entsteht dadurch nicht ([#1547](https://github.com/speedone/mietfuchs/issues/1547)).
 - **Kosten nach Verbrauch: Die Abrechnung sagt jetzt, wenn Zählerstände fehlen oder nicht zusammenpassen.** Bisher blieb sie in diesen
   Lagen still, und die übrigen Mieter trugen womöglich etwas mit:
   - Dem Zähler eines Mieters fehlt ein Teil des Zeitraums, und es gibt keinen Hauptzähler, der den Rest misst. Ein paar Tage um

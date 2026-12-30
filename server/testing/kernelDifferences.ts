@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, judge } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit, type SnapshotTenancy } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { stockKeysOf } from '../src/fuelStock.ts'
@@ -427,6 +427,54 @@ function sameOrScaled(before: Trace | undefined, now: Trace, tenantIds: Readonly
   return tenants.every((r) => Math.abs(exact(now, r) - exact(before, r) * factor) <= slack * 10)
     && Math.abs(exact(now, 'vacancy')) <= slack && ['outsideUnit', 'mainMeterRest'].every((r) => Math.abs(exact(now, r) - exact(before, r)) <= slack)
 }
+// Was **0.29.0** an einem berichtigten Bestand verteilt: das Maß für den Kern von heute, wo der unabhängige Rechner nicht rechnet.
+const traces029 = new WeakMap<Snapshot, Map<string, Trace | undefined>>()
+function trace029(snapshot: Snapshot, key: string, itemId: string, corrected: () => Snapshot): Trace | undefined {
+  const known = traces029.get(snapshot) ?? new Map<string, Trace | undefined>()
+  traces029.set(snapshot, known)
+  if (!known.has(key)) settle029.computeSettlement(structuredClone(corrected()), { onAllocation: (t) => { if (t.costItemId === itemId) known.set(key, t as unknown as Trace) } })
+  return known.get(key)
+}
+// Ohne Lücke getauschte Zwischenzähler einer Position (#1554) als ein durchgehender, in einem Bestand oder Schnappschuss: Der neue beginnt am Tag des
+// letzten Stands des alten, seine Stände zählen von dort weiter. `null`, wo nichts getauscht ist.
+type WithMeters = { meters?: readonly { id: string; type: string }[]; readings?: readonly { meterId: string; date: string; value: number }[]; costItems: readonly unknown[] }
+type SubMeters = NonNullable<SnapshotCostItem['meterRest']>['subMeters']
+const subsOf = (item: unknown): SubMeters => (item as SnapshotCostItem).meterRest?.subMeters ?? []
+function subMetersThrough<T extends WithMeters>(whole: T, itemId: string): T | null {
+  let [now, found] = [whole, false]
+  for (;;) {
+    const subs = subsOf(now.costItems.find((x) => (x as SnapshotCostItem).id === itemId))
+    const typeOf = (id: string): unknown => now.meters?.find((m) => m.id === id)?.type
+    const standsOf = (id: string) => (now.readings ?? []).filter((r) => r.meterId === id).sort((a, b) => (a.date < b.date ? -1 : 1))
+    const same = (a: SubMeters[number], b: SubMeters[number]): boolean => a !== b && JSON.stringify(a.target) === JSON.stringify(b.target)
+    const pair = subs.flatMap((a) => subs.filter((b) => same(a, b) && typeOf(a.meterId) === typeOf(b.meterId) && standsOf(b.meterId).length > 1
+      && standsOf(a.meterId).at(-1)?.date === standsOf(b.meterId)[0]?.date).map((b) => ({ old: a.meterId, by: b.meterId })))[0]
+    if (!pair) return found ? now : null
+    const { old, by } = pair
+    const [first, ...later] = standsOf(by)
+    const shift = (standsOf(old).at(-1)?.value ?? 0) - (first?.value ?? 0)
+    now = {
+      ...now, readings: [...(now.readings ?? []).filter((r) => r.meterId !== by), ...later.map((r) => ({ ...r, meterId: old, value: r.value + shift }))],
+      costItems: now.costItems.map((x) => (subsOf(x).some((a) => a.meterId === old && subsOf(x).some((b) => b.meterId === by && same(a, b)))
+        ? { ...(x as SnapshotCostItem), meterRest: { ...(x as SnapshotCostItem).meterRest, subMeters: subsOf(x).filter((k) => k.meterId !== by) } } : x)),
+    }
+    found = true
+  }
+}
+const sameLines = (a: Trace | undefined, b: Trace, cents: boolean): boolean => a !== undefined && a.lines.length === b.lines.length
+  && b.lines.every((l) => a.lines.some((x) => x.recipient === l.recipient && Math.abs(x.exact - l.exact) <= noise(b.amountCents) && (!cents || x.cents === l.cents)))
+const asSwappedThrough = (snapshot: Snapshot, item: SnapshotCostItem, now: Trace): boolean => {
+  const through = subMetersThrough(snapshot, item.id)
+  return through !== null && sameLines(trace029(snapshot, `tausch ${item.id}`, item.id, () => through), now, true)
+}
+// „Nicht vereinbart“ (#1547): dieselben genauen Anteile wie in 0.29.0, und jeder übrige Mieter zahlt genau, was 0.29.0 ohne den Eintrag verlangte.
+const asAgreed029 = (snapshot: Snapshot, item: SnapshotCostItem, old: Trace | undefined, now: Trace): boolean => {
+  const listed = item.notAgreedTenancyIds ?? []
+  if (listed.length === 0 || !sameLines(old, now, false) || sameLines(old, now, true)) return false
+  const plain = trace029(snapshot, `vereinbart ${item.id}`, item.id, () => ({ ...snapshot, costItems: snapshot.costItems.map((x) => (x.id === item.id ? { ...x, notAgreedTenancyIds: null } : x)) }))
+  const of = (t: Trace | undefined, id: string): number => t?.lines.filter((l) => l.recipient === id).reduce((a, l) => a + l.cents, 0) ?? 0
+  return plain !== undefined && snapshot.tenancies.every((t) => listed.includes(t.id) || of(plain, t.id) === of(now, t.id))
+}
 const verifiedCache = new WeakMap<object, Map<string, Verified | null>>()
 
 // „Wie bisher“ ausdrücklich gewählt, rechnet wie ohne Angabe (`standard` ohne Zwischenzähler).
@@ -462,8 +510,8 @@ function snapshotAt(stock: CompareStock, c: DifferenceContext, key: string): Sna
 // `at` ist `abrechnung|rohwerte|export/<Objekt>/<Zeitraum>` oder `…/<Objekt>/anlage:<Anlage>/<Heizperiode>`.
 function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null {
   const key = c.at.slice(c.at.indexOf('/') + 1)
-  const known = verifiedCache.get(stock) ?? new Map<string, Verified | null>()
-  verifiedCache.set(stock, known)
+  const known = verifiedCache.get(c.all.now) ?? new Map<string, Verified | null>()
+  verifiedCache.set(c.all.now, known)
   if (known.has(key)) return known.get(key) ?? null
   const compute = (): Verified | null => {
     const parts = key.split('/')
@@ -502,7 +550,7 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
       if (own === null || own.kind !== 'shares') {
         // Hier rechnet der Rechner nicht (Rest des Hauptzählers hinter Unterzählern oder nach einem eigenen Schlüssel,
         // Position ohne Verteilbasis). Dann bindet, was sich ohne ihn sagen lässt (`sameOrScaled`).
-        if (!sameOrScaled(before, trace, tenantIds)) right = false
+        if (!sameOrScaled(before, trace, tenantIds) && !asSwappedThrough(snapshot, item, trace) && !asAgreed029(snapshot, item, before, trace)) right = false
         tenantShift = Math.max(tenantShift, ...[...tenantIds].map((id) => Math.abs((trace.lines.find((l) => l.recipient === id)?.cents ?? 0) - (before?.lines.find((l) => l.recipient === id)?.cents ?? 0))))
         continue
       }
@@ -573,6 +621,8 @@ const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | und
   // #1362: nach Personen verteilt (auch der Rest des Hauptzählers nach Personen), ein Einzug im Zeitraum mit mehreren
   // Personenstufen davor.
   1362: (x, v) => (x.item.key === 'persons' || restKey(x.item) === 'persons') && stepsBeforeStart(v),
+  1547: (x, v) => asAgreed029(v.snapshot, x.item, x.old, x.now),
+  1554: (x, v) => asSwappedThrough(v.snapshot, x.item, x.now),
   // #1367: Verbrauch mit verteiltem Rest des Hauptzählers, und ein Teil der Position liegt außerhalb der Abrechnung.
   1367: (x) => restKey(x.item) !== null && carries(x, 'outsideUnit'),
   // #1368: Verbrauch in einem Haus mit einzeln vermieteten Zimmern.
@@ -647,8 +697,18 @@ function worksWhileAway(snapshot: Snapshot, item: SnapshotCostItem, t: SnapshotT
 // Messwert, die der unabhängige Rechner zählt. **Die Höhe bestätigt er** (`right`), beim Mieter wie beim Eigenanteil. Bewegen sich
 // Beträge der Mieter um mehr als den Rest-Cent, dann nur wegen eines Boilers hinter dem Kaltwasserzähler (#1473) oder einer Lücke auf
 // der Seite des Vermieters (#1471, nur im Warmwasser #1474) oder bei einem anderen Mieter (#1539).
-const METER_ISSUES = [1429, 1448, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545]
+const METER_ISSUES = [1429, 1448, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545, 1580]
+// Beide Lagen zweier Hauptzähler, die zugleich laufen; bei #1580 misst daneben ein dritter.
+const sharedMains = (issue: number): boolean => issue === 1545 || issue === 1580
+// Je Abweichung einmal gefragt, je Position nur einmal gerechnet.
+const gapsCache = new WeakMap<Verified, Map<SnapshotCostItem, ReadonlyMap<string, MeterGapDays> | null>>()
 const gapsOf = (v: Verified, item: SnapshotCostItem): ReadonlyMap<string, MeterGapDays> | null => {
+  const known = gapsCache.get(v) ?? new Map<SnapshotCostItem, ReadonlyMap<string, MeterGapDays> | null>()
+  gapsCache.set(v, known)
+  if (!known.has(item)) known.set(item, countGaps(v, item))
+  return known.get(item) ?? null
+}
+const countGaps = (v: Verified, item: SnapshotCostItem): ReadonlyMap<string, MeterGapDays> | null => {
   const plain = asWithoutRest(item)
   // Zwei Ablesungen an einem Tag rechnet er nicht; welche Tage gemessen sind, hängt nicht an der zweiten. Ebenso einen Wechsel ohne Endstand:
   // Die Tage davor sind nicht gemessen, und das neue Gerät steht hier als eigener Zähler, der das alte ablöst.
@@ -682,10 +742,11 @@ const meterIssue = (x: { item: SnapshotCostItem; old: Trace | undefined; now: Tr
   const of = (t: Trace | undefined, id: string): number => t?.lines.find((l) => l.recipient === id)?.cents ?? 0
   const boiler = x.item.meterType === 'kaltwasser' && v.snapshot.units.some((u) => (u.noConnection ?? []).includes('warmwasser'))
   // Nur ein Teil der Wohnungen nimmt teil, oder dem Hauptzähler fehlen Tage am Rand (#1483).
-  const mains = v.snapshot.meters.filter((m) => !m.unitId && m.type === x.item.meterType).map((m) => v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort())
+  // Ein Zähler für einen Teil des Hauses (Zwischenzähler) ist keiner.
+  const mains = v.snapshot.meters.filter((m) => !m.unitId && m.scope !== 'common' && m.type === x.item.meterType).map((m) => v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort())
   const mainShort = mains.some((dates) => (dates[0] ?? period.to) >= period.from || (dates.at(-1) ?? period.from) < period.to)
-  // Hauptzählertausch, bei dem beide einige Tage zugleich abgelesen sind (#1545).
-  if (!boiler && mains.some((mine) => mains.some((next) => mine !== next && overlapsMain(mine, next, period.from, period.to)))) return 1545
+  // Hauptzählertausch, bei dem beide einige Tage zugleich abgelesen sind (#1545), mit einem weiteren Anschluss daneben (#1580).
+  if (!boiler && mains.some((mine) => mains.some((next) => mine !== next && overlapsMain(mine, next, period.from, period.to)))) return mains.filter((dates) => dates.length > 1 && (dates.at(-1) ?? '') >= period.from && (dates[0] ?? period.to) < period.to).length > 2 ? 1580 : 1545
   // Lücken nur bei Mietern, deren Wohnung einen abgelesenen Zähler hat, und die Beträge der Mieter ändern sich (#1539).
   const tenantsMoved = v.snapshot.tenancies.some((t) => Math.abs(of(x.now, t.id) - of(x.old, t.id)) > 1)
   const isMeasured = (id: string): boolean => v.snapshot.meters.some((m) => m.type === x.item.meterType && (m.unitId === id || (m.unitId !== null && m.unitId === rooms?.flatOf.get(id)?.id)) && days.some((d) => { const dates = v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort(); return (dates[0] ?? d) < d && d <= (dates.at(-1) ?? '') }))
@@ -2587,7 +2648,7 @@ function personGapSettlements(stock: CompareStock, c: DifferenceContext): Verifi
 // Die Lagen am Personenschlüssel und am Vorwegabzug, die in einer Abrechnung zusammentreffen können. Jede Abrechnung ist vom
 // unabhängigen Rechner bestätigt, jede geänderte Position liegt in einer Lage aus `ISSUE_ITEMS`, und mindestens eine in der gefragten. Was über Positionen summiert
 // (Anlage V, Probelauf), deckt der Eintrag der ersten Lage, die vorkommt.
-const PERSON_ISSUES = [1421, 1422, 1428, 1447, ...METER_ISSUES]
+const PERSON_ISSUES = [1421, 1422, 1428, 1447, ...METER_ISSUES, 1547, 1554]
 function personGapOnly(stock: CompareStock, c: DifferenceContext, issue: number): Verified[] | null {
   const list = personGapSettlements(stock, c)
   if (list === null || list.some((v) => !v.right) || list.every((v) => v.changed.size === 0)) return null
@@ -2718,6 +2779,25 @@ function personsChange(issue: number, d: Difference, stock: CompareStock, c: Dif
       && distributionChange(sumIssue([...v.changed.values()].flatMap((x) => issuesOf(x, v))), stock, { ...c, inner: `${c.at.startsWith('export/') ? '.json' : ''}.landlord.totalCents` })
   }
   return distributionChange(issue, stock, c)
+}
+
+// Zwischenzähler ohne Lücke getauscht (#1554): Heute kommt überall heraus, was 0.29.0 am Bestand mit durchgehenden Zählern ausgibt, jede Zahl, jede Zeile
+// und jeder Hinweis. Trifft eine andere Lage dazu, bindet je Position dasselbe Maß (`asSwappedThrough`).
+const through029 = new WeakMap<object, Record<string, unknown> | null>()
+function swappedSubChange(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  if (!through029.has(stock)) {
+    const through = (stock.costItems as readonly unknown[]).reduce<CompareStock | null>((s, x) => subMetersThrough(s ?? stock, (x as SnapshotCostItem).id) ?? s, null)
+    through029.set(stock, through === null ? null : outputsOf(asKernel(modules029), through, c.asOf))
+  }
+  const right = through029.get(stock)?.[c.at]
+  if (right === undefined) return false
+  const listed = /^(.*\.(?:notices|values))\{[+-]([^@}]+)/.exec(c.inner)
+  const count = (side: unknown): number => records(at(side, listed?.[1] ?? '')).filter((n) => (n.code ?? n.id) === listed?.[2]).length
+  if (listed) return count(right) === count(c.now) || personsChange(1554, d, stock, c)
+  const bare = (side: unknown): unknown => { const x = at(side, part); return Array.isArray(x) && x.every(isRecord) ? x.map((r) => ({ ...r, steps: null })) : x }
+  // Kommen Zeilen dazu, nennt der Vergleich nur ihre Anzahl; hier gilt auch jede Zahl darin, bis auf den Rechenweg, der jeden Zähler einzeln nennt.
+  const part = c.inner.endsWith('.length') ? c.inner.slice(0, -'.length'.length) : c.inner
+  return differencesOf(bare(right), bare(c.now), { numbersOnly: true, limit: 1 }).length === 0 || (part === c.inner && personsChange(1554, d, stock, c))
 }
 
 // ---------- Hinweise zur Personenzahl an einem Laden mit Vorwegabzug (#1422) ----------
@@ -3570,7 +3650,7 @@ function meterChange(issue: number, d: Difference, stock: CompareStock, c: Diffe
     const ownOnly = found.every((g) => g.ofTenant === 0 && !g.outside) && issue === 1448
     const still = (side: unknown): boolean => records(isRecord(side) ? side.notices : []).some((n) => n.code === `meter.${code}`)
     // Ein getauschter Hauptzähler zählt mit seinem Vorgänger zusammen und taugt wieder (#1483): „bis er verwendbar ist“ entfällt.
-    if (code === 'unit-without-meter' && (issue === 1483 || issue === 1545) && items.some((x) => gapsOf(v, x)?.has(id) && mainsTogether(v, x.meterType))) return true
+    if (code === 'unit-without-meter' && (issue === 1483 || sharedMains(issue)) && items.some((x) => gapsOf(v, x)?.has(id) && mainsTogether(v, x.meterType))) return true
     // „Ohne Zähler“ kann nur entfallen, wo die Einheit keinen abgelesenen hat.
     if (code === 'unit-without-meter' && v.snapshot.meters.some((m) => m.unitId === id && items.some((x) => x.meterType === m.type) && v.snapshot.readings.some((r) => r.meterId === m.id))) return false
     return found.length === 0 || ownOnly || still(c.now)
@@ -3581,9 +3661,9 @@ function meterChange(issue: number, d: Difference, stock: CompareStock, c: Diffe
     const main = v.snapshot.meters.find((m) => m.id === id && !m.unitId)
     const dates = v.snapshot.meters.filter((m) => !m.unitId && m.type === main?.type).map((m) => v.snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date).sort())
     const blind = eachDay(v.snapshot.period.from, v.snapshot.period.to).some((day) => !dates.some((list) => (list[0] ?? day) < day && day <= (list.at(-1) ?? '')))
-    if (sign === '-' && (issue === 1483 || issue === 1545) && mainsTogether(v, main?.type)) return true
+    if (sign === '-' && (issue === 1483 || sharedMains(issue)) && mainsTogether(v, main?.type)) return true
     // Fehlen beiden zusammen Tage, steht der Hinweis jetzt beim jüngeren (#1545).
-    if (sign === '-') return issue === 1545 && blind && dates.some((mine) => dates.some((next) => mine !== next && overlapsMain(mine, next, v.snapshot.period.from, v.snapshot.period.to)))
+    if (sign === '-') return sharedMains(issue) && blind && dates.some((mine) => dates.some((next) => mine !== next && overlapsMain(mine, next, v.snapshot.period.from, v.snapshot.period.to)))
       && records(isRecord(c.now) ? c.now.notices : []).some((n) => n.code === 'meter.main-partial' && isRecord(n.subject) && n.subject.id !== id && v.snapshot.meters.some((m) => m.id === (n.subject as Loose).id && !m.unitId && m.type === main?.type))
     return sign === '+' && issue === 1483 && main !== undefined && blind && items.some((x) => [...gapsOf(v, x)?.values() ?? []].length > 0)
   }
@@ -5062,6 +5142,39 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     when: (d, stock, c) => meterChange(1545, d, stock, c),
     sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Wurde der Hauptzähler getauscht und waren alter und neuer einige Tage zugleich abgelesen, galt in Version 0.29.0 keiner von beiden, und die Mieter zahlten den Verbrauch Ihrer Wohnung ohne Zähler mit. Jetzt zählen beide zusammen (#1545). Bitte sehen Sie Abrechnungen mit dieser Lage neu an.',
     example: () => overlappingMainStock(),
+  },
+  {
+    id: 'zwei-anschluesse-einer-getauscht',
+    issue: 1580,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: METER_GAP_PATH,
+    // Nur wo neben zwei Hauptzählern mit gemeinsamen Tagen ein dritter misst; jeder Mieter genau in der Höhe des Rechners.
+    when: (d, stock, c) => meterChange(1580, d, stock, c),
+    sentence: 'Kosten nach Verbrauch in einem Haus mit zwei Hausanschlüssen: Wurde an einem der Hauptzähler getauscht und waren alter und neuer einige Tage zugleich abgelesen, galt in Version 0.29.0 keiner von allen, und die Mieter zahlten den Verbrauch Ihrer Wohnung ohne Zähler mit. Jetzt zählen alle zusammen (#1580). Bitte sehen Sie offene Abrechnungen mit dieser Lage neu an.',
+    example: () => twoConnectionsStock(),
+  },
+  {
+    id: 'zwischenzaehler-ohne-luecke-getauscht',
+    issue: 1554,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|export|probelauf|rohwerte|steuer)\/.+$/,
+    // Nur wo ein Zwischenzähler ohne Lücke getauscht ist; jede Stelle genau so, wie 0.29.0 sie mit einem durchgehenden Zähler ausgibt.
+    when: (d, stock, c) => swappedSubChange(d, stock, c),
+    sentence: 'Kosten nach Verbrauch mit Zwischenzähler: Wurde der Zwischenzähler im Lauf des Jahres getauscht, verteilte Version 0.29.0 die Position gar nicht, und Sie trugen alles. Jetzt zählen alter und neuer zusammen wie ein durchgehender, wenn der neue am Tag des letzten Stands des alten beginnt (#1554). Bitte sehen Sie offene Abrechnungen mit dieser Lage neu an.',
+    example: () => swappedSubMeterStock(),
+  },
+  {
+    id: 'nicht-vereinbart-ohne-restcent',
+    issue: 1547,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: PERSON_PATH('undistributed'),
+    // Nur wo eine Position bei einem Mieter nicht vereinbart ist; jeder übrige Mieter zahlt genau, was 0.29.0 ohne den Eintrag verlangte.
+    when: (d, stock, c) => personsChange(1547, d, stock, c),
+    sentence: 'Kostenart bei einem Mieter nicht vereinbart: In Version 0.29.0 konnte der Eintrag den Anteil eines anderen Mieters um einen Cent verschieben. Jetzt zahlt jeder andere Mieter genau dasselbe wie ohne den Eintrag, den Rest tragen Sie (#1547).',
+    example: () => notAgreedCentStock(),
   },
   {
     id: 'hausverbrauch-nach-hauptzaehlertausch',

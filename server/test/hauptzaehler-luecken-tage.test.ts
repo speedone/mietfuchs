@@ -50,7 +50,22 @@ function withSecondMain(stock: Stock, seed: number): Stock {
   return main ? { ...stock, source: { ...source, meters: [...source.meters, { ...main, id: 'neu', name: 'neu' }], readings } } : stock
 }
 
-for (const [what, change] of [['', (x: Stock) => x], [' mit zweitem Hauptzähler (#1545)', withSecondMain]] as const) test(`Hauptzähler und fehlende Messwerte${what}: jede Position wie Tag für Tag gerechnet (#1469, #1470, #1471, #1473, #1474, #1483)`, () => {
+// Dazu ein weiterer Anschluss (#1580), der vor oder nach dem ersten begann; meist misst er bis zum Ende, manchmal fehlen ihm Tage.
+function withThirdMain(stock: Stock, seed: number): Stock {
+  const made = withSecondMain(stock, seed)
+  const { source, period } = made
+  const main = source.meters.find((m) => m.id === 'haupt')
+  const row = source.readings.find((r) => r.meterId === 'haupt')
+  if (!main || !row) return made
+  const rng = makeRng(seed * 37 + 1580)
+  const int = (a: number, b: number): number => a + Math.floor(rng() * (b - a + 1))
+  const before = addDays(period.from, -1)
+  const stop = addDays(period.to, rng() < 0.7 ? 0 : -int(1, 60))
+  const rows = [[addDays(before, -int(1, 4000)), 0], [before, 500], [stop, 500 + (rng() < 0.2 ? 0 : int(20, 300))]] as const
+  return { ...made, source: { ...source, meters: [...source.meters, { ...main, id: 'dritter', name: 'dritter' }], readings: [...source.readings, ...rows.map(([date, value], i) => ({ ...row, id: `dritter-${i}`, meterId: 'dritter', date, value }))] } }
+}
+
+for (const [what, change] of [['', (x: Stock) => x], [' mit zweitem Hauptzähler (#1545)', withSecondMain], [' mit drei Hauptzählern (#1580)', withThirdMain]] as const) test(`Hauptzähler und fehlende Messwerte${what}: jede Position wie Tag für Tag gerechnet (#1469, #1470, #1471, #1473, #1474, #1483)`, () => {
   const seen = { compared: 0, split: 0, own: 0, landlord: 0, none: 0, credit: 0 }
   for (let seed = 1; seed <= SEEDS; seed++) {
     const stock = change(meterGapStock(seed), seed)

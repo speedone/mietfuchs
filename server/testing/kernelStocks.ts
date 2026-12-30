@@ -4,7 +4,7 @@ import * as snapshot from '../src/snapshot.ts'
 import * as frozenStand from '../src/frozenStand.ts'
 import type { BillingPeriod } from '../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, periodKey } from '../../shared/period.ts'
 import { selfTenancy, selfUnit } from './selfHeating.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from './taxStock.ts'
 import { caseCOption } from './vatCases.ts'
@@ -754,6 +754,73 @@ export function overlappingMainStock(): CompareStock {
   }
 }
 
+// #1580: „e“ ohne Zähler, zwei Hausanschlüsse. „hz“ misst seit Juli 2024 durch (100 m³), am älteren zeigt „hb“ bis 15.11. 250 m³ und „hn“ ab 01.10. 50 m³.
+// `made`: Beginn des ersten, erster Stand des neuen, letzter des alten, Verbrauch der drei, Betrag.
+export function twoConnectionsStock(made: { since: string, from: string, to: string, used: [number, number, number], cents: number } = { since: '2024-07-01', from: '2025-10-01', to: '2025-11-15', used: [100, 250, 50], cents: 100000 }): CompareStock {
+  const stock = meterGapHouse('tenant')
+  const main = (id: string) => ({ id, propertyId: 'h', unitId: null, type: 'kaltwasser', name: id, unit: 'm³' })
+  const [one, old, fresh] = made.used
+  const rows: [string, string, number][] = [['zm', '2024-12-31', 0], ['zm', '2025-12-31', 60], ['hz', made.since, 0], ['hz', '2024-12-31', 500], ['hz', '2025-12-31', 500 + one],
+    ['hb', '2024-01-01', 0], ['hb', '2024-12-31', 1000], ['hb', made.to, 1000 + old], ['hn', made.from, 0], ['hn', '2025-12-31', fresh]]
+  return {
+    ...stock, meters: [...stock.meters, main('hb'), main('hn')] as CompareStock['meters'], costItems: stock.costItems.map((x) => ({ ...x, amountCents: made.cents })),
+    readings: rows.map(([meterId, date, value], i) => ({ id: `r${i}`, meterId, date, value })) as CompareStock['readings'],
+  }
+}
+export const TWO_CONNECTIONS_LABEL = 'Zwei Hausanschlüsse, an einem getauscht'
+export function twoConnectionsCase(seed: number): CompareCase {
+  const day = (month: number): string => `2025-${String(month).padStart(2, '0')}-${String(1 + (seed * 11) % 28).padStart(2, '0')}`
+  const from = 3 + (seed * 5) % 6
+  const stock = twoConnectionsStock({
+    since: ['2023-07-01', '2024-01-01', '2024-07-01'][seed % 3] ?? '2024-01-01', from: day(from), to: day(from + 1 + seed % 3), cents: 50000 + (seed * 7919) % 90000,
+    used: [50 + (seed * 13) % 200, 50 + (seed * 17) % 200, 20 + (seed * 29) % 100],
+  })
+  // Nur das Jahr des Tauschs: Der unabhängige Rechner braucht je Zeitraum Sekunden.
+  return { label: TWO_CONNECTIONS_LABEL, stock, options: { asOf: COMPARE_TODAY, period: calendarYearPeriod(2025) } }
+}
+
+// #1554: zwei Mieter (60 und 40 m³), 200 m³ Garten über einen Zwischenzähler, der am 30.06. ohne Lücke getauscht wurde; das Haus 300 m³.
+export function swappedSubMeterStock(): CompareStock {
+  const stock = tenantGapStock()
+  const garden = (id: string) => ({ id, propertyId: 'h', unitId: null, type: 'kaltwasser', name: id, unit: 'm³', scope: 'common' })
+  const rows: [string, string, number][] = [['ze', '2025-12-31', 40], ['g1', '2024-12-31', 5], ['g1', '2025-06-30', 125], ['g2', '2025-06-30', 0], ['g2', '2025-12-31', 80]]
+  return {
+    ...stock, meters: [...stock.meters, garden('g1'), garden('g2')] as CompareStock['meters'],
+    costItems: stock.costItems.map((x) => ({ ...x, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'area', unitIds: null, subMeters: ['g1', 'g2'].map((meterId) => ({ meterId, target: 'excluded' })) } })) as CompareStock['costItems'],
+    readings: [...stock.readings.filter((r) => r.meterId !== 'ze' || r.date !== '2025-06-30'), ...rows.map(([meterId, date, value], i) => ({ id: `s${i}`, meterId, date, value }))] as CompareStock['readings'],
+  }
+}
+
+// Derselbe Bestand mit Tauschtag, Verbrauch und Betrag nach dem Startwert, bei jedem dritten ein zweites Mal getauscht (#1554).
+export const SWAPPED_SUB_LABEL = 'Zwischenzähler ohne Lücke getauscht'
+export function swappedSubCase(seed: number): CompareCase {
+  const stock = swappedSubMeterStock()
+  const month = (n: number): string => `2025-${String(1 + n).padStart(2, '0')}-${String(1 + (seed * 7) % 28).padStart(2, '0')}`
+  const days = [month((seed * 5) % 6), ...(seed % 3 === 0 ? [month(6 + (seed % 5))] : [])]
+  const rows = days.flatMap((day, i): [string, string, number][] => [[`g${i + 1}`, day, 10 + (seed * 13 + i * 17) % 90], [`g${i + 2}`, day, (seed + i) % 4]])
+  const last = days.length + 1
+  const names = Array.from({ length: last }, (_, i) => `g${i + 1}`)
+  rows.push(['g1', '2024-12-31', 5], [`g${last}`, '2025-12-31', 40 + (seed * 29) % 70])
+  const garden = stock.meters.find((m) => m.id === 'g1')
+  return {
+    label: SWAPPED_SUB_LABEL, options: { asOf: COMPARE_TODAY },
+    stock: {
+      ...stock, meters: [...stock.meters.filter((m) => m.id !== 'g1' && m.id !== 'g2'), ...names.map((id) => ({ ...garden, id, name: id }))] as CompareStock['meters'],
+      costItems: stock.costItems.map((x) => ({ ...x, amountCents: 50000 + (seed * 7919) % 90000, meterRest: { ...x.meterRest, subMeters: names.map((meterId) => ({ meterId, target: 'excluded' })) } })) as CompareStock['costItems'],
+      readings: [...stock.readings.filter((r) => r.meterId !== 'g1' && r.meterId !== 'g2'), ...rows.map(([meterId, date, value], i) => ({ id: `t${i}`, meterId, date, value }))] as CompareStock['readings'],
+    },
+  }
+}
+
+// #1547: 100,01 € nach Einheiten auf zwei gleiche Mieter, bei einem nicht vereinbart.
+export function notAgreedCentStock(): CompareStock {
+  const stock = tenantGapStock()
+  return {
+    ...stock, meters: [], readings: [],
+    costItems: [{ id: 'garten', propertyId: 'h', period: '2025-01', category: 'Gartenpflege', description: 'Garten', amountCents: 10001, key: 'units', notAgreedTenancyIds: ['tm'] }] as unknown as CompareStock['costItems'],
+  }
+}
+
 // #1539: wie `own`, aber in „e“ wohnt ein Mieter.
 export function tenantGapStock(): CompareStock {
   const stock = meterGapHouse('own')
@@ -871,6 +938,10 @@ export function compareCases(seed: number): CompareCase[] {
   // Dazu derselbe Bestand richtig eingetragen und der Wiedereinbau des alten Geräts: Beide rechnete 0.29.0 richtig.
   if (runsBranch(SAME_DAY_ORDERED_LABEL, seed)) cases.push(sameDayOrderedCase(seed))
   if (runsBranch(SAME_DAY_BACK_LABEL, seed)) cases.push(sameDayBackCase(seed))
+  // Kein Zufallsbestand tauscht einen Zwischenzähler (#1554).
+  if (runsBranch(SWAPPED_SUB_LABEL, seed)) cases.push(swappedSubCase(seed))
+  // Ebenso trägt keiner drei Hauptzähler (#1580).
+  if (runsBranch(TWO_CONNECTIONS_LABEL, seed)) cases.push(twoConnectionsCase(seed))
   // Ferne Ablesung, während der andere Topf ohne Stand ist (#1479) oder nur nach Fläche verteilt wird (#1484), im Wechsel ohne und mit
   // Antwort. Ihre Einträge der Liste rechnen nur an einem ganzen Bestand nach, nicht an einem mitgeschriebenen Aufruf.
   for (const make of [otherPotMissingCase, overThresholdCase]) {

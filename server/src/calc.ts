@@ -116,7 +116,7 @@ import { andList, meterTypeLabel, plural } from '../../shared/wording.ts'
 import { allocationModel, getsSettlement, hasHeatingCost, mayGetSettlementIn, settlesHeating, WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
 import type { TermId } from '../../shared/glossary.ts'
-import { allocationOf, comparablePrevious, participantsOf, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
+import { allocationOf, comparablePrevious, participantsOf, sameAllocation, sameMeterRest, sameUnits, sameTarget } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
@@ -164,7 +164,7 @@ import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, mak
 import { daysOf as daysOfSpans, usageOf } from './kernel/occupancy.ts'
 import { carrierOfTenancy, restReason, USAGE_REASON } from './kernel/reasons.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
-import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, mainCoverage, measuredUnitIds, meterPlaces, meterSegments, READING_EDGE_DAYS, READING_ROUNDING, readingsByMeter, readingSlackDays, restOverGaps, restWithin, typeUseIn, lateSwaps, type MeterSegment } from './kernel/readings.ts'
+import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, mainCoverage, measuredUnitIds, meterPlaces, meterSegments, READING_EDGE_DAYS, READING_ROUNDING, readingsByMeter, readingSlackDays, restOverGaps, restWithin, typeUseIn, lateSwaps, type MeterSegment, swappedCoverage } from './kernel/readings.ts'
 import { piecesOf, strandsIn, strandsOf } from './kernel/strands.ts'
 import { assumedIn, boundsIn, buildContext, daysBeside, landlordMisses, meterGapOf, once, personDaySpans, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenantMisses, tenancyDaysIn, unitsById, type ConsumptionByType, type DoubtfulMeters, type PersonDayCover, type SelfPiece, type TenancyWithUnit, type UnitGap, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
@@ -866,6 +866,15 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
   }
 }
 
+// Zwischenzähler, die den Zeitraum decken, auch zusammen mit ihrem Nachfolger derselben Art und mit demselben Ziel (#1554). Für die Abrechnung und die
+// Besitzzeit, damit beide denselben Rest bilden.
+function wholeSubMeters(subs: readonly { m: SnapshotMeter; target: MeterRest['subMeters'][number]['target'] }[], readingsOf: (id: string) => SnapshotReading[], period: Span): ReadonlySet<string> {
+  return new Set(subs.flatMap(({ m, target }) => {
+    const group = subs.flatMap((x) => (x.m.type === m.type && sameTarget(x.target, target) ? [x.m] : []))
+    return swappedCoverage(group.map((x) => readingsOf(x.id)), period)[group.indexOf(m)] ? [m.id] : []
+  }))
+}
+
 // **Bezugszähler mit verteiltem Rest (#98, #1418):** gemessener Verbrauch, Rest und Zwischenzähler, jeder Teil mit seinem Schlüssel,
 // wie im Zweig `meterRest` der Verteilung. In einer Spanne zählt der Rest, den der Bezugszähler **in ihr** über die Zähler
 // dahinter hinaus misst, geteilt mit demselben Schlüssel wie der Rest des Jahres; ein negativer zählt als 0 (#1380). Ob es im Jahr
@@ -890,13 +899,13 @@ function meterRestUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span):
   const { counted, behindMeters: behind, unmeasuredGaps, partial, withoutValue, measuredElsewhere, partialBehind, ownMeter, byMeters: standardByMeters } = meterRestUnits(snapshot, ctx, mr, type, basis)
   const standard = mr.key === 'standard'
   const subs = mr.subMeters.flatMap((s) => meterOf(s.meterId).map((m) => ({ m, target: s.target })))
-  const covered = (m: SnapshotMeter): number => coveredDays(readingsOf(m.id), year.from, year.to)
   const factorOf = keyScale([...references, ...behind, ...subs.map((s) => s.m)], readingsOf, year.from, year.to).factorOf
   const behindIds = new Set(behind.map((m) => m.id))
   const use = (m: SnapshotMeter, r: Span): number => (behindIds.has(m.id) ? counted.use(type, m, r.from, r.to) : consumptionInPeriod(readingsOf(m.id), r.from, r.to)) * factorOf(m.id)
   const useOf = (meters: readonly SnapshotMeter[], r: Span): number => meters.reduce((a, m) => a + use(m, r), 0)
   // Fehlen dem Bezug Tage, derselbe hochgerechnete Rest wie in der Abrechnung (`projected` dort, #1483).
-  const drained = [...behind, ...subs.flatMap((s) => (covered(s.m) >= spanDays(year) ? [s.m] : []))]
+  const wholeSubs = wholeSubMeters(subs, readingsOf, year)
+  const drained = [...behind, ...subs.flatMap((s) => (wholeSubs.has(s.m.id) ? [s.m] : []))]
   const lists = references.map((m) => readingsOf(m.id))
   const restIn = references.length === 0 ? null : restWithin(lists, withoutValue.length > 0 ? withoutValue.map((g) => g.spans) : !standard && mr.key !== 'meter' ? [union([year])] : [], year, (r) => useOf(references, r), (r) => useOf(drained, r))
   const noise = 1e-9 * Math.max(1, Math.abs(useOf(references, year)))
@@ -4951,6 +4960,28 @@ function landlordRecipients(
   ]
 }
 
+// **„Nicht vereinbart“ nimmt keinem anderen Mieter einen Cent und gibt ihm keinen** (#1547): Gerundet wird wie ohne den Eintrag (`before`), danach gehen die
+// Cent des Eingetragenen zur Zeile `notAgreed`. Stand sein Teil auch ohne den Eintrag beim Vermieter (Pauschale, Inklusivmiete, nur Gewerbe), wird
+// dessen Zeile dort geteilt. Eine Zeile mehr oder weniger im Restverfahren verschöbe sonst einen Restcent. `recipients`: die Empfänger mit dem Eintrag.
+function distributeAsAgreed(totalCents: number, recipients: readonly Recipient[], before: readonly Recipient[]): number[] {
+  const id = (r: Recipient): string => `${r.landlord ? 1 : 0}${r.key}`
+  // Ein Mietverhältnis kann mehrere Zeilen haben; sie stehen beide Male in derselben Folge.
+  const given = new Map<string, { raw: number, cents: number }[]>()
+  distributeCents(totalCents, [...before]).forEach((cents, k) => {
+    const r = before[k]
+    if (r) given.set(id(r), [...(given.get(id(r)) ?? []), { raw: r.raw, cents }])
+  })
+  const cents = recipients.map((r) => {
+    const was = given.get(id(r))?.shift()
+    if (!was || (r.landlord && r.key === 'notAgreed')) return 0
+    if (!AGREED_REASONS.includes(r.key) || Math.abs(was.raw - r.raw) < NOISE) return was.cents
+    return distributeCents(was.cents, [{ key: r.key, landlord: true, raw: r.raw }, { key: 'notAgreed', landlord: true, raw: was.raw - r.raw }])[0] ?? 0
+  })
+  const rest = totalCents - cents.reduce((a, c) => a + c, 0)
+  return recipients.map((r, k) => (r.landlord && r.key === 'notAgreed' ? rest : cents[k] ?? 0))
+}
+const AGREED_REASONS: readonly string[] = ['flatRate', 'inclusive', 'notCommercial']
+
 // Der Rest des Hauptzählers, der schon als Eigenanteil zählt, nimmt sich in `landlordRecipients` sonst noch einmal seinen Teil vom
 // Leerstand (#1331). Hier wandert er zwischen den beiden Zeilen des Vermieters zurück, **erst nach dem Verteilen**: Eine Zeile
 // weniger im Restverfahren könnte einem Mieter einen Cent geben oder nehmen.
@@ -8911,6 +8942,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const { counted, behindMeters, behindOf, candidates, connected, measuredUnit, ownMeter, measuredElsewhere, notBehindRef, unmeasured, unmeasuredGaps, partial, doubtful, withoutValue, byMeters, tenantMissing } = meterRestUnits(snapshot, ctx, mr, type, b.basisUnits)
       const subList = mr.subMeters.map((s) => ({ s, m: byId.get(s.meterId) ?? null }))
       const covered = (m: SnapshotMeter) => coveredDays(readingsOf(m.id), yFrom, yTo)
+      const wholeSubs = wholeSubMeters(subList.flatMap(({ s, m }) => (m ? [{ m, target: s.target }] : [])), readingsOf, period)
       const scale = unitScale([...refMeters, ...behindMeters, ...subList.flatMap((x) => (x.m ? [x.m] : []))].filter((m) => covered(m) > 0), 'relative')
       const unitText = scale.problem ? '' : scale.unit
       const unitSuffix = unitText ? ` ${unitText}` : ''
@@ -8938,7 +8970,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const groupMeasured = group.some((g) => g.measured) && !group.some((g) => g.occupied && !g.measured)
       // Wer hinter dem Bezug ohne Zähler wohnt und nicht in der Gruppe ist
       const unmeteredOutside = candidates.filter((u) => !groupSet.has(u.id) && occupied.has(u.id) && connected(u) && !measuredUnit(u))
-      const drained = [...behindMeters, ...subList.flatMap((x) => (x.m && covered(x.m) >= diy ? [x.m] : []))]
+      const drained = [...behindMeters, ...subList.flatMap((x) => (x.m && wholeSubs.has(x.m.id) ? [x.m] : []))]
       const projectOver = (gaps: readonly UnitGap[]) => restOverGaps(refMeters.map((m) => readingsOf(m.id)), gaps.length > 0 ? gaps.map((g) => g.spans) : [union([period])], period, refUse, (x) => drained.reduce((a, m) => a + use(m, x.from, x.to), 0))
       const projected = refShort && (withoutValue.length > 0 || (!isStandard && mr.key !== 'meter')) ? projectOver(withoutValue) : null
       const refShown = projected?.main ?? reference ?? 0
@@ -8950,7 +8982,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         reference: projected === null ? reference : projected.rest === null ? null : drained.reduce((a, m) => a + yearUse(m), 0) + projected.rest,
         // Der Zähler einer Wohnung mit Zimmern zählt zur Basis; was auf Zimmer außerhalb entfällt, teilt `splitFlat` ab.
         behind: behindMeters.map((m) => ({ unitId: m.unitId, inGroup: groupSet.has(m.unitId), inBasis: inBasis.has(m.unitId) || roomsOfFlat.has(m.unitId), value: yearUse(m) })),
-        subs: subList.map(({ s, m }) => ({ meterId: s.meterId, value: m && covered(m) >= diy ? yearUse(m) : null, target: s.target })),
+        subs: subList.map(({ s, m }) => ({ meterId: s.meterId, value: m && wholeSubs.has(m.id) ? yearUse(m) : null, target: s.target })),
         group,
         unmeteredOutside: unmeteredOutside.map((u) => u.id),
         key: mr.key,
@@ -8980,7 +9012,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         forced = 'noBasis'
         notDistributedByError.add(item.id)
         warn('meter.rest-mixed', mixedRoomsText(where, type, mixedRooms), unitSubject(mixedRooms))
-      } else if (negativeInKey(where, [...behindMeters.map((m) => ({ m })), ...subList.flatMap((x) => (x.m && covered(x.m) >= diy ? [{ m: x.m, whole: true }] : []))], b.partTenancies)) {
+      } else if (negativeInKey(where, [...behindMeters.map((m) => ({ m })), ...subList.flatMap((x) => (x.m && wholeSubs.has(x.m.id) ? [{ m: x.m, whole: true }] : []))], b.partTenancies)) {
         forced = 'noBasis'
         notDistributedByError.add(item.id)
       } else if (standardMisplaced(mr, item.participantUnitIds)) {
@@ -9000,7 +9032,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         } else if (plan.code === 'meter.rest-mixed') {
           warn('meter.rest-mixed', `${where}: Im Verhältnis der Zähler lässt sich der Allgemeinverbrauch nur verteilen, wenn alle Empfänger einen Zähler „${meterTypeLabel(type)}“ hinter dem Bezugszähler haben${plan.detail.length > 0 ? `; ${names} ${many ? 'haben' : 'hat'} keinen` : ''}. ${notDistributed} ${TODO}Wählen Sie Fläche, Personen oder Einheiten.`, itemSubject(item))
         } else if (plan.code === 'meter.sub-incomplete') {
-          warn('meter.sub-incomplete', `${where}: ${many ? 'Die Zwischenzähler' : 'Der Zwischenzähler'} ${andList(plan.detail.map((id) => `„${nameOfMeter(id)}“`))} ${many ? 'decken' : 'deckt'} ${label} nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. ${notDistributed} ${TODO}Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, plan.detail[0] ? { kind: 'meter', id: plan.detail[0] } : itemSubject(item))
+          warn('meter.sub-incomplete', `${where}: ${many ? 'Die Zwischenzähler' : 'Der Zwischenzähler'} ${andList(plan.detail.map((id) => `„${nameOfMeter(id)}“`))} ${many ? 'decken' : 'deckt'} ${label} nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. ${notDistributed} ${TODO}Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen. Wurde der Zwischenzähler getauscht, wählen Sie den alten und den neuen mit demselben Ziel aus und tragen Sie den ersten Stand des neuen zum Tag des letzten Stands des alten ein.`, plan.detail[0] ? { kind: 'meter', id: plan.detail[0] } : itemSubject(item))
         } else if (plan.reason === 'main-partial') {
           warn('meter.rest-unavailable', `${where}: ${refGap}, und ohne ihn lässt sich der Allgemeinverbrauch nicht bilden. Weil die Empfänger keine eigenen Zähler haben, trügen nach den Zählern die gemessenen Einheiten die ganze Rechnung. ${notDistributed} ${TODO}Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, refShort ? { kind: 'meter', id: refShort.id } : itemSubject(item))
         } else {
@@ -9550,44 +9582,59 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const booked = targets.map((x) => bookable(x.t))
     // #316 (Durchsicht M2): „nur Gewerbe laut Vertrag“ trägt ein Mieter nur für die Tage, an denen seine Einheit Gewerbe ist;
     // den Rest trägt der Vermieter (`notCommercial`).
-    const kindCut = targets.map((x, i) => {
-      if (item.category !== GEWERBE_ONLY_CATEGORY || forced === 'noBasis' || !booked[i]) return 0
+    const kindCutOf = (x: { t: TenancyWithUnit, raw: number }): number => {
+      if (item.category !== GEWERBE_ONLY_CATEGORY || forced === 'noBasis') return 0
       const { from, to } = boundsIn(x.t, period)
       const total = spanDays({ from, to })
       const days = gewerbeDays(x.t.unit, from, to)
       return total > 0 && days < total ? (x.raw * (total - days)) / total : 0
-    })
+    }
+    const kindCut = targets.map((x, i) => (booked[i] ? kindCutOf(x) : 0))
     const kindChanged = targets.flatMap((x, i) => ((kindCut[i] ?? 0) !== 0 ? [x.t] : []))
     if (kindChanged.length > 0) {
       warn('gewerbe.only-kind-changed', `„${item.description}“: ${andList(kindChanged.map((t) => t.unit.name))} ${kindChanged.length === 1 ? 'ist' : 'sind'} nicht im ganzen Zeitraum als Gewerbe gewählt. Kosten, die nur Ihr Gewerbemietvertrag umlegt, trägt der Mieter nur für die Tage als Gewerbe; den Rest tragen Sie.`, itemSubject(item))
     }
     // #830, Durchsicht M3: der Teil der Tage, an denen der Mieter die Arbeit selbst erledigt hat, geht an den Vermieter.
-    const caretakerCut = targets.map((x, i) => {
-      const p = booked[i] ? caretakers.get(x.t.id) : undefined
+    const caretakerCutOf = (x: { t: TenancyWithUnit, raw: number }, parts: typeof caretakers): number => {
+      const p = parts.get(x.t.id)
       return p ? (x.raw * p.days) / p.of : 0
-    })
+    }
+    const caretakerCut = targets.map((x, i) => (booked[i] ? caretakerCutOf(x, caretakers) : 0))
     // Pauschale und Inklusivmiete bei der eigenen Heizkostenabrechnung (Entwurf 6.3): Den Betrag nach der
     // Verordnung nennt `heating.flat-rate`.
     if (item.key === 'heatingSystem') targets.forEach((x, i) => { if (!booked[i] && statements.has(x.t.id)) selfFlat.set(x.t.id, (selfFlat.get(x.t.id) ?? 0) + x.raw) })
-    const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (caretakerCut[i] ?? 0) - (kindCut[i] ?? 0) }] : []))
-    const plainRecipients: Recipient[] = [
-      ...tenantLines,
+    // Die Empfänger, und für die Rundung noch einmal die ohne „nicht vereinbart“ (`distributeAsAgreed`, #1547).
+    type Carriers = { of: (t: SnapshotTenancy) => ReturnType<typeof carrierOf>, booked: readonly boolean[], kindCut: readonly number[], caretakerCut: readonly number[] }
+    const now: Carriers = { of: carrierOf, booked, kindCut, caretakerCut }
+    const withoutEntry = (): Carriers => {
+      const parts = caretakerParts(contractSource, tenancies, NO_CONTRACT_IDS, period, recordedUnits)
+      const agreed = (id: string): boolean => { const p = parts.get(id); return !p || p.days < p.of }
+      const of = (t: SnapshotTenancy) => carrierOfTenancy({ settled: statements.has(t.id), agreed: agreed(t.id), model: modelFor(t, item) })
+      const cut = (f: (x: (typeof targets)[number]) => number): number[] => targets.map((x) => (of(x.t).by === 'tenant' ? f(x) : 0))
+      return { of, booked: targets.map((x) => of(x.t).by === 'tenant'), kindCut: cut(kindCutOf), caretakerCut: cut((x) => caretakerCutOf(x, parts)) }
+    }
+    const before = targets.some((x) => contractIds.has(x.t.id)) ? withoutEntry() : null
+    const linesOf = (c: Carriers): Recipient[] => targets.flatMap((x, i) => (c.booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (c.caretakerCut[i] ?? 0) - (c.kindCut[i] ?? 0) }] : []))
+    const tenantLines = linesOf(now)
+    const recipientsOf = (c: Carriers, lines: Recipient[]): Recipient[] => [
+      ...lines,
       ...landlordRecipients(item, {
         selfRaw,
         co2ShareRaw,
         notBooked: [
-          ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => { const c = carrierOf(x.t); return booked[i] || c.by === 'tenant' ? [] : [{ reason: c.reason, raw: x.raw }] }),
-          ...caretakerCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [])),
-          ...kindCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notCommercial' as const, raw }] : [])),
+          ...targets.flatMap((x): { reason: LandlordReason | CostModel, raw: number }[] => { const by = c.of(x.t); return by.by === 'tenant' ? [] : [{ reason: by.reason, raw: x.raw }] }),
+          ...c.caretakerCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [])),
+          ...c.kindCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notCommercial' as const, raw }] : [])),
         ],
         outsideRaw,
         customUnassignedRaw,
         mainRestRaw,
         noWaterRaw,
         noDevicesRaw: deviceGaps.reduce((a, g) => a + g.raw, 0),
-        bookedRaw: tenantLines.reduce((a, l) => a + l.raw, 0),
+        bookedRaw: lines.reduce((a, l) => a + l.raw, 0),
       }),
     ]
+    const distribute = (totalCents: number, of: (c: Carriers) => Recipient[]): number[] => (before ? distributeAsAgreed(totalCents, of(now), of(before)) : distributeCents(totalCents, of(now)))
     // Vorwegabzug (#1015, Durchsicht S1): jede Gruppe für sich gerundet, Gewerbe auf den Vorwegabzug, die übrigen auf den
     // Rest; sonst wanderte ein Restcent über die Grenze, und das Gewerbe trüge nicht genau den gedruckten Betrag. Die
     // Empfänger beider Gruppen werden danach je Mieter und je Grund des Vermieters zusammengezählt.
@@ -9598,22 +9645,24 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const landlord = new Map<string, { raw: number, cents: number }>()
       for (const g of commercialGroups) {
         const partRaw = (i: number): number => (targets[i]?.commercial?.parts ?? []).filter((p) => p.side === g.side).reduce((a, p) => a + p.raw, 0)
-        const cutOf = (i: number): number => { const x = targets[i]; return x && x.raw !== 0 ? ((caretakerCut[i] ?? 0) * partRaw(i)) / x.raw : 0 }
-        const own: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: partRaw(i) - cutOf(i) }] : []))
-        const theirs = landlordRecipients({ ...item, amountCents: g.cents }, {
+        const cutOf = (c: Carriers, i: number): number => { const x = targets[i]; return x && x.raw !== 0 ? ((c.caretakerCut[i] ?? 0) * partRaw(i)) / x.raw : 0 }
+        const ownOf = (c: Carriers): Recipient[] => targets.flatMap((x, i) => (c.booked[i] ? [{ key: String(x.t.id), landlord: false, raw: partRaw(i) - cutOf(c, i) }] : []))
+        const own = ownOf(now)
+        const theirsOf = (c: Carriers, lines: Recipient[]): Recipient[] => landlordRecipients({ ...item, amountCents: g.cents }, {
           selfRaw: g.selfRaw,
           co2ShareRaw: null,
           notBooked: [
-            ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => { const c = carrierOf(x.t); return booked[i] || c.by === 'tenant' || partRaw(i) === 0 ? [] : [{ reason: c.reason, raw: partRaw(i) }] }),
-            ...targets.flatMap((_, i) => { const c = booked[i] ? cutOf(i) : 0; return c !== 0 ? [{ reason: 'notAgreed' as const, raw: c }] : [] }),
+            ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => { const by = c.of(x.t); return by.by === 'tenant' || partRaw(i) === 0 ? [] : [{ reason: by.reason, raw: partRaw(i) }] }),
+            ...targets.flatMap((_, i) => { const raw = cutOf(c, i); return raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [] }),
           ],
           outsideRaw: g.outsideRaw,
           customUnassignedRaw: 0,
           mainRestRaw: 0,
           noDevicesRaw: g.noDevicesRaw,
-          bookedRaw: own.reduce((a, l) => a + l.raw, 0),
+          bookedRaw: lines.reduce((a, l) => a + l.raw, 0),
         })
-        const c = distributeCents(g.cents, [...own, ...theirs])
+        const theirs = theirsOf(now, own)
+        const c = distribute(g.cents, (x) => { const lines = ownOf(x); return [...lines, ...theirsOf(x, lines)] })
         own.forEach((l, k) => { const line = lines[k]; if (line) line.raw += l.raw; lineCents[k] = (lineCents[k] ?? 0) + (c[k] ?? 0) })
         theirs.forEach((l, j) => {
           const e = landlord.get(l.key) ?? { raw: 0, cents: 0 }
@@ -9626,8 +9675,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       return { recipients: [...lines, ...merged], cents: [...lineCents, ...[...landlord.values()].map((e) => e.cents)] }
     }
     const grouped = commercialSplit()
-    const recipients: Recipient[] = grouped ? grouped.recipients : plainRecipients
-    const cents = grouped ? grouped.cents : distributeCents(item.amountCents, recipients)
+    const recipients: Recipient[] = grouped ? grouped.recipients : recipientsOf(now, tenantLines)
+    const cents = grouped ? grouped.cents : distribute(item.amountCents, (c) => recipientsOf(c, linesOf(c)))
     // Die Zeile jedes Ziels; ein nicht zugebuchtes hat keine eigene.
     const lineOf = new Map<number, number>()
     {

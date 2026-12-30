@@ -12,7 +12,7 @@ import { isNonResidential } from '../../shared/unitKind.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { andList } from '../../shared/wording.ts'
 import { compareText } from './apportion.ts'
-import { onlyRounded, type RoundedPart } from './settlementDiff.ts'
+import { agreedItems, onlyRounded, type RoundedPart } from './settlementDiff.ts'
 import { openFrozen } from './frozenStand.ts'
 
 type Current = { statements: readonly Statement[]; landlord: { rows: readonly SettlementRow[] }; undistributed?: readonly UndistributedItem[] }
@@ -78,7 +78,7 @@ function heldBefore(tenancyId: string, held: readonly { category: string; cents:
 // einer führt, gibt es dafür keine Nachberechnung. Nur für alle zusammen: Hat sich bei einem etwas verschoben, gehört der Cent
 // eines anderen dazu.
 const partOf = (r: SettlementRow | SupplementRow, shareCents: number): RoundedPart => ({ totalCents: r.totalCents, shareCents, laborCents: r.labor35aCents ?? 0, ...(r.labor35aKind === undefined ? {} : { laborKind: r.labor35aKind }) })
-function roundingOnly(before: readonly Statement[], billedOf: ReadonlyMap<string, ReadonlyMap<string, Billed>>, now: ReadonlyMap<string, Statement>, chosen: ReadonlySet<string>): boolean {
+function roundingOnly(before: readonly Statement[], billedOf: ReadonlyMap<string, ReadonlyMap<string, Billed>>, now: ReadonlyMap<string, Statement>, chosen: ReadonlySet<string>, agreed: ReadonlySet<string>): boolean {
   let differs = false
   for (const st of before) {
     const cur = now.get(st.tenancyId)
@@ -87,7 +87,7 @@ function roundingOnly(before: readonly Statement[], billedOf: ReadonlyMap<string
     const is = new Map(cur.rows.filter((r) => chosen.has(r.category) || chosen.has(billed.get(r.costItemId)?.row.category ?? '')).map((r) => [r.costItemId, partOf(r, r.shareCents)]))
     const was = new Map([...billed].filter(([id, b]) => is.has(id) || chosen.has(b.row.category)).map(([id, b]): [string, RoundedPart] =>
       [id, { totalCents: b.row.totalCents, shareCents: b.cents, laborCents: b.laborCents, ...(b.row.labor35aKind === undefined ? {} : { laborKind: b.row.labor35aKind }) }]))
-    if (!onlyRounded(was, is)) return false
+    if (!onlyRounded(was, is, agreed)) return false
     if ([...new Set([...was.keys(), ...is.keys()])].some((id) => (was.get(id)?.shareCents ?? 0) !== (is.get(id)?.shareCents ?? 0) || (was.get(id)?.laborCents ?? 0) !== (is.get(id)?.laborCents ?? 0))) differs = true
   }
   return differs
@@ -298,7 +298,7 @@ function computed(i: SupplementInput): Computed | string {
     const old = i.replaces?.[id]
     return old !== undefined && changed.gone.get(old)?.category === (changed.fresh.get(id)?.category ?? '') ? old : undefined
   }
-  const rounded = roundingOnly(before, billedOf, now, chosen)
+  const rounded = roundingOnly(before, billedOf, now, chosen, agreedItems(i.current.landlord))
   const plantOf = plantFinder(i)
   const lateFresh = new Set<string>()
   const notes: string[] = []

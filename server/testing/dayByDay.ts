@@ -599,11 +599,17 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
         const earlier = older.filter((o) => o.last <= m.first && o.last >= at(firstDay))
         // Sonst, wer vor dem Zeitraum aufhörte, der nächste zuerst; liegt das einen ganzen Zeitraum zurück, nur wenn auch der neue vorher begann.
         const gone = older.filter((o) => o.last < m.first && o.last < at(firstDay) && (m.first < at(firstDay) || at(firstDay) - o.last < periodDays.length))
-        const old = beside.sort((a, b) => rank(a) - rank(b))[0] ?? earlier[0] ?? gone.sort((a, b) => rank(a) - rank(b))[0]
+        // Hat das Haus mehrere Anschlüsse, gehört der neue Hauptzähler zu dem, der vor dem letzten Tag aufhört (#1580).
+        const stops = (o: { last: number }): number => Math.max(0, at(lastDay) - o.last)
+        const together = main && read(m.id) ? older.filter((o) => o.first < m.first && o.last > m.first && !sideBySide(o.id, m.id)) : []
+        // Mehr als 14 Tage und 4 % ohne Zähler, dann einer, der neben dem neuen stillsteht, dann wenige Tage; bei gleichem Rang mit den meisten Tagen, zuletzt der jüngste.
+        const order = (o: { id: string, last: number }): number => (stops(o) > Math.min(14, Math.floor(periodDays.length * 0.04)) ? 0 : !busy(o.id, m.id) ? 1 : stops(o) > 0 ? 2 : 3)
+        const paired = together.sort((a, b) => order(a) - order(b) || stops(b) - stops(a) || b.first - a.first)[0]
+        beside.sort((a, b) => rank(a) - rank(b))
+        const ending = main ? beside.find((o) => stops(o) > 0) ?? earlier[0] ?? (gone.length === 0 && paired && stops(paired) > 0 ? paired : undefined) : undefined
+        const old = ending ?? beside[0] ?? earlier[0] ?? gone.sort((a, b) => rank(a) - rank(b))[0]
           // Zwei Hauptzähler gehören auch zusammen, wenn sie länger zugleich laufen (#1545).
-          ?? (main && read(m.id) ? older.filter((o) => o.first < m.first && o.last > m.first && !sideBySide(o.id, m.id))
-            // Zuerst einer, der neben dem neuen stillsteht, sonst der zuletzt begonnene.
-            .sort((a, b) => Number(busy(a.id, m.id)) - Number(busy(b.id, m.id)) || b.first - a.first)[0] : undefined)
+          ?? paired
         if (old) { next.set(old.id, m.id); m.last = Math.max(m.last, old.last) }
       }
       const followed = new Set(next.values())

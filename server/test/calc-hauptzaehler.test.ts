@@ -7,7 +7,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, type ComputedSettlement } from '../src/calc.ts'
-import { lateSwaps } from '../src/kernel/readings.ts'
+import { lateSwaps, meterPlaces } from '../src/kernel/readings.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { makeRng } from '../../shared/testing/random.ts'
 
@@ -1773,6 +1773,120 @@ test('Zwei Hauptzähler können beide der alte sein: Die Reihenfolge der Datens�
     // Messen beide weiter (250, 240,00 €), entscheidet die Kennung.
     assert.deepEqual(three('', order, back), [24000, [{ kind: 'meter', id: 'r' }]], String(order))
   }
+})
+
+// ---------- Zwei Anschlüsse, an einem ein Tausch mit gemeinsamen Tagen (#1580) ----------
+
+// „A“ misst allein, die eigene Wohnung hat keinen Zähler; Wasser 1.000,00 €. Die Reihenfolge der Datensätze darf nichts ändern.
+const connections = (rows: SnapshotReading[], backwards = false) => {
+  const ids = [...new Set(rows.map((r) => r.meterId))]
+  return settle({ costItems: [water], units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')],
+    meters: [...(backwards ? ids.reverse() : ids).map((id) => ({ ...meter(id, null), name: id })), meter('za', 'a')], readings: [...(backwards ? [...rows].reverse() : rows), ...used('za', 60)] })
+}
+const askedFor = (s: ComputedSettlement) => s.notices.filter((n) => n.code.startsWith('meter.replaced')).map((n) => [n.code, n.subject?.id])
+
+test('Zwei Hausanschlüsse, an einem getauscht: Der neue Hauptzähler gehört zu dem, dem am Ende Tage fehlen (#1580)', () => {
+  // Anschluss 1 das ganze Jahr 100; an Anschluss 2 zeigt der alte bis 15.11. 250, der neue ab 01.10. 50. A 60 von 400 = 150,00 €.
+  const second = [at('alt', '2010-01-01', 0), at('alt', '2024-12-31', 1000), at('alt', '2025-11-15', 1250), at('neu', '2025-10-01', 0), at('neu', '2025-12-31', 50)]
+  for (const start of ['2005-01-01', '2010-01-01', '2018-01-01', '2024-12-31']) for (const idle of [false, true]) for (const backwards of [false, true]) {
+    const s = connections([at('eins', start, 0), ...(start === '2024-12-31' ? [] : [at('eins', '2024-12-31', 500)]), at('eins', '2025-12-31', (start === '2024-12-31' ? 0 : 500) + (idle ? 0 : 100)), ...second], backwards)
+    // Steht Anschluss 1 still, sind es 60 von 300 = 200,00 €. Kam er selbst erst zum 31.12.2024 dazu, fragt die Abrechnung auch nach ihm.
+    assert.deepEqual([share(s, 'A'), codes(s).includes('meter.main-partial')], [idle ? 20000 : 15000, false], `${start} ${idle} ${backwards}`)
+    if (start < '2024') assert.deepEqual(askedFor(s), [['meter.replaced-late', 'alt']], `${start} ${idle} ${backwards}`)
+    else assert.ok(askedFor(s).length > 0, `${start} ${idle} ${backwards}`)
+  }
+})
+
+test('Zwei Hausanschlüsse, getauscht kurz vor Jahresende: Auch dort bleibt der durchgehende ohne Nachfolger (#1580)', () => {
+  // Der alte endet am 06.12., der neue beginnt am 20.12., Anschluss 1 reicht bis zum 31.12.: 100 + 280 + 20 = 400, A 150,00 €. Dazwischen fehlen 14 Tage,
+  // sie werden hochgerechnet; der Betrag darf nicht auf 1.000,00 € kippen.
+  for (const start of ['2005-01-01', '2018-01-01']) {
+    const s = connections([at('eins', start, 0), at('eins', '2024-12-31', 500), at('eins', '2025-12-31', 600), at('alt', '2010-01-01', 0), at('alt', '2024-12-31', 1000), at('alt', '2025-12-06', 1280), at('neu', '2025-12-20', 0), at('neu', '2025-12-31', 20)])
+    assert.ok((share(s, 'A') ?? 0) > 14000 && (share(s, 'A') ?? 0) <= 15000, `${start} ${share(s, 'A')}`)
+  }
+})
+
+test('Beide Hausanschlüsse getauscht, jeder mit gemeinsamen Tagen: Alle vier zählen zusammen (#1580)', () => {
+  // 1: bis 31.05. 50, ab 01.05. 60. 2: bis 15.11. 250, ab 01.10. 40. A 60 von 400 = 150,00 €, gleich welcher Anschluss älter ist.
+  for (const [one, two] of [['2005-01-01', '2010-01-01'], ['2010-01-01', '2005-01-01'], ['2010-01-01', '2010-01-01']] as const) for (const backwards of [false, true]) {
+    const s = connections([at('eins', one, 0), at('eins', '2024-12-31', 500), at('eins', '2025-05-31', 550), at('eins neu', '2025-05-01', 0), at('eins neu', '2025-12-31', 60),
+      at('zwei', two, 0), at('zwei', '2024-12-31', 1000), at('zwei', '2025-11-15', 1250), at('zwei neu', '2025-10-01', 0), at('zwei neu', '2025-12-31', 40)], backwards)
+    assert.deepEqual([share(s, 'A'), askedFor(s).map((x) => x[1]).sort(), codes(s).includes('meter.main-partial')], [15000, ['eins', 'zwei'], false], `${one} ${two} ${backwards}`)
+  }
+})
+
+test('Beiden Anschlüssen fehlen am Ende Tage, und es gibt nur einen neuen Zähler: Mietfuchs rät nicht, der Hauptzähler gilt nicht (#1580)', () => {
+  // „alt“ bis 15.11., „eins“ bis `last`. Fehlen dort viele Tage, bleibt es bei der Warnung wie bisher; fehlen nur 11, gehört der neue zu „alt“, und „eins“ wird hochgerechnet.
+  const run = (last: string, value: number, backwards: boolean) => connections([at('eins', '2018-01-01', 0), at('eins', '2024-12-31', 500), at('eins', last, value), at('alt', '2010-01-01', 0), at('alt', '2024-12-31', 1000), at('alt', '2025-11-15', 1250), at('neu', '2025-10-01', 0), at('neu', '2025-12-31', 50)], backwards)
+  for (const backwards of [false, true]) {
+    const open = run('2025-11-20', 590, backwards)
+    assert.deepEqual([share(open, 'A'), codes(open).includes('meter.main-partial')], [100000, true])
+    const few = run('2025-12-20', 500 + (100 * 354) / 365, backwards)
+    assert.ok(Math.abs((share(few, 'A') ?? 0) - 15000) < 300, String(share(few, 'A')))
+  }
+})
+
+test('Ein Anschluss wenige Tage zu früh abgelesen, am anderen vor dem Zeitraum getauscht: Der neue gehört zum beendeten (#1580)', () => {
+  // „eins“ zeigt bis `last` 100, der neue 100 im Jahr; „alt“ endete vor 2025. „A“ misst 50. Fehlen „eins“ am Ende 1 oder 14 Tage, wird hochgerechnet; ohne
+  // den Tausch gälte kein Hauptzähler, und A zahlte 1.000,00 €.
+  const run = (last: string, oldEnd: string, start: string, backwards: boolean) => {
+    const rows = [at('eins', '2018-01-01', 0), at('eins', '2024-12-31', 700), at('eins', last, 800), at('alt', '2010-01-01', 0), at('alt', oldEnd, 1000), at('neu', start, 0), at('neu', '2025-12-31', 100)]
+    const ids = ['eins', 'alt', 'neu']
+    return settle({ costItems: [water], units: [unit('a'), unit('x', self)], tenancies: [tenancy('A', 'a')], meters: [...(backwards ? ids.reverse() : ids).map((id) => ({ ...meter(id, null), name: id })), meter('za', 'a')], readings: [...(backwards ? rows.reverse() : rows), ...used('za', 50)] })
+  }
+  for (const backwards of [false, true]) {
+    // 50 von 200,27: 249,66 €; 14 Tage fehlen: 245,11 €.
+    assert.equal(share(run('2025-12-30', '2024-12-15', '2024-12-31', backwards), 'A'), 24966)
+    assert.equal(share(run('2025-12-17', '2024-12-15', '2024-12-31', backwards), 'A'), 24511)
+    // Der neue begann erst im Januar: Auch das sind wenige Tage.
+    for (const [oldEnd, start] of [['2024-12-15', '2025-01-10'], ['2024-09-30', '2025-01-02']] as const) {
+      const cents = share(run('2025-12-30', oldEnd, start, backwards), 'A') ?? 0
+      assert.ok(cents > 23500 && cents <= 25000, `${oldEnd} ${start}: ${cents}`)
+    }
+  }
+})
+
+test('Welcher Hauptzähler der abgelöste ist (#1580): fehlende Tage, Stillstand, zuletzt begonnen', () => {
+  const year = { from: '2025-01-01', to: '2025-12-31' }
+  // „eins“ (Stelle 0) und „alt“ (1), danach „neu“ (2) ab `start`; die Antwort nennt die Stelle des abgelösten.
+  const replaced = (one: SnapshotReading[], old: SnapshotReading[], start = '2025-10-01') => {
+    const found = meterPlaces([one, old, [at('neu', start, 0), at('neu', '2025-12-31', 50)]], year, 'main').replaced.filter((r) => r.by === 2).map((r) => r.old)
+    return found.length === 1 ? found[0] : found
+  }
+  const through = (id: string, start: string, value = 100) => [at(id, start, 0), at(id, '2024-12-31', 500), at(id, '2025-12-31', 500 + value)]
+  const until = (id: string, start: string, end: string) => [at(id, start, 0), at(id, '2024-12-31', 1000), at(id, end, 1250)]
+  // „eins“ steht still, „alt“ hört 15 Tage vor dem Ende auf: „alt“. Bei 14 Tagen wird er hochgerechnet, und der stillstehende gilt als ausgebaut.
+  assert.deepEqual(['2025-12-16', '2025-12-17'].map((end) => replaced(through('eins', '2018-01-01', 0), until('alt', '2010-01-01', end))), [1, 0])
+  // Misst „eins“ weiter, ist es auch bei einem einzigen fehlenden Tag „alt“, gleich wer zuerst begann.
+  for (const [one, old] of [['2018-01-01', '2010-01-01'], ['2010-01-01', '2018-01-01']] as const) assert.equal(replaced(through('eins', one), until('alt', old, '2025-12-30')), 1)
+  // Messen beide bis zum Ende, ist es der zuletzt begonnene.
+  assert.deepEqual([replaced(through('eins', '2018-01-01'), through('alt', '2010-01-01')), replaced(through('eins', '2010-01-01'), through('alt', '2018-01-01'))], [0, 1])
+  // Kurz vor dem Ende eingebaut: „alt“ hörte 19 Tage davor auf, „eins“ misst weiter.
+  assert.equal(replaced(through('eins', '2018-01-01'), until('alt', '2010-01-01', '2025-12-01'), '2025-12-20'), 1)
+})
+
+test('Invariante: Zwei Hausanschlüsse mit einem Tausch, Verbrauch ist die Summe aller Zähler, in welcher Reihenfolge sie auch begannen (#1580)', () => {
+  let later = 0
+  for (let seed = 1; seed <= 400; seed++) {
+    const rng = makeRng(seed * 17 + 1580)
+    const int = (a: number, b: number): number => a + Math.floor(rng() * (b - a + 1))
+    // Der neue beginnt `overlap` Tage vor dem letzten Stand des alten, beide im Jahr 2025.
+    const end = int(1, 200), overlap = int(0, Math.min(150, 363 - end))
+    const [one, old, fresh] = [int(1, 400), int(1, 400), int(1, 200)]
+    const [startOne, startOld] = [`${int(2005, 2023)}-01-01`, `${int(2005, 2023)}-01-01`]
+    if (startOne > startOld) later++
+    const rows = [at('eins', startOne, 0), at('eins', '2024-12-31', 500), at('eins', '2025-12-31', 500 + one),
+      at('alt', startOld, 0), at('alt', '2024-12-31', 1000), at('alt', daysBeforeEnd(end), 1000 + old), at('neu', daysBeforeEnd(end + overlap), 0), at('neu', '2025-12-31', fresh)]
+    const total = one + old + fresh
+    if (total < 60) continue
+    for (const backwards of [false, true]) {
+      const s = connections(rows, backwards)
+      const label = `Startwert ${seed}: Ende ${end}, gemeinsam ${overlap}`
+      assert.ok(Math.abs((share(s, 'A') ?? 0) - (60 * 100000) / total) <= 0.5, `${label}: ${share(s, 'A')}`)
+      assert.equal(codes(s).includes('meter.main-partial'), false, label)
+    }
+  }
+  assert.ok(later > 100, String(later))
 })
 
 test('Zwischenzähler nebeneinander sind verschiedene Zähler: Die Übersicht hält keinen für abgelöst (#1545)', () => {

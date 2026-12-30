@@ -120,7 +120,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   geht als `notAgreed` an den Vermieter (`bookable`), bei jedem Schlüssel. Nicht bei Heizung, nicht Umlagefähigem und
   an Übertragszeilen (`contractTenancyIds`; das Wiederherstellen prüft die Kostenart nicht). Hinweise
   `allocation.not-agreed` je Mietverhältnis und `allocation.other-unanswered` bei „Sonstige Betriebskosten“ ohne
-  Antwort (`namedTenancyIds`). Invariante in calc.test.ts: Die Summe der übrigen Mieter ändert sich nicht.
+  Antwort (`namedTenancyIds`). Invariante in calc.test.ts: Kein übriger Mieter
+  zahlt einen Cent mehr oder weniger (#1547, `distributeAsAgreed`: gerundet wird wie ohne den Eintrag, danach wandern die Cent zum Vermieter).
 - **Verteilbasis je Position** (#94): `participantUnitIds` grenzt auf Teilnehmer ein; ohne
   Teilnehmer ist sie **dasselbe Objekt** wie zuvor (`fullBasis`), damit keine Zahl wandert. Bei
   `external` **trägt die Position den eigenen Anteil** laut Hausgeldabrechnung, nicht die Summe der
@@ -213,10 +214,15 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Folgejahres vor; der fehlt dann dort, es verschiebt sich also zwischen zwei Jahren. Zeigen beide an einem gemeinsamen Tag Verbrauch (oder im Zeitraum davor an mehr als `readingSlackDays` Tagen) oder endet der jüngere vor dem älteren, der den Zeitraum
   deckt, fragt `meter.replaced-assumed`, ab mehr als `readingSlackDays` Tagen als Warnung `meter.replaced-late`, bis der Tausch
   auf einen Tag datiert ist oder beide den ganzen Zeitraum decken. Eine Obergrenze gibt es nicht: Auch wo ein zweiter Anschluss im Lauf des
-  Jahres dazukommt, liegt die Summe näher am Verbrauch als eine Verteilung ohne Hauptzähler. **Maßen beide schon vor dem Zeitraum
+  Jahres dazukommt, liegt die Summe näher am Verbrauch als eine Verteilung ohne Hauptzähler. **Welcher von mehreren abgelöst ist** (#1580):
+  einer, der vor dem neuen oder höchstens 14 Tage daneben aufhört, auch schon vor dem Zeitraum. Sonst unter denen, die daneben messen, zuerst der, dem
+  am Ende mehr als `readingSlackDays` Tage fehlen, dann ein stillstehender, bei gleichem Rang der mit den meisten fehlenden Tagen, zuletzt der
+  jüngste. Wer bis zum Ende misst, braucht keinen Nachfolger. **Maßen beide schon vor dem Zeitraum
   nebeneinander** (`parallelMains`) oder misst der jüngere darin an keinem Tag, sind es zwei Messstellen: Fehlt einem ein Stand, gilt die gewöhnliche Regel (Hochrechnung bis 14 Tage, sonst
   `meter.main-partial`). Eine Überschneidung im Vorjahr allein genügt dafür nicht, die hat auch ein Tausch mit spätem Endstand. Bei
-  Wohnungszählern bleibt es bei 14 Tagen, dort sind zwei Zähler (Küche und Bad) der gewöhnliche Fall.
+  Wohnungszählern bleibt es bei 14 Tagen, dort sind zwei Zähler (Küche und Bad) der gewöhnliche Fall. Gemeinsame Tage zählen auch dort bei beiden
+  (#1554): Bei einem Tausch ist die Summe der Verbrauch wie beim Hauptzähler, und welche Lage es ist, steht nirgends (auch die Marktlokation sagt
+  es nicht, HT und NT haben dieselbe).
   Beim Wohnungszähler ist die Grenze ein einziger Tag: Ist der alte am 30.12. zuletzt abgelesen und läuft neben dem neuen seit höchstens 14 Tagen, gilt er als
   abgelöst; mit einem Stand vom 31.12. ist er bis zum Ende abgelesen, beide sind Messstellen, und dem neuen fehlt die Zeit davor. Wer erst am Ende
   des Zeitraums oder danach beginnt, ist keine Messstelle, ebenso wenig einer ohne jede Ablesung (nur Hinweis `meter.unit-not-read`,
@@ -233,7 +239,9 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Zählern; nur am Hauptzähler, ohne Empfänger und ohne Teilnehmer, `standardMisplaced` in shared/meterRest.ts: sonst 400 beim
   Speichern, Meldung im Formular und in der Berechnung `meter.rest-unavailable`), im Verhältnis der Zähler, nach Fläche, Personen oder Einheiten,
   wahlweise nur für bestimmte Einheiten. Zwischenzähler haben als Ziel Vermieter, `selfUse` (Eigenanteil, privat),
-  ausgeschlossen, eine Einheit oder eine Gruppe von Einheiten nach Fläche, Personen oder Einheiten.
+  ausgeschlossen, eine Einheit oder eine Gruppe von Einheiten nach Fläche, Personen oder Einheiten. **Ohne Lücke getauscht** (#1554,
+  `swappedCoverage`; `wholeSubMeters` für Abrechnung und Anlage V) zählen zwei mit demselben Ziel wie ein durchgehender: Der neue beginnt genau am Tag des letzten Stands des alten. Bei einer Lücke oder
+  gemeinsamen Tagen bleibt `meter.sub-incomplete`, denn Zwischenzähler nebeneinander sind gewöhnlich.
   `Meter.scope: 'common'` („Zähler für einen Teil des Hauses“) zählt nie als Hauptzähler; gefragt wird nur bei
   kaltwasser, strom und sonstig ohne Einheit. Hinweise: `meter.rest-mixed`, `meter.rest-unavailable`,
   `meter.sub-incomplete` (Fehler: Position nicht verteilt, der Vermieter trägt sichtbar), `meter.rest-high`

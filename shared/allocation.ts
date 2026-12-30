@@ -81,7 +81,7 @@ export function allocationOf(item: AllocatedItem, basisUnitIds?: readonly string
 // Dieselbe Angabe zum Bezugszähler? Listen als Mengen, die Zwischenzähler je Zähler mit ihrem Ziel.
 const sameIds = (a: readonly string[] | null, b: readonly string[] | null): boolean =>
   a === null || b === null ? a === b : a.length === b.length && a.every((x) => b.includes(x))
-const sameTarget = (a: MeterRest['subMeters'][number]['target'], b: MeterRest['subMeters'][number]['target']): boolean =>
+export const sameTarget = (a: MeterRest['subMeters'][number]['target'], b: MeterRest['subMeters'][number]['target']): boolean =>
   typeof a === 'string' || typeof b === 'string' ? a === b : a.key === b.key && sameIds(a.unitIds, b.unitIds)
 export function sameMeterRest(a: MeterRest | null, b: MeterRest | null): boolean {
   if (a === null || b === null) return a === b

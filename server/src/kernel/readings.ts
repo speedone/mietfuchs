@@ -300,6 +300,11 @@ export function meterPlaces(lists: readonly SnapshotReading[][], period: { from:
   const old = (day: string): boolean => days(day, period.from) >= spanDays(period)
   const missingOf = (ids: readonly number[]): Spans => minus(period, union(ids.flatMap((id) => coveredSpansOf(lists[id] ?? [], period))))
   const moves = (ids: readonly number[], next: number): number => (ids.some((id) => daysBothMove(lists[id], lists[next], period) > 0) ? 1 : 0)
+  // Wie viele Tage dem Hauptzähler `c` am Ende fehlen, wenn ihn keiner ablöst (#1580).
+  const lacks = (c: { to: string }): number => Math.max(0, days(c.to, period.to))
+  // Welcher von mehreren Hauptzählern der abgelöste ist: zuerst der, ohne dessen Ablösung der Hauptzähler nicht mehr gilt, dann einer, der neben dem
+  // neuen stillsteht. Bei gleichem Rang der, dem am Ende die meisten Tage fehlen: Wer bis zum Ende misst, braucht keinen Nachfolger.
+  const rank = (c: { ids: number[], to: string }, next: number): number => (lacks(c) > readingSlackDays(spanDays(period)) ? 0 : moves(c.ids, next) === 0 ? 1 : 2)
   for (const sp of spans) {
     const close = (list: typeof chains): typeof chains => list.sort((a, b) => Math.abs(days(a.to, sp.from)) - Math.abs(days(b.to, sp.from)))
     const near = strict ? [] : close(chains.filter((c) => {
@@ -310,10 +315,12 @@ export function meterPlaces(lists: readonly SnapshotReading[][], period: { from:
     // Vor dem Zeitraum zu Ende und danach ein neuer: Der alte hat dort nichts mehr zu messen, und was der neue auslässt, fehlt bei ihm. Einen
     // früheren Zähler (Punkt 3) löst nur ab, wer selbst vor dem Zeitraum begann.
     const before = strict ? [] : close(chains.filter((c) => compareText(c.to, sp.from) < 0 && (compareText(sp.from, period.from) < 0 || !old(c.to))))
-    // Kommen mehrere in Frage, ist es der, der neben dem neuen stillsteht, sonst der zuletzt begonnene.
-    const beside = rule !== 'main' || coveredSpansOf(lists[sp.id] ?? [], period).length === 0 ? undefined : chains.filter((c) => compareText(c.from, sp.from) < 0 && compareText(c.to, sp.from) > 0 && !c.ids.some((id) => parallelMains(lists[id] ?? [], lists[sp.id] ?? [], period)) && (missingOf(c.ids).length > 0 || missingOf([sp.id]).length > 0))
-      .sort((a, b) => moves(a.ids, sp.id) - moves(b.ids, sp.id) || compareText(b.begin, a.begin))[0]
-    const chain = near[0] ?? inside ?? before[0] ?? beside
+    // Kommen mehrere in Frage, entscheiden `rank` und die fehlenden Tage, sonst der zuletzt begonnene. Zwei am selben Tag begonnene lösen einander nicht ab.
+    const beside = rule !== 'main' || coveredSpansOf(lists[sp.id] ?? [], period).length === 0 ? undefined : chains.filter((c) => compareText(c.begin, sp.from) < 0 && compareText(c.to, sp.from) > 0 && !c.ids.some((id) => parallelMains(lists[id] ?? [], lists[sp.id] ?? [], period)) && (missingOf(c.ids).length > 0 || missingOf([sp.id]).length > 0))
+      .sort((a, b) => rank(a, sp.id) - rank(b, sp.id) || lacks(b) - lacks(a) || compareText(b.begin, a.begin))[0]
+    // Ein Hauptzähler, der bis zum Ende misst, gilt dort nur als abgelöst, wenn kein anderer vorher aufhört (#1580). `before` geht `beside` vor: Ohne
+    // Nachfolger fehlte dem, der vor dem Zeitraum endete, das ganze Jahr, dem daneben messenden nur das Ende.
+    const chain = (rule === 'main' ? near.find((c) => lacks(c) > 0) ?? inside : undefined) ?? near[0] ?? inside ?? before[0] ?? beside
     if (!chain) { chains.push({ ids: [sp.id], from: sp.from, to: sp.to, begin: sp.from }); continue }
     const last = chain.ids[chain.ids.length - 1]
     if (last !== undefined) replaced.push({ old: last, by: sp.id })
@@ -326,6 +333,26 @@ export function meterPlaces(lists: readonly SnapshotReading[][], period: { from:
     former: chains.filter((c) => old(c.to)).flatMap((c) => c.ids.slice(-1)),
     replaced,
   }
+}
+// **Welche Zwischenzähler den Zeitraum decken** (#1554), jeder für sich oder zusammen mit dem, der ihn ohne Lücke ablöst: Der neue beginnt genau am Tag
+// der letzten Ablesung des alten, und jeder löst nur einen ab. `lists`: die Ablesungen der Zwischenzähler **einer** Position mit demselben Ziel, die
+// Antwort in derselben Reihenfolge. Anders als `meterPlaces` nimmt sie nichts an: Mehrere Zwischenzähler nebeneinander sind gewöhnlich, und bei einer
+// Lücke oder gemeinsamen Tagen fragt die Abrechnung nach (`meter.sub-incomplete`).
+export function swappedCoverage(lists: readonly SnapshotReading[][], period: { from: string, to: string }): boolean[] {
+  const spans = lists.flatMap((readings, id) => {
+    const dates = readings.map((r) => r.date).sort(compareText)
+    const [first, last] = [dates[0], dates[dates.length - 1]]
+    return first === undefined || last === undefined ? [] : [{ id, first, last, meterId: readings[0]?.meterId ?? '' }]
+  }).sort((a, b) => compareText(a.first, b.first) || compareText(a.last, b.last) || compareText(a.meterId, b.meterId))
+  const chains: { ids: number[], to: string }[] = []
+  for (const x of spans) {
+    const before = x.first === x.last ? undefined : chains.find((c) => c.to === x.first)
+    if (!before) { chains.push({ ids: [x.id], to: x.last }); continue }
+    before.ids.push(x.id)
+    before.to = x.last
+  }
+  const whole = new Set(chains.filter((c) => minus(period, union(c.ids.flatMap((id) => coveredSpansOf(lists[id] ?? [], period)))).length === 0).flatMap((c) => c.ids))
+  return lists.map((_, id) => whole.has(id))
 }
 // **Maßen zwei Hauptzähler schon vor dem Zeitraum nebeneinander** (zwei Hausanschlüsse, #1545), oder ist es ein Tausch, bei dem ein Stand den
 // falschen Tag trägt? Eine Überschneidung im Vorjahr allein sagt das nicht, die gibt es auch nach einem Tausch. Bei ihm können aber nur zwei Stände falsch
