@@ -11,17 +11,19 @@ export type Line = {
   reference: string | null
   fingerprint: string | null // null bei einer Sammelbuchung in Posten
   parts: Line[]
+  partCount?: number // so viele Posten nennt die Bank; ein Mischkonto speichert davon nur die der Vermietung (#1573)
   items: LineItem[] // was geschrieben wird, wenn die Zeile gilt; leer bei einer gespeicherten Zeile
   former?: Former // eine Rückgabe der Datei: so stand sie bis 0.29.0 im Bestand (#1512)
   early?: { reversal: boolean } // gespeichert mit der früheren Lesart (RETURN_PARTY_VERSION), und ob sie als Rückgabe galt
   place: string // wo sie steht, für die Rückfrage
+  batchCents?: number // ein Posten: der Betrag seiner Sammelbuchung
 }
 export type LineItem = { e: BankEntry; key: string }
 
 // `guessed`: MT940 und CSV wissen nicht, welche Seite camt nahm. Es zählt nur, dass die Zeile keine IBAN hat und nicht als Rückgabe galt
 type Former = { name: string | null; iban: string | null; fingerprint: string | null; guessed: boolean }
 type Booked = Pick<BankEntry, 'bookingDate' | 'amountCents' | 'counterpartyName' | 'counterpartyIban' | 'purpose' | 'bankReference' | 'fingerprint'> & Partial<Pick<BankEntry, 'reversal' | 'formerParty'>>
-type Batch = { reference: string | null; totalCents: number }
+type Batch = { reference: string | null; totalCents: number; part: number | null; parts: number | null }
 
 function formerOf(e: Booked): Former | null {
   if (e.formerParty === undefined && (e.reversal !== true || e.counterpartyIban === null)) return null
@@ -29,11 +31,60 @@ function formerOf(e: Booked): Former | null {
   return { ...party, fingerprint: fingerprintOf({ ...e, counterpartyIban: party.iban }), guessed: e.formerParty === undefined }
 }
 
-export function linesOf<T>(list: readonly T[], place: string, read: (v: T) => { e: Booked; batch: Batch | null; item?: LineItem }): Line[] {
+// Welche Posten gehören zusammen? Sie stehen hintereinander, nummeriert, und ergeben ihre Summe. Auf einem Mischkonto fehlen im Bestand
+// die privaten, auch der mit der Nummer 1 (#1573). Zwei Sammelbuchungen ohne Kennung über dieselbe Summe trennt dann `shown`, was die
+// Datei zeigt: Stehen dort beide Posten, aber nirgends zusammen, sind es zwei. Sonst trennt, was in einer nicht sein kann.
+export type PartOf = { reference: string | null; part: number | null; parts: number | null; totalCents: number; cents: number; iban: string | null }
+export const partOf = (t: { amountCents: number; counterpartyIban: string | null; batchReference: string | null; batchPart: number | null; batchParts: number | null; batchTotalCents: number | null }): PartOf | null =>
+  (t.batchTotalCents === null ? null : { reference: t.batchReference, part: t.batchPart, parts: t.batchParts, totalCents: t.batchTotalCents, cents: t.amountCents, iban: t.counterpartyIban })
+type Group = { of: PartOf[]; left: number; whole: number }
+export function batchStarts(list: readonly (PartOf | null)[], shown: readonly Line[] = []): boolean[] {
+  let open: Group | null = null
+  return list.map((p, n) => {
+    if (p !== null && open !== null && belongs(open, p)) {
+      open.of.push(p)
+      open.left -= p.cents
+      return false
+    }
+    open = p === null ? null : { of: [p], left: p.totalCents - p.cents, whole: wholeFrom(n) }
+    return p !== null
+  })
+  // Stehen ab hier alle Posten einer Sammelbuchung da? Ihre Anzahl, sonst 0
+  function wholeFrom(n: number): number {
+    const [first] = list.slice(n, n + 1)
+    if (!first || first.parts === null) return 0
+    const next = list.slice(n, n + first.parts)
+    const all = next.length === first.parts && next.every((p, i) => p !== null && p.part === i + 1 && p.reference === first.reference && p.totalCents === first.totalCents && p.parts === first.parts)
+    return all && next.reduce((sum, p) => sum + (p?.cents ?? 0), 0) === first.totalCents ? first.parts : 0
+  }
+  function belongs({ of, left, whole }: Group, p: PartOf): boolean {
+    const last = of.at(-1)
+    if (last === undefined || p.reference !== last.reference || p.totalCents !== last.totalCents || p.parts !== last.parts) return false
+    if (p.part !== null && last.part !== null && p.part <= last.part) return false
+    const both = [...of, p]
+    // Nicht jeder Bestand nennt die IBAN einer Rückgabe (#1512)
+    const has = (l: Line, x: PartOf): boolean => {
+      const q = x.part === null ? undefined : l.parts[x.part - 1]
+      return q !== undefined && q.cents === x.cents && (q.iban === null || x.iban === null || q.iban === x.iban)
+    }
+    const alike = shown.filter((l) => l.parts.length === p.parts && l.cents === p.totalCents && l.reference === p.reference)
+    if (alike.some((l) => both.every((x) => has(l, x)))) return true
+    if (both.every((x) => alike.some((l) => has(l, x)))) return false
+    if (whole > 0) return of.length < whole
+    if (left === 0) return false
+    // Als letzter muss er den Rest genau füllen; sonst passt er nur hinein, wenn er nicht größer ist
+    if (both.length === p.parts) return p.cents === left
+    return both.some((x) => Math.sign(x.cents) !== Math.sign(p.totalCents)) || Math.abs(p.cents) <= Math.abs(left)
+  }
+}
+
+const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+export function linesOf<T>(list: readonly T[], place: string, read: (v: T) => { e: Booked; batch: Batch | null; item?: LineItem }, shown: readonly Line[] = []): Line[] {
   const out: Line[] = []
-  let open: { line: Line; left: number } | null = null
-  for (const v of list) {
-    const { e, batch, item } = read(v)
+  const all = list.map(read)
+  const starts = batchStarts(all.map(({ e, batch }) => (batch === null ? null : { ...batch, cents: e.amountCents, iban: e.counterpartyIban })), shown)
+  let open: Line | null = null
+  for (const [n, { e, batch, item }] of all.entries()) {
     const items = item ? [item] : []
     const single: Line = { cents: e.amountCents, name: e.counterpartyName, iban: e.counterpartyIban, purpose: e.purpose, reference: e.bankReference, fingerprint: e.fingerprint, parts: [], items, place }
     // Nur eine Zeile der Datei hat zwei Lesarten: Was im Bestand steht, steht dort in einer
@@ -43,14 +94,14 @@ export function linesOf<T>(list: readonly T[], place: string, read: (v: T) => { 
       out.push(single)
       continue
     }
-    // Die Posten einer Sammelbuchung stehen hintereinander und ergeben zusammen ihre Summe
-    if (!open || open.left === 0 || open.line.cents !== batch.totalCents || open.line.reference !== batch.reference) {
-      open = { line: { cents: batch.totalCents, name: null, iban: null, purpose: '', reference: batch.reference, fingerprint: null, parts: [], items: [], place }, left: batch.totalCents }
-      out.push(open.line)
+    if (open === null || starts[n]) {
+      open = { cents: batch.totalCents, name: null, iban: null, purpose: '', reference: batch.reference, fingerprint: null, parts: [], ...(batch.parts === null ? {} : { partCount: batch.parts }), items: [], place }
+      out.push(open)
     }
-    open.line.parts.push(single)
-    open.line.items.push(...items)
-    open.left -= e.amountCents
+    single.place = `${place}, Posten der Sammelbuchung über ${euro(batch.totalCents)}`
+    single.batchCents = batch.totalCents
+    open.parts.push(single)
+    open.items.push(...items)
   }
   return out
 }
@@ -72,6 +123,16 @@ const startsAlike = (a: string, b: string): boolean => a.startsWith(b) || b.star
 // Beide nennen eine Kennung der Bank, aber nicht dieselbe
 export const otherReference = (a: Line, b: Line): boolean => a.reference !== null && b.reference !== null && a.reference !== b.reference
 
+// Können es dieselben Posten sein? Von einer gespeicherten Sammelbuchung fehlen auf einem Mischkonto die privaten; dann müssen ihre
+// übrigen alle auch in der anderen stehen (#1573). Die Summe vergleicht der Aufrufer
+const lacksParts = (l: Line): boolean => l.parts.length > 0 && netOf(l.parts) !== l.cents
+function partsOf(a: Line, b: Line): [few: Line[], all: Line[]] | null {
+  const [few, all] = a.parts.length <= b.parts.length ? [a, b] : [b, a]
+  if (few.parts.length < all.parts.length && !lacksParts(few)) return null
+  if (a.partCount !== undefined && b.partCount !== undefined && a.partCount !== b.partCount) return null
+  return [few.parts, all.parts]
+}
+
 // Eine Rückgabe der Datei hat zwei Lesarten (#1512): die heutige und die, unter der 0.29.0 sie speicherte. Die frühere zählt nur
 // gegenüber Zeilen aus dieser Zeit. So vergleicht jede Regel hier beide auf einmal, und es bleibt bei der einen Paarung.
 const mayBeEarly = (f: Former, p: Line): boolean => p.early !== undefined && p.fingerprint !== null && (!f.guessed || (p.iban === null && !p.early.reversal))
@@ -88,7 +149,7 @@ function inEitherReading(a: Line, b: Line, test: (a: Line, b: Line) => boolean):
 export function doubtOfEarly(line: Line, stored: Line): 'purpose' | 'reference' | null {
   if (line.reference !== null && line.reference === stored.reference) return null
   if (line.parts.length > 0) {
-    const doubts = line.parts.length === stored.parts.length ? [...match(line.parts, stored.parts, 'format')].map(([a, b]) => doubtOfEarly(a, b)) : []
+    const doubts = partsOf(line, stored) ? [...match(line.parts, stored.parts, 'format')].map(([a, b]) => doubtOfEarly(a, b)) : []
     return doubts.find((d) => d === 'purpose') ?? doubts.find((d) => d !== null) ?? null
   }
   const { former } = line
@@ -101,7 +162,10 @@ export function doubtOfEarly(line: Line, stored: Line): 'purpose' | 'reference' 
 const mayBeSame = (a: Line, b: Line, how: Compare): boolean => a.cents === b.cents && inEitherReading(a, b, (x, y) => mayBe(x, y, how))
 function mayBe(a: Line, b: Line, how: Compare): boolean {
   if (how === 'page' && otherReference(a, b)) return false
-  if (a.parts.length > 0 && b.parts.length > 0) return a.parts.length === b.parts.length && match(a.parts, b.parts, how).size === a.parts.length
+  if (a.parts.length > 0 && b.parts.length > 0) {
+    const both = partsOf(a, b)
+    return both !== null && match(...both, how).size === both[0].length
+  }
   if (a.parts.length > 0 || b.parts.length > 0) return true
   if (a.iban !== null && b.iban !== null) return a.iban === b.iban
   return a.name === null || b.name === null || startsAlike(purposeKey(a.name), purposeKey(b.name))
@@ -111,12 +175,33 @@ function mayBe(a: Line, b: Line, how: Compare): boolean {
 export const sameLine = (a: Line, b: Line): boolean => inEitherReading(a, b, isLine)
 function isLine(a: Line, b: Line): boolean {
   if (otherReference(a, b)) return false
-  if (a.parts.length > 0 || b.parts.length > 0) return a.parts.length === b.parts.length && a.parts.every((p) => b.parts.some((q) => sameLine(p, q)))
+  if (a.parts.length > 0 || b.parts.length > 0) {
+    const both = a.cents === b.cents && a.parts.length > 0 && b.parts.length > 0 ? partsOf(a, b) : null
+    return both !== null && both[0].every((p) => both[1].some((q) => sameLine(p, q)))
+  }
   const [x, y] = [purposeKey(a.name ?? ''), purposeKey(b.name ?? '')]
   // Auch die IBAN nennt nicht jeder Abruf; mit gleichem Namen und Zweck ist es derselbe Zahler
   const samePayer = a.fingerprint === b.fingerprint || (a.cents === b.cents && x !== '' && (a.iban === null || b.iban === null) && purposeKey(a.purpose) === purposeKey(b.purpose))
   return samePayer && x === y
 }
+
+// Posten der Datei, die der gespeicherten Sammelbuchung fehlen
+export function missingParts(line: Line, stored: Line): Line[] {
+  if (line.parts.length === 0 || stored.parts.length === 0) return []
+  const pairs = match(line.parts, stored.parts, 'format')
+  return line.parts.filter((p) => !pairs.has(p))
+}
+
+// Eine Sammelbuchung in Posten und eine Zeile über dieselbe Summe, die einen anderen Zahler nennt (#1573): Das kann ihre Summe sein, denn
+// manche Bank nennt dazu das eigene Konto oder einen Sammelzahler, oder ein anderer Umsatz. Es trennt sie deshalb nie, es ist eine Frage
+export function namesOther(a: Line, b: Line): boolean {
+  const [single, batch] = a.parts.length === 0 ? [a, b] : [b, a]
+  return single.parts.length === 0 && single.iban !== null && batch.parts.some((p) => p.iban !== null && p.iban !== single.iban)
+}
+
+// Nennen beide Zeilen denselben Zahler?
+export const samePayer = (a: Line, b: Line): boolean =>
+  (a.iban !== null && a.iban === b.iban) || (a.name !== null && b.name !== null && purposeKey(a.name) !== '' && purposeKey(b.name) !== '' && startsAlike(purposeKey(a.name), purposeKey(b.name)))
 
 // Eine Sammelbuchung in Posten hat keinen eigenen Fingerabdruck; gleich ist sie mit denselben Posten
 const lookOf = (l: Line): string => (l.fingerprint ?? (l.parts.length > 0 ? `${l.cents}:${l.parts.map((p) => p.fingerprint).sort().join()}` : ''))
@@ -158,7 +243,7 @@ function isPayment(a: Line, b: Line, shortened: boolean): boolean {
   if (!mayBe(a, b, 'format')) return false
   const [x, y] = [purposeKey(a.purpose), purposeKey(b.purpose)]
   if (shortened) return x === y || x === '' || y === '' || alike(x, y)
-  return x === y && a.parts.length === b.parts.length && nameOf(a) === nameOf(b) && (a.iban === b.iban || nameOf(a) !== '')
+  return x === y && (a.parts.length === b.parts.length || partsOf(a, b) !== null) && nameOf(a) === nameOf(b) && (a.iban === b.iban || nameOf(a) !== '')
 }
 // Betrag und Text einer Zeile, um sie in einem anderen Auszug wörtlich wiederzufinden
 export const textOf = (l: Line): string => `${l.cents}|${purposeKey(l.purpose)}`
@@ -215,7 +300,10 @@ export function match(lines: readonly Line[], pool: readonly Line[], how: Compar
       }
     }
   }
-  const place = (l: Line, tried: Set<Line>, strict: boolean): boolean => (byCents.get(l.cents) ?? []).some((p) => {
+  // Eine Sammelbuchung sucht zuerst eine in Posten: Sonst nähme ihr ein gleich hoher einzelner Umsatz die gespeicherte weg (#1573)
+  const kindFirst = (l: Line, list: readonly Line[]): readonly Line[] => (list.some((p) => p.parts.length > 0) ? [true, false].flatMap((same) => list.filter((p) => ((p.parts.length > 0) === (l.parts.length > 0)) === same)) : list)
+  const inBatches = lines.some((l) => l.parts.length > 0) ? [...lines.filter((l) => l.parts.length > 0), ...lines.filter((l) => l.parts.length === 0)] : lines
+  const place = (l: Line, tried: Set<Line>, strict: boolean): boolean => kindFirst(l, byCents.get(l.cents) ?? []).some((p) => {
     if (tried.has(p) || (strict && otherReference(l, p)) || !mayBeSame(l, p, how)) return false
     tried.add(p)
     const other = takenBy.get(p)
@@ -225,7 +313,7 @@ export function match(lines: readonly Line[], pool: readonly Line[], how: Compar
   })
   for (const strict of how === 'page' ? [true] : [true, false]) {
     const placed = new Set(takenBy.values())
-    for (const l of lines) if (!pairs.has(l) && !placed.has(l)) place(l, new Set(), strict)
+    for (const l of inBatches) if (!pairs.has(l) && !placed.has(l)) place(l, new Set(), strict)
   }
   for (const [p, l] of takenBy) pairs.set(l, p)
   return pairs

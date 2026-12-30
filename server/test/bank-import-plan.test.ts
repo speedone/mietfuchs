@@ -660,7 +660,9 @@ test('#1512 camt.053: eine in 0.29.0 gespeicherte Rückgabe ist bekannt, in ders
       nothingNew(plan(june, s), `${at}, ${name}, dieselbe Datei`)
       nothingNew(plan(june, s, [], 'neu geladen'), `${at}, ${name}, neu geladen`)
       const next = plan(longer, s, [], 'länger')
-      assert.deepEqual([next.writes.transactions.map((t) => [t.bookingDate, t.amountCents]), next.questions, next.findings], [[['2025-06-20', 85000]], [], []], `${at}, ${name}, überlappend`)
+      assert.deepEqual([next.writes.transactions.map((t) => [t.bookingDate, t.amountCents]), next.questions], [[['2025-06-20', 85000]], []], `${at}, ${name}, überlappend`)
+      // Steht sie nur in der Tagessumme, gilt die Miete weiter als bezahlt; das sagt die Vorschau (#1570)
+      assert.deepEqual(next.findings.map((f) => /nur in der Tagessumme/.test(f.message)), kind === 'mixed' && name === '0.29.0' ? [true] : [], `${at}, ${name}, Hinweis`)
     }
   }
 })
@@ -700,7 +702,7 @@ test('#1512 camt.052 und zerlegte Sammler: Bestand aus 0.29.0 bleibt bekannt, au
       const at = `${name}, ${first === day ? '052' : '053'} dann ${second === day ? '052' : '053'}, ${kind}`
       const empty = stock({ accounts: [account(kind)] })
       const fresh = apply(empty, plan(first, empty))
-      const old = kind === 'rental' ? from029(fresh) : { ...fresh, transactions: fresh.transactions.filter((t) => t.amountCents > 0) }
+      const old = kind === 'rental' ? from029(fresh) : by029({ ...fresh, transactions: fresh.transactions.filter((t) => t.amountCents > 0) })
       assert.ok(old.transactions.length >= 1, at)
       nothingNew(plan(second, old, [], 'zweite'), at)
       const next = plan(xmlOf('053', '2025-06-30', entries + camtRent('2025-06-20'), longer), old, [], 'länger')

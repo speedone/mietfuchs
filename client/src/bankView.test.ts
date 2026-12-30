@@ -470,6 +470,24 @@ describe('Rückfrage zu gleichen Zahlungen (#1449)', () => {
     expect(lineQuestionView(several).field).toBe('Wie viele davon sollen einzeln übernommen werden?')
     expect(importDecisionsOf([several], { 'line:k': { extra: '2' } })).toEqual([{ type: 'line', key: 'k', separate: true, extra: 2 }])
   })
+  test('Posten einer Sammelbuchung (#1570): Die Frage nennt sie, denn auf dem Konto steht der Betrag nicht für sich', () => {
+    const other = { counterpartyName: 'Erika Beispiel', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'schon eingelesen', batchCents: 170300 }
+    expect(lineQuestionView(line({ other, counted: 1 })).text).toBe('Dieser Umsatz steht an zwei Stellen. Ist es derselbe? Auf Ihrem Konto kann der Betrag in der Sammelbuchung über 1.703,00\u00a0€ stecken.')
+    expect(lineQuestionView(line({ other, counted: 1, count: 2 })).text).toContain('in der Sammelbuchung über 1.703,00\u00a0€')
+  })
+  test('Summe hier, einzelne Beträge dort (#1570)', () => {
+    const others = [85000, 85300].map((amountCents) => ({ counterpartyName: 'Erika Beispiel', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'schon eingelesen', amountCents }))
+    const total = lineQuestionView(line({ amountCents: 170300, counterpartyName: null, counted: 0, others }))
+    expect(total.places).toHaveLength(3)
+    expect(total.places[0]).toBe('schon eingelesen: Erika Beispiel, Miete (850,00\u00a0€)')
+    expect(total.options.map((o) => o.separate)).toEqual([false, true])
+    const sum = { ...others[0]!, counterpartyName: null, purpose: 'Sammler', amountCents: 170300 }
+    expect(lineQuestionView(line({ counted: 0, others: [sum] })).text).toContain('genau die Buchung über 1.703,00\u00a0€')
+    // Mehrere gleiche: gefragt wird, wie viele dazukommen
+    const twice = line({ counted: 0, count: 2, others: [sum] })
+    expect(lineQuestionView(twice).field).toBe('Wie viele davon sind zusätzliche Zahlungen?')
+    expect(importDecisionsOf([twice], { 'line:k': { extra: '0' } })).toEqual([{ type: 'line', key: 'k', separate: false }])
+  })
   test('nennt bei einem Gegenstück in der Tagessumme nur die Stelle', () => {
     const place = 'schon eingelesen, in der Tagessumme der privaten Umsätze'
     const view = lineQuestionView(line({ other: { counterpartyName: null, counterpartyIban: null, purpose: '', parts: 0, place } }))

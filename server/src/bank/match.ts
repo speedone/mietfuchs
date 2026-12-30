@@ -53,7 +53,7 @@ import type { BankLinkTarget, BankNoSuggestion, BankSuggestion, DepositEntry, Pa
 import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
-import { creditNamesReturn, namesPayout, namesReturn, returnedPayment, RETURN_FEE_CENTS, type EarlierPayment } from './returns.ts'
+import { creditNamesReturn, isRecent, namesPayout, namesReturn, returnedPayment, RETURN_FEE_CENTS, type EarlierPayment } from './returns.ts'
 import { claimsInPurpose } from './purposeClaims.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
 import { designationOf, type ClosedBalance } from '../settlementClaims.ts'
@@ -822,8 +822,13 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     if (refundsDeposit) return yellow({ type: 'deposit', kind: 'refunded' }, '„Kaution“ im Verwendungszweck')
     // Nennt weder Bank noch Zweck die Rückgabe (auch Umsätze, die vor #1512 eingelesen sind), bleibt der Betrag als Hinweis
-    const likeRent = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, null)?.feeCents === 0
-    return yellow({ type: 'newPayment', kind: 'settlement' }, `Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung${likeRent ? '. Ging eine Miete zurück, wählen Sie die Art „Miete“.' : ''}`)
+    const likeRent = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, null)
+    const fee = likeRent === null ? 0 : likeRent.feeCents
+    // Mit Entgelt passt der Betrag nur ungefähr: Nennt der Zweck ein Guthaben oder ist die Miete länger als acht Wochen her, sagt er nichts
+    const unlikely = likeRent === null || (fee > 0 && (namesPayout(tx.purpose ?? '') || !isRecent(likeRent.payment.date, tx.bookingDate)))
+    const hint = unlikely ? '' : fee === 0 ? '. Ging eine Miete zurück, wählen Sie die Art „Miete“.'
+      : `. Ging eine Miete über ${euro(likeRent.payment.amountCents)} zurück, wählen Sie die Art „Miete“ und buchen Sie nur diesen Betrag; die übrigen ${euro(fee)} sind dann vermutlich das Entgelt der Bank.`
+    return yellow({ type: 'newPayment', kind: 'settlement' }, `Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung${hint}`)
   }
   // Eine Rate der Kaution (Praxistest vor 0.18.0): Eine Geldkaution darf in drei Raten kommen (§ 551 Abs. 2 BGB). Nur in
   // den ersten Monaten, nur solange die vereinbarte nicht ganz eingegangen ist (laut Buchungen; ohne Buchung nicht, wenn die

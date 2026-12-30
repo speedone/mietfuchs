@@ -457,18 +457,21 @@ export const lineHintOf = (questions: readonly BankImportQuestion[]): string =>
   questions.every((q) => q.type !== 'line' || q.privateSum) ? LINE_HINT : `Sehen Sie auf Ihrem Konto nach, wie oft die Zahlung dort steht. ${LINE_HINT}`
 type LineQuestion = Extract<BankImportQuestion, { type: 'line' }>
 // Gefragt wird nach der Gesamtzahl, außer bei einer einzelnen Zeile mit höchstens einem Gegenstück: Dafür genügen zwei Antworten
-const asksTotal = (q: LineQuestion): q is LineQuestion & { counted: number } => q.counted !== undefined && (q.count > 1 || q.counted > 1 || (q.counted === 1 && !q.other))
+const asksTotal = (q: LineQuestion): q is LineQuestion & { counted: number } => q.counted !== undefined && !q.others && (q.count > 1 || q.counted > 1 || (q.counted === 1 && !q.other))
 export function lineQuestionView(q: LineQuestion): { title: string; text: string; places: string[]; options: { separate: boolean; label: string }[]; field?: string; hint?: string } {
   const who = (l: BankImportLine): string => l.counterpartyName ?? (l.counterpartyIban ? formatIban(l.counterpartyIban) : l.parts > 0 ? `Sammelbuchung mit ${l.parts} Posten` : 'ohne Namen')
   // Steckt das Gegenstück in einer Tagessumme, ist außer der Stelle nichts bekannt
   const known = (l: BankImportLine): boolean => l.counterpartyName !== null || l.counterpartyIban !== null || l.purpose !== '' || l.parts > 0
   const placeText = (l: BankImportLine): string => (known(l) || l === q ? `${l.place}: ${[who(l), l.purpose].filter(Boolean).join(', ')}` : l.place)
   const places = [...(q.other ? [q.other] : []), q, ...(q.also ?? [])].map(placeText)
+  // Als Posten einer Sammelbuchung steht der Betrag dort nicht für sich (#1570)
+  const inBatch = [q.other, q, ...(q.also ?? [])].find((l) => l?.batchCents !== undefined)?.batchCents
+  const batchHint = inBatch === undefined ? '' : ` Auf Ihrem Konto kann der Betrag in der Sammelbuchung über ${fmtEuro(inBatch)} stecken.`
   // Wer auf seinem Konto nachsieht, zählt alle: Die Frage sagt deshalb, was schon da ist, und zählt es mit (#1449)
   if (asksTotal(q)) {
     return {
       title: `${germanDay(q.bookingDate)}: ${fmtEuro(q.amountCents)}`, places, options: [], field: 'Wie oft steht sie insgesamt auf Ihrem Konto?',
-      text: q.counted > 0 ? `Mietfuchs hat diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}, diese Datei mitgerechnet. Vielleicht gibt es sie öfter.` : 'Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.',
+      text: q.counted > 0 ? `Mietfuchs hat diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}, diese Datei mitgerechnet. Vielleicht gibt es sie öfter.${batchHint}` : `Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.${batchHint}`,
       hint: `Eine Zahl von ${q.counted} bis ${q.counted + q.count}.${q.counted > 0 ? ' Zählen Sie alle mit, auch schon eingelesene.' : ''}`,
     }
   }
@@ -480,6 +483,17 @@ export function lineQuestionView(q: LineQuestion): { title: string; text: string
       : { title: `${germanDay(q.bookingDate)}: ${fmtEuro(q.amountCents)}`, text: `${text} Soll sie einzeln übernommen werden?`, places, options: [{ separate: true, label: 'Ja, übernehmen' }, { separate: false, label: 'Nein, sie ist privat' }] }
   }
   const title = `${germanDay(q.bookingDate)}: ${q.count > 1 ? `${q.count}-mal ` : ''}${fmtEuro(q.amountCents)}`
+  // Eine Datei nennt die Summe einer Sammelbuchung, die andere ihre einzelnen Beträge (#1570): Jede für sich sucht man auf dem Konto vergebens
+  if (q.others) {
+    const [first] = q.others
+    const text = q.others.length > 1
+      ? 'Der Betrag ist die Summe von Umsätzen, die an anderer Stelle einzeln stehen. Vielleicht ist es dasselbe Geld, als Sammelbuchung zusammengefasst.'
+      : `Zusammen mit anderen ergibt ${q.count > 1 ? 'dieser Betrag' : 'dieser Umsatz'} genau die Buchung über ${fmtEuro(first?.amountCents ?? 0)}, die an anderer Stelle steht. Vielleicht ist es dasselbe Geld, einmal zusammengefasst und einmal einzeln.`
+    const all = [...q.others.map((o) => `${placeText(o)} (${fmtEuro(o.amountCents)})`), ...places]
+    return q.count > 1
+      ? { title, text, places: all, options: [], field: 'Wie viele davon sind zusätzliche Zahlungen?' }
+      : { title, text, places: all, options: [{ separate: false, label: 'Dasselbe Geld, weglassen' }, { separate: true, label: 'Zusätzliche Zahlung, übernehmen' }] }
+  }
   // Viele gleiche Zeilen sind eine Frage mit Anzahl
   if (q.count > 1) {
     return q.other
@@ -488,7 +502,7 @@ export function lineQuestionView(q: LineQuestion): { title: string; text: string
   }
   return q.other
     ? {
-        title, text: 'Dieser Umsatz steht an zwei Stellen. Ist es derselbe?', places,
+        title, text: `Dieser Umsatz steht an zwei Stellen. Ist es derselbe?${batchHint}`, places,
         options: [{ separate: false, label: 'Das ist eine Zahlung' }, { separate: true, label: 'Das sind zwei Zahlungen' }],
       }
     : {

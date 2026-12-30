@@ -1036,6 +1036,12 @@ test('#1512: eine echte Auszahlung bleibt eine, das Wort im Zweck allein deutet 
   assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Guthaben 2024 abzüglich Rücklastschrift' }), ctx({ payments: [june] })), RETURNED, 'Betrag wie die Miete: Rückfrage')
   assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose: 'Rückgabe' }), ctx({ payments: [june] })), payout, '„Rückgabe“ allein sagt nichts')
   assert.match(suggest(tx('2025-06-04', -80000, { purpose: 'Ueberweisung' }), ctx({ payments: [june] }))?.reason ?? '', /Ging eine Miete zurück, wählen Sie die Art „Miete“\.$/)
+  // #1570: ebenso mit Entgelt, etwa eine Rückgabe aus 0.29.0 ohne Kennzeichen
+  assert.match(suggest(tx('2025-06-04', -80300, { purpose: 'Ueberweisung' }), ctx({ payments: [june] }))?.reason ?? '', /Ging eine Miete über 800,00 € zurück, .*nur diesen Betrag; die übrigen 3,00 € sind dann vermutlich das Entgelt der Bank\.$/)
+  // Nicht, wenn der Zweck ein Guthaben nennt oder die Miete länger als acht Wochen her ist
+  const reason = (date: string, purpose: string): string => suggest(tx(date, -80300, { purpose }), ctx({ payments: [june] }))?.reason ?? ''
+  assert.match(reason('2025-06-04', 'Guthaben Nebenkosten 2024'), /etwa ein Guthaben aus der Abrechnung$/)
+  assert.match(reason('2025-09-15', 'Ueberweisung'), /etwa ein Guthaben aus der Abrechnung$/)
 })
 
 test('#1512: die eigene Überweisung kam zurück: nie eine Miete, auch nicht grün', () => {

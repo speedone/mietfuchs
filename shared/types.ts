@@ -6150,10 +6150,12 @@ export type BankImportQuestion =
   // Auszügen, die denselben Tag zeigen. Sie hält das Einlesen der übrigen nicht auf. `count`: so viele
   // gleiche Zeilen meint die Frage. `counted`: so oft ist die Zahlung schon übernommen oder kommt sicher dazu (#1449); fehlt sie, ist das
   // nicht bekannt. `also`: weitere Stellen, an denen sie steht. `privateSum`: Die Zahlung eines Mieters oder
-  // eines unbekannten Zahlers passt in die Tagessumme des Privaten; mehr weiß Mietfuchs nicht (#1459).
-  | ({ type: 'line'; key: string; bookingDate: string; amountCents: number; count: number; counted?: number; other: BankImportLine | null; also?: BankImportLine[]; privateSum?: true } & BankImportLine)
-// `parts`: Posten einer Sammelbuchung, sonst 0; `place`: wo die Zeile steht
-export type BankImportLine = { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string }
+  // eines unbekannten Zahlers passt in die Tagessumme des Privaten; mehr weiß Mietfuchs nicht (#1459). `others`: Umsätze der anderen
+  // Datei, mit denen der Betrag als Sammelbuchung aufginge (#1570): ihre Summe oder ihre einzelnen Posten.
+  | ({ type: 'line'; key: string; bookingDate: string; amountCents: number; count: number; counted?: number; other: BankImportLine | null; also?: BankImportLine[]; privateSum?: true; others?: (BankImportLine & { amountCents: number })[] } & BankImportLine)
+// `parts`: Posten einer Sammelbuchung, sonst 0; `place`: wo die Zeile steht; `batchCents`: Die Zeile ist selbst ein Posten der
+// Sammelbuchung über diesen Betrag (#1570)
+export type BankImportLine = { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string; batchCents?: number }
 
 // Ein gemerkter Zahler eines Mietverhältnisses (Rückfrage beim Einlesen, „Dieses Konto als Zahler merken“).
 export type BankPayerView = { id: string; tenancyId: string; iban: string; name: string | null }
