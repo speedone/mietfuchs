@@ -25,6 +25,7 @@ import {
 import { consumptionInPeriod, meterSegments } from '../src/kernel/readings.ts'
 import { personDaysInPeriod } from '../src/kernel/context.ts'
 import type { AllocationTrace, ComputedSettlement, Recipient } from '../src/calc.ts'
+import { addDays } from '../../shared/time/day.ts'
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -2741,25 +2742,132 @@ test('Invariante: Steuer - ohne selbstgenutzte Wohnung ist nichts privat, und de
   assert.ok(geprueft > 400, 'der Generator erzeugt kaum Positionen')
 })
 
+// **Der private Teil einer Position nach Verbrauch, aus der Abrechnung hergeleitet, ohne die Verteilung der Anlage V** (#1509): der Eigenanteil der Abrechnung
+// ohne seinen Teil am Rest, dazu der Rest nach Fläche und bewohnten Tagen an die Einheiten ohne Messwert (fehlt keiner einer, an alle) und jeder Zwischenzähler
+// nach seinem Ziel. Was auf eine Position der Abrechnung entfällt, sagt sie selbst: Sie wird je Teil einmal mit geändertem Ziel gerechnet, die Preise je m³
+// bleiben dabei gleich. In `randomDb` hat jede Einheit das ganze Jahr dieselbe Nutzung.
+function privateByMeter(db: Db, item: CostItem): number {
+  type Rest = MeterRest
+  const flat: Rest = { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] }
+  // Bei Heizkosten gilt keine Angabe zum Rest; er bestimmt sich dort wie ohne, und gefragt wird die gleiche Position mit Wasser.
+  const asWater = item.category === 'Heizung und Warmwasser'
+  const rest = (asWater ? null : item.meterRest) ?? flat
+  const billOf = (meterRest: Rest | null | undefined): { self: number; keeps: number; open: boolean } => {
+    const s = computeSettlement(snapshotFromDb({ ...db, costItems: [{ ...item, meterRest, ...(asWater ? { category: 'Wasser/Abwasser' } : {}) }] }, 2025))
+    const parts = s.landlord.rows.flatMap((r) => r.landlordParts ?? [])
+    const of = (reason: string): number => parts.reduce((x, p) => x + (p.reason === reason ? p.cents : 0), 0)
+    return { self: of('selfUse'), keeps: of('mainMeterRest'), open: of('noBasis') !== 0 }
+  }
+  const [bill, isOwn, isOut] = [billOf(asWater ? null : item.meterRest), (u: Unit): boolean => u.selfUsed === true && !u.participates, (u: Unit) => !u.selfUsed && !u.participates]
+  const area = (list: readonly Unit[], among = list): number => { const sized = among.some((u) => u.areaM2 > 0); return list.reduce((x, u) => x + (sized ? u.areaM2 : 1), 0) }
+  const ownShare = (list: readonly Unit[]): number => (list.length === 0 ? 0 : area(list.filter(isOwn), list) / area(list))
+  const named = (ids: readonly string[] | null): Unit[] => db.units.filter((u) => ids === null || ids.includes(u.id))
+  // Hinter einem gewählten Bezugszähler zählt am Rest eine Einheit außerhalb nur, wenn sie dort genannt ist: mit einem Zähler dahinter oder als Empfänger.
+  const mentioned = new Set([...(rest.unitIds ?? []), ...rest.subMeters.flatMap((x) => (typeof x.target === 'string' ? [] : x.target.unitIds)), ...db.meters.flatMap((m) => (m.unitId !== null && rest.behindMeterIds?.includes(m.id) ? [m.unitId] : []))])
+  const behindIt = (u: Unit): boolean => rest.referenceMeterId === null || !isOut(u) || mentioned.has(u.id)
+  // Vom Teil mit Schlüssel geht vorab ab, was nach Fläche einer Einheit außerhalb gehört, solange auch andere ihn tragen.
+  const inside = (list: readonly Unit[]): number => (list.every(isOut) ? 0 : 1 - area(list.filter(isOut), list) / area(list))
+  const withSub = (k: number, target: MeterRestTarget): Rest => ({ ...rest, subMeters: rest.subMeters.map((x, i) => (i === k ? { ...x, target } : x)) })
+  let own = bill.self
+  let keptSubs = 0
+  rest.subMeters.forEach((sub, k) => {
+    if (sub.target === 'excluded') return
+    const [kept, mine] = [billOf(withSub(k, 'landlord')), billOf(withSub(k, 'selfUse'))]
+    const [all, settled, list] = [mine.self - kept.self, bill.self - kept.self, typeof sub.target === 'string' ? [] : named(sub.target.unitIds)]
+    const byLandlord = Math.abs(kept.keeps - bill.keeps) <= 2 && Math.abs(settled) <= 2 && all !== 0
+    if (byLandlord) keptSubs += all
+    if (sub.target === 'selfUse') return
+    // Eine leere Liste nimmt das Formular nicht an. Nach Personen führt die Abrechnung den Zähler dann als Leerstand, sonst wie einen des Vermieters.
+    if (list.length === 0 && typeof sub.target !== 'string' && !byLandlord) return
+    if (sub.target === 'landlord' || list.length === 0) own += all * ownShare(db.units)
+    else own += byLandlord ? all * ownShare(list) : -settled * (1 - inside(list))
+  })
+  // Der Rest: beim Vermieter ganz unter `mainMeterRest`, wie viel auch immer davon Eigenanteil ist.
+  const byKey = rest.key === 'area' || rest.key === 'persons' || rest.key === 'units'
+  const kept = billOf({ ...rest, key: 'landlord' })
+  // Ohne Rest (kein Hauptzähler, oder er reicht nicht) geht alles nach den Wohnungszählern.
+  if (kept.open) return own
+  const restCents = kept.keeps - keptSubs
+  const list = named(rest.unitIds).filter(behindIt)
+  if (byKey && list.length === 0 && Math.abs(bill.keeps - keptSubs) <= 2) return own
+  if (byKey && list.length > 0) return own + (Math.abs(bill.keeps - keptSubs) > 2 ? restCents * ownShare(list) : -(bill.self - kept.self) * (1 - inside(list)))
+  // Wie viele Tage einer Einheit der Messwert fehlt. Ganz ohne Zähler die bewohnten; ist er erst ab 30.06. abgelesen, die 181 davor, soweit jemand dort wohnte.
+  // Eine eigene Wohnung mit einem Zähler, der nicht hinter dem Bezugszähler hängt, ist gemessen.
+  const read = (u: Unit, ids: readonly string[] | null) => db.meters.filter((m) => m.unitId === u.id && m.type === item.meterType && (ids === null || ids.includes(m.id)))
+  const dayOf = (d: string): number => Date.parse(d) / 86400000
+  const heldDays = (u: Unit, to: string): number => (isOwn(u) ? dayOf(to) - dayOf('2024-12-31') : db.tenancies.filter((t) => t.unitId === u.id)
+    .reduce((x, t) => x + Math.max(0, Math.min(dayOf(to), dayOf(t.end || to)) - Math.max(dayOf('2025-01-01'), dayOf(t.start)) + 1), 0))
+  const openDays = (u: Unit): number => {
+    const [behind] = read(u, rest.behindMeterIds)
+    if (behind) return db.readings.some((x) => x.meterId === behind.id && x.date === '2024-12-31') ? 0 : heldDays(u, '2025-06-30')
+    return isOwn(u) && read(u, null).length > 0 ? 0 : heldDays(u, '2025-12-31')
+  }
+  const lacking = db.units.filter(behindIt).map((u) => ({ u, days: openDays(u) })).filter((x) => x.days > 0)
+  // Verteilt die Abrechnung den Rest im Verhältnis der Zähler, bleibt nichts beim Vermieter, und es fehlt nicht nur eigenen Wohnungen ein Messwert.
+  // Bei einem anderen Bezugszähler als dem Hauptzähler fragt sie dabei nicht nach Einheiten außerhalb.
+  const lived = lacking.filter((x) => heldDays(x.u, '2025-12-31') > 0 && (rest.referenceMeterId === null || !isOut(x.u)))
+  // Im Verhältnis der Zähler trägt auch eine Einheit außerhalb ihren Teil; die Abrechnung legt ihn auf die übrigen.
+  if (rest.key === 'meter') {
+    const useOf = (u: Unit): number => read(u, rest.behindMeterIds).reduce((x, m) => { const v = db.readings.filter((y) => y.meterId === m.id).map((y) => y.value); return x + Math.max(...v) - Math.min(...v) }, 0)
+    const use = (units: readonly Unit[]): number => units.reduce((x, u) => x + useOf(u), 0)
+    return own - (bill.self - kept.self) * (use(list) > 0 ? use(list.filter(isOut)) / use(list) : 0)
+  }
+  if ((Math.abs(bill.keeps - keptSubs) <= 2 && !(lived.length > 0 && lived.every((x) => isOwn(x.u))))) return own
+  const sized = lacking.some((x) => x.u.areaM2 > 0)
+  const weigh = (list: typeof lacking): number => list.reduce((x, y) => x + (sized ? y.u.areaM2 : 1) * y.days, 0)
+  return own - (bill.self - kept.self) + restCents * (lacking.length > 0 ? weigh(lacking.filter((x) => isOwn(x.u))) / weigh(lacking) : ownShare(db.units.filter(behindIt)))
+}
+
 test('Invariante: Steuer - bei umlagefähigen Kosten ist der private Teil der Eigenanteil der Abrechnung', () => {
-  // Summenprobe: Was die Steuer laut Abrechnung oder direkt zuordnet, ergibt zusammen genau den
-  // Eigenanteil der Abrechnung. Positionen, die die Abrechnung nicht verteilt hat, gehen nach
-  // Fläche und tragen dort keinen Eigenanteil.
-  const rnd = makeRng(1630)
-  let mitEigenanteil = 0
-  for (let i = 0; i < 400; i++) {
+  // Je Position. Nach Verbrauch gilt `privateByMeter`; lassen vereinbarte Anteile etwas offen, kommt der Teil der eigenen Wohnungen nach Fläche hinzu
+  // (#1509). Positionen, die die Abrechnung nicht verteilt hat, gehen nach Fläche und tragen dort keinen Eigenanteil. Gibt es Einheiten außerhalb,
+  // rechnet die Steuer nach der Gebäudefläche und führt den Eigenanteil der Abrechnung als Vergleich (`settlementPrivateCents`).
+  const rnd = makeRng(Number(process.env.INV_SEED ?? 1630))
+  let [mitEigenanteil, mitRest] = [0, 0]
+  for (let i = 0; i < 800; i++) {
     const db = randomDb(rnd)
+    // Die zweite Hälfte hat immer einen Rest zu verteilen; in der ersten kommt er selten vor.
+    const [first] = db.costItems
+    if (i >= 400 && first) {
+      Object.assign(first, { key: 'meter', category: 'Wasser/Abwasser', meterType: 'kaltwasser' })
+      // Eine leere Liste nimmt das Formular nicht an.
+      const drawn = randomMeterRest(rnd, 'kaltwasser', 'x', db.units, db.meters, db.readings)
+      first.meterRest = { ...drawn, unitIds: drawn.unitIds?.length === 0 ? null : drawn.unitIds, subMeters: drawn.subMeters.filter((x) => typeof x.target === 'string' || x.target.unitIds.length > 0) }
+    }
     const snapshot = snapshotFromDb(db, 2025)
     const r = taxReport(snapshot)
     const s = computeSettlement(snapshot)
-    const ausAbrechnung = r.expenses.items.filter((x) => !isNotAllocable(x.category) && x.allocation !== 'area' && x.allocation !== 'unsplittable')
-    // Gibt es Einheiten außerhalb, rechnet die Steuer nach der Gebäudefläche und führt den Eigenanteil
-    // der Abrechnung als Vergleich (`settlementPrivateCents`); zusammen ergibt es wieder die Summe.
-    const verglichen = r.expenses.items.reduce((a, x) => a + (x.settlementPrivateCents ?? 0), 0)
-    assert.equal(ausAbrechnung.reduce((a, x) => a + x.privateCents, 0) + verglichen, s.selfUsedShareCents, `Fall ${i}\n${JSON.stringify(db)}`)
+    let zusammen = 0
+    for (const x of r.expenses.items) {
+      const item = db.costItems.find((c) => c.id === x.costItemId) ?? assert.fail('Position fehlt')
+      if (isNotAllocable(x.category)) continue
+      const parts = s.landlord.rows.find((row) => row.costItemId === x.costItemId)?.landlordParts ?? []
+      const of = (reason: string): number => parts.reduce((a, p) => a + (p.reason === reason ? p.cents : 0), 0)
+      const eigen = of('selfUse')
+      zusammen += eigen
+      if (x.allocation === 'area' || x.allocation === 'unsplittable') { assert.equal(x.settlementPrivateCents ?? 0, eigen, `Fall ${i}: ${x.costItemId}\n${JSON.stringify(db)}`); continue }
+      const ohneFlaeche = !db.units.some((u) => u.areaM2 > 0)
+      const flaeche = (list: Unit[]) => list.reduce((a, u) => a + (ohneFlaeche ? 1 : u.areaM2), 0)
+      const verbrauch = item.key === 'meter' && x.allocation === 'settlement' && of('noBasis') === 0
+      // Tage, an denen niemand Personen hat, führt die Abrechnung bei einer eigenen Wohnung mit 0 Personen; sie gehören nach Fläche allen (#1508).
+      const eigene = (u: Unit): boolean => u.selfUsed === true && !u.participates
+      const leereTage = item.key !== 'persons' || x.allocation !== 'settlement' || !db.units.some(eigene) ? 0 : Array.from({ length: 365 }, (_, k) => addDays('2025-01-01', k)).filter((d) => db.units.every((u) => {
+        const t = db.tenancies.find((y) => y.unitId === u.id && y.start <= d && (!y.end || d <= y.end))
+        // Eine Garage (ohne Fläche und nur mit 0 Personen genutzt) zählt auch leer niemanden.
+        const garage = u.areaM2 === 0 && db.tenancies.some((y) => y.unitId === u.id) && db.tenancies.every((y) => y.unitId !== u.id || y.persons === 0)
+        return (eigene(u) ? u.selfPersons ?? 1 : t ? t.persons : garage ? 0 : 1) === 0
+      })).length
+      const jeTag = (item.amountCents * leereTage) / 365
+      const soll = verbrauch ? privateByMeter(db, item) : eigen - jeTag + (jeTag * flaeche(db.units.filter(eigene))) / flaeche(db.units) + (of('customRest') * flaeche(db.units.filter((u) => u.selfUsed && !u.participates))) / flaeche(db.units)
+      assert.ok(Math.abs(x.privateCents - soll) <= (soll === eigen && !verbrauch ? 0 : verbrauch ? 4 : 1), `Fall ${i}: ${x.costItemId} privat ${x.privateCents} statt ${soll}, laut Abrechnung ${JSON.stringify(parts)}\n${JSON.stringify(db)}`)
+      if (verbrauch && (Math.abs(soll - eigen) > 4 || of('mainMeterRest') !== 0)) mitRest++
+    }
+    // Summenprobe: Die Positionen ergeben den Eigenanteil der Abrechnung.
+    assert.equal(zusammen, s.selfUsedShareCents, `Fall ${i}\n${JSON.stringify(db)}`)
     if (s.selfUsedShareCents !== 0) mitEigenanteil++
   }
   assert.ok(mitEigenanteil > 50, `nur ${mitEigenanteil} Fälle mit Eigenanteil`)
+  assert.ok(mitRest > 60, `nur ${mitRest} Positionen mit einem Rest des Hauptzählers`)
 })
 
 // ---------- Mehrere Objekte (#92) ----------

@@ -30,6 +30,7 @@ import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Propert
 import { compareName } from './compareName.ts'
 import { WORK_KIND_LABELS } from './works.ts'
 import { isNotAllocable } from './categories.ts'
+import { participantsOf } from './allocation.ts'
 
 export type FolderAnchor = Pick<DocumentFolder, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'damageId' | 'workId'>
 
@@ -88,7 +89,7 @@ export type ArchiveInput = {
   folders: DocumentFolder[]
   documents: StoredDocument[]
   uploads: UploadInfo[]
-  costItems: Pick<CostItem, 'id' | 'propertyId' | 'category' | 'description' | 'vendor' | 'amountCents' | 'invoiceFile' | 'directUnitId' | 'participantUnitIds' | 'tenancyAmounts' | 'customShares' | 'paidOn'>[]
+  costItems: Pick<CostItem, 'id' | 'key' | 'propertyId' | 'category' | 'description' | 'vendor' | 'amountCents' | 'invoiceFile' | 'directUnitId' | 'participantUnitIds' | 'tenancyAmounts' | 'customShares' | 'paidOn'>[]
   // Belege mit gebuchten Zeilen (Belegbuchung): Dateiname → Kennungen der Positionen.
   uploadLinks: Record<string, string[]>
   // Forderungen gegen den Mieter (#1083) mit ihrem Stand, gerechnet in server/src/tenantClaims.ts; fehlt es, keine.
@@ -143,7 +144,7 @@ function uploadAnchor(items: ArchiveInput['costItems'], lookup: AnchorLookup): F
     }
     const units = new Set<string>()
     if (c.directUnitId) units.add(c.directUnitId)
-    else if (c.participantUnitIds && c.participantUnitIds.length > 0) c.participantUnitIds.forEach((u) => units.add(u))
+    else if ((participantsOf(c) ?? []).length > 0) participantsOf(c)?.forEach((u) => units.add(u))
     else if (c.tenancyAmounts) for (const [t, cents] of Object.entries(c.tenancyAmounts)) { if (cents !== 0) units.add(tenancyUnit.get(t) ?? `?${t}`) }
     else if (c.customShares) for (const [u, share] of Object.entries(c.customShares)) { if (share > 0) units.add(u) }
     const [only] = units

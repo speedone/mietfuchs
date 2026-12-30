@@ -64,7 +64,28 @@ function correct1456(stock: string, fixture: unknown): unknown {
   csv.open = csv.open.replace(';230,10;226,00;-4,10;', ';230,10;255,00;24,90;')
   return fixture
 }
-const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => correct1456(stock, rename1097(renameInLetters(readNeutralFixture(stock)))) as ReturnType<typeof readNeutralFixture>
+// #1529: Liegt eine Einheit außerhalb der Abrechnung, geht in der Anlage V nur noch ihr Teil nach Fläche, den Rest teilen die übrigen wie in
+// der Abrechnung. Hier nutzt niemand selbst: Privat bleiben 0,00 €, kein Betrag ändert sich, nur der Rechenweg sagt es anders. Ersetzt werden
+// in genau diesen Positionen der Hinweis, die Zuordnung und die zwei Zeilen zur Fläche, und nur, wo der alte Wortlaut steht.
+const STEPS_1529: Record<string, [string, number[]][]> = {
+  'settlement/F10-gemischte-schluessel': [['tax', [1, 2]]],
+  'tax/seed-3': [['tax/2024', [1, 2, 3, 5]], ['tax/2025', [2, 3, 5]], ['tax/2026', [1, 2, 3, 6, 7]], ['tax/2027', [1, 2]], ['tax/2028', [0, 5, 6]], ['tax/2029', [2]]],
+}
+type Step = { label: string; value: string; term?: string }
+function correct1529(stock: string, fixture: unknown): unknown {
+  for (const [path, positions] of STEPS_1529[stock] ?? []) for (const i of positions) {
+    const item = `${path}/expenses/items/${i}`.split('/').reduce<unknown>((o, k) => Reflect.get(o as object, k), fixture) as { privateCents: number; steps: Step[] }
+    const [amount, note, way, area, own, priv, left, ...rest] = item.steps
+    assert.ok(amount && note && way && area && own && priv && left && rest.length === 0, `${path} ${i}: sieben Schritte`)
+    const [before, after, ...more] = note.value.split('für die Steuer zählt das Verhältnis der Flächen des ganzen Gebäudes.')
+    assert.ok(before !== undefined && after === '' && more.length === 0, `${path} ${i}: ${note.value}`)
+    assert.deepEqual([item.privateCents, way.value, area.label, own.label, own.value, priv.value], [0, 'verhältnismäßig nach Wohn- und Nutzfläche', 'Betroffene Fläche', 'davon selbstgenutzt', '0 m²', '0,00 €'], `${path} ${i}`)
+    item.steps = [amount, { ...note, value: `${before}für die Steuer geht zuerst deren Teil ab. Den Rest teilen die übrigen im Verhältnis der Abrechnung. Das ist eine Auslegung.` },
+      { ...way, value: 'Einheiten außerhalb nach Wohn- und Nutzfläche, der Rest im Verhältnis der Betriebskostenabrechnung' }, { label: 'Eigenanteil im Verhältnis der Abrechnung', value: '0,00 €', term: 'ownShare' }, priv, left]
+  }
+  return fixture
+}
+const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => correct1529(stock, correct1456(stock, rename1097(renameInLetters(readNeutralFixture(stock))))) as ReturnType<typeof readNeutralFixture>
 
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
 
@@ -101,6 +122,16 @@ test('vat-neutral: der Vergleich bemerkt eine geänderte Zahl', () => {
   const settlement = changed.settlement as { totalCostsCents: number }
   settlement.totalCostsCents += 1
   assert.notDeepStrictEqual(stripVatPaths(changed, fixture), fixture)
+})
+
+test('vat-neutral: #1529 gleicht nur den Rechenweg an, ein Cent mehr privat fällt weiter auf', () => {
+  for (const [stock, places] of Object.entries(STEPS_1529)) for (const [path, positions] of places) for (const i of positions) for (const field of ['privateCents', 'deductibleCents']) {
+    const changed = structuredClone(neutralProjection(stock))
+    const item = `${path}/expenses/items/${i}`.split('/').reduce<unknown>((o, k) => Reflect.get(o as object, k), changed) as Record<string, number>
+    item[field] = (item[field] ?? assert.fail(field)) + 1
+    const fixture = fixtureOf(stock)
+    assert.notDeepStrictEqual(stripVatPaths(changed, fixture), fixture, `${stock} ${path} ${i} ${field}`)
+  }
 })
 
 test('vat-neutral: neue Pfade der Umsatzsteuer und die Fassung stören nicht', () => {

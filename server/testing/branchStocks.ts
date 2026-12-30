@@ -307,7 +307,9 @@ export function ownDetailsStock(seed: number): { source: BranchStock, year: numb
   }
   if (kind === 'hauptzaehler') {
     const units = [selfUnit('m', int(40, 90)), selfUnit('eigen', int(40, 90), { ...own, selfPersons: 2 }), selfUnit('eigen2', int(40, 90), { ...own, selfPersons: 1 })]
-    return { source: { ...base, properties: [property()], units, tenancies: [tenant('m', int(1, 3))], costItems: [item('wasser', 'meter', { meterType: 'kaltwasser' })],
+    return { source: { ...base, properties: [property()], units, tenancies: [tenant('m', int(1, 3))],
+      // Bei jedem zweiten dazu Einzelbeträge, für die eigenen Wohnungen ohne Betrag (#1493)
+      costItems: [item('wasser', 'meter', { meterType: 'kaltwasser' }), ...(seed % 2 === 0 ? [{ ...item('betraege', 'amounts', { tenancyAmounts: { 't-m': 10000 } }), amountCents: 60000 }] : [])],
       meters: [meter('haupt', null), meter('z-m', 'm'), meter('z-eigen2', 'eigen2')],
       readings: [...read('haupt', `${year - 1}-12-31`, int(200, 400)), ...read('z-m', `${year - 1}-12-31`, int(20, 80)), ...read('z-eigen2', date(int(2, 9)), int(10, 60))] } as BranchStock, year }
   }
@@ -318,6 +320,151 @@ export function ownDetailsStock(seed: number): { source: BranchStock, year: numb
   return { source: { ...base, properties: [property(chance(0.5) ? { ownershipTransferOn: date(int(2, 10)) } : {})], units, tenancies: [tenant('m', int(1, 3)), ...(third ? [tenant('z-m', int(0, 2))] : [])],
     costItems: [item('wasser', 'meter', { meterType: 'kaltwasser', roomSplit: 'persons' })], meters: [meter('z1', 'm'), meter('z2', 'w')],
     readings: [...read('z1', `${year - 1}-12-31`, int(20, 80)), ...read('z2', `${year - 1}-12-31`, int(20, 80))] } as BranchStock, year }
+}
+
+// Derselbe Bestand im Kauf- oder Verkaufsjahr mit verbilligter Vermietung (#1418): Die Besitzzeit misst jede Gruppe mit ihren Tagen.
+// Bei jedem zweiten wird eine weitere Einheit im Jahr umgebaut, und bei jedem dritten davon liegt eine Wohnung zeitweise außerhalb
+// (ohne Umbau verteilt die Abrechnung dann je Abschnitt; das rechnet dayByDay.ts beim Vorwegabzug nicht).
+export function ownershipCommercialStock(seed: number): { source: BranchStock, year: number, bought: string | null, sold: string | null } {
+  const { source, year } = commercialStock(seed)
+  const { int, chance } = dice(seed, 1418)
+  const day = (lo: number, hi: number): string => `${year}-${String(int(lo, hi)).padStart(2, '0')}-${chance(0.4) ? '01' : String(int(8, 28)).padStart(2, '0')}`
+  const bought = seed % 3 !== 1 ? day(1, 6) : null
+  const sold = seed % 3 !== 0 ? day(7, 12) : null
+  const units = source.units.map((u) => ({ ...u, localRents: [{ from: '2000-01', monthlyCents: int(300000, 900000), source: 'Mietspiegel', sourceDate: '2024-01-01' }],
+    ...(u.id === 'w1' && seed % 2 === 0 ? { kindChanges: [{ from: day(2, 11), kind: 'gewerbe' as const }] } : {}),
+    ...(u.id === 'w0' && seed % 2 === 0 && int(0, 2) === 0 ? { usageChanges: [{ from: day(2, 11), usage: 'ausgenommen' as const }] } : {}) }))
+  const properties = (source.properties ?? []).map((p) => ({ ...p, ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) }))
+  return { source: { ...source, properties, units }, year, bought, sold }
+}
+
+// Rest des Hauptzählers mit gewähltem Schlüssel und Zwischenzählern im Kauf- oder Verkaufsjahr (#1418): jede Einheit mit Zähler,
+// Ablesungen an ein bis drei Tagen im Jahr, zwischen denen der Rest stark schwankt. Mieterwechsel, Leerstand, Eigennutzung und
+// Zeit außerhalb; jede Position mit einem anderen Schlüssel für den Rest.
+export function ownershipRestStock(seed: number): { source: BranchStock, year: number, bought: string | null, sold: string | null } {
+  const { int, chance, some, rnd } = dice(seed, 14180)
+  rnd(); rnd()
+  const year = 2024 + (seed % 5)
+  const day = (lo: number, hi: number): string => `${year}-${String(int(lo, hi)).padStart(2, '0')}-${chance(0.4) ? '01' : String(int(8, 28)).padStart(2, '0')}`
+  const bought = seed % 3 !== 1 ? day(1, 6) : null
+  const sold = seed % 3 !== 0 ? day(7, 12) : null
+  const units: Unit[] = []
+  const tenancies: Tenancy[] = []
+  const tenant = (unitId: string, start: string, end: string | null): void => {
+    tenancies.push({ ...selfTenancy(`t${tenancies.length}`, unitId, start, end), personHistory: [{ from: start, persons: int(1, 4) }], prepayments: [{ from: '2020-01', monthlyCents: int(5000, 30000) }], baseRents: [{ from: '2020-01', monthlyCents: int(5000, 60000) }] })
+  }
+  const count = int(2, 4)
+  for (let i = 0; i < count; i++) {
+    const id = `w${i}`
+    const change = i > 0 && chance(0.4) ? [{ from: day(2, 11), usage: some(['ausgenommen', 'eigen'] as const) }] : []
+    units.push(selfUnit(id, int(30, 120), { selfPersons: 2, usageChanges: change, localRents: [{ from: '2000-01', monthlyCents: int(150000, 600000), source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+    const out = i > 0 && chance(0.4) ? day(2, 10) : null
+    tenant(id, '2020-01-01', out)
+    // Nicht bei einem Nutzungswechsel: Wer nur außerhalb der Abrechnung wohnt, hat keinen Anteil, und die Steuer kürzt nach Fläche.
+    if (out !== null && change.length === 0 && chance(0.5)) tenant(id, addDays(out, int(1, 60)), null)
+  }
+  const ids = units.map((u) => u.id)
+  const dates = [...new Set(Array.from({ length: int(1, 3) }, () => day(2, 11)))].sort()
+  const stops = [`${year - 1}-12-31`, ...dates, `${year}-12-31`]
+  const meters: BranchStock['meters'][number][] = []
+  const readings: BranchStock['readings'][number][] = []
+  const all = stops.slice(1).map(() => 0)
+  const measure = (id: string, unitId: string | null, uses: number[], over: Record<string, unknown> = {}): void => {
+    meters.push({ id, propertyId: P, unitId, type: 'kaltwasser', name: id, unit: 'm³', ...over } as BranchStock['meters'][number])
+    stops.forEach((date, i) => readings.push({ id: `${id}-${date}`, meterId: id, date, value: uses.slice(0, i).reduce((a, x) => a + x, 0) } as BranchStock['readings'][number]))
+  }
+  const random = (max: number): number[] => all.map(() => (chance(0.2) ? 0 : int(1, max)))
+  const counted = (id: string, unitId: string | null, max: number, over: Record<string, unknown> = {}): void => { const uses = random(max); uses.forEach((x, i) => { all[i] = (all[i] ?? 0) + x }); measure(id, unitId, uses, over) }
+  for (const id of ids) counted(`z-${id}`, id, 60)
+  for (const id of ['s0', 's1']) counted(id, null, 40, { scope: 'common' })
+  measure('z-haupt', null, all.map((x) => x + (chance(0.3) ? 0 : int(1, 80))))
+  const subset = (): string[] => { const own = ids.filter(() => chance(0.6)); return own.length > 0 ? own : [ids[0] ?? ''] }
+  const target = () => some(['landlord', 'selfUse', 'excluded', { key: 'direct', unitIds: ['w0'] }, { key: 'area', unitIds: subset() }, { key: 'persons', unitIds: ['w0', ...ids.slice(1).filter(() => chance(0.5))] }, { key: 'units', unitIds: subset() }] as const)
+  const costItems = (['meter', 'area', 'persons', 'units', 'landlord'] as const).map((key) => ({
+    id: `rest-${key}`, propertyId: P, period: periodKey(`${year}-01`), category: 'Wasser/Abwasser', description: `Wasser, Rest ${key}`, amountCents: int(20000, 400000), key: 'meter', meterType: 'kaltwasser',
+    meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: key !== 'meter' && key !== 'landlord' && chance(0.3) ? ids.slice(0, int(1, ids.length)) : null, subMeters: ['s0', 's1'].map((meterId) => ({ meterId, target: target() })) },
+  })) as unknown as CostItem[]
+  const properties = [property({ ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) })]
+  return { source: { properties, units, tenancies, costItems, meters, readings, payments: [], closedSettlements: [] }, year, bought, sold }
+}
+
+// Verbilligte Wohnungen, die nur einen Teil des Jahres oder gar nicht zur Abrechnung gehören (#1423, #1442, #1452, #1454): austretend, eintretend
+// oder zwischendurch außerhalb, mit und ohne Vorauszahlung und direkt gezahlte Beträge, manchmal ohne Ablesung (#1451) und manchmal mit
+// einer ortsüblichen Miete, bei der auch die höchsten Umlagen die Grenze nicht erreichen.
+export function cheapOutsideStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance, some, rnd } = dice(seed, 14230)
+  rnd(); rnd()
+  const year = 2024 + (seed % 4)
+  const day = (lo: number, hi: number): string => `${year}-${String(int(lo, hi)).padStart(2, '0')}-${chance(0.4) ? '01' : String(int(2, 28)).padStart(2, '0')}`
+  const units: Unit[] = []
+  const tenancies: Tenancy[] = []
+  const meters: BranchStock['meters'][number][] = []
+  const readings: BranchStock['readings'][number][] = []
+  const count = int(2, 4)
+  for (let i = 0; i < count; i++) {
+    const id = `w${i}`
+    const change = chance(0.3) ? day(12, 12) : day(2, 11)
+    // Die letzte Wohnung gehört das ganze Jahr zur Abrechnung; ein Haus ohne jede Wohnung darin ist eine andere Lage (#1421).
+    const [participates, usageChanges] = i === count - 1 || (i > 0 && chance(0.6)) ? [true, []] as const
+      : some([[true, [{ from: change, usage: 'ausgenommen' as const }]], [false, [{ from: change, usage: 'vermietet' as const }]], [false, []],
+        [true, [{ from: `${year}-04-01`, usage: 'ausgenommen' as const }, { from: day(6, 11), usage: 'vermietet' as const }]]] as const)
+    const local = int(60000, 200000)
+    units.push(selfUnit(id, int(30, 120), { participates, usageChanges: [...usageChanges], localRents: [{ from: '2000-01', monthlyCents: local, source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+    const charge = some([0, 0, int(2000, 12000)])
+    tenancies.push({ ...selfTenancy(`t${i}`, id, '2020-01-01', null), personHistory: [{ from: '2020-01-01', persons: int(1, 4) }], heatingPrepayments: [],
+      prepayments: [{ from: '2020-01', monthlyCents: charge }], baseRents: [{ from: '2020-01', monthlyCents: Math.round(local * (int(5, 60) / 100)) }],
+      ...(chance(0.2) ? { directCharges: [{ from: `${year}-01`, monthlyCents: int(0, 5000) }] } : {}) } as Tenancy)
+    if (i === 0 && chance(0.3)) continue
+    meters.push({ id: `z-${id}`, propertyId: P, unitId: id, type: 'kaltwasser', name: `z-${id}`, unit: 'm³' } as BranchStock['meters'][number])
+    const stops = [`${year - 1}-12-31`, ...(chance(0.5) ? [addDays(change, -1)] : []), `${year}-12-31`]
+    let value = 0
+    for (const date of stops) { readings.push({ id: `z-${id}-${date}`, meterId: `z-${id}`, date, value } as BranchStock['readings'][number]); value += int(5, 60) }
+  }
+  const costItems = ([['grundsteuer', 'Grundsteuer', 'area'], ['muell', 'Müllbeseitigung', 'persons'], ['garten', 'Gartenpflege', 'units'], ['wasser', 'Wasser/Abwasser', 'meter'], ['reparatur', 'Nicht umlagefähig', 'area']] as const).map(([id, category, key]) => ({
+    id, propertyId: P, period: periodKey(`${year}-01`), category, description: id, amountCents: int(20000, 300000), key, ...(key === 'meter' ? { meterType: 'kaltwasser' } : {}),
+  })) as unknown as CostItem[]
+  // Manchmal dazu vereinbarte Anteile: Der einer Wohnung außerhalb gilt für sie, ohne eingetragenen Anteil gilt die Fläche.
+  if (seed % 3 === 0) {
+    const agreed = dice(seed, 14420)
+    costItems.push({ id: 'vereinbart', propertyId: P, period: periodKey(`${year}-01`), category: 'Straßenreinigung', description: 'vereinbart', amountCents: agreed.int(20000, 300000), key: 'custom',
+      customShares: Object.fromEntries(units.map((u) => [u.id, agreed.chance(0.2) ? 0 : agreed.int(5, Math.floor(100 / count))])) } as unknown as CostItem)
+  }
+  return { source: { properties: [property()], units, tenancies, costItems, meters, readings, payments: [], closedSettlements: [] }, year }
+}
+
+// Dieselben Wohnungen, alle das ganze Jahr in der Abrechnung, und die Gartenpflege ist mit einem Teil der Mieter nicht vereinbart, oder einer
+// erledigt sie selbst, das ganze Jahr oder einen Teil davon (#1458).
+export function cheapNotAgreedStock(seed: number): { source: BranchStock, year: number } {
+  const { source, year } = cheapOutsideStock(seed)
+  const { int, chance } = dice(seed, 14580)
+  const caretaker = chance(0.5)
+  return { year, source: { ...source, units: source.units.map((u) => ({ ...u, participates: true, usageChanges: [] })),
+    tenancies: source.tenancies.map((t, i) => (caretaker && i === 0 ? { ...t, caretakerTasks: [{ task: 'Gartenpflege' as const, from: chance(0.5) ? '2020-01' : `${year}-${String(int(2, 11)).padStart(2, '0')}` }] } : t)),
+    costItems: source.costItems.map((c) => (c.id !== 'garten' ? c : caretaker ? { ...c, doneByCaretaker: true } : { ...c, notAgreedTenancyIds: source.tenancies.filter((_, i) => i === 0 || chance(0.4)).map((t) => t.id) })) } }
+}
+
+// Wohnungen, die zeitweise außerhalb sind, deren Mieter die Gartenpflege in einem oder mehreren Zeiträumen selbst erledigt (#1476): davor,
+// danach oder über den Wechsel hinweg, manchmal mit Einzug oder Auszug im Jahr, nach Einheiten, Fläche und Personen.
+// Höchstens ein Wechsel je Wohnung: Kommt sie zurück, zählt der unabhängige Rechner auch den zweiten Abschnitt zum Mieter (#1452); diese Lage
+// rechnet calc-hauswart.test.ts von Hand.
+export function caretakerOutsideStock(seed: number): { source: BranchStock, year: number } {
+  const { source, year } = cheapOutsideStock(seed)
+  const { int, chance } = dice(seed, 14760)
+  const month = (m: number): string => `${year}-${String(m).padStart(2, '0')}`
+  const tasksAround = (change: number) => {
+    const [first, last] = chance(0.4) ? [int(1, change), 0] : chance(0.5) ? [1, int(1, 11)] : [int(2, 9), int(9, 12)]
+    const early = { task: 'Gartenpflege' as const, from: month(first), ...(last > 0 ? { until: month(Math.max(first, last)) } : {}) }
+    return last > 0 && last < 11 && chance(0.4) ? [early, { task: 'Gartenpflege' as const, from: month(last + 2) }] : [early]
+  }
+  const garden = source.costItems.find((c) => c.id === 'garten')
+  return { year, source: { ...source, units: source.units.map((u) => ({ ...u, usageChanges: (u.usageChanges ?? []).slice(0, 1) })),
+    tenancies: source.tenancies.map((t, i) => {
+      const change = source.units.find((u) => u.id === t.unitId)?.usageChanges?.[0]?.from
+      if (change === undefined ? !chance(0.2) : !chance(0.85)) return t
+      const moved = i > 0 && chance(0.25) ? (chance(0.5) ? { start: `${month(int(2, 5))}-${chance(0.5) ? '01' : '16'}` } : { end: `${month(int(8, 11))}-${chance(0.5) ? '15' : '28'}` }) : {}
+      return { ...t, ...moved, caretakerTasks: tasksAround(change === undefined ? 6 : Number(change.slice(5, 7))) }
+    }),
+    costItems: source.costItems.flatMap((c) => (c !== garden ? [c] : (['units', 'area', 'persons'] as const).map((key) => ({ ...c, id: key === 'units' ? c.id : `${c.id}-${key}`, description: `Garten ${key}`, key, amountCents: c.amountCents + int(0, 999), doneByCaretaker: true as const })))) } }
 }
 
 // ---------- Abweichende Heizperiode mit Auszug vor dem Abrechnungszeitraum ----------
@@ -1033,6 +1180,8 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'abweichende Heizperiode': heatingPeriodStock,
   'Kauf und Verkauf': ownershipStock,
   'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis': ownershipEdgeStock,
+  'Kauf und Verkauf mit Vorwegabzug Gewerbe': ownershipCommercialStock,
+  'Kauf und Verkauf mit verteiltem Rest des Hauptzählers': ownershipRestStock,
   'Hauptzähler mit überschneidenden Mietverhältnissen': overlapMeterStock,
   'Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl': personGapStock,
   'eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung': heatingUserStock,
@@ -1046,5 +1195,8 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'Etagenheizungen auf Vertrag des Vermieters': perUnitStock,
   'Ratenvereinbarung über einen Mietrückstand': installmentStock,
   'Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung': absorbedStock,
+  'Verbilligte Wohnung zeitweise außerhalb der Abrechnung': cheapOutsideStock,
+  'Verbilligte Wohnung mit nicht vereinbarten Kosten': cheapNotAgreedStock,
+  'Arbeit selbst erledigt und Wohnung zeitweise außerhalb der Abrechnung': caretakerOutsideStock,
   'abgeschlossene Abrechnung mit Brennstoffvorrat': closedFuelStock,
 }

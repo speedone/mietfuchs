@@ -145,7 +145,7 @@ describe('Verlauf: Werte von Bezugszähler und Rest (#98)', () => {
     expect(formatValue('scope', 'common', 'meters')).toBe('einen Teil des Hauses')
     expect(formatValue('target_kind', 'selfUse', 'cost_item_meter_rest_subs')).toBe('Eigenanteil des Vermieters (privat)')
     expect(formatValue('target_key', 'direct', 'cost_item_meter_rest_subs')).toBe('Direktzuordnung')
-    expect(formatValue('key', 'landlord', 'cost_item_meter_rest')).toBe('Vermieter trägt (abziehbar)')
+    expect(formatValue('key', 'landlord', 'cost_item_meter_rest')).toBe('Vermieter trägt')
     expect(formatValue('key', 'area', 'cost_item_meter_rest')).toBe('nach Wohnfläche')
     // #735: der Browser als Name, nicht als Kennung
     expect(formatValue('open_with', 'chrome', 'settings')).toBe('Google Chrome')

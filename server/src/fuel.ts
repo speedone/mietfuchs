@@ -21,6 +21,7 @@ import { dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { daysInMonth } from '../../shared/time/month.ts'
 import { cut, days, gaps as gapsIn, minus, union, type Span } from '../../shared/time/span.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
+import { roundShare } from '../../shared/numbers.ts'
 import { keepOrder, orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
@@ -47,8 +48,9 @@ export const energyKwhOf = (d: Pick<FuelDeliveryInput, 'energyKwh' | 'parts'>): 
   d.energyKwh ?? (d.parts.length > 0 && d.parts.every((p) => p.energyKwh !== null) ? d.parts.reduce((a, p) => a + (p.energyKwh ?? 0), 0) : null)
 
 const daysOf = days
-// Kaufmännisch, auch für negative Beträge (eine Gutschrift ist das Spiegelbild der Rechnung).
-const roundHalf = (x: number): number => (Math.sign(x) * Math.round(Math.abs(x))) || 0
+// Kaufmännisch, auch für negative Beträge (eine Gutschrift ist das Spiegelbild der Rechnung). Die Anteile sind schon geteilte
+// Brüche, deshalb mit `roundShare` (#1432).
+const roundHalf = roundShare
 const isRange = (r: Span | null): r is Span => r !== null
 // Der Zeitraum einer Lieferung: der Rechnungszeitraum, sonst der Tag der Lieferung.
 export function rangeOf(d: Pick<FuelDelivery, 'invoiceFrom' | 'invoiceTo' | 'deliveredAt'>): Span | null {

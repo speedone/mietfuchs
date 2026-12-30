@@ -153,3 +153,15 @@ test('Die Gasposition ist seit dem Abschluss einer anderen Heizanlage zugeordnet
   const r = late({ ...old, statements: withHeatingPlants(old.statements, before.costItems) }, settled(moved), moved.costItems)
   assert.deepEqual([r.of, r.lateCents], [[[0, 0], [0, 0], [0, 0]], 0])
 })
+
+test('Eine von zwei Rechnungen entfällt, die andere steigt: Der frei werdende CO₂-Abzug wird beim halben Cent aufgerundet (#1432)', () => {
+  // Wohnung a trägt 350 € und 150 €, ihr CO₂-Abzug ist 12,85 €. Entfällt die Rechnung über 350 €, wird davon 12,85 € × 350 / 500 = 8,995 € frei,
+  // aufgerundet 9,00 €: Guthaben 350 € − 9 € = 341,00 €. Mit dem schon geteilten Bruch wären es 8,99 € und 341,01 €.
+  const other = (amountCents: number) => item({ id: 'gas2', amountCents, heatingPart: 'fuel' })
+  const before = house(0, 4283, { items: [item({ id: 'gas', amountCents: 70000, heatingPart: 'fuel', fuelDeliveryId: 'd' }), other(30000)] })
+  const now = house(0, 4283, { items: [other(60000)] })
+  const old = settled(before)
+  assert.equal(reliefOf(old)[0], -1285)
+  const r = late({ ...old, statements: withHeatingPlants(old.statements, before.costItems) }, settled(now), now.costItems)
+  assert.equal(r.of[0]?.[0], 34100)
+})

@@ -53,6 +53,11 @@ describe('Belegmappe für Mieter: was hineingehört', () => {
     expect(plan.entries.find((e) => e.item.id === 'heiz')?.status).toBe('ok')
     expect(plan.documents.map((d) => d.upload.file)).toEqual(['2_w.pdf', '1_gs.pdf', '3_ista.pdf'])
   })
+
+  it('Teilnehmer aus einem früheren Schlüssel machen eine Position nicht zur Sache einer einzelnen Wohnung (#1440)', () => {
+    const of = (extra: Partial<CostItem>) => planTenantFolder(settlement([['g'], ['g']]), [item('g', { invoiceFile: '1_gs.pdf', participantUnitIds: ['u0'], ...extra })], uploads, { includeIndividual: false }).entries[0]?.status
+    expect([of({ key: 'custom', customShares: { u0: 50, u1: 50 } }), of({})]).toEqual(['ok', 'excluded'])
+  })
 })
 
 describe('Belegmappe für Mieter: Deckblatt und Seiten', () => {

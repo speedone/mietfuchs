@@ -295,6 +295,8 @@ test('Durchsicht M2: „liegt bei“ mit Betrag S + L und Eigenbetrag + L_self e
   assert.deepEqual(taxOf(enclosed), taxOf(deducted))
   // Ohne L_self im Eigenbetrag stünden 20 € zu viel in den Werbungskosten; deshalb sagt es der Hinweis.
   assert.deepEqual(taxOf(mitEigener(co2({}), 310000, 60000)), [310000, 60000, 250000])
+  // Ohne diese Antwort sagt nichts, wofür die offenen 80 € sind: Sie gehören nach Fläche allen drei Wohnungen (#1509), 620 € + 26,67 €.
+  assert.deepEqual(taxOf({ ...enclosed, co2Statements: [] }), [310000, 64667, 245333])
   const mit = textOf(computeSettlement(enclosed), 'co2.service-enclosed')
   // Nachprüfung 8: Der Satz sagt, was zu tun ist.
   assert.match(mit, /Setzen Sie den CO₂-Anteil des Vermieters als Werbungskosten an, tragen Sie den Eigenbetrag Ihrer selbst bewohnten Wohnung um den Teil erhöht ein, der auf sie entfällt; er ist privat\./)

@@ -46,6 +46,10 @@ export type Allocation = {
 // Bei diesen Schlüsseln wirken Teilnehmer (#94); das Formular (client/src/costForm.ts) nimmt die
 // Liste von hier.
 export const PARTICIPANT_KEYS: readonly CostKey[] = ['area', 'units', 'persons', 'meter', 'external', 'amounts', 'devices']
+// Die Teilnehmer, die an der Position wirken: Bei Direktzuordnung und vereinbarten Anteilen sagt der Schlüssel selbst, wer
+// trägt, gespeicherte Teilnehmer übergeht die Abrechnung dort (#1415).
+export const participantsOf = (item: { key: CostKey; participantUnitIds?: string[] | null }): string[] | null =>
+  (PARTICIPANT_KEYS.includes(item.key) ? item.participantUnitIds ?? null : null)
 
 // Mit `basisUnitIds` (die Wohnungen der Abrechnungseinheit heute) zählen Teilnehmer und Anteile
 // nur, soweit es die Wohnung dort noch gibt, und Teilnehmer, die heute alle Wohnungen sind, heißen
@@ -55,7 +59,7 @@ export const PARTICIPANT_KEYS: readonly CostKey[] = ['area', 'units', 'persons',
 export function allocationOf(item: AllocatedItem, basisUnitIds?: readonly string[], { contract = false }: { contract?: boolean } = {}): Allocation {
   const k = item.key
   const inBasis = (id: string) => !basisUnitIds || basisUnitIds.includes(id)
-  const raw = PARTICIPANT_KEYS.includes(k) ? item.participantUnitIds ?? null : null
+  const raw = participantsOf(item)
   const kept = raw ? raw.filter(inBasis) : null
   const participantUnitIds = kept && basisUnitIds && basisUnitIds.every((id) => kept.includes(id)) ? null : kept
   const shares = k === 'custom' ? item.customShares ?? null : null

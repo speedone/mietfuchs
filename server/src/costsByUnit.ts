@@ -12,6 +12,7 @@
 import { RESERVE_CONTRIBUTION_CATEGORY } from '../../shared/categories.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import type { CostItem, CostsByUnit, CostsByUnitItem, CostsByUnitRow, TaxExpenseItem, Unit, WorkEntry } from '../../shared/types.ts'
+import { participantsOf } from '../../shared/allocation.ts'
 import { compareName } from '../../shared/compareName.ts'
 
 export const WHOLE_HOUSE = 'Ganzes Haus'
@@ -28,7 +29,8 @@ type Input = {
 export function unitOfCostItem(item: Pick<TaxExpenseItem, 'taxUnits'>, cost: Pick<CostItem, 'key' | 'directUnitId' | 'participantUnitIds'>): string | null {
   if (item.taxUnits && item.taxUnits.length === 1) return item.taxUnits[0].unitId
   if (cost.key === 'direct' && cost.directUnitId) return cost.directUnitId
-  if (cost.participantUnitIds && cost.participantUnitIds.length === 1) return cost.participantUnitIds[0]
+  const participants = participantsOf(cost)
+  if (participants && participants.length === 1) return participants[0]
   return null
 }
 

@@ -16,6 +16,8 @@ test('Kosten je Wohnung: Direktzuordnung, „Betrifft“ oder genau ein Teilnehm
   assert.equal(unitOfCostItem(item('c', 'Gartenpflege', 1), cost({ key: 'direct', directUnitId: 'u1' })), 'u1')
   assert.equal(unitOfCostItem(item('c', 'Gartenpflege', 1), cost({ participantUnitIds: ['u2'] })), 'u2')
   assert.equal(unitOfCostItem(item('c', 'Gartenpflege', 1), cost({ participantUnitIds: ['u1', 'u2'] })), null)
+  // Vereinbarte Anteile kennen keine Teilnehmer; einer aus einem früheren Schlüssel zählt nicht (#1440)
+  assert.equal(unitOfCostItem(item('c', 'Gartenpflege', 1), cost({ key: 'custom', participantUnitIds: ['u2'] })), null)
   assert.equal(unitOfCostItem(item('c', 'Nicht umlagefähig', 1, { taxUnits: [{ unitId: 'u3', unitName: 'DG' }] }), cost({})), 'u3')
   assert.equal(unitOfCostItem(item('c', 'Nicht umlagefähig', 1, { taxUnits: [{ unitId: 'u3', unitName: 'DG' }, { unitId: 'u1', unitName: 'EG' }] }), cost({})), null)
   assert.equal(unitOfCostItem(item('c', 'Grundsteuer', 1), cost({})), null)

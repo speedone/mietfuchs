@@ -209,6 +209,14 @@ test('Umsatzsteuer: abziehbare Vorsteuer zählt nicht zu den Kosten, ohne Option
   assert.equal(flowOf(run(shop([office], [rep])).at(2025).lines), 2_640_000 - 119_000, 'der Geldfluss zählt, was geflossen ist')
 })
 
+test('Umsatzsteuer: Sieben von zehn Monaten steuerpflichtig, die abziehbare Vorsteuer liegt genau auf dem halben Cent und wird aufgerundet (#1432)', () => {
+  // Miete ab 01.03., Umsatzsteuer ab 01.06.2025: 19,05 € Vorsteuer × 7 / 10 = 13,335 € → 13,34 €. Kosten 120,00 € − 13,34 € = 106,66 €.
+  const vat = { start: '2025-03-01', vat: [{ from: '2025-06', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true }
+  const units = [{ id: 'A', propertyId: P, name: 'Laden', areaM2: 50, participates: true, kind: 'gewerbe' }]
+  const y = run({ property: { ownVatEntity: true, vatStatus: [{ from: '2020-01-01', status: 'regular' }] }, tenancy: vat, items: [{ id: 'Reparatur', amountCents: 12_000, inputVatCents: 1_905 }], extra: { units } as unknown as Partial<TaxSource> }).yieldAt(2025)
+  assert.equal(y.net?.costsCents, 10_666)
+})
+
 test('Jahr ohne eine einzige Zahlung oder Kostenposition: keine Rendite nach Kosten, mit Grund', () => {
   const y = run({ tenancy: { start: '2015-01-01', baseRents: [{ from: '2015-01', monthlyCents: 100_000 }] } }).yieldAt(2016)
   assert.deepEqual([y.yieldHundredths, y.netHundredths], [300, null])

@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallLinkedOilStock, smallMarkedStock, halfSeparateSwapStock, partlyMarkedStock, shortUnmarkedStock, withoutGmodg, vacantBeforeStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -170,6 +170,126 @@ test('Anlage V: 100 Cent von abziehbar nach gekürzt, eine Quote von 99 % und Um
     t.chargesCents = numberOf(t, 'chargesCents') + 1
     t.entgeltCents = numberOf(t, 'entgeltCents') + 1
     return `${key}: ein Cent mehr Umlagen in einem Jahr ohne Kauf`
+  }) ?? null)
+})
+
+test('Anlage V (#1439, #1441, #1367): Umlagen neben den gebuchten Tagen, 100 Cent von abziehbar nach gekürzt und ein Cent mehr Eigenanteil sind nicht gedeckt', () => {
+  for (const id of ['umlagen-der-gebuchten-tage', 'kuerzung-nach-flaeche-und-tagen', 'rest-nach-den-zaehlern']) {
+    const a = allowed(id)
+    const options = id === 'rest-nach-den-zaehlern' ? branchCase('Kauf und Verkauf mit verteiltem Rest des Hauptzählers', 103).options : a.exampleOptions?.() ?? {}
+    const stock = id === 'rest-nach-den-zaehlern' ? branchCase('Kauf und Verkauf mit verteiltem Rest des Hauptzählers', 103).stock : a.example()
+    // Das Jahr, in dem der Eintrag in der Anlage V greift.
+    const year = compareStock(KERNELS.kern029, 'kern029', stock, options).differences.find((d) => d.path.startsWith('steuer/') && a.path.test(d.path))?.at ?? assert.fail(`${id}: kein Jahr mit Abweichung`)
+    const expenses = (now: Outputs): Loose => (isRecord(now[year]) && isRecord(now[year].expenses) ? now[year].expenses : assert.fail(year))
+    mustNotCover(id, stock, (now) => {
+      const item = records(expenses(now).items).find((i) => numberOf(i, 'deductibleCents') >= 100)
+      if (!item) return null
+      item.deductibleCents = numberOf(item, 'deductibleCents') - 100
+      item.gratuitousCents = Number(item.gratuitousCents ?? 0) + 100
+      return `${year}: 100 Cent einer Position von abziehbar nach gekürzt`
+    }, options)
+    mustNotCover(id, stock, (now) => {
+      const item = records(expenses(now).items).find((i) => numberOf(i, 'deductibleCents') >= 100)
+      if (!item) return null
+      item.deductibleCents = numberOf(item, 'deductibleCents') - 1
+      item.privateCents = Number(item.privateCents ?? 0) + 1
+      return `${year}: ein Cent einer Position von abziehbar nach privat`
+    }, options)
+  }
+  // Die Umlagen wie in 0.29.0 über das ganze Mietverhältnis gezählt und noch einmal so viel dazu: in sich stimmig, aber nicht der Teil der gebuchten Tage.
+  const a = allowed('umlagen-der-gebuchten-tage')
+  mustNotCover(a.id, a.example(), (now, old) => firstOf(now, 'steuer', (value, key) => {
+    const before = old[key]
+    if (!isRecord(value.cheapRent) || !isRecord(before) || !isRecord(before.cheapRent)) return undefined
+    for (const [i, u] of records(value.cheapRent.units).entries()) for (const [k, t] of records(u.tenancies).entries()) {
+      const was = records(records(before.cheapRent.units)[i]?.tenancies)[k]
+      if (!was || numberOf(t, 'chargesCents') === numberOf(was, 'chargesCents')) continue
+      const more = 5 * numberOf(was, 'chargesCents') + 100000
+      t.chargesCents = numberOf(t, 'chargesCents') + more
+      t.entgeltCents = numberOf(t, 'entgeltCents') + more
+      return `${key}: Umlagen um ${more} Cent zu hoch`
+    }
+    return undefined
+  }) ?? null)
+})
+
+test('Eigene Wohnung ohne Einzelbetrag (#1493) und Vorwegabzug ohne Gerät (#1494): 10 % weniger, 10 % mehr und gar kein privater Teil sind nicht gedeckt', () => {
+  for (const id of ['privater-teil-ohne-einzelbetrag', 'privater-teil-vorwegabzug-ohne-menge']) for (const factor of [0.9, 1.1, 0]) {
+    mustNotCover(id, allowed(id).example(), (now) => firstOf(now, 'steuer', (value, key) => {
+      const expenses = isRecord(value.expenses) ? value.expenses : {}
+      const item = records(expenses.items).find((i) => (id.endsWith('einzelbetrag') || i.costItemId === 'geraete') && Number(i.privateCents) > 0)
+      const group = records(expenses.groups).find((g) => numberOf(g, 'privateCents') > 0)
+      const category = records(group?.categories).find((x) => numberOf(x, 'privateCents') > 0)
+      if (!item || !group || !category) return undefined
+      // Alle Summen passen zueinander, nur der Betrag stimmt nicht.
+      const less = Math.round(numberOf(item, 'privateCents') * (1 - factor))
+      for (const o of [item, group, category, expenses]) { o.privateCents = numberOf(o, 'privateCents') - less; o.deductibleCents = numberOf(o, 'deductibleCents') + less }
+      return `${key}: privater Teil × ${factor}`
+    }) ?? null)
+  }
+})
+
+test('Kosten, die niemand trägt, Vorwegabzug neben einer Einheit außerhalb und Überschneidung (#1442, #1502, #1508, #1509, #1514, #1529): jede Lage ist erklärt, 10 % daneben beim privaten Teil oder bei der Kürzung nicht', () => {
+  for (const kind of ['Anteile', 'Beträge', 'Zimmer', 'Hauptzähler', 'ohne Fläche', 'ohne Personen', 'Überschneidung', 'Vorwegabzug', 'Einheit außerhalb', 'Einheit außerhalb, Geräte'] as const) for (const cheap of [false, true]) {
+    const stock = cheap ? withCheapRent(looseStock(kind)) : looseStock(kind)
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY, {}), currentOutputs(stock, {})]
+    const open = (x: Outputs) => judge('kern029', stock, old, x, COMPARE_TODAY, null).unexplained
+    assert.deepEqual(open(now).slice(0, 3), [], `${kind}, ${cheap ? 'verbilligt' : 'normal vermietet'}: erklärt`)
+    // Der falsche Betrag steht überall gleich, die Summen gehen also auf.
+    for (const field of ['privateCents', 'gratuitousCents'] as const) for (const factor of [0.9, 1.1]) {
+      const broken = structuredClone(now)
+      const expenses = (broken['steuer/h/2025'] as Loose).expenses as Loose
+      const all = [expenses, ...records(expenses.items), ...records(expenses.groups), ...records(expenses.groups).flatMap((g) => records(g.categories))]
+      if (typeof expenses[field] !== 'number' || expenses[field] === 0) continue
+      for (const x of all) { const cents = numberOf(x, field); const wrong = Math.round(cents * factor); x[field] = wrong; x.deductibleCents = numberOf(x, 'deductibleCents') + cents - wrong }
+      assert.ok(open(broken).length > 0, `${kind}, ${cheap ? 'verbilligt' : 'normal vermietet'}: ${field} mal ${factor} ist gedeckt`)
+    }
+  }
+})
+
+test('Quote ohne Umlagen außerhalb (#1423) und Restcent am halben Cent (#1432): eine Kürzung trotz Untergrenze, eine Zeit neben dem Bestand und ein Cent beim Anteil sind nicht gedeckt', () => {
+  const a = allowed('quote-ohne-umlagen-ausserhalb')
+  const lower = (now: Outputs): { sheet: Loose; t: Loose; key: string } => firstOf(now, 'steuer', (value, key) => {
+    const t = records(isRecord(value.cheapRent) ? value.cheapRent.units : []).flatMap((u) => records(u.tenancies)).find((x) => records(x.unbilled).length > 0)
+    return t ? { sheet: value, t, key } : undefined
+  }) ?? assert.fail('keine Untergrenze')
+  mustNotCover(a.id, a.example(), (now) => {
+    const { sheet, key } = lower(now)
+    const item = records((sheet.expenses as Loose).items).find((i) => numberOf(i, 'deductibleCents') >= 100)
+    if (!item) return null
+    item.deductibleCents = numberOf(item, 'deductibleCents') - 100
+    item.gratuitousCents = 100
+    return `${key}: 100 Cent gekürzt, obwohl die Quote eine Untergrenze ist`
+  })
+  mustNotCover(a.id, a.example(), (now) => {
+    const { t, key } = lower(now)
+    const span = records(t.unbilled)[0] ?? assert.fail('keine Zeit')
+    span.from = `${String(span.from).slice(0, 4)}-01-01`
+    return `${key}: Zeit außerhalb ab Januar, obwohl die Wohnung da zur Abrechnung gehörte`
+  })
+  mustNotCover(a.id, a.example(), (now) => {
+    const { t, key } = lower(now)
+    t.verdict = 'paid'
+    return `${key}: entgeltlich statt Untergrenze`
+  })
+  // Umgekehrt: Erst ab dem 24.12. außerhalb, die höchsten denkbaren Umlagen ändern nichts. Eine Untergrenze ohne Kürzung wäre falsch.
+  const late = branchCase('Verbilligte Wohnung zeitweise außerhalb der Abrechnung', 24)
+  mustNotCover(a.id, late.stock, (now) => {
+    const { t, key } = lower(now)
+    if (t.verdict !== 'split') return null
+    t.verdict = 'lowerBound'
+    return `${key}: Untergrenze, obwohl die fehlenden Umlagen die Grenze nicht erreichen`
+  }, late.options)
+  const half = allowed('restcent-genau-halber-cent')
+  mustNotCover(half.id, half.example(), (now, old) => firstOf(now, 'abrechnung', (value, key) => {
+    const before = old[key]
+    for (const [i, st] of records(value.statements).entries()) for (const [k, row] of records(st.rows).entries()) {
+      const was = records(records(isRecord(before) ? before.statements : [])[i]?.rows)[k]
+      if (!records(was?.steps).some((x, n) => x.term === 'largestRemainder' && records(row.steps)[n]?.term === undefined)) continue
+      row.shareCents = numberOf(row, 'shareCents') - 1
+      return `${key}: ein Cent weniger an der Zeile, deren Kennzeichen wegfällt`
+    }
+    return undefined
   }) ?? null)
 })
 
@@ -677,7 +797,7 @@ test('Überschneidung im Zimmer (#1495): Ein erfundener Hinweis auf fehlende Mes
     if (!Array.isArray(value.notices)) return undefined
     value.notices = [...value.notices, { code: 'meter.unit-partial', level: 'warning', title: 'x', text: 'erfunden', subject: { kind: 'unit', id: 'a' } }]
     return `${key}: erfundene Lücke an a`
-  }) ?? null)
+  }) ?? null, {})
 })
 
 test('Nur der Hauptzähler ist abgelesen (#1483): Ein Cent beim Mieter und ein verfälschtes Kennzeichen sind nicht gedeckt', () => {
@@ -1051,6 +1171,142 @@ test('Liste: Bestände, an denen zwei Lagen, eine eigene Heizperiode oder eine g
   }
 })
 
+test('Wohnung mit Zimmern (#1453) und CO₂-Ausweis der Etagenheizung (#1432, #1455): ein Cent mehr privat und eine Summe über der Rechnung sind nicht gedeckt', () => {
+  const rooms = allowed('zimmer-nicht-ausserhalb')
+  mustNotCover(rooms.id, rooms.example(), (now) => firstOf(now, 'steuer', (value, key) => {
+    const item = records(isRecord(value.expenses) ? value.expenses.items : []).find((i) => i.allocation === 'settlement' && typeof i.areaPrivateCents === 'number' && numberOf(i, 'deductibleCents') > 0)
+    if (!item) return undefined
+    item.deductibleCents = numberOf(item, 'deductibleCents') - 1
+    item.privateCents = numberOf(item, 'privateCents') + 1
+    return `${key}: ein Cent von abziehbar nach privat`
+  }) ?? null, rooms.exampleOptions?.())
+  const co2 = allowed('etagenheizung-co2-summe')
+  mustNotCover(co2.id, co2.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const t = records(value.heating).flatMap((h) => records(isRecord(h.co2) ? h.co2.tenants : [])).at(-1)
+    if (!t) return undefined
+    t.tenantCents = numberOf(t, 'tenantCents') + 1
+    return `${key}: ein Cent mehr beim Mieter, als die Rechnung hergibt`
+  }) ?? null, co2.exampleOptions?.())
+})
+
+// Verschiebt Cent stimmig von abziehbar nach gekürzt: Position, Kostenart, Gruppe, Summe, Überschuss und Wohnung.
+function shiftCut(sheet: Loose, item: Loose, cents: number, own?: Loose): boolean {
+  const expenses = isRecord(sheet.expenses) ? sheet.expenses : assert.fail('keine Werbungskosten')
+  const group = records(expenses.groups).find((g) => g.group === item.group)
+  const category = records(group?.categories).find((x) => x.category === item.category)
+  const unit = own ?? records(isRecord(sheet.cheapRent) ? sheet.cheapRent.units : []).find((u) => records(u.tenancies).some((t) => t.verdict === 'split'))
+  if (!group || !category || !unit || cents === 0) return false
+  for (const x of [item, group, category, expenses]) { x.deductibleCents = numberOf(x, 'deductibleCents') - cents; x.gratuitousCents = (typeof x.gratuitousCents === 'number' ? x.gratuitousCents : 0) + cents }
+  for (const key of ['surplusPaidCents', 'surplusReceivedCents', 'surplusSollCents']) if (typeof sheet[key] === 'number') sheet[key] += cents
+  unit.gratuitousCents = numberOf(unit, 'gratuitousCents') + cents
+  return true
+}
+
+test('Rechenweg der Kürzung: ein fehlender Schritt, ein halber oder anderthalbfacher Anteil, die Fläche für alle Tage und Umlagen um 3 % sind nicht gedeckt', () => {
+  // Jeder Fehler ist bis in alle Summen des Blatts stimmig; nur die Tagesrechnung (testing/taxByDay.ts) weiß es besser.
+  const euro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const cents = (text: string | undefined): number => Math.round(Number((text ?? '').replaceAll('.', '').replace(',', '.')) * 100)
+  const RESULT = /= (-?[\d.]+,\d\d) € unentgeltlich/
+  const units = (sheet: Loose): Loose[] => records(isRecord(sheet.cheapRent) ? sheet.cheapRent.units : [])
+  const items = (sheet: Loose): Loose[] => records(isRecord(sheet.expenses) ? sheet.expenses.items : [])
+  const cutSteps = (item: Loose): Loose[] => records(item.steps).filter((x) => x.label === 'Verbilligte Vermietung')
+  // Ein Schritt, dessen Ergebnis `next` neu bestimmt (`null`: passt nicht; 0: der Schritt fällt weg); alle Summen ziehen mit.
+  const inStep = (next: (value: string, result: number, tenancy: Loose, item: Loose) => { value: string; result: number } | null) => (sheet: Loose): boolean => items(sheet).some((item) => cutSteps(item).some((step) => {
+    const value = String(step.value)
+    const result = cents(RESULT.exec(value)?.[1])
+    const unit = units(sheet).find((u) => value.includes(`(${String(u.unitName)})`) || records(u.tenancies).some((t) => value.includes(`Anteil ${String(t.tenantName)} laut`) || value.includes(`Anteil ${String(t.tenantName)}, den`) || value.includes(`Zeit von ${String(t.tenantName)} ×`)))
+    const tenancy = records(unit?.tenancies).find((t) => t.verdict === 'split')
+    if (!unit || !tenancy || result < 400 || numberOf(item, 'deductibleCents') < 5000) return false
+    const changed = next(value, result, tenancy, item)
+    if (changed === null || numberOf(item, 'deductibleCents') < changed.result - result || !shiftCut(sheet, item, changed.result - result, unit)) return false
+    if (changed.result === 0) item.steps = records(item.steps).filter((x) => x !== step)
+    else step.value = changed.value.replace(RESULT, `= ${euro(changed.result)} € unentgeltlich`)
+    return true
+  }))
+  const dropped = (kind: RegExp) => inStep((value, _, __, item) => (kind.test(value) && cutSteps(item).length > 1 ? { value, result: 0 } : null))
+  const scaled = (kind: RegExp, by: number) => inStep((value, result) => { const m = kind.exec(value); return m ? { value: value.replace(String(m[1]), euro(Math.round(cents(m[1]) * by))), result: Math.round(result * by) } : null })
+  const wrong: [string, (sheet: Loose) => boolean, number][] = [
+    ['Schritt nach Fläche fehlt', dropped(/ m² \(/), 5], ['Schritt „Anteil laut Abrechnung“ fehlt', dropped(/^[^×]* Anteil .* laut Abrechnung ×/), 5],
+    ['Schritt für Kosten beim Vermieter oder die übrige Zeit fehlt', dropped(/den laut Abrechnung Sie tragen|übrige Zeit von/), 3],
+    ['„X statt Y“: X halbiert', scaled(/^(-?[\d.]+,\d\d) € statt/, 0.5), 3], ['gemessener Verbrauch mal 1,5', scaled(/^(-?[\d.]+,\d\d) € gemessener/, 1.5), 2],
+    ['Fläche für alle Tage', inStep((value, _, tenancy) => {
+      const m = /^(-?[\d.]+,\d\d) € × ([\d.,]+)\/([\d.,]+) m² \(.*\) × ([\d.,]+) % =/.exec(value)
+      const rate = 1 - numberOf(tenancy, 'entgeltCents') / numberOf(tenancy, 'comparisonCents')
+      if (!m || numberOf(tenancy, 'days') < 300 || rate * 100 < (cents(m[4]) / 100) * 1.2) return null
+      return { value: value.replace(`× ${m[4]} % =`, `× ${(rate * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} % =`), result: Math.round((cents(m[1]) * cents(m[2]) * rate) / cents(m[3])) }
+    }), 3],
+    ['Umlagen 3 % höher', (sheet) => units(sheet).flatMap((u) => records(u.tenancies)).some((t) => {
+      const more = Math.round(numberOf(t, 'chargesCents') * 0.03)
+      if (t.verdict === 'split' || t.verdict === 'incomplete' || more < 600) return false
+      Object.assign(t, { chargesCents: numberOf(t, 'chargesCents') + more, entgeltCents: numberOf(t, 'entgeltCents') + more })
+      t.quotePercent = Math.floor((numberOf(t, 'entgeltCents') / numberOf(t, 'comparisonCents')) * 10000) / 100
+      return true
+    }), 5],
+    ['privater Anteil des Blatts 5 € höher', (sheet) => { sheet.selfUsedShareCents = numberOf(sheet, 'selfUsedShareCents') + 500; return true }, 5],
+    ['abziehbar einen Prozentpunkt weniger', (sheet) => { const item = items(sheet).find((x) => typeof x.deductiblePercent === 'number' && x.deductiblePercent > 5); if (item) item.deductiblePercent = numberOf(item, 'deductiblePercent') - 1; return item !== undefined }, 5],
+  ]
+  const count = new Map<string, number>()
+  const covered: string[] = []
+  for (const name of ['Verbilligte Wohnung zeitweise außerhalb der Abrechnung', 'Verbilligte Wohnung mit nicht vereinbarten Kosten', 'Arbeit selbst erledigt und Wohnung zeitweise außerhalb der Abrechnung', 'Kauf und Verkauf mit verteiltem Rest des Hauptzählers']) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, ...(name.includes('zeitweise') ? [14, 21, 22] : [])]) {
+    const { stock, options } = branchCase(name, seed)
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, asOf, options), currentOutputs(stock, options)]
+    const straight = straightOf(stock) ?? orderedOf(stock)
+    const reference = straight === undefined ? undefined : currentOutputs(straight, options)
+    const base = judge('kern029', stock, old, now, asOf, null, reference)
+    assert.deepEqual(base.unexplained.slice(0, 1), [], `${name} ${seed}`)
+    const purchase = name.startsWith('Kauf')
+    for (const [what, change] of wrong) {
+      // Im Kauf- oder Verkaufsjahr bleibt offen, was am Eintrag steht: der Rest des Hauptzählers neben einer Zeit außerhalb.
+      if (purchase && !/privater|Prozentpunkt/.test(what) && !(seed <= 5 && what.startsWith('Schritt „Anteil'))) continue
+      for (const key of new Set(base.differences.flatMap((d) => d.at ?? []))) {
+        if (!key.startsWith('steuer/') || !isRecord(now[key]) || !isRecord(now[key].cheapRent)) continue
+        const broken = structuredClone(now)
+        if (!change(broken[key] as Loose)) continue
+        count.set(what, (count.get(what) ?? 0) + 1)
+        if (judge('kern029', stock, old, broken, asOf, null, reference).unexplained.length === 0) covered.push(`${what}: ${name} ${seed}, ${key}`)
+        break
+      }
+    }
+  }
+  assert.deepEqual(covered, [])
+  for (const [what, , least] of wrong) assert.ok((count.get(what) ?? 0) >= least, `${what}: nur ${count.get(what) ?? 0} mal eingebaut`)
+})
+
+test('Kürzung je Position, wo die Tagesrechnung nicht rechnet: ganz weggelassen oder zehn Prozent daneben ist nicht gedeckt', () => {
+  // Fehlende Ablesung, Lücke am Zähler, verteilter Rest des Hauptzählers, Tage außerhalb im Kaufjahr und nicht verteilte Kosten. Alle Summen des Blatts ziehen mit.
+  for (const [name, seed, id] of [
+    ['Fehlende Angaben bei der eigenen Wohnung', 2, 'wasser'], ['Fehlende Angaben bei der eigenen Wohnung', 4, 'wasser'], ['Lücke am Warmwasserzähler und Wohnung ohne Personen', 2, 'wasser'],
+    ['Kauf und Verkauf mit verteiltem Rest des Hauptzählers', 6, 'rest-area'], ['Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 4, 'garten'],
+    ['Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 4, 'muell-nur-geht'],
+    ['Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb', 6, 'personen'],
+  ] as const) {
+    const { stock: plain, options } = branchCase(name, seed)
+    const stock = withCheapRent(plain)
+    const asOf = options.asOf ?? COMPARE_TODAY
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, asOf, options), currentOutputs(stock, options)]
+    assert.deepEqual(judge('kern029', stock, old, now, asOf, null).unexplained.slice(0, 1), [], `${name} ${seed}`)
+    const key = Object.keys(now).find((k) => k.startsWith('steuer/') && isRecord(now[k]) && records((now[k].expenses as Loose).items).some((x) => x.costItemId === id && numberOf(x, 'gratuitousCents') !== 0))
+    assert.ok(key, `${name} ${seed}: ${id} ist nicht gekürzt`)
+    for (const by of [-1, -0.1, 0.1]) {
+      const broken = structuredClone(now)
+      const sheet = broken[key] as Loose
+      const item = records((sheet.expenses as Loose).items).find((x) => x.costItemId === id)
+      const unit = records((sheet.cheapRent as Loose).units).find((u) => numberOf(u, 'gratuitousCents') !== 0)
+      if (!item || !unit) assert.fail(`${name} ${seed}: Position oder Wohnung fehlt`)
+      const cut = numberOf(item, 'gratuitousCents')
+      assert.ok(shiftCut(sheet, item, Math.round(cut * by), unit), `${name} ${seed}: nicht einzubauen`)
+      if (by === -1) item.steps = records(item.steps).filter((x) => x.label !== 'Verbilligte Vermietung')
+      else {
+        const step = records(item.steps).filter((x) => x.label === 'Verbilligte Vermietung').at(-1)
+        const euro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        if (step) step.value = String(step.value).replace(/= (-?[\d.]+,\d\d) € unentgeltlich/, (_, x: string) => `= ${euro(Math.round(Number(x.replaceAll('.', '').replace(',', '.')) * 100) + Math.round(cut * by))} € unentgeltlich`)
+      }
+      assert.ok(judge('kern029', stock, old, broken, asOf, null).unexplained.length > 0, `${name} ${seed}, ${id}: Kürzung mal ${1 + by} ist gedeckt`)
+    }
+  }
+})
+
 test('Hinweise zum Vorschlag: Fehlt der Grund, passt er nicht oder nennt er jemanden, den es nicht gibt, ist er nicht gedeckt', () => {
   type Note = { code: string; text: string }
   type Shown = { notices: Note[]; statements: { suggestedMonthlyCents: number }[] }
@@ -1116,6 +1372,69 @@ test('Zählertausch als weiterer Zähler: Der Vorschlag ist erklärt, auch wo er
       assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${name}: um ${cents} Cent verfälscht und trotzdem gedeckt`)
     }
   }
+})
+
+test('Kürzung je Position: ganz gekürzt, gar nicht gekürzt, zehn Prozent mehr, eine andere Quote oder ein anderer Anteil im Rechenweg sind nicht gedeckt', () => {
+  const euro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const cutOf = (item: Loose): number => (typeof item.gratuitousCents === 'number' ? item.gratuitousCents : 0)
+  const share = /^(-?[\d.]+,\d\d) € Anteil (.*) laut Abrechnung × ([\d.,]+) % = (-?[\d.]+,\d\d) € unentgeltlich/
+  const cents = (text: string | undefined): number => Math.round(Number((text ?? '').replaceAll('.', '').replace(',', '.')) * 100)
+  for (const id of ['anlage-v-besitzzeit', 'quote-ohne-umlagen-ausserhalb', 'umlagen-der-gebuchten-tage', 'kuerzung-nach-flaeche-und-tagen', 'nicht-vereinbart-trotzdem-gekuerzt', 'rest-nach-den-zaehlern']) {
+    const a = allowed(id)
+    // Ein Schritt „Anteil laut Abrechnung“, stimmig zu allen Summen verändert: mit halber Kürzung, oder mit 10 € mehr Anteil.
+    const step = (sheet: Loose, item: Loose, change: 'rate' | 'share'): number => {
+      for (const x of records(item.steps)) {
+        const m = share.exec(String(x.value))
+        if (!m || cents(m[4]) < 200) continue
+        const [base, before] = [cents(m[1]), cents(m[4])]
+        const now = change === 'rate' ? Math.round(before / 2) : Math.round(((base + 1000) * before) / base)
+        x.value = String(x.value).replace(share, `${euro(change === 'rate' ? base : base + 1000)} € Anteil ${m[2]} laut Abrechnung × ${change === 'rate' ? (cents(m[3]) / 200).toLocaleString('de-DE') : m[3]} % = ${euro(now)} € unentgeltlich`)
+        return now - before
+      }
+      return 0
+    }
+    const wrong: [string, (sheet: Loose, item: Loose) => number][] = [
+      ['ganz gekürzt', (_, item) => numberOf(item, 'deductibleCents')], ['gar nicht gekürzt', (_, item) => -cutOf(item)],
+      ['zehn Prozent mehr', (_, item) => Math.min(numberOf(item, 'deductibleCents'), Math.round(numberOf(item, 'amountCents') / 10))],
+      ['halbe Kürzung im Rechenweg', (sheet, item) => step(sheet, item, 'rate')],
+      // Im Jahr eines Kaufs oder Verkaufs steht der Anteil der Besitzzeit in keiner Abrechnung („Offen“ am Eintrag).
+      ...(['anlage-v-besitzzeit', 'umlagen-der-gebuchten-tage'].includes(id) ? [] : [['10 € mehr Anteil im Rechenweg', (sheet, item) => step(sheet, item, 'share')] as [string, (sheet: Loose, item: Loose) => number]]),
+    ]
+    // Der Bestand des Eintrags #1367 hat keine verbilligte Wohnung.
+    const { stock, options = {} } = id === 'rest-nach-den-zaehlern' ? branchCase('Kauf und Verkauf mit verteiltem Rest des Hauptzählers', 103) : { stock: a.example(), options: a.exampleOptions?.() }
+    const changed = new Set(compareStock(KERNELS.kern029, 'kern029', stock, options).differences.map((d) => d.at))
+    for (const [what, amount] of wrong) {
+      mustNotCover(id, stock, (now) => firstOf(now, 'steuer', (sheet, key) => {
+        if (!changed.has(key)) return undefined
+        const item = records(isRecord(sheet.expenses) ? sheet.expenses.items : []).find((x) => cutOf(x) > 0 && numberOf(x, 'deductibleCents') > 400 && records(x.steps).some((s) => share.test(String(s.value))))
+        return item && shiftCut(sheet, item, amount(sheet, item)) ? `${key}: ${String(item.costItemId)} ${what}` : undefined
+      }) ?? null, options)
+    }
+  }
+})
+
+test('CO₂-Abzug am halben Cent: ein Cent bei einem anderen Mieter und ein zweiter Cent beim selben sind nicht gedeckt', () => {
+  const a = allowed('co2-abzug-halber-cent')
+  const options = a.exampleOptions?.() ?? {}
+  // Der Mieter, dessen Abzug sich geändert hat, und einer daneben
+  const statementsOf = (now: Outputs, old: Outputs): { key: string; hit: Loose; other: Loose } => {
+    for (const key of Object.keys(now).filter((k) => k.startsWith('abrechnung/')).sort()) {
+      const [after, before] = [now[key], old[key]].map((x) => (isRecord(x) ? records(x.statements) : []))
+      const i = (after ?? []).findIndex((s, k) => numberOf(s, 'totalShareCents') !== numberOf(before?.[k] ?? s, 'totalShareCents'))
+      const [hit, other] = [after?.[i], after?.find((_, k) => k !== i)]
+      if (i >= 0 && hit && other) return { key, hit, other }
+    }
+    return assert.fail('kein Mieter mit geändertem Abzug')
+  }
+  mustNotCover(a.id, a.example(), (now, old) => { const { key, other } = statementsOf(now, old); other.totalShareCents = numberOf(other, 'totalShareCents') - 1; return `${key}: ein Cent bei einem anderen Mieter` }, options)
+  mustNotCover(a.id, a.example(), (now, old) => { const { key, hit } = statementsOf(now, old); hit.totalShareCents = numberOf(hit, 'totalShareCents') - 1; return `${key}: zwei Cent beim selben Mieter` }, options)
+  mustNotCover(a.id, a.example(), (now, old) => {
+    // Der Cent wandert ganz zu einem anderen Mieter: Zeile, Summe und Saldo dort, beim ersten wie in 0.29.0.
+    const { key, hit, other } = statementsOf(now, old)
+    const relief = (s: Loose): Loose => records(s.rows).find((r) => r.kind === 'co2Relief') ?? assert.fail('kein Abzug')
+    for (const [s, by] of [[hit, 1], [other, -1]] as const) { const r = relief(s); r.shareCents = numberOf(r, 'shareCents') + 2 * by; s.totalShareCents = numberOf(s, 'totalShareCents') + 2 * by; s.balanceCents = numberOf(s, 'balanceCents') - 2 * by }
+    return `${key}: zwei Cent zu einem anderen Mieter`
+  }, options)
 })
 
 test('Heizkosten anders verteilt und daneben Leerstand ohne Personenzahl der eigenen Wohnung: beides erklärt, ein falscher Eigenanteil nicht (#1424, #1425)', () => {

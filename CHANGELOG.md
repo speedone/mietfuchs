@@ -1013,8 +1013,221 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter waren nie betroffen. Die Fehler stecken auch in Version 0.29.0. Wenn Sie verbilligt vermieten, sehen Sie sich die Anlage V jedes
   Jahres mit Kauf oder Verkauf auf der Seite *Steuer* neu an, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
   berichtigen ist ([#1317](https://github.com/speedone/mietfuchs/issues/1317), [#1319](https://github.com/speedone/mietfuchs/issues/1319), [#1323](https://github.com/speedone/mietfuchs/issues/1323), [#1326](https://github.com/speedone/mietfuchs/issues/1326), [#1327](https://github.com/speedone/mietfuchs/issues/1327), [#1330](https://github.com/speedone/mietfuchs/issues/1330), [#1331](https://github.com/speedone/mietfuchs/issues/1331), [#1405](https://github.com/speedone/mietfuchs/issues/1405), [#1406](https://github.com/speedone/mietfuchs/issues/1406), [#1410](https://github.com/speedone/mietfuchs/issues/1410), [#1411](https://github.com/speedone/mietfuchs/issues/1411)).
+- **Anlage V bei verbilligter Vermietung im Jahr eines Kaufs oder Verkaufs: In weiteren Fällen war Ihr Teil der Kosten für die Besitzzeit
+  falsch.** Betroffen sind Sie, wenn Sie in einem solchen Jahr verbilligt vermietet haben und eines davon zutrifft: Kosten
+  nach Geräten an einer Position „nur Heizung“ (Beispiel: 12.000,00 € statt 11.204,64 € Anteil des Mieters); Kosten nach
+  Verbrauch, die nur für einen Teil der Zimmer einer Wohnung gelten, wenn auch die übrigen bewohnt waren (889,97 € statt 1.000,00 €); Einzelbeträge je Mieter, wenn die Wohnung zeitweise
+  nicht zur Abrechnung gehörte (181,76 € statt 300,00 €) oder ein früherer Mieter ohne eigenen Betrag darin wohnte; eine Arbeit, die der Mieter nur vor
+  dem Kauf selbst erledigt hat (600,00 € statt 546,11 €); eine direkt zugeordnete Position, an der noch andere Wohnungen gespeichert waren
+  (Anteil laut Abrechnung 12.078,18 € statt 18.100,00 €; mit dem Teil für die Zeit außerhalb der Abrechnung sind jetzt die ganzen 36.500,00 € nicht abziehbar); ein Vorwegabzug für Gewerbe (539,83 € statt 467,95 €); ein Rest des Hauptzählers, den die Abrechnung auf
+  die Wohnungen verteilt (227,27 € statt 196,43 €). Die Beträge in den Abrechnungen der Mieter waren nie betroffen, die Fehler stecken
+  auch in Version 0.29.0. Sehen Sie sich die Anlage V dieses Jahres auf der Seite *Steuer* neu an, und klären Sie mit Ihrem
+  Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist ([#1430](https://github.com/speedone/mietfuchs/issues/1430), [#1412](https://github.com/speedone/mietfuchs/issues/1412), [#1413](https://github.com/speedone/mietfuchs/issues/1413), [#1415](https://github.com/speedone/mietfuchs/issues/1415), [#1418](https://github.com/speedone/mietfuchs/issues/1418)).
+- **Anlage V bei verbilligter Vermietung im Jahr eines Kaufs oder Verkaufs: Umlagen zählten auch für Monate, in denen die Wohnung nicht zur
+  Abrechnung gehörte oder noch selbst genutzt war.** Die Quote war dadurch zu hoch oder zu niedrig. Beispiel: Kauf am 01.07., Wohnung ab 01.10. nicht in
+  der Abrechnung, 200 € Miete von ortsüblich 520 €: 51,04 % statt 46,85 %, und Mietfuchs kürzte nicht, obwohl von 1.200 € Kosten nur 881,11 €
+  abziehbar sind. Der Fehler steckt auch in Version 0.29.0. Hat eine verbilligt vermietete Wohnung in einem solchen Jahr die Nutzung gewechselt, sehen
+  Sie sich die Anlage V auf der Seite *Steuer* neu an, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen
+  ist ([#1439](https://github.com/speedone/mietfuchs/issues/1439)).
+- **Anlage V bei Eigennutzung: Bei vereinbarten Anteilen konnte der private Teil falsch sein, wenn an der Position noch beteiligte Wohnungen aus
+  einem früheren Schlüssel gespeichert waren.** Beispiel: 1.200 € Gartenpflege, eine Wohnung vermietet mit 40 %, eine selbst genutzt mit 50 %, eine Einheit nicht in der
+  Abrechnung und ohne Anteil, alle gleich groß: 600 € privat statt 400 €. Der Bericht „Kosten je Wohnung“ ordnete solche Kosten einer einzelnen Wohnung statt dem
+  ganzen Haus zu. Der Fehler steckt auch in Version 0.29.0, die Abrechnungen der Mieter waren nie betroffen. Nutzen Sie eine Wohnung selbst und verteilen
+  Sie Kosten nach vereinbarten Anteilen, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an
+  ([#1440](https://github.com/speedone/mietfuchs/issues/1440)).
+- **Anlage V bei Eigennutzung im Jahr eines Kaufs oder Verkaufs: Der private Teil zählte über das ganze Kalenderjahr, auch über die Zeit, in der
+  Ihnen das Objekt nicht gehörte.** Beispiel: Kauf am 01.07., zwei gleich große Wohnungen, eine ab 01.10. selbst genutzt, 1.200 € Grundsteuer:
+  151,23 € statt 300,00 € privat. Beim Verkauf war es umgekehrt: Zog der Käufer ein, galten seine Tage als Ihre Eigennutzung, und es waren 302,47 €
+  statt 0 € privat. Jetzt zählt nur Ihre Eigennutzung in Ihrer Besitzzeit, der Rechenweg nennt sie. Die Abrechnungen der Mieter ändern sich nicht. **Verteilen
+  Sie Erhaltungsaufwand nach § 82b EStDV**, ändern sich auch die Raten der Folgejahre: Von 1.200 € auf drei Jahre bleiben im Beispiel 900,00 € statt
+  1.048,77 €, also 300,00 € statt 349,59 € im Jahr. Haben Sie das Kaufjahr schon erklärt, zeigt Mietfuchs für die Folgejahre jetzt andere Raten als
+  bisher. Der Fehler steckt auch in Version 0.29.0. Sehen Sie sich die Anlage V des Kauf- oder Verkaufsjahres auf der Seite *Steuer* neu an, und klären Sie mit
+  Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist. Außerdem sagen das Kostenformular und die Seite *Steuer* jetzt, dass in der Anlage V nur Ihr
+  eigener Teil der Kosten zählt: Einen Jahresbetrag kann Mietfuchs nicht zwischen Verkäufer und Käufer aufteilen ([#1434](https://github.com/speedone/mietfuchs/issues/1434)).
+- **Anlage V bei Eigennutzung: Lag eine Einheit auch nur einen Tag außerhalb der Abrechnung, galt für das ganze Jahr die Wohnfläche statt des
+  Schlüssels der Abrechnung.** Beispiel: Müllabfuhr 1.200 € nach Personen, drei gleich große Wohnungen mit drei, einer (Ihre) und zwei Personen, eine Wohnung am
+  31.12. nicht in der Abrechnung: 400,00 € statt 200,00 € privat. Jetzt zählt die Fläche nur für die Einheit außerhalb und nur an ihren Tagen dort, sonst gilt der Schlüssel. Der Fehler
+  steckt auch in Version 0.29.0. Nutzen Sie einen Teil des Hauses selbst und lag eine Einheit zeitweise außerhalb der Abrechnung, sehen Sie sich
+  die Anlage V auf der Seite *Steuer* neu an ([#1467](https://github.com/speedone/mietfuchs/issues/1467)).
+- **Anlage V bei Eigennutzung: Neben einer Einheit außerhalb der Abrechnung zählte Ihre eigene Wohnung nach Fläche, eine unentgeltlich überlassene dagegen nach dem
+  Schlüssel der Abrechnung.** Beide sind gleich wenig abziehbar. Beispiel: 1.200 € nach Miteigentumsanteilen, drei Wohnungen je 50 m² mit den Anteilen 100, 100 und 800, die erste
+  ab 01.07. nicht in der Abrechnung; die dritte nutzen Sie selbst: 400,00 € statt 834,53 € privat. Jetzt geht zuerst der Teil der Einheit außerhalb nach Fläche ab, und
+  den Rest teilen die übrigen im Verhältnis der Abrechnung, auch Ihre eigene Wohnung. Das kann den privaten Teil erhöhen oder senken und gilt für alle Schlüssel außer Fläche, Verbrauch
+  und Einzelbeträgen, etwa Personen, Einheiten und Geräte. Fehlt bei vereinbarten Anteilen einer, bleibt es für alle bei der Fläche. Das ist eine Auslegung, der Rechenweg sagt
+  es. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Nutzen Sie einen Teil des Hauses selbst und gehört eine Einheit nicht oder nur
+  zeitweise zur Abrechnung, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1529](https://github.com/speedone/mietfuchs/issues/1529)).
+- **Anlage V: „Nur Heizung“ zählte bei Eigennutzung nach Kalendertagen, wenn die Kosten einer Wohnung direkt zugeordnet sind oder eine Einheit außerhalb
+  der Abrechnung liegt.** Jetzt zählen Gradtage wie in der Abrechnung. Beispiel: Heizkosten 1.200 €, drei gleich große Wohnungen, Ihre bis 30.06. selbst
+  genutzt, eine das ganze Jahr nicht in der Abrechnung: 198,36 € statt 233,22 € privat. Im Jahr eines Kaufs oder Verkaufs zählte bei direkter Zuordnung
+  sogar die Zeit davor oder danach mit. Der Fehler steckt auch in Version 0.29.0. Haben Sie eine Wohnung im Lauf des Jahres selbst genutzt,
+  sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1487](https://github.com/speedone/mietfuchs/issues/1487)).
+- **Anlage V: Der Teil eines Zimmers, das an einer Kostenposition nicht teilnimmt, blieb immer abziehbar.** Betroffen sind Kosten nach Einheiten und nach dem
+  Zähler der Wohnung. Beispiel: Wasser 1.200 €, eine Wohnung und eine mit zwei gleich großen Zimmern, Zimmer 2 nimmt nicht teil und wird von Ihnen
+  selbst genutzt: 0 € statt 300 € privat. Vermieten Sie das Zimmer verbilligt, wird sein Teil jetzt ebenso gekürzt. Dasselbe gilt für eine ganze Wohnung, die
+  nicht teilnimmt, deren Verbrauch der Hauptzähler aber mitmisst. Die Abrechnungen der
+  Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Haben Sie Zimmer von einer Kostenposition ausgenommen, sehen Sie sich die Anlage V
+  auf der Seite *Steuer* neu an ([#1488](https://github.com/speedone/mietfuchs/issues/1488)).
+- **Anlage V bei Eigennutzung: Bei Einzelbeträgen je Mieter blieb der Teil Ihrer eigenen Wohnung ganz abziehbar**, wenn für sie kein Betrag eingetragen
+  war. Beispiel: 1.200 €, zwei gleich große Wohnungen, der Mieter mit 600 €, die andere nutzen Sie selbst: 0 € statt 600 € privat. Jetzt geht, was die
+  Beträge offen lassen, nach Wohnfläche und Tagen an alle Wohnungen und Zeiten ohne Betrag: Ihr Teil ist privat, der einer verbilligt vermieteten
+  Wohnung wird gekürzt, der einer leeren bleibt abziehbar. Haben alle einen Betrag, gehört der Rest nach Wohnfläche allen (siehe #1509). Fehlt für Ihre Wohnung auch die
+  Fläche, sagt der Rechenweg, was einzutragen ist. Das ist eine Auslegung, der
+  Rechenweg sagt es. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Nutzen Sie eine Wohnung selbst und
+  arbeiten mit Einzelbeträgen, tragen Sie den Betrag für Ihre Wohnung nach, wenn Sie ihn kennen, und sehen Sie sich die Anlage V auf der Seite
+  *Steuer* neu an ([#1493](https://github.com/speedone/mietfuchs/issues/1493)).
+- **Anlage V: Beim Vorwegabzug für Gewerbe blieb der Teil einer Wohnung ohne Gerät abziehbar, solange neben dem Gewerbe nur sie da war.** Das kommt vor,
+  wenn ein Laden im Lauf des Jahres zur Wohnung wird und nach Anzahl der Geräte verteilt wird. Beispiel: 1.200 €, 40 % Vorwegabzug, Umbau am 01.12.,
+  nur der Laden hat einen Rauchmelder, die zweite Wohnung nutzen Sie selbst: 0 € statt 658,85 € privat. Vermieten Sie den Laden verbilligt, kürzte Mietfuchs
+  außerdem zu viel. Nach Personen und Fläche gilt dasselbe, wenn für die Wohnung 0 Personen oder keine Fläche eingetragen sind. Die Abrechnungen
+  der Mieter ändern sich nicht. Bleibt der Laden das ganze Jahr ein Laden, gilt dieselbe Regel: Nach 40 % Vorwegabzug gehören die übrigen 60 % Ihrer
+  Wohnung, also 720,00 € privat statt 600,00 € nach Fläche. Der Fehler steckt auch in Version 0.29.0. Haben Sie einen Vorwegabzug eingetragen und auf einer
+  Seite niemanden mit einem Gerät, mit Personen oder mit Fläche, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1494](https://github.com/speedone/mietfuchs/issues/1494)).
+- **Anlage V: Ein vereinbarter Anteil von 0 % zählte nicht als Anteil, wenn eine Einheit zeitweise nicht zur Abrechnung gehört.** Mietfuchs rechnete für diese
+  Zeit nach Fläche statt nach den Anteilen. Beispiel: 1.200 €, drei gleich große Wohnungen, eine vermietet mit 60 % und vom 01.02. bis 30.06. nicht in der
+  Abrechnung, Ihre eigene mit 40 %, eine leere mit 0 %: 400,00 € statt 480,00 € privat. Jetzt gilt ein Maßstab für alle: Hat jede Einheit einen Anteil,
+  auch 0 %, gelten die Anteile. Ein leeres Feld zählt als 0 %, wenn die übrigen schon 100 % ergeben; fehlt sonst einer, gilt für alle die Fläche. Der Anteil gilt auch
+  für eine Wohnung ohne eingetragene Fläche. Der Fehler steckt auch in Version 0.29.0. Haben Sie Anteile vereinbart und eine Einheit ganz oder zeitweise außerhalb der Abrechnung,
+  sehen Sie sich die Anlage V auf der Seite *Steuer* neu an und tragen Sie 0 ein, wo nichts vereinbart ist ([#1497](https://github.com/speedone/mietfuchs/issues/1497)).
+- **Anlage V: Ein Einzelbetrag für einen Mieter vor dem Kauf oder nach dem Verkauf blieb abziehbar, wenn dessen Wohnung damals nicht zur Abrechnung gehörte.** Beispiel:
+  1.200 €, Kauf am 01.03., der erste Mieter mit 200 € zog schon am 31.01. aus, alle Wohnungen sind unentgeltlich überlassen: 200,00 € statt 0,00 € abziehbar.
+  Jetzt zählt ein solcher Betrag nur mit den Tagen, die in Ihre Besitzzeit fallen. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Haben Sie im Jahr eines Kaufs oder
+  Verkaufs Einzelbeträge eingetragen, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1501](https://github.com/speedone/mietfuchs/issues/1501)).
+- **Anlage V: Mit einem Einzelbetrag für die eigene Wohnung und einem Mieterwechsel im Jahr eines Kaufs oder Verkaufs blieb ein Teil abziehbar, obwohl alles privat
+  oder unentgeltlich war.** Beispiel: 1.200 €, Kauf am 01.07., der frühere Mieter mit 600 €, sein Nachfolger mit 100 €, ein weiterer mit 200 €, Ihre eigene Wohnung mit
+  300 €, beide Mietwohnungen unentgeltlich überlassen: 215,49 € statt 0,00 € abziehbar. Jetzt bleiben Ihre 300 € privat, und die übrigen 900 € teilen sich die Mieter
+  nach ihren Beträgen in Ihrer Besitzzeit. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Haben Sie im Jahr eines Kaufs oder Verkaufs einen
+  Einzelbetrag für Ihre eigene Wohnung eingetragen und eine andere verbilligt vermietet, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1507](https://github.com/speedone/mietfuchs/issues/1507)).
+- **Anlage V: Zimmer, in denen niemand Personen hat, und Einheiten ohne eingetragene Fläche blieben auch bei unentgeltlicher Überlassung abziehbar.** Beispiel:
+  1.200 € Wasser, 480 € davon misst der Zähler einer Wohnung mit zwei gleich großen Zimmern, beide mit 0 Personen, eines nutzen Sie selbst, alles andere ist unentgeltlich
+  überlassen: 480,00 € statt 0,00 € abziehbar. Jetzt geht dieser Teil nach Fläche an die Zimmer, je 240,00 €, Ihrer ist privat. Allgemein gilt: Zeiten, in denen der Schlüssel für niemanden
+  etwas misst, gehen nach Fläche an die beteiligten Einheiten, ohne eingetragene Fläche zu gleichen Teilen, auch der Rest des Hauptzählers. Leerstand bleibt
+  abziehbar. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0.
+  Haben Sie irgendwo 0 Personen oder keine Fläche eingetragen, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an
+  ([#1502](https://github.com/speedone/mietfuchs/issues/1502)).
+- Anlage V mit der Antwort „Messdienstabrechnung liegt bei“: Tragen Sie den CO₂-Teil Ihrer eigenen Wohnung wie im Hinweis beschrieben im Eigenbetrag ein, gehört der übrige
+  CO₂-Anteil des Vermieters nur zu den anderen Wohnungen ([#1509](https://github.com/speedone/mietfuchs/issues/1509)).
+- Anlage V bei verbilligter Vermietung: Ändert sich die Miete oder die ortsübliche Miete im Jahr und läge ein Abschnitt allein unter der Grenze, sagt Mietfuchs jetzt, dass
+  die Quote der Durchschnitt der vermieteten Zeit im Jahr ist, im Jahr eines Kaufs oder Verkaufs der in Ihrer Besitzzeit. An den Beträgen ändert das nichts.
+- Anlage V im Jahr eines Kaufs oder Verkaufs: Ein Einzelbetrag für Ihre eigene Wohnung zählt ganz als privat. Der Rechenweg sagt jetzt dazu, dass er nur Ihre eigene
+  Besitzzeit meinen soll. An den Beträgen ändert das nichts ([#1507](https://github.com/speedone/mietfuchs/issues/1507)).
+- **Anlage V: Was die Abrechnung keiner Wohnung zuteilt, blieb ganz abziehbar, auch wenn Sie das Haus zum Teil selbst nutzen oder unentgeltlich überlassen.**
+  Gemeint sind vereinbarte Anteile, die zusammen keine 100 % ergeben, Einzelbeträge, die für alle eingetragen sind und den Rechnungsbetrag nicht erreichen, und
+  der Rest des Hauptzählers, wenn alle Wohnungen abgelesen sind. Beispiel: 1.200 €, zwei gleich große Wohnungen mit je 30 %, beide unentgeltlich
+  überlassen: 480,00 € statt 0,00 € abziehbar. Jetzt geht dieser Rest nach Wohnfläche und Tagen an alle beteiligten Wohnungen: Ihr Teil ist privat, der einer
+  verbilligt vermieteten Wohnung wird gekürzt, der übrige bleibt abziehbar. Das ist eine Auslegung, der Rechenweg sagt es. Was erkennbar zu einer
+  Wohnung gehört, folgt weiter ihrer Nutzung, etwa der Anteil einer leeren Wohnung. Fehlt Ihrer eigenen Wohnung der Zähler, und Sie lassen den Rest des
+  Hauptzählers beim Vermieter, ist er deshalb ganz privat: von 1.200 € für 100 m³, davon 60 m³ beim Mieter, 0,00 € statt 480,00 €. Fehlt
+  auch anderen Wohnungen der Zähler, teilen sie sich den Rest nach Fläche und bewohnten Tagen. Einen Zwischenzähler, den Sie als Vermieter tragen, etwa für den Garten, tragen alle Wohnungen nach Fläche. Beispiel: Von 1.200 € entfallen
+  240 € auf den Garten und 960 € auf die gleich große Wohnung des Mieters: 120,00 € statt 0,00 € privat. Die Abrechnungen der Mieter ändern sich nicht: Dort bleibt der Rest bei
+  Ihnen. Der Fehler steckt auch in Version 0.29.0. Prüfen Sie, ob Ihre Anteile 100 % und Ihre Einzelbeträge den Rechnungsbetrag ergeben. Wenn nicht, und Sie
+  nutzen eine Wohnung selbst oder vermieten verbilligt, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1509](https://github.com/speedone/mietfuchs/issues/1509)).
+- **Anlage V: Eine Einheit außerhalb der Abrechnung trug keinen Teil am Rest des Hauptzählers und an Zwischenzählern, die nach Fläche, Personen oder Einheiten geteilt werden, wenn auch andere Wohnungen ihn tragen.** Jetzt geht
+  ihr Teil nach Wohnfläche zuerst ab. Beispiel: 1.200 € für 200 m³, drei gleich große Wohnungen
+  mit 10, 30 und 60 m³, der Rest geht nach Fläche, die ersten beiden sind ab 01.07. außerhalb. Auf die dritte entfallen 560,00 € statt 761,64 €, auf die erste 260,00 €
+  statt 129,18 €. Das ändert den privaten Teil Ihrer eigenen Wohnung und die Kürzung verbilligt vermieteter. Geht der Rest im Verhältnis der Zähler, zählte ihr Verbrauch schon mit, nur der
+  private Teil Ihrer eigenen Wohnung war zu hoch: 1.200 €, drei Wohnungen mit gleichem Verbrauch, eine außerhalb, eine selbst genutzt, privat jetzt 400,00 € statt 450,00 €. Ist offen, ob eine Einheit außerhalb ohne Zähler hinter dem
+  gewählten Bezugszähler hängt, zählt sie nicht mit; bei Eigennutzung nennt der Rechenweg sie. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Haben Sie eine solche Einheit und
+  nutzen eine Wohnung selbst oder vermieten verbilligt, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1454](https://github.com/speedone/mietfuchs/issues/1454)).
+- **Anlage V bei Eigennutzung: Fehlte bei einer selbst genutzten Einheit die Fläche, blieb auch der Teil Ihrer übrigen eigenen Wohnungen abziehbar.** Das
+  betraf Kosten, die Mietfuchs für die Steuer nach Wohnfläche aufteilt: nicht umlagefähige Kosten und Positionen, die die Abrechnung nicht verteilt hat, etwa
+  nach Anzahl der Rauchmelder ohne ein erfasstes Gerät. Beispiel: 1.200 €, eine eigene Garage ohne Fläche, eine eigene und eine vermietete Wohnung mit je
+  50 m²: 0,00 € statt 600,00 € privat. Jetzt zählen die eigenen Wohnungen mit ihrer Fläche; nur der Teil der Einheit ohne Fläche bleibt ungekürzt, und der
+  Rechenweg nennt sie weiter. Hat keine selbst genutzte Einheit eine Fläche, bleibt es bei „nicht aufteilbar“. Die Abrechnungen der Mieter ändern sich nicht.
+  Der Fehler steckt auch in Version 0.29.0 ([#1556](https://github.com/speedone/mietfuchs/issues/1556)).
+- **Anlage V: Fehlte im Zähler einer Wohnung eine Ablesung, ging der Rest des Hauptzählers zum Teil an die anderen Wohnungen.** Beispiel: 1.200 €,
+  Hauptzähler 100 m³, Wohnung B 40 m³, der Zähler der unentgeltlich überlassenen Wohnung A erst ab 30.06. abgelesen mit 30 m³: 685,71 € statt
+  480,00 € abziehbar. Jetzt gehört der Rest zu A, wie bei einer Wohnung ganz ohne Zähler. Was die Mieter dann zahlen, steht im Eintrag „Hauptzähler: Fehlte im Zähler
+  eines Mieters eine Ablesung“. Der Fehler steckt auch in Version 0.29.0 ([#1520](https://github.com/speedone/mietfuchs/issues/1520)).
+- **Anlage V: Der Vorwegabzug für Gewerbe zählte nicht, solange eine Einheit außerhalb der Abrechnung liegt.** Beispiel: 1.200 €, 40 % Vorwegabzug, ein Laden
+  unentgeltlich überlassen, eine Wohnung vermietet und ab 01.09. nicht in der Abrechnung, eine selbst genutzt, alle gleich groß: 400,00 € statt
+  360,00 € privat. Jetzt gehören dem Laden seine 40 %, und die übrigen 60 % teilen sich die beiden Wohnungen. Im Jahr eines Kaufs oder Verkaufs ging der
+  Vorwegabzug ebenso verloren, wenn sich Personen oder Geräte im Lauf des Jahres änderten. Beispiel: dasselbe Haus nach Anzahl der Rauchmelder, Kauf am 01.07.,
+  die vermietete Wohnung hat erst seit diesem Tag einen: 478,69 € statt 360,00 € privat. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler
+  steckt auch in Version 0.29.0. Haben Sie einen Vorwegabzug eingetragen und lag eine Einheit außerhalb der Abrechnung, oder haben Sie in diesem Jahr
+  gekauft oder verkauft, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1442](https://github.com/speedone/mietfuchs/issues/1442), [#1519](https://github.com/speedone/mietfuchs/issues/1519)).
+- **Anlage V bei Eigennutzung: Tage, an denen niemand mit Personen eingetragen ist, galten ganz als privat, wenn für Ihre eigene Wohnung 0 Personen
+  eingetragen sind.** Beispiel: 1.200 € Müllabfuhr, zwei gleich große Wohnungen, der Mieter mit einer Person zieht am 30.06. aus, danach wohnt dort niemand
+  mit Personen: Von den 604,93 € der zweiten Jahreshälfte gehört Ihnen nach Wohnfläche die Hälfte, 302,47 €. Mit Vorwegabzug für Gewerbe gilt dasselbe auf
+  jeder Seite für sich. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt mit Vorwegabzug auch in Version 0.29.0; ohne ihn blieben die Tage dort ganz
+  abziehbar. Haben Sie für Ihre eigene Wohnung 0 Personen eingetragen, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1508](https://github.com/speedone/mietfuchs/issues/1508)).
+- **Anlage V: Überschnitten sich zwei Mietverhältnisse einer Wohnung, zählte sie für diese Tage doppelt, zulasten der übrigen.** Beispiel: 1.200 € Grundsteuer, zwei
+  gleich große Wohnungen, in einer endet ein Mietverhältnis am 31.07. und das nächste beginnt schon am 01.07., beide unentgeltlich: 549,04 € statt 600,00 €
+  abziehbar. Jetzt zählt eine Wohnung je Tag nur einmal, bei Kosten nach Fläche, Einheiten und vereinbarten Anteilen, auch mit Vorwegabzug. Nach Personen
+  zählen weiter beide Haushalte. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Überschneiden sich bei Ihnen
+  Mietverhältnisse, prüfen Sie Einzug und Auszug und sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1514](https://github.com/speedone/mietfuchs/issues/1514)).
+- **Anlage V bei verbilligter Vermietung: Gehört ein Zimmer oder die einzige Wohnung neben Gewerbe zeitweise nicht zur Abrechnung, blieb zu viel abziehbar.**
+  Beispiel: Müllabfuhr 1.200 €, zwei Läden und eine Wohnung, alle gleich groß und unentgeltlich überlassen, 30 % Vorwegabzug für Gewerbe, die Wohnung
+  ab 01.07. nicht in der Abrechnung: 423,45 € statt 0 € abziehbar. Bei Kosten nach Einheiten geschah Ähnliches, wenn ein einzelnes Zimmer nicht zur Abrechnung
+  gehörte, und bei Kosten nach Geräten, wenn zeitweise keine Wohnung ein Gerät hatte. Der Fehler steckt auch in Version 0.29.0. Betrifft er Sie, klären Sie mit
+  Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist ([#1489](https://github.com/speedone/mietfuchs/issues/1489), [#1490](https://github.com/speedone/mietfuchs/issues/1490)).
+- **Anlage V bei verbilligter Vermietung: Hatte die Abrechnung eine Position nicht verteilt, etwa Wasser ohne Zählerstände, blieb sie ganz
+  abziehbar.** Dasselbe galt im Jahr eines Kaufs oder Verkaufs, wenn in Ihrer Besitzzeit kein Zähler Verbrauch zeigt. Beispiel: Wasser 1.200 €,
+  zwei gleich große Wohnungen, eine für 200 € statt ortsüblich 900 € vermietet: 0 € statt 466,67 € nicht abziehbar. Jetzt teilt Mietfuchs eine
+  solche Position nach Wohnfläche und Tagen auf, wie schon beim privaten Teil, und sagt es in der Karte „Verbilligte Vermietung“; das ist eine
+  Auslegung. Der Fehler steckt auch in Version 0.29.0. Vermieten Sie verbilligt und fehlten Zählerstände oder andere Angaben zur Verteilung,
+  sehen Sie sich die Anlage V auf der Seite *Steuer* neu an, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
+  berichtigen ist ([#1441](https://github.com/speedone/mietfuchs/issues/1441)).
+- **Anlage V bei verbilligter Vermietung: Gehört eine Wohnung des Hauses nicht oder nur zeitweise zur Abrechnung, kürzte Mietfuchs zu viel.**
+  Ihr Teil kam nach Fläche zu Kosten hinzu, die die Abrechnung schon ganz auf die übrigen Mieter verteilt hatte. Beispiel: Grundsteuer
+  1.200 €, zwei gleich große Wohnungen für je 200 € statt ortsüblich 700 €, eine nicht in der Abrechnung: 85,71 € statt 428,57 € abziehbar.
+  Jetzt zählt der Teil dieser Wohnung in der Zeit außerhalb nach Wohnfläche und Tagen zuerst; den Rest teilen sich die übrigen wie in der Abrechnung. Hat die Wohnung
+  einen eigenen Zähler, zählt bei Verbrauchskosten ihr gemessener Verbrauch und nicht die Fläche, bei vereinbarten Anteilen ihr Anteil. Das ist eine Auslegung, die Karte „Verbilligte
+  Vermietung“ sagt es. Der Fehler steckt auch in Version 0.29.0. Betrifft er Sie, haben Sie eher zu wenig abgezogen; fragen Sie Ihren
+  Steuerberater, ob sich eine Berichtigung lohnt ([#1442](https://github.com/speedone/mietfuchs/issues/1442), [#1454](https://github.com/speedone/mietfuchs/issues/1454)).
+- **Anlage V bei verbilligter Vermietung: Fehlte nur für die verbilligte Wohnung eine Angabe, blieb ihr Teil ganz abziehbar.** Gemeint sind ein
+  Zähler ohne Ablesung, ein fehlender Miteigentumsanteil oder ein fehlender Einzelbetrag. Beispiel: Wasser 1.000 €, zwei gleich große Wohnungen,
+  eine für 200 € statt ortsüblich 700 €, ihr Zähler ist nicht abgelesen: 0 € statt 357,14 € nicht abziehbar. Jetzt kürzt Mietfuchs nach
+  Wohnfläche und Tagen und sagt es; ein abgelesener Verbrauch von 0 bleibt 0. Gibt es einen Hauptzähler, zählt statt der Fläche sein Rest: So viel haben die
+  Wohnungen ohne Ablesung verbraucht. Bei Einzelbeträgen zählt, was sie vom Rechnungsbetrag offen lassen. Der Fehler steckt auch in Version 0.29.0. Fehlt Ihnen eine solche
+  Angabe, tragen Sie sie nach und sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1451](https://github.com/speedone/mietfuchs/issues/1451)).
+- **Anlage V bei verbilligter Vermietung: Eine Kostenart, die mit dem Mieter nicht vereinbart ist, blieb ganz abziehbar**, ebenso Kosten einer
+  Arbeit, die er selbst erledigt. Beispiel: Gartenpflege 1.200 €, zwei gleich große Wohnungen, eine für 200 € statt ortsüblich 1.000 € und ohne
+  vereinbarte Gartenpflege: 0 € statt 480 € nicht abziehbar. Jetzt kürzt Mietfuchs den Anteil, den die Abrechnung für diese Wohnung bei Ihnen
+  führt. Dasselbe gilt jetzt bei Pauschale und Inklusivmiete: Bisher zählte dort immer die Wohnfläche, jetzt der Schlüssel der Abrechnung, etwa die
+  Personen; der abziehbare Betrag kann dadurch steigen oder sinken. Blieb der Mieter nach einer Zeit, in der Sie die Wohnung selbst nutzten oder sie nicht
+  zur Abrechnung gehörte, zählen dafür seine wirklichen Bewohner. Der Fehler steckt auch in Version 0.29.0. Betrifft er Sie, klären Sie mit Ihrem
+  Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist ([#1458](https://github.com/speedone/mietfuchs/issues/1458)).
+- **Abrechnung: Erledigt ein Mieter eine Arbeit zeitweise selbst und gehört seine Wohnung zeitweise nicht zur Abrechnung, stimmte sein Anteil
+  nicht.** Mietfuchs zählte auch die selbst erledigten Tage außerhalb der abgerechneten Zeit. Beispiel: Gartenpflege 1.200 €, zwei gleich große
+  Wohnungen, eine gehört ab 01.07. nicht mehr zur Abrechnung. Erledigt ihr Mieter die Gartenpflege erst ab 01.07. selbst, zahlt er jetzt mehr:
+  297,53 € statt 147,54 €. Erledigt er sie bis 30.06., also in der ganzen abgerechneten Zeit, zahlt er nichts mehr statt 149,99 €. Der
+  Unterschied trifft Sie, nicht die übrigen Mieter; die Anlage V bei verbilligter Vermietung rechnet mit demselben Anteil. Der Fehler steckt auch
+  in Version 0.29.0. Trifft diese Lage bei Ihnen zu, sehen Sie die Abrechnungen dieser Zeit neu an
+  ([#1476](https://github.com/speedone/mietfuchs/issues/1476)).
+- Abrechnung: Erledigt ein Mieter eine Arbeit nur einen Teil des Jahres selbst, sagte der Hinweis „Hauswarttätigkeit des Mieters“, die Position fehle in
+  seiner Abrechnung. Sie steht dort mit dem übrigen Betrag, und das sagt der Hinweis jetzt auch. Beträge ändern sich nicht
+  ([#1486](https://github.com/speedone/mietfuchs/issues/1486)).
+- **Anlage V bei Eigennutzung: War eine Wohnung zimmerweise vermietet, teilte Mietfuchs umlagefähige Kosten nach Wohnfläche statt nach dem
+  Schlüssel der Abrechnung.** Beispiel: Müllabfuhr 1.200 € nach Personen: 428,57 € statt 200,00 € privat. Außerdem erschien ein Hinweis auf
+  Wohnungen außerhalb der Abrechnung, die es nicht gibt. Der Fehler steckt auch in Version 0.29.0. Nutzen Sie einen Teil des Hauses selbst und
+  vermieten Sie Zimmer, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1453](https://github.com/speedone/mietfuchs/issues/1453)).
+- Anlage V bei verbilligter Vermietung im Jahr eines Kaufs oder Verkaufs mitten im Monat: Die Kürzung folgte einer Quote aus gerundeten
+  Beträgen, angezeigt war die genaue. Beispiel: 120 € Miete von ortsüblich 400 €, Kauf am 17.12.: „30 %“ neben „29,99 %“, und von 10.000 €
+  Kosten waren 7.000,26 € statt 7.000,00 € nicht abziehbar. Jetzt gilt überall dieselbe Quote. Betroffen ist auch Version 0.29.0, je Wohnung
+  meist um wenige Cent; zu tun ist nichts ([#1438](https://github.com/speedone/mietfuchs/issues/1438)).
+- **Anlage V bei verbilligter Vermietung: Gehörte die Wohnung zeitweise nicht zur Abrechnung, war die Quote zu niedrig, und Mietfuchs
+  konnte zu Unrecht kürzen.** Für diese Zeit fehlten die Umlagen, die Miete zählte aber weiter. Beispiel: 400 € Miete, 250 € Vorauszahlung,
+  ortsüblich 1.000 €, Wohnung ab 01.07. nicht in der Abrechnung: 52,39 % statt 64,89 %. Jetzt zählen für diese Zeit die vereinbarten
+  Vorauszahlungen von selbst, zu tun ist dann nichts. Gibt es keine, nennt Mietfuchs die Zeit; könnten die fehlenden Umlagen die Einordnung
+  ändern, kürzt es nicht, bis Sie auf der Seite *Steuer* unter „Direkt gezahlte Kosten“ eintragen, was der Mieter dort im Monat gezahlt hat,
+  oder 0 €. **Gehört eine verbilligt vermietete Wohnung das ganze Jahr nicht zur Abrechnung und ist keine Vorauszahlung vereinbart**, fällt die Kürzung nach dem Update
+  zunächst weg: „abziehbar“ ist dann höher als in Version 0.29.0 und womöglich zu hoch (1.200 € Grundsteuer, zwei gleich große Wohnungen, eine für 200 € statt ortsüblich
+  1.000 €: 480,00 € mehr). Öffnen Sie in diesem Fall die Seite *Steuer*, Karte
+  „Verbilligte Vermietung“, und tragen Sie den Betrag oder 0 € ein, bevor Sie Zahlen übernehmen; danach kürzt Mietfuchs wieder. **Haben Sie dort schon Vorauszahlungen eingetragen**, zählen sie jetzt doppelt: Die Karte nennt den Betrag, löschen Sie dann den
+  Eintrag. Läuft ein solcher Eintrag weiter, obwohl die Wohnung wieder zur Abrechnung gehört, zählt er neben den Umlagen, und die Quote ist zu hoch (80 % statt 55 % bei 250 € im
+  Monat). Auch das sagt die Karte jetzt; tragen Sie dann ab dem Monat der Rückkehr 0 € ein ([#1423](https://github.com/speedone/mietfuchs/issues/1423)).
 - Vermieteranteil: Steht eine Wohnung leer und wird eine andere ohne eigenen Zähler hinter dem Hauptzähler selbst genutzt, heißt der Leerstand
   jetzt auch so und nicht mehr „Rest des Hauptzählers“. Die Beträge für Mieter und Vermieter bleiben gleich ([#1331](https://github.com/speedone/mietfuchs/issues/1331)).
+- Runden: Ein Betrag, der genau auf einem halben Cent liegt, wird jetzt immer aufgerundet, bei einer Gutschrift ebenso vom Betrag her (aus -0,5 Cent wird -1 Cent).
+  Bisher rundete Mietfuchs manchmal ab,
+  wenn es vorher nach Tagen, Gradtagen oder Prozent geteilt hatte. Beispiel: 16,47 € für eine Wohnung, die Sie 13 von 366 Tagen
+  selbst genutzt haben, ergeben 58,5 Cent privat; angesetzt waren 58, jetzt sind es 59. Betroffen sind, selten und je Betrag um
+  einen Cent, die Anlage V (Eigennutzung und verbilligte Vermietung), eine Brennstoffrechnung über zwei Heizperioden und der
+  Anteil der Heizung an der Stromrechnung, auch in 0.29.0. Ebenso der Abzug für Ihren Anteil an den CO₂-Kosten in der Abrechnung: 204,85 € × 70 %
+  ergeben 143,40 € statt 143,39 €, ein Mieter bekommt dann einen Cent mehr abgezogen. Dasselbe gilt für den Abzug nach § 43 GModG. Bei einer Etagenheizung und bei der zentralen Heizung ergaben im Ausweis der CO₂-Kosten der Anteil des
+  Vermieters und der des Mieters zusammen manchmal einen Cent zu viel oder zu wenig, etwa 323,43 € statt 323,42 €; jetzt geht die Summe auf. Zu tun ist nichts; abgeschlossene Abrechnungen bleiben, wie sie sind ([#1432](https://github.com/speedone/mietfuchs/issues/1432), [#1460](https://github.com/speedone/mietfuchs/issues/1460)).
+- Etagenheizung mit hälftiger Teilung der CO₂-Kosten nach § 5a CO2KostAufG: Der Ausweis nannte beim Mieter einen Anteil nach der Stufe statt der Hälfte. Der
+  Abzug in der Abrechnung war richtig, zu tun ist nichts ([#1455](https://github.com/speedone/mietfuchs/issues/1455)).
 - Zählerstand vom Foto: Nach einem Zählerwechsel meldet Mietfuchs nicht mehr fälschlich, der Verbrauch sei deutlich höher
   oder niedriger als in der Vorperiode ([#1319](https://github.com/speedone/mietfuchs/issues/1319)).
 - Hängen an einer Heizanlage mehrere Versorgungszähler, etwa HT und NT der Wärmepumpe getrennt, teilt Mietfuchs eine Rechnung

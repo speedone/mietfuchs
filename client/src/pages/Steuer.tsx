@@ -25,7 +25,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead, sheetAddress } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, ownedTaxHint, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -102,6 +102,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
   const sharePct = data && data.totalAreaM2 > 0
     ? Math.round((data.selfUsedAreaM2 / data.totalAreaM2) * 1000) / 10
     : null
+  const ownedHint = ownedTaxHint(property, year)
   const hints = data ? taxHints(data, basis, property?.kind, property) : []
   const vatText = data ? vatIncomeText(data, basis) : null
   const acquisition = data ? acquisitionRelated(data, property ?? null) : null
@@ -508,7 +509,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               if (cheap.quoteYear === null) return data.expenses.items.length > 0 && owned ? <NoticeBox level="hint" title="Verbilligte Vermietung" action={owned} /> : null
               return cheap.units.filter((u) => u.tenancies.length > 0).map((u) => (
                 <NoticeBox key={u.unitId} level="hint"
-                  title={<>Verbilligte Vermietung: {u.unitName}</>}
+                  title={<>Verbilligte Vermietung: {u.unitName}{u.tenancies.some((t) => t.verdict === 'lowerBound') ? (u.gratuitousCents === 0 ? ', Angabe fehlt, nicht gekürzt' : ', Angabe fehlt') : ''}</>}
                   action={<>
                     {owned && <span className="block">{owned}</span>}
                     {u.tenancies.map((t) => <span key={t.tenancyId} className="block">{verdictText(t, law, cheap.owned !== undefined)}</span>)}
@@ -519,6 +520,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                         kürzen. Die Abschreibung der Wohnung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
                       </span>
                     )}
+                    {u.notes?.map((text) => <span key={text} className="block">{text}</span>)}
                   </>}
                   more={<>Ortsübliche Warmmiete laut {u.sources.map((e) => `${e.source}, Stand ${fmtDate(e.sourceDate)}`).join('; ')}. {law.cite}.</>}
                 />
@@ -735,6 +737,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 Rest für den abziehbaren Anteil zu halten. Das stimmt nur, solange es keine
                 Wohnungen außerhalb der Abrechnungseinheit gibt; deshalb steht der Vorbehalt
                 daneben, sobald es sie gibt. */}
+            {/* #1434: Der Jahresbetrag enthält im Kauf- oder Verkaufsjahr auch den Teil der anderen Seite. */}
+            {ownedHint && data.expenses.items.length > 0 && <NoticeBox level="hint" title={ownedHint.title} action={ownedHint.action} />}
             {data.selfOccupiedExists && (
               <NoticeBox
                 level="hint"
@@ -753,7 +757,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   Einheit direkt zugeordnet ist, gehört ganz zu ihr; Kosten des ganzen Gebäudes werden nach dem
                   Verhältnis der Wohn- und Nutzflächen aufgeteilt (BFH, Urteil vom 24.06.2008, IX R 26/06); bei
                   umlagefähigen Kosten gilt der Eigenanteil aus der Betriebskostenabrechnung, damit beide dasselbe
-                  sagen.
+                  sagen{ownedHint ? ', hier nur für die Zeit, in der Ihnen das Objekt gehört' : ''}.
                 </>}
               />
             )}
@@ -788,7 +792,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   Sie sie vermieten wollen (Vermietungsabsicht).
                   Für Kosten, die sich nicht direkt zuordnen lassen, nennt der Bundesfinanzhof das Verhältnis der Wohn-
                   und Nutzflächen als Regelmaßstab; ob ein Umlageschlüssel als Maßstab anerkannt wird, ist nicht
-                  entschieden. Mietfuchs übernimmt den Eigenanteil der Abrechnung, damit Abrechnung und Steuer dasselbe
+                  entschieden. Mietfuchs übernimmt den Eigenanteil der Abrechnung{ownedHint ? ' für Ihre Besitzzeit' : ''}, damit Abrechnung und Steuer dasselbe
                   sagen; den Vergleich nach Fläche zeigt der Rechenweg der Position.
                 </div>}
               />
@@ -796,10 +800,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             {hints.includes('mixedUseExcludedArea') && excludedDiff && (
               <NoticeBox
                 level="hint"
-                title="Einheiten außerhalb der Abrechnungseinheit: Aufteilung nach Gebäudefläche"
+                title="Einheiten außerhalb der Abrechnungseinheit: Aufteilung im ganzen Gebäude"
                 action={<>
-                  Für die Steuer teilt diese Übersicht {excludedDiff.count === 1 ? 'eine Position' : `${excludedDiff.count} Positionen`} nach
-                  der Fläche über das ganze Gebäude auf; gegenüber der Abrechnung sind das zusammen{' '}
+                  Für die Steuer teilt diese Übersicht {excludedDiff.count === 1 ? 'eine Position' : `${excludedDiff.count} Positionen`}{' '}
+                  über das ganze Gebäude auf; gegenüber der Abrechnung sind das zusammen{' '}
                   {excludedDiff.lessPrivateCents > 0 && <><strong>{fmtEuro(excludedDiff.lessPrivateCents)}</strong> weniger</>}
                   {excludedDiff.lessPrivateCents > 0 && excludedDiff.morePrivateCents > 0 && ' und '}
                   {excludedDiff.morePrivateCents > 0 && <><strong>{fmtEuro(excludedDiff.morePrivateCents)}</strong> mehr</>}
@@ -808,7 +812,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 more={<>
                   Zum Gebäude gehören Einheiten außerhalb der Abrechnungseinheit. Die Betriebskostenabrechnung verteilt
                   nur über die Abrechnungseinheit; ihr Eigenanteil lässt diese Einheiten außen vor und ist deshalb kein
-                  Anteil am ganzen Gebäude. Den Eigenanteil laut Abrechnung zeigt der Rechenweg der Position.
+                  Anteil am ganzen Gebäude. Hier geht zuerst der Teil dieser Einheiten nach Fläche ab, den Rest teilen die
+                  übrigen im Verhältnis der Abrechnung. Den Eigenanteil laut Abrechnung zeigt der Rechenweg der Position.
                 </>}
               />
             )}
@@ -950,8 +955,9 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   {data.selfOccupiedExists && (
                     <>
                       {' '}Bei der Aufteilung der Werbungskosten zählen sie mit ihrer Fläche zum vermieteten
-                      Teil: Kosten des Gebäudes teilt diese Übersicht nach dem Verhältnis der Flächen des ganzen Gebäudes
-                      auf, auch die umlagefähigen, die die Abrechnung nur über die Abrechnungseinheit verteilt. Ist eine
+                      Teil: Kosten des ganzen Gebäudes teilt diese Übersicht nach dem Verhältnis der Flächen auf. Bei den
+                      umlagefähigen, die die Abrechnung nur über die Abrechnungseinheit verteilt, geht zuerst der Teil
+                      dieser Wohnungen nach Fläche ab. Ist eine
                       dieser Wohnungen in Wahrheit privat, sind die abziehbaren Werbungskosten zu hoch.
                     </>
                   )}

@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, operatingPowerBalanceText, lateRentText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText } from './taxView'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, keyNotAreaTitle, operatingPowerBalanceText, lateRentText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText, costShareHint, ownedTaxHint, partYearOwnership } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -250,6 +250,7 @@ describe('Teilweise Eigennutzung (#163)', () => {
   it('nennt die Zuordnung wie der Vordruck: direkt oder anteilig mit Prozent', () => {
     expect(allocationLabel(pos({ allocation: 'settlement', deductiblePercent: 27.27 }))).toBe('anteilig, abziehbar 27,27 % (laut Abrechnung)')
     expect(allocationLabel(pos({ allocation: 'area', deductiblePercent: 42.86 }))).toBe('anteilig, abziehbar 42,86 % (nach Fläche)')
+    expect(allocationLabel(pos({ allocation: 'area', deductiblePercent: 100, gratuitousCents: 1000 }))).toBe('anteilig, abziehbar 100 % vor der Kürzung (nach Fläche)')
     expect(allocationLabel(pos({ allocation: 'settlement', deductiblePercent: null }))).toBe('anteilig (laut Abrechnung)')
     expect(allocationLabel(pos({ allocation: 'direct-self' }))).toBe('direkt, selbstgenutzt')
     expect(allocationLabel(pos({ allocation: 'direct-rented' }))).toBe('direkt, vermietet')
@@ -775,4 +776,37 @@ test('M2: Grundlage „Soll“ nennt die Steuer im Soll, ohne „gezahlt hat“,
 test('K3: zwei Mietverhältnisse desselben Mieters nennen die Einheit', () => {
   const text = vatIncomeText({ year: 2026, vatNotYet: [vatEntry({ tenancyId: 'a', unitName: 'Laden', vatCents: 1000 }), vatEntry({ tenancyId: 'b', unitName: 'Lager', vatCents: 2000 })] }, 'ist') ?? expect.fail('kein Satz')
   expect(text).toContain(`die Laden Lotte, Laden (${fmtEuro(1000)}) und Laden Lotte, Lager (${fmtEuro(2000)}) 2026 gezahlt haben`)
+})
+
+describe('Kauf oder Verkauf im Zeitraum (#1434)', () => {
+  const none = { ownershipTransferOn: null, archivedOn: null, archiveReason: null, state: null }
+  test('Kauf im Jahr: Der Hinweis nennt den Verkäufer, die Abrechnung mit den Mietern bleibt beim ganzen Betrag', () => {
+    const bought = { ...none, ownershipTransferOn: '2025-07-01' }
+    expect(partYearOwnership(bought, '2025-01-01', '2025-12-31')).toBe('purchase')
+    expect(ownedTaxHint(bought, 2025)?.action).toContain('auch den Teil des Verkäufers')
+    expect(costShareHint(bought, '2025-01-01', '2025-12-31')).toContain('Rechnen Sie mit den Mietern über den ganzen Zeitraum ab, tragen Sie den ganzen Betrag ein.')
+    // Mai bis April: der Übergang liegt nur im ersten Zeitraum
+    expect(partYearOwnership(bought, '2025-05-01', '2026-04-30')).toBe('purchase')
+    expect(partYearOwnership(bought, '2026-05-01', '2027-04-30')).toBeNull()
+  })
+  test('Kauf und Verkauf im selben Jahr: Der Hinweis nennt beide', () => {
+    const both = { ...none, ownershipTransferOn: '2025-03-01', archivedOn: '2025-10-01', archiveReason: 'verkauft' as const }
+    expect(partYearOwnership(both, '2025-01-01', '2025-12-31')).toBe('both')
+    expect(ownedTaxHint(both, 2025)?.title).toContain('Kauf und Verkauf')
+    expect(ownedTaxHint(both, 2025)?.action).toContain('auch den Teil des Verkäufers und des Erwerbers')
+    expect(costShareHint(both, '2025-01-01', '2025-12-31')).toContain('gekauft und wieder verkauft')
+    // Reicht der Zeitraum nur über einen Übergang, bleibt es bei diesem.
+    expect(partYearOwnership(both, '2025-05-01', '2026-04-30')).toBe('sale')
+  })
+  test('Verkauf im Jahr: Der Hinweis nennt den Erwerber; ein Übergang am 1. Januar ist keiner', () => {
+    const sold = { ...none, archivedOn: '2025-07-01', archiveReason: 'verkauft' as const }
+    expect(partYearOwnership(sold, '2025-01-01', '2025-12-31')).toBe('sale')
+    expect(ownedTaxHint(sold, 2025)?.action).toContain('auch den Teil des Erwerbers')
+    expect(ownedTaxHint(sold, 2026)).toBeNull()
+    expect(ownedTaxHint({ ...none, ownershipTransferOn: '2025-01-01' }, 2025)).toBeNull()
+    expect(ownedTaxHint(none, 2025)).toBeNull()
+    // Ein unlesbarer Tag (krummes Backup) gibt keinen Hinweis, die Seite bleibt stehen.
+    expect(ownedTaxHint({ ...sold, archivedOn: '20.5.2025' }, 2025)).toBeNull()
+    expect(costShareHint(undefined, '2025-01-01', '2025-12-31')).toBeNull()
+  })
 })

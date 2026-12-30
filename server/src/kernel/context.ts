@@ -114,12 +114,12 @@ export type SettlementContext = {
 // Zählertyp ohne Zähler gibt es keinen Eintrag, und `data` unten ist dann `undefined` statt
 // eines für den Übersetzer immer vorhandenen Werts. Nur so bleibt die folgende Prüfung
 // `if (!data || data.basis <= 0)` sichtbar nötig statt totem Code.
-// Eine bewohnte Einheit und die Tage, für die ihr ein Messwert fehlt (`gapOf`). `spans`: diese Tage; `needed`: Tage, an denen
+// Eine bewohnte Einheit und die Tage, für die ihr ein Messwert fehlt (`gapOf`). `spans`: diese Tage, `own`: die davon in eigener Zeit; `needed`: Tage, an denen
 // dort jemand wohnt, `covered` die davon gemessenen; `ownDays` in eigener Zeit, `otherDays` die übrigen (dort wohnt ein Mieter);
 // `landlordDays` in eigener Zeit oder außerhalb der Abrechnungseinheit.
 // `meters`: welche Zähler an diesen Tagen fehlen; `forgotten`: einer davon hat seit dem Zeitraum davor keinen Stand mehr.
 // `added`: die, deren Stände erst im Zeitraum beginnen, neben einem, der schon vorher lief.
-export type UnitGap = { unit: SnapshotUnit, spans: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
+export type UnitGap = { unit: SnapshotUnit, spans: Spans, own: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
 // Zähler, zu denen die Abrechnung etwas fragt, ohne dass eine Lücke daraus wird (`meterPlaces`): `former` haben seit einem ganzen Zeitraum
 // keinen Stand; `replaced` gelten als abgelöst; `strict`: die Lücken, wenn sie es nicht sind;
 // `late`: mit Abstand abgelöst (`lateSwaps`), `recent` erst kürzlich, `overlap`
@@ -642,12 +642,13 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
     const missing = places === null ? union([period]) : union(places.flatMap((p) => [...p.missing]))
     const both = (a: Spans, b: Spans): Spans => union(a.flatMap((x) => b.flatMap((y) => cutSpan(x, y) ?? [])))
     const spans = both(lived, missing)
-    const ownDays = daysOf(both(own, missing))
+    const ownSpans = both(own, missing)
+    const ownDays = daysOf(ownSpans)
     const outside = union(usageIn(u).spans.filter((x) => x.usage === 'ausgenommen'))
     const needed = neededDays(u)
     const lacking = (places ?? []).filter((p) => both(lived, p.missing).length > 0)
     return {
-      unit: u, spans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
+      unit: u, spans, own: ownSpans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
       meters: lacking.flatMap((p) => p.meters), forgotten: lacking.some((p) => compareText(p.last, yFrom) < 0),
       added: lacking.flatMap((p) => (compareText(p.first, yFrom) >= 0 && places?.some((x) => compareText(x.first, yFrom) < 0) ? p.meters.slice(0, 1) : [])),
     }

@@ -67,3 +67,10 @@ export function parseAmbiguousNumber(raw: string, style: NumberStyle): number {
   const decimal = (style === 'technical') === t.includes('.')
   return Number(decimal ? t.replace(',', '.') : t.replace(/[.,]/g, ''))
 }
+
+// Ein gerechneter Anteil in ganzen Cent, kaufmännisch und für Gutschriften spiegelbildlich (#1432). **Für jeden Betrag, der mit
+// einem schon geteilten Bruch gerechnet ist** (Tage durch Tage, Quote, Gradtage durch Gradtage): 467,65 € × (21 / 30) ist als
+// Gleitkommazahl 32735,499999999996 statt genau 32735,5 und fiele auf den Cent darunter. Was näher als ein paar Rechenfehler
+// am halben Cent liegt, gilt als genau der halbe. Die Schwelle wächst mit dem Betrag; ein echter Bruch, der knapp unter dem
+// halben Cent liegt, bleibt darunter. Wo ein ganzer Zähler da ist, trotzdem erst multiplizieren, dann teilen.
+export const roundShare = (x: number): number => Math.sign(x) * Math.round(Math.abs(x) * (1 + 16 * Number.EPSILON)) || 0

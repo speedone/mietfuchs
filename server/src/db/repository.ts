@@ -68,6 +68,7 @@ import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/care
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { claimTargetOf, smallRepairDesignation } from '../../../shared/claims.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
+import { PARTICIPANT_KEYS } from '../../../shared/allocation.ts'
 import { allowsCommercialShare, commercialChangingParts, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
@@ -909,7 +910,6 @@ function mergedPeriod(body: unknown, current: PeriodKey): PeriodKey {
 function mergeCostItem(current: CostItem, body: unknown): CostItem {
   const period = mergedPeriod(body, current.period)
   const shares = merged(body, 'customShares', current.customShares, (v) => (v === null ? null : readShares(v)))
-  const participants = merged(body, 'participantUnitIds', current.participantUnitIds, (v) => (v === null ? null : readParticipants(v)))
   const external = merged(body, 'externalBasis', current.externalBasis, readExternalBasis)
   const amounts = merged(body, 'tenancyAmounts', current.tenancyAmounts, (v) => (v === null ? null : readAmounts(v)))
   const amountsVat = merged(body, 'tenancyAmountsVat', current.tenancyAmountsVat, (v) => (v === null ? null : readAmounts(v)))
@@ -919,6 +919,10 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   // Bezugszähler und Rest (#98): nur beim Schlüssel `meter`. Wechselt der Schlüssel, ohne dass der Rumpf die Angabe nennt,
   // fällt sie weg (wie die Direktzuordnung beim Schlüsselwechsel); sie ausdrücklich zu schicken, prüft `guardMeterRest`.
   const key = merged(body, 'key', current.key, (v) => oneOfOrUndefined(COST_KEYS, v) ?? current.key)
+  // Teilnehmer gibt es nur, wo sie wirken (#94, #1415): Bei Direktzuordnung und vereinbarten Anteilen sagt der Schlüssel selbst,
+  // wer trägt. Geschickte und stehen gebliebene fallen dort weg (geradegerückt wie die übrigen Angaben des alten Schlüssels).
+  const givenParticipants = merged(body, 'participantUnitIds', current.participantUnitIds, (v) => (v === null ? null : readParticipants(v)))
+  const participants = givenParticipants && !PARTICIPANT_KEYS.includes(key) ? null : givenParticipants
   const meterRest = !has(body, 'meterRest') && key !== 'meter' ? undefined : merged(body, 'meterRest', current.meterRest ?? undefined, readMeterRest)
   const category = merged(body, 'category', current.category, (v) => asText(v, ''))
   const operatingPower = merged(body, 'operatingPower', current.operatingPower, (v) => oneOfOrUndefined(OPERATING_POWER, v))

@@ -8,7 +8,7 @@ import { ALLOWED_DIFFERENCES } from '../testing/kernelCompare.ts'
 import { CALLS_LABEL, checkCovered, compareCalls } from '../testing/kernelRun.ts'
 
 // Funktionen, die es in 0.29.0 nicht gab, mit der Zahl der mitgeschriebenen Aufrufe an sie.
-const MISSING_IN_029: Record<string, number> = {}
+const MISSING_IN_029: Record<string, number> = { 'ownedWindow.distribute': 3, 'ownedWindow.sidesOf': 1 }
 
 test('Mitgeschriebene Aufrufe: kernBasis rechnet jeden wie der Kern von heute, kern029 weicht nur ab, wo es in der Liste steht', () => {
   const result = compareCalls()

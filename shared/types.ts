@@ -3564,8 +3564,8 @@ export type TaxExpenseItem = {
   // einem anderen Maßstab als Fläche oder Verbrauch verteilt (Personen, Einheiten, vereinbart,
   // Gemeinschaft). Sonst null.
   areaPrivateCents: number | null
-  // Zum Vergleich der Eigenanteil laut Abrechnung, wo die Steuer trotzdem nach der Fläche des
-  // ganzen Gebäudes rechnet, weil es Einheiten außerhalb der Abrechnungseinheit gibt. Sonst null.
+  // Zum Vergleich der Eigenanteil laut Abrechnung, wo die Steuer trotzdem über das ganze
+  // Gebäude rechnet, weil es Einheiten außerhalb der Abrechnungseinheit gibt. Sonst null.
   settlementPrivateCents: number | null
   // Der Rechenweg (#114), als „gesonderte Aufstellung“ der Anleitung zur Anlage V.
   steps: CalcStep[]
@@ -3855,7 +3855,8 @@ export type TaxOverview = { year: number; rows: TaxOverviewRow[]; totals: TaxOve
 //   `forecast`     zwischen den Grenzen (ab 2021: 50 bis unter 66 %): Totalüberschussprognose, Mietfuchs kürzt nicht
 //   `paid`         ab der Grenze von Satz 2: entgeltlich
 //   `lowerBound`   der Mieter heizt selbst, und am Mietverhältnis sind keine direkt an Dritte gezahlten Kosten
-//                  eingetragen; die Quote ist deshalb nur eine Untergrenze, und unter der Grenze von Satz 2 kürzt es nicht
+//                  eingetragen; oder die Wohnung gehörte zeitweise nicht zur Abrechnung, und die Umlagen dieser Zeit
+//                  fehlen (`unbilled`) und könnten die Quote über eine Grenze heben. Die Quote ist deshalb nur eine Untergrenze, und unter der Grenze von Satz 2 kürzt es nicht
 //   `incomplete`   für einen Monat des Mietverhältnisses im Jahr fehlt die ortsübliche Miete; nicht gerechnet
 export type CheapRentVerdict = 'split' | 'forecast' | 'paid' | 'lowerBound' | 'incomplete'
 export type CheapRentTenancy = {
@@ -3867,6 +3868,8 @@ export type CheapRentTenancy = {
   // der Vorauszahlungen (`soll`); dazu immer die Pauschale.
   chargesCents: number
   chargesSource: 'settlement' | 'soll'
+  // Davon das Soll der Vorauszahlungen für Tage, die nicht in der Abrechnung stehen; nur wenn es sie gibt (#1423).
+  prepaidOutsideCents?: number
   // Vom Mieter unmittelbar an Dritte gezahlte umlagefähige Kosten im Jahr (`Tenancy.directCharges`), 0 ohne Eintrag.
   directChargesCents: number
   // Stellplatz als eigener Posten (#829) im Jahr (Soll); nur wenn das Mietverhältnis eine Staffel dafür hat.
@@ -3876,6 +3879,19 @@ export type CheapRentTenancy = {
   quotePercent: number | null // auf zwei Stellen; null bei `incomplete`
   verdict: CheapRentVerdict
   missingMonths: number[] // Monate (1..12) ohne ortsübliche Miete
+  // Zeiten, für die weder die Abrechnung noch eine Vorauszahlung noch ein Eintrag die Umlagen nennt (#1423), auch die Zeit nach einer
+  // Unterbrechung (#1452). Mit `split` und `forecast`: Auch die höchsten denkbaren Umlagen ändern die Einordnung nicht.
+  // `until`: der Monat (JJJJ-MM), ab dem wieder die Abrechnung gilt; ein Betrag für diese Zeit muss dort enden.
+  unbilled?: { from: string; to: string; until?: string }[]
+  // Direkt gezahlte Beträge, die für eine Zeit außerhalb der Abrechnung eingetragen sind, in der auch vereinbarte Vorauszahlungen zählen:
+  // Ist es dieselbe Zahlung, zählt sie doppelt, und die Seite sagt es. Nur wenn es sie gibt.
+  directWithPrepaidCents?: number
+  // Direkt gezahlte Beträge, die in einer Zeit außerhalb der Abrechnung begonnen haben und weitergelten, obwohl wieder die Abrechnung zählt:
+  // `from` ist der Monat (JJJJ-MM), ab dem beide zählen. Nur wenn es sie gibt.
+  directAfterReturn?: { from: string; cents: number }
+  // Der Mieter heizt selbst, und für die Zeit in der Abrechnung ist nicht eingetragen, was er dem Versorger zahlt: der Monat (JJJJ-MM), ab
+  // dem der Eintrag fehlt. Nur neben einer Zeit ohne Umlagen laut Abrechnung.
+  heatingFrom?: string
 }
 export type CheapRentUnit = {
   unitId: string
@@ -3886,6 +3902,8 @@ export type CheapRentUnit = {
   gratuitousCents: number
   // Positionen, die Mietfuchs der Wohnung nicht zuordnen kann, weil eine Fläche fehlt; sie bleiben ungekürzt.
   unallocated: { costItemId: string; description: string }[]
+  // Sätze zu Positionen, die nach Fläche und Tagen statt nach der Abrechnung gekürzt sind (#1441); nur, wenn es solche gibt.
+  notes?: string[]
   tenancies: CheapRentTenancy[]
   sources: LocalRentEntry[] // die Einträge, die im Jahr gelten
 }

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import InfoTip from './InfoTip'
 import { api, errorText, fmtEuro } from '../api'
 import { withProperty } from '../property'
-import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, ownedText, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
+import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeStart, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, ownedText, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
 import type { CheapRentReport, Tenancy, Unit } from '../types'
 import Card, { CardHeader } from './Card'
 import Drawer from './Drawer'
@@ -151,7 +151,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
           <div key={u.id} className="mb-4">
             <CardHeader level={3} title={u.name}
               aside={result && result.tenancies.length > 0 && (
-                <button className="btn small secondary" onClick={() => { directErrors.clear(); setDirect(emptyDirectChargeForm(result.tenancies[0]?.tenancyId ?? '', year)) }}>+ Direkt gezahlte Kosten anlegen</button>
+                <button className="btn small secondary" onClick={() => { directErrors.clear(); const t = result.tenancies.find((x) => x.unbilled) ?? result.tenancies[0]; setDirect(emptyDirectChargeForm(t?.tenancyId ?? '', directChargeStart(t, year))) }}>+ Direkt gezahlte Kosten anlegen</button>
               )} />
             <ul>
               {(u.localRents ?? []).map((e) => (
@@ -185,6 +185,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
                 Wohnung; die Abschreibung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
               </p>
             )}
+            {result?.notes?.map((text) => <p key={text} className="muted">{text}</p>)}
             {result && result.unallocated.length > 0 && (
               <p className="muted">Ohne Wohnfläche lässt sich {result.unallocated.length === 1 ? 'eine Position' : `${result.unallocated.length} Positionen`} nach Fläche nicht zuordnen; sie {result.unallocated.length === 1 ? 'bleibt' : 'bleiben'} ungekürzt.</p>
             )}
@@ -201,12 +202,15 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
           <p className="muted">
             Umlagefähige Kosten, die der Mieter selbst an Dritte zahlt, etwa Gas oder Wärme über einen eigenen Vertrag oder die Müllabfuhr
             direkt an die Gemeinde. Sie gehören zum Entgelt der Quote (BFH, IX R 7/20, Rz. 21), stehen aber nicht in Ihren Werbungskosten,
-            im Mietkonto oder in der Abrechnung. Dieselben Kosten gehören auch in die ortsübliche Warmmiete.
+            im Mietkonto oder in der Abrechnung. Dieselben Kosten gehören auch in die ortsübliche Warmmiete. <strong>Vereinbarte
+            Vorauszahlungen an Sie tragen Sie hier nicht ein</strong>, die zählt Mietfuchs von selbst, auch wenn die Wohnung zeitweise
+            nicht zur Abrechnung gehört. Nur wenn für diese Zeit keine Vorauszahlung vereinbart ist, gehört alles hierher, was der
+            Mieter an umlagefähigen Kosten zahlt, oder 0 €. Ein Betrag gilt, bis ein neuer beginnt.
           </p>
           <div className="field-grid">
             {direct.originalFrom === '' && (
               <Field label="Mietverhältnis" required>
-                <select value={direct.tenancyId} onChange={(e) => { const tenancyId = e.target.value; setDirect((d) => (d ? { ...d, tenancyId } : d)) }}>
+                <select value={direct.tenancyId} onChange={(e) => { const tenancyId = e.target.value; const start = (id: string) => directChargeStart(report?.units.flatMap((u) => u.tenancies).find((t) => t.tenancyId === id), year); setDirect((d) => (d ? { ...d, tenancyId, from: d.from === start(d.tenancyId) ? start(tenancyId) : d.from } : d)) }}>
                   {(report?.units.flatMap((u) => u.tenancies) ?? []).map((t) => <option key={t.tenancyId} value={t.tenancyId}>{t.tenantName}</option>)}
                 </select>
               </Field>

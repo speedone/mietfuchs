@@ -425,7 +425,7 @@ test("Rest 'selfUse' bei Lücke im Zähler eines Mieters: geschätzt geteilt nac
   const s = settleSrc(withOwn(ownUnit, [], gap), water(100000, rest({ key: 'selfUse' })))
   // Rest 850 m³ = 850,00 €. e 80 m² an 365 Tagen, g 100 m² an 90 Tagen: 850 × 29.200/38.200 = 649,74 € Eigenanteil.
   assert.equal(s.selfUsedShareCents, 64974)
-  assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /rund 649,74 € sind Ihr Eigenanteil .*rund 200,26 € bleiben beim Vermieter/)
+  assert.match(notice(s, 'meter.unit-partial')?.text ?? '', /rund 649,74 € sind Ihr Eigenanteil.*rund 200,26 € bleiben beim Vermieter/)
 })
 
 test("Rest 'selfUse' ohne Einheit ohne Zähler: Messdifferenz, kein Eigenanteil", () => {

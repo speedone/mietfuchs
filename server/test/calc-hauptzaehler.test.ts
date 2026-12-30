@@ -246,7 +246,7 @@ test('Eine bewohnte Einheit außerhalb der Abrechnung ohne Zähler: der Rest ist
   // Beide haben 50 m² und an 365 Tagen keinen Messwert: Der Rest (800,00 €) wird hälftig geschätzt (#1469).
   assert.equal(share(s, 't'), 20000)
   assert.equal(s.selfUsedShareCents, 40000)
-  assert.match(s.notices.find((n) => n.code === 'meter.unit-without-meter')?.text ?? '', /nach Fläche und Tagen ohne Messwert auf haupt und buero: rund 400,00 € sind Ihr Eigenanteil und in der Anlage V privat, rund 400,00 € bleiben beim Vermieter und abziehbar/)
+  assert.match(s.notices.find((n) => n.code === 'meter.unit-without-meter')?.text ?? '', /nach Fläche und Tagen ohne Messwert auf haupt und buero: rund 400,00 € sind Ihr Eigenanteil, rund 400,00 € bleiben beim Vermieter und sind kein Eigenanteil/)
 })
 
 test('Hauptzähler vorhanden, aber unter den Wohnungszählern: der Hinweis empfiehlt keinen Hauptzähler', () => {
@@ -295,7 +295,7 @@ test('Deckt der Zwischenzähler nur einen Teil der Mietzeit ab, ist der Rest nic
   // Rest 180 von 200 m³ = 900,00 €. Ohne Messwert: die eigene Wohnung an 365 Tagen, el an 181. 900 × 365/546 = 601,65 € (#1469).
   assert.equal(s.selfUsedShareCents, 60165)
   assert.deepEqual(codes(s), ['meter.unit-partial'])
-  assert.match(s.notices[0]?.text ?? '', /der Zähler von el \(184 von 365 Tagen\).*rund 601,65 € sind Ihr Eigenanteil .*rund 298,35 € bleiben beim Vermieter.*ein Messwert fehlt bei el für 01\.01\.–30\.06\.2025 \(Zähler „[^“]*“\)\./)
+  assert.match(s.notices[0]?.text ?? '', /der Zähler von el \(184 von 365 Tagen\).*rund 601,65 € sind Ihr Eigenanteil.*rund 298,35 € bleiben beim Vermieter.*ein Messwert fehlt bei el für 01\.01\.–30\.06\.2025 \(Zähler „[^“]*“\)\./)
   assert.deepEqual(s.notices[0]?.subject, { kind: 'unit', id: 'el' })
 })
 
@@ -563,7 +563,7 @@ test('Beim Mieter fehlt ein einziger Tag: Der Rest kippt nicht in den Abzug, get
   // Der 1. Januar fehlt: 800 × 365/366 = 797,81 € privat, 2,19 € abziehbar. Bisher 800,00 € abziehbar.
   const s = run('2025-01-01')
   assert.deepEqual([share(s, 'A'), reasonsOf(s), codes(s)], [20000, { selfUse: 79781, mainMeterRest: 219 }, ['meter.unit-partial']])
-  assert.match(textOf(s, 'meter.unit-partial'), /a \(364 von 365 Tagen\).*rund 797,81 € sind Ihr Eigenanteil und in der Anlage V privat, rund 2,19 € bleiben beim Vermieter und abziehbar\. An den Beträgen der Mieter ändert die Schätzung nichts\..*ein Messwert fehlt bei a für 01\.01\.2025 \(Zähler „[^“]*“\)\./)
+  assert.match(textOf(s, 'meter.unit-partial'), /a \(364 von 365 Tagen\).*rund 797,81 € sind Ihr Eigenanteil, rund 2,19 € bleiben beim Vermieter und sind kein Eigenanteil\. An den Beträgen der Mieter ändert die Schätzung nichts\..*ein Messwert fehlt bei a für 01\.01\.2025 \(Zähler „[^“]*“\)\./)
 })
 
 test('Lücke nur in eigener Zeit einer Wohnung mit Nutzungswechsel: Der Rest ist Eigenanteil (#1469)', () => {
@@ -597,7 +597,7 @@ test('Eine eigene und eine vermietete Wohnung ohne Zähler: Der Hinweis nennt be
   // Rest 800,00 €, gleiche Fläche, beide das ganze Jahr ohne Messwert: je 400,00 €.
   const s = settle({ units: [unit('a'), unit('y', own), unit('b')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b')], meters: [meter('hz', null), meter('za', 'a')], readings: [...used('hz', 300), ...used('za', 60)] })
   assert.deepEqual([share(s, 'A'), reasonsOf(s)], [20000, { selfUse: 40000, mainMeterRest: 40000 }])
-  assert.match(textOf(s, 'meter.unit-without-meter'), /400,00 € sind Ihr Eigenanteil und in der Anlage V privat.*400,00 € .*abziehbar.*Zwischenzähler/s)
+  assert.match(textOf(s, 'meter.unit-without-meter'), /400,00 € sind Ihr Eigenanteil.*400,00 € .*sind kein Eigenanteil.*Zwischenzähler/s)
 })
 
 test('Lücke in der Zeit des Mieters, verdeckt durch Ablesungen im Leerstand: gemeldet, und ihr Verbrauch ist kein Eigenanteil (#1470)', () => {
@@ -933,7 +933,7 @@ test('Geschätzter Rest: Die Hinweise nennen Maßstab und Beträge, und einer ve
   for (const w of ways) {
     // b ohne eingetragene Fläche zählt mit der von x; Gutschrift 1.000 €, davon 800 € Rest.
     const credit = settle({ ...base, costItems: [{ ...w, amountCents: -100000 }], units: [unit('a'), unit('x', self), unit('b', { areaM2: 0 })], tenancies: [tenancy('A', 'a'), tenancy('B', 'b')] })
-    assert.match(textOf(credit, 'meter.unit-without-meter'), /wie viel vom (Rest des Hauptzählers|Allgemeinverbrauch) Ihr eigener Verbrauch ist, und teilt ihn .*\(eine Einheit ohne eingetragene Fläche zählt mit der durchschnittlichen der übrigen\) auf x und b: von der Gutschrift gehören rund 400,00 € zu Ihrem Eigenanteil, rund 400,00 € bleiben beim Vermieter und mindern/)
+    assert.match(textOf(credit, 'meter.unit-without-meter'), /wie viel vom (Rest des Hauptzählers|Allgemeinverbrauch) Ihr eigener Verbrauch ist, und teilt ihn .*\(eine Einheit ohne eingetragene Fläche zählt mit der durchschnittlichen der übrigen\) auf x und b: von der Gutschrift gehören rund 400,00 € zu Ihrem Eigenanteil, rund 400,00 € bleiben beim Vermieter und zählen nicht zum Eigenanteil/)
     // x mit Lücke, b ohne Zähler: Die Schätzung steht einmal, im Hinweis zu b.
     const both = settle({ costItems: [w], units: [unit('a'), unit('x', self), unit('b')], tenancies: [tenancy('A', 'a'), tenancy('B', 'b')], meters: [...base.meters, meter('zx', 'x')], readings: [...base.readings, ...span('zx', '2024-12-31', '2025-06-30', 40)] })
     assert.match(textOf(both, 'meter.unit-partial'), /schätzt \(siehe den Hinweis zu den Einheiten ohne Zähler\)/)

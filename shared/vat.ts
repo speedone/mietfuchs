@@ -33,6 +33,7 @@ import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { tenancySpan } from './monthRate.ts'
+import { roundShare } from './numbers.ts'
 import { addMonths, lastDay } from './time/month.ts'
 import { daysIn } from './time/span.ts'
 
@@ -269,9 +270,9 @@ export function splitCharge(rows: readonly ChargeRow[], months: readonly { weigh
   const taxedWeight = keys.reduce((a, k) => a + (groups.get(k)?.weight ?? 0), 0)
   if (total <= 0 || taxedWeight <= 0) return { costsCents: sum, netCents: 0, exemptCents: sum, outputVatCents: 0, assignedInputVatCents: 0, byRate: [] }
   const f = Math.min(1, taxedWeight / total)
-  const taxable = roundHalfAway(f * sum)
+  const taxable = roundShare(f * sum)
   const exempt = sum - taxable
-  const assignedRaw = roundHalfAway(f * tax)
+  const assignedRaw = roundShare(f * tax)
   const assigned = taxable >= 0 ? Math.min(assignedRaw, taxable) : Math.max(assignedRaw, taxable)
   const net = taxable - assigned
   const weights = keys.map((k) => groups.get(k)?.weight ?? 0)
