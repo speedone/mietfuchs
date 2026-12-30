@@ -139,7 +139,7 @@ ihm legst du unter *Einstellungen → Zugang & Geräte → Anmeldung* ein Passwo
 | Datei | Wann nehme ich das? |
 | --- | --- |
 | [`deploy/compose.yml`](../deploy/compose.yml) | Mietfuchs auf einem NAS oder Heimserver, aufgerufen im Browser unter `http://<gerät>:3001`. Der einfachste Weg. |
-| [`deploy/compose.caddy.yml`](../deploy/compose.caddy.yml) mit [`deploy/Caddyfile`](../deploy/Caddyfile) | Du willst HTTPS im Heimnetz, etwa um Mietfuchs auf einem Android-Handy als App zu installieren, ein Programmfenster über eine Adresse wie `https://nas.fritz.box` zu koppeln oder die Anmeldung im Proxy statt in Mietfuchs. |
+| [`deploy/compose.caddy.yml`](../deploy/compose.caddy.yml) mit [`deploy/Caddyfile`](../deploy/Caddyfile) | Du willst HTTPS im Heimnetz, etwa um Mietfuchs auf einem Android-Handy als App zu installieren, ein Programmfenster über eine Adresse wie `https://nas.fritz.box` zu koppeln, [Zählerstände und Belege von anderen Geräten](schnittstelle.md#zählerstände-und-belege-schicken) anzunehmen oder die Anmeldung im Proxy statt in Mietfuchs. |
 | [`deploy/compose.ollama.yml`](../deploy/compose.ollama.yml) | Du willst die [KI-Belegauswertung](ki-belegauswertung.md) mit Ollama als eigenem Container, ohne Ollama auf dem Gerät zu installieren. |
 
 ## Nur Mietfuchs (`compose.yml`)

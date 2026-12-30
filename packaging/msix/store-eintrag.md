@@ -71,6 +71,7 @@ Was Mietfuchs abdeckt:
 • Mietkonto mit Fälligkeit der Miete je Mietverhältnis und den Feiertagen des Bundeslands, Fristen und Hinweise,
   wenn etwas fehlt oder rechtlich angreifbar ist
 • Übersicht für die Anlage V der Steuererklärung
+• Kontoauszüge und eigene Tabellen (CSV) einlesen, mit Vorschau vor dem Speichern
 • auf Wunsch KI-Auswertung von Belegen, auf dem eigenen Rechner oder bei einem Dienst Ihrer Wahl
 
 Mietfuchs ist freie Software (AGPL-3.0) und kostenlos. Es unterstützt Sie bei der Abrechnung, ersetzt aber

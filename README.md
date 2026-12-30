@@ -67,8 +67,8 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🗝️ **Schlüssel** je Objekt und Wohnung: welche es gibt und wie viele
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
 - 🏚️ **Leerstandsmiete** je Wohnung: was sie leer im Monat bringen könnte, damit schätzt der Bericht „Leerstand und Mietausfall“
-- 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
-- 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
+- 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV, auf Wunsch nur die Summen; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
+- 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel; einen als Einheit angelegten Stellplatz wählst du aus, dann gilt er als vermietet
 - 🔩 **Kleinreparaturklausel:** Grenzen wie im Vertrag am Mietverhältnis, eine Reparatur dem Mieter zuordnen; Mietfuchs zeigt seinen Anteil bis zur Jahresgrenze, was er erstattet hat, und warnt mit Fundstelle bei Grenzen über dem, was Gerichte gehalten haben
 - 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
 - 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; nach einem Verkauf stehen spätere Mieten nicht mehr offen
@@ -84,7 +84,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🛠️ **§35a-Lohnanteil nach Art der Arbeitskosten, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
 - ➗ **Vorwegabzug für Gewerbe:** ein fester Betrag oder Prozentsatz einer Rechnung vorweg an Laden, Praxis oder Büro, den Rest verteilt der Schlüssel unter den übrigen Einheiten, nachvollziehbar im Rechenweg
 - 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf, auch beim Buchen aus dem Eingang
-- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; am Stromzähler Marktlokation und auf Wunsch zwei Tarife (HT und NT); die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände, Wohnungen und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
+- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; am Stromzähler Marktlokation und auf Wunsch zwei Tarife (HT und NT); die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände, Wohnungen und Mietverhältnisse aus einer Tabelle (CSV) einlesen, ganz ohne KI; die Ableseliste des Messdienstes als PDF oder Foto liest eine eingerichtete KI; beides mit Vorschau und in einem Schritt rückgängig zu machen
 - 💧 **Allgemeinverbrauch am Hauptzähler** (Treppenhaus, Garten, Messdifferenz) nach Zählern, Fläche, Personen oder Einheiten verteilen, auch über Zähler für einen Teil des Hauses wie den Allgemeinstrom
 
 **Heizung und Warmwasser**
@@ -99,8 +99,10 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 - 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung (bei Lastschrift die Ankündigung des Einzugs), §35a-Bescheinigung mit Zwischensumme je Art und Vorschlag zur Vorauszahlungsanpassung (§560 BGB) nach deinen Schwellen und deiner Rundung, auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung und mit Rechnungen gleicher Kostenart in einer Zeile; Druck oder PDF, im Programmfenster alle Abrechnungen auf einmal als PDF-Dateien
 - 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, auch je Mieter, spätere Abweichungen zeigt Mietfuchs je Mieter
+- 📎 **Abrechnung mit Vorbehalt:** fehlt noch ein Bescheid, verschickst du die Abrechnung trotzdem und berechnest später nur den Unterschied nach, mit eigenem Schreiben
 - ✉️ **Einwendungen der Mieter** gegen die Abrechnung mit Eingang und Stand festhalten; offene stehen im Cockpit, vermutlich verspätete sind gekennzeichnet
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Raten, Verjährung von Forderungen, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt im Reiter „Alle Objekte“ des Cockpits, das Dringendste zuerst, mit dem Stand jeder Abrechnung, Mietrückständen und Belegen im Eingang je Objekt
+- 🏷️ **Energieausweis je Gebäude:** Werte und Ablauf festhalten, bei mehreren Gebäuden im Objekt je Gebäude einer; das Schreiben einer Mieterhöhung kann ihn nennen
 - 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand, auf Wunsch mit der Ausstattung der Wohnung; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel. „Mieterhöhungen im Überblick“ zeigt für alle Mietverhältnisse den frühesten Termin, die Kappungsgrenze und den möglichen Betrag; mehrere Wohnungen mit denselben Vergleichswohnungen erhöhst du als Gruppe, druckst alle Schreiben auf einmal und siehst später in der Runde, wer zugestimmt hat
 - 🏦 **Kontoauszug einlesen:** camt, MT940 oder CSV der Bank (bei CSV mit Zuordnung der Spalten), Mieteingänge per IBAN vorgeschlagen (fragt das Einlesen nach einem Eingang von unbekannter IBAN, auch über die Mieternummer im Verwendungszweck) und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
 - 🤝 **Aufrechnen und Raten:** ein Guthaben im Anschreiben gegen offene Grundmiete aufrechnen, gebucht mit dem Versand; eine Nachzahlung, einen Mietrückstand oder eine sonstige Forderung in Raten vereinbaren, mit Stand je Rate und Schreiben zum Ausdrucken, gestundete Raten zählen nicht als Rückstand
@@ -122,6 +124,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📦 **Belegmappe für Mieter** als PDF (Belegeinsicht nach § 556 Abs. 4 BGB) und alle Belege für die Steuer als ZIP
 - 🧷 **Eine Rechnung landet genau einmal in den Kosten:** jede Zeile neu anlegen, verknüpfen oder verwerfen, mit Vorschau vor dem Buchen
 - 🗄️ **Unterlagen:** ein Baum je Objekt mit Haus, Wohnungen, Mietverhältnissen und Ausstattung, eigene Ordner, Dauerunterlagen wie Mietvertrag oder Kaufvertrag, Ansichten nach Jahr und Art; jedes Dokument und jeder Beleg bekommt eine fortlaufende Belegnummer, jeder Ordner und jede Ansicht geht als ZIP mit Inhaltsverzeichnis an den Steuerberater
+- 🔌 **Andere Programme verbinden (Vorschau):** ein Programm oder ein KI-Programm auf deinem Rechner liest über einen Zugang, den du anlegst und jederzeit widerrufst ([Schnittstelle](docs/schnittstelle.md), [KI-Programm](docs/ki-programm.md))
 - 🤖 **Optionale [KI-Belegauswertung](#ki-belegauswertung)** mit [Ollama](https://ollama.com) auf dem eigenen Rechner oder einem Dienst deiner Wahl
 
 **Ausstattung und Wartung**
@@ -139,7 +142,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🔎 **Suche über alle Objekte** mit Strg+K (am Mac ⌘K): Mieter, Wohnungen, Kosten, Zahlungen, Belege und Dokumente, auch ohne Umlaute und nach Beträgen; Enter öffnet den Treffer an seiner Stelle
 - 💡 **Hinweise statt Rätselraten:** Mietfuchs sagt, was auffällt und was zu tun ist, mit aufklappbarer Begründung samt Rechtsgrundlage, wo es eine gibt; dazu ein Lexikon der Fachbegriffe
 - 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug, zu den Meldungen der Mieter, zum Darlehen und zu den Rauchwarnmeldern
-- 🔒 **100 % lokal:** keine Cloud, kein Tracking, kein externer Dienst (außer der Update-Prüfung, wenn du sie erlaubst)
+- 🔒 **Läuft bei dir:** keine Cloud, kein Konto, kein Tracking; nach außen geht nur, was du selbst einschaltest ([Daten & Datenschutz](#daten--datenschutz))
 - 🔑 **Passwort im Heimnetz:** Sobald andere Geräte Mietfuchs erreichen, fragt es nach einem Passwort; auf dem eigenen Rechner allein nicht
 - 🪟 **Eigenes Programm für Windows und macOS** mit eigenem Fenster, auf Wunsch verschlüsselt verbunden mit einem Mietfuchs auf NAS oder Raspberry Pi (direkt oder über Caddy); unter Linux, auf dem Raspberry Pi und in Docker im Browser
 - 🐳 **In Minuten startklar:** `npm run dev` oder `docker compose up`
@@ -276,7 +279,9 @@ Recht schicken sie auch Zählerstände, etwa aus der Hausautomation, oder Belege
 ## Daten & Datenschutz
 
 Mietfuchs läuft vollständig auf deinem Rechner: keine Cloud, kein Konto, kein Tracking; nach außen
-geht nur die Update-Prüfung, wenn du sie erlaubst, und ein KI-Dienst, wenn du einen einrichtest.
+geht nur, was du einschaltest: die Update-Prüfung, ein KI-Dienst für Belege, die Verbindung zu
+Paperless-ngx, die Termine, die dein Kalenderprogramm über die Abo-Adresse abholt, und was ein anderes Programm über einen Zugang liest. Ein KI-Programm gibt es an das
+Modell weiter, das du dort gewählt hast, auch die Namen deiner Mieter.
 Alles liegt in einem Datenordner (Datenbank `mietfuchs.sqlite`, Belege, Unterlagen in `dokumente/`, Briefpapier), im Programm
 für Windows in `%USERPROFILE%\Mietfuchs`, auf dem Mac in `~/Library/Application Support/Mietfuchs`;
 die übrigen Orte und das Einspielen stehen unter [Daten & Backup](docs/daten-backup.md), die

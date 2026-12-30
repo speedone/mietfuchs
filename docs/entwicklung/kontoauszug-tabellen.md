@@ -143,8 +143,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. Gemeldet wird daneben nur eine Differenz, die keine Verteilung der
   unsicheren Umsätze erklärt (`beyondLate`, #1462): Unsicher ist, was in den zwei Wochen vor dem zweiten Tag des Auszugs oder in seinen letzten zwei
   Wochen datiert ist oder aus einem Import kommt, der später endet. Steht eine Zeile außerhalb des Zeitraums ihres Imports, zählt dieser Zeitraum statt des Datums, denn darin hat die Bank
-  sie gebucht; so stört auch eine Wochen später gebuchte nicht. **Bekannte Grenze**: Steht nichts Nachgebuchtes außerhalb seines Zeitraums, greift
-  diese Prüfung nicht, und ein kürzerer Auszug kann eine nachgebuchte Zahlung, die über einen längeren gespeichert ist, als Differenz melden. Bei mehr als zwölf davon oder einer Summe aus mehreren privaten bleibt es ungesagt. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
+  sie gebucht; so stört auch eine Wochen später gebuchte nicht. Bei mehr als zwölf unsicheren Umsätzen, einer Tagessumme aus mehreren privaten
+  darunter oder einem beteiligten Import ohne Salden bleibt es ungesagt. **Bekannte Grenze**: Steht nichts Nachgebuchtes außerhalb seines Zeitraums, greift
+  diese Prüfung nicht, und ein kürzerer Auszug kann eine nachgebuchte Zahlung, die über einen längeren gespeichert ist, als Differenz melden. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
   Ausgang macht sie positiv wie ein doppelter Eingang, der Satz bleibt deshalb neutral; `candidateOf` nennt als Anhaltspunkt
   einen Umsatz über genau den Betrag nur, wenn er mindestens zweimal gleich dasteht. Der Satz rät zuerst nur zum erneuten Einlesen, denn Zurücknehmen
   verlangt gelöste Zuordnungen; den Weg danach (Backup, „Lösen, Zahlung behalten“, zurücknehmen, neu einlesen, die erfasste

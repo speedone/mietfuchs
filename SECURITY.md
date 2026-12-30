@@ -27,6 +27,11 @@ das Heimnetz gedacht, nicht für den Betrieb im Internet. Im Browser läuft die 
 `Forwarded`, `Via` …) gilt nie als „von diesem Rechner“. Einzelheiten:
 [Docker](docs/docker.md#zuerst-sicherheit).
 
+Andere Programme melden sich nicht mit dem Passwort an, sondern mit dem Schlüssel eines Zugangs, den du
+in den Einstellungen anlegst. Er gilt nur für die Rechte und Objekte, die du dort wählst, und auch nach
+einem Passwortwechsel weiter; widerrufen lässt er sich einzeln. Einzelheiten:
+[Schnittstelle](docs/schnittstelle.md#sicherheit).
+
 ## Was signiert ist
 
 | Fassung | Signatur |

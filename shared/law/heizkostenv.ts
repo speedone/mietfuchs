@@ -89,7 +89,7 @@ export type DegreeDayTable = {
 export const hkvDegreeDays: LawParam<DegreeDayTable, 'periodStart'> = {
   id: 'hkv.degree-days',
   title: 'Gradtagszahlen',
-  norm: '§ 9b Abs. 2 HeizkostenV (anerkannte Regeln der Technik)',
+  norm: '§ 9b Abs. 2 HeizkostenV (verlangt Gradtagszahlen, nennt keine Tabelle); Werte aus der Praxis',
   timing: 'periodStart',
   versions: [{
     value: {

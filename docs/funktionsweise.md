@@ -115,7 +115,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Energieausweis“ an (Art des Ausweises, Endenergie, Effizienzklasse, Energieträger); der Vorschlag für
    Vergleichswohnungen aus deinem Bestand nennt den Ausweis ihres Hauses. Stehen in einem Objekt mehrere Gebäude, legst du
    je Gebäude einen Ausweis an und wählst bei „Gilt für“ seine Wohnungen; „Erneuern“ ersetzt dann nur diesen einen
-   ([#1052](https://github.com/speedone/mietfuchs/issues/1052)).
+   ([#1052](https://github.com/speedone/mietfuchs/issues/1052),
+   [#1074](https://github.com/speedone/mietfuchs/issues/1074)).
    **„Mieterhöhungen im Überblick“** (oben rechts im Reiter „Mietverhältnisse“) zeigt je laufendem Mietverhältnis über
    Wohnraum Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
    Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster
@@ -281,7 +282,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Zeitraum“. Gebucht wird nach dem Leistungszeitraum der Rechnung, ohne ihn nach dem Rechnungsdatum. Reicht der
    Leistungszeitraum über zwei Abrechnungszeiträume (etwa die Grundsteuer des Kalenderjahrs bei Juli bis Juni), teilt
    Mietfuchs die Zeile nach Tagen auf beide, centgenau wie beim Erfassen von Hand; die Zeile ist gelb und nennt die
-   Teile. Rechnest du nach dem Jahr der Zahlung ab, änderst du das Jahr der Buchung, dann wird nicht geteilt. Heizkosten
+   Teile. Rechnest du nach Zahlung ab, wählst du am Beleg „nach Zahlung“, dann wird nicht geteilt. Heizkosten
    und nicht umlagefähige Kosten teilt Mietfuchs nicht. Liegt das Rechnungsdatum außerhalb des gewählten Zeitraums, ist
    die Zeile gelb und nennt den Zeitraum des Datums. Zum Zuordnen stehen die Positionen des Zeitraums, in dem die
    Rechnung liegt oder in den sie bucht. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
@@ -926,8 +927,10 @@ Fläche, Personen, Einheiten oder Anzahl der Geräte trägst du unter „Vorwega
 einen Prozentsatz der Rechnung ein (ein Betrag brutto wie die Rechnung). Dieser Teil geht vorweg an die Einheiten, die
 als Gewerbe gewählt sind (unter mehreren nach Fläche, bei „nach Einheiten“ nach Einheiten), den Rest verteilt der
 Schlüssel unter den übrigen. Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, zählt sie an diesen Tagen zu den
-Gewerbeeinheiten und an den übrigen zum Rest, gewogen nach Fläche mal Tagen. Liegen in einem Teil des Zeitraums alle
-Einheiten einer Seite außerhalb der Abrechnung, trägst du den Teil dieser Tage selbst. Ein Abzug des Betriebsstroms folgt dem
+Gewerbeeinheiten und an den übrigen zum Rest, gewogen nach Fläche mal Tagen. Der Betrag jeder
+Seite liegt gleichmäßig auf den Tagen, an denen es dort eine Einheit gibt (eine Auslegung,
+[#1591](https://github.com/speedone/mietfuchs/issues/1591)). Liegen an solchen Tagen alle Einheiten einer Seite außerhalb
+der Abrechnung, trägst du den Teil dieser Tage selbst; eine Einheit, die im ganzen Zeitraum außerhalb liegt, zählt dabei nicht mit. Ein Abzug des Betriebsstroms folgt dem
 Vorwegabzug seiner Stromrechnung im selben Verhältnis.
 Die Spalte „Gesamtkosten“ bleibt der Rechnungsbetrag, die Zeile nennt den Abzug, der Rechenweg beide Schritte. Ob ein
 Vorwegabzug geboten ist, entscheidet Mietfuchs nicht; das Lexikon erklärt die Lage. Nicht bei Heizkosten (Heizkostenverordnung) und nicht nach
@@ -1022,7 +1025,11 @@ vermietet, merkt davon nichts.
 - **Zähler der Wohnung:** Der Zähler der Wohnung (Kaltwasser, Strom, Sonstiges) erfasst den Verbrauch der Wohnung, nicht
   den des Zimmers. Mietfuchs rechnet ihn deshalb erst der Wohnung zu und teilt ihn dann auf die Zimmer, nach Fläche oder
   nach Personentagen (Auswahl „Zähler der Wohnung auf die Zimmer verteilen nach“ an der Kostenposition). Für Zimmer ohne
-  eigenen Zähler gibt es keinen erfassten Verbrauch, der vorginge.
+  eigenen Zähler gibt es keinen erfassten Verbrauch, der vorginge. Der Verbrauch zählt dabei als gleichmäßig über das Jahr
+  verteilt: Liest du den Zähler der Wohnung beim Mieterwechsel in einem Zimmer ab, ändert das die Aufteilung nicht. Das ist
+  eine Festlegung ([#1582](https://github.com/speedone/mietfuchs/issues/1582)). Beispiel mit 10 € je m³ und zwei gleich
+  großen Zimmern: 10 m³ bis zum Wechsel am 30.06., danach 50 m³. Der frühere Mieter trägt 148,77 €, der neue 151,23 €, das
+  andere Zimmer 300 €; nach den Ablesungen wären es 50 €, 250 € und 300 €. Der Unterschied bleibt in der Wohnung.
 - **Heizung:** Jeder Zimmermieter ist Nutzer im Sinne der Heizkostenverordnung (§ 1 HeizkostenV), die Verordnung geht
   abweichenden Vereinbarungen vor (§ 2). Mietfuchs legt § 4 Abs. 3 HeizkostenV so aus, dass die Erfassung in den Zimmern
   genügt: Wärme-, Warmwasser- und Heizkostenverteilerzähler gehören an die Zimmer. Wird die Heizung der WG nach Fläche

@@ -155,6 +155,130 @@ Sie zutrifft:
 
 ---
 
+## Abrechnung und Anlage V: Was sich mit 0.30 ändern kann
+
+Version 0.30 berichtigt Beträge in der Abrechnung und in der Anlage V, die fast alle auch in 0.29 falsch waren.
+Abgeschlossene Abrechnungen bleiben, wie sie sind; offene rechnet Mietfuchs neu. Haben Sie eine betroffene Abrechnung
+schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel berechnet haben. Hätte er mehr zahlen müssen, können Sie das in
+der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB).
+
+**Die Anlage V kann sich auch für abgeschlossene Jahre ändern.** Aus der abgeschlossenen Abrechnung übernimmt sie in der
+Regel nur den Anteil Ihrer eigenen Wohnung. Die Kürzung bei verbilligter Vermietung, den Teil von Wohnungen außerhalb der
+Abrechnung und Jahre mit Kauf oder Verkauf rechnet sie jedes Mal neu, jetzt also mit den Korrekturen. Die Abrechnungen
+Ihrer Mieter ändern sich dadurch nicht. Haben Sie die Steuererklärung für ein solches Jahr schon abgegeben, vergleichen
+Sie die Beträge der Seite Steuer mit denen in Ihrer Erklärung. Weichen sie ab, holen Sie fachlichen Rat ein, etwa bei
+Ihrem Steuerberater.
+
+**So prüfen Sie am einfachsten:** Öffnen Sie Ihre abgeschlossenen Abrechnungen. Rechnet Mietfuchs heute anders, steht es in
+der Karte „Zu prüfen“, je Mieter mit Betrag. Fälle, in denen Sie erst etwas eintragen müssen, und Änderungen in der Anlage V
+erkennen Sie so nicht.
+
+Die folgende Liste nennt die Lagen, in denen Sie etwas prüfen sollten; sehr seltene stehen nur im
+[Changelog](CHANGELOG.md):
+
+- **Zuerst: Sie vermieten verbilligt, und die Wohnung gehört ganz oder zeitweise nicht zur Abrechnung.** Vereinbarte
+  Vorauszahlungen zählen für diese Zeit jetzt von selbst. Ist keine vereinbart und könnten die fehlenden Umlagen die
+  Einordnung ändern, **kürzt Mietfuchs zunächst nicht**, und der abziehbare Betrag ist womöglich zu hoch. Tragen Sie auf
+  der Seite Steuer in der Karte „Verbilligte Vermietung“ unter „Direkt gezahlte Kosten“ ein, was der Mieter im Monat
+  gezahlt hat, oder 0 €, bevor Sie Zahlen übernehmen. Haben Sie dort früher schon die Vorauszahlung eingetragen, zählt sie
+  jetzt doppelt: Löschen Sie den Eintrag. Gehört die Wohnung wieder zur Abrechnung, tragen Sie ab diesem Monat 0 € ein.
+- **Das Haus hat einen Hauptzähler, und bei einem Mieter fehlt eine Ablesung.** Die übrigen Mieter zahlten seinen Verbrauch
+  mit. Beispiel: je 400,00 €, jetzt 333,33 €. Den fehlenden Teil tragen zunächst Sie. Tragen Sie die Ablesung nach oder
+  schätzen Sie sie; bei verschickten Abrechnungen prüfen Sie, ob die übrigen Mieter zu viel gezahlt haben. Dasselbe gilt für
+  eine fehlende Ablesung in Ihrer eigenen Wohnung oder einer Wohnung außerhalb der Abrechnung.
+- **Der Hauptzähler wurde getauscht, und alter und neuer sind länger als 14 Tage zugleich abgelesen.** Die Mieter zahlten zu
+  viel. Beispiel: 1.000,00 € statt 200,00 €. Bei zwei Wasseranschlüssen genügten einige gemeinsame Tage. Tragen Sie Endstand
+  und Anfangsstand zum Tag des Tauschs ein und prüfen Sie verschickte Abrechnungen.
+- **Als Brennstoff ist nur eine Gutschrift oder eine kleine Rechnung gekennzeichnet.** Der Abzug für Ihren Anteil an den
+  CO₂-Kosten fehlte, die Mieter zahlten zu viel. Wählen Sie bei jeder Brennstoffrechnung unter „Teil der Heizkosten“
+  „Brennstoff/Energie“ und rechnen Sie neu ab.
+- **Sie heizen mit Heizöl, Flüssiggas oder Pellets aus einem Vorrat, und an der Rechnung fehlt „Brennstoff/Energie“.**
+  Verteilt wird dann die Rechnung statt des Verbrauchs. Wählen Sie die Angabe unter „Teil der Heizkosten“ und verknüpfen Sie
+  die Rechnung auf der Seite Heizkosten mit ihrer Lieferung; der Betrag ändert sich erst dann.
+- **Sie haben größeren Erhaltungsaufwand auf mehrere Jahre verteilt und das Haus in dieser Zeit verkauft.** Die Raten liefen
+  nach dem Verkauf weiter; jetzt zählt der Rest im Jahr des Übergangs. Prüfen Sie das Datum des Übergangs am archivierten
+  Objekt und die Anlage V ab dem Jahr des Verkaufs.
+- **Sie nutzen einen Teil des Hauses selbst oder überlassen Wohnungen unentgeltlich oder verbilligt, und vereinbarte
+  Anteile oder Einzelbeträge ergeben weniger als die ganze Rechnung.** Der nicht umgelegte Rest galt in der Anlage V immer
+  als abziehbar. Jetzt zählt er nach Fläche und Tagen für alle beteiligten Wohnungen, und der abziehbare Betrag sinkt.
+  Sehen Sie die Anlage V dieser Jahre neu an.
+- **Sie nutzen selbst oder überlassen unentgeltlich oder verbilligt, und eines davon trifft zu:** Bei einer selbst genutzten
+  Einheit fehlt die Fläche, etwa bei der Garage; zwei Mietverhältnisse einer Wohnung überschneiden sich; am Zähler einer so
+  überlassenen Wohnung fehlt eine Ablesung; Sie vermieten Zimmer; Sie haben Einzelbeträge oder feste Anteile vereinbart; eine
+  Einheit gehörte zeitweise nicht zur Abrechnung. Der abziehbare Betrag konnte zu hoch oder zu niedrig sein. Tragen Sie
+  Fehlendes nach und sehen Sie die Anlage V neu an.
+- **Sie wohnen selbst im Haus und legen nach Personen um.** Fehlen bei Ihrer Wohnung die „Personen im eigenen Haushalt“,
+  während eine andere Wohnung leer steht, war in der Anlage V zu viel abziehbar; jetzt gilt der Betrag als privat, bis
+  Sie die Zahl in den Stammdaten eintragen. Tage, an denen für niemanden eine Person eingetragen ist, teilt die Anlage V
+  jetzt nach Fläche auf Ihre und die übrigen Wohnungen auf. Der abziehbare Betrag kann dadurch steigen oder sinken; die
+  Abrechnungen der Mieter ändern sich durch beides nicht.
+- **Sie wohnen selbst im Haus, und es gibt einen Hauptzähler.** Fehlte am Zähler Ihrer Wohnung eine Ablesung, konnten die
+  Mieter Ihren Verbrauch mitzahlen, und in der Anlage V galt der Rest des Hauptzählers zu oft als abziehbar. Tragen Sie
+  fehlende Stände nach, notfalls geschätzt, und sehen Sie Abrechnung und Anlage V neu an.
+- **Sie haben im Lauf eines Jahres gekauft oder verkauft** und im Haus selbst gewohnt oder verbilligt vermietet. Privater
+  und gekürzter Teil konnten zu hoch oder zu niedrig sein. Sehen Sie die Anlage V dieses Jahres neu an, bei verteiltem
+  Erhaltungsaufwand auch die der Folgejahre.
+- **Sie rechnen die Heizkosten mit Mietfuchs ab.** Läuft ein Mietverhältnis weiter, obwohl Sie die Wohnung schon selbst
+  nutzen, trug der Mieter Heizkosten auch für diese Zeit. Überschneiden sich zwei Mietverhältnisse einer Wohnung, und sei
+  es um einen Tag, zahlten die Nachbarn mit. Berichtigen Sie Einzug, Auszug oder Nutzungswechsel; die Hinweise der
+  Abrechnung nennen beides. Liegt die Ablesung bei einem Mieterwechsel mehr als einen Monat daneben, fragt Mietfuchs jetzt nach
+  und verteilt bis dahin nicht; die Frage steht auf der Seite Heizkosten in der Karte „Ablesungen“.
+- **Das Haus hat mehrere Heizungen, und an einer Heizposition ist keine gewählt.** Dann zahlen auch Mieter an einer anderen
+  Heizung mit. Der Betrag bleibt, aber die Abrechnung warnt jetzt. Wählen Sie die Heizung an der Position.
+- **Sie haben Heizrechnungen aus dem Eingang gebucht, und Ihre Heizung hat eine eigene Heizperiode oder wurde getauscht.** Die
+  Rechnung kann in der Heizperiode davor oder an der alten Heizung stehen. War die Heizkostenabrechnung schon abgeschlossen,
+  kam sie in die Abrechnung des Jahres und wurde dort auf alle Mieter verteilt. Sie bleibt dort, bis Sie es ändern.
+- **Ein Mieter wohnt in einer Wohnung, die als selbst genutzt eingetragen ist.** Er bekam keine Abrechnung, und seine
+  Vorauszahlungen wurden nirgends angerechnet. Stellen Sie die Nutzung ab dem Einzug um; die Abrechnung sagt es jetzt.
+- **Sie haben im Eingang eine Nachforderung mit einer schon abgerechneten Position verknüpft.** Sie konnte deren Betrag
+  ersetzen, statt dazuzukommen. Prüfen Sie den Betrag dieser Positionen.
+- **In alten Daten steht ein Datum, das es nicht gibt oder das anders geschrieben ist**, etwa „30.02.“ oder „2020-1-5“. Ein
+  Mieter konnte aus der Verteilung fallen, eine Ablesung oder Vorauszahlung nicht zählen. Mietfuchs nennt solche Daten jetzt
+  unter Einstellungen im Reiter „Daten & Sicherung“.
+- **Eine Wohnung bekommt ihr Warmwasser aus einem Boiler oder Durchlauferhitzer und hat dafür einen eigenen Zähler.** Es
+  zählte beim Kaltwasser doppelt. Das ändert sich erst, wenn Sie bei der Wohnung unter „Weitere Angaben - Anschlüsse“ das
+  Häkchen „Warmwasser“ entfernen. Dieser Mieter zahlt dann weniger, die übrigen mehr.
+- **Sie verteilen nach Personen, und an manchen Tagen zählt in keiner beteiligten Wohnung eine Person**, etwa weil alle
+  „ausgenommen“ sind. Diese Tage tragen jetzt Sie und nicht mehr die Mieter der übrigen Zeit. Zu viel trug ein Mieter auch,
+  wenn sein Einzug nachträglich verschoben wurde, und die übrigen, wenn einer leeren Einheit mit Nutzungswechsel die Fläche fehlt.
+- **Sie vermieten Zimmer an einem gemeinsamen Zähler, oder Sie verteilen den Allgemeinverbrauch „im Verhältnis der Zähler“.**
+  Gehört eine Wohnung oder ein Zimmer ganz oder zeitweise nicht zur Abrechnung, fehlen Personenzahlen oder überschneiden sich
+  Mietverhältnisse, konnten die Anteile zu hoch oder zu niedrig sein. Tragen Sie fehlende Personenzahlen ein, auch bei einem
+  selbst genutzten Zimmer, und sehen Sie die Abrechnung neu an.
+- **Sie haben eine Ablesung mit Zählerwechsel gelöscht oder verschoben oder zwei Wechsel an einem Tag eingetragen.** Der
+  Verbrauch konnte falsch sein. Prüfen Sie ihn auf der Seite Zähler.
+- **Ein Mieter erledigt eine Arbeit zeitweise selbst, und seine Wohnung gehört zeitweise nicht zur Abrechnung.** Sein Anteil
+  war zu hoch oder zu niedrig; die übrigen Mieter betrifft es nicht.
+- **Sie verteilen nach Wohnungszählern ohne Hauptzähler, und bei einem Mieter fehlt ein Teil der Ablesungen.** Die
+  Beträge bleiben gleich, aber die Abrechnung warnt jetzt: Der Nachbar zahlt sonst zu viel. Tragen Sie die Ablesung oder
+  eine Schätzung ein.
+- **Sie nutzen den Vorwegabzug für Gewerbe, und eine Einheit wechselte im Jahr zwischen Wohnen und Gewerbe.** Die Anteile
+  der Mieter können sich in beide Richtungen ändern, und in der Anlage V der private Teil. Dieser konnte auch
+  ohne Wechsel falsch sein, wenn eine Einheit außerhalb der Abrechnung lag. Sehen Sie beides neu an.
+- **Sie haben einen Zwischenzähler getauscht, etwa für den Garten.** Die Position wurde nicht verteilt, Sie trugen alles. Wählen
+  Sie an der Position beide Zähler mit demselben Ziel; der erste Stand des neuen gehört auf den Tag des letzten Stands des alten.
+- **Sie haben eine Ratenvereinbarung über einen Mietrückstand.** Nach einer zurückgegangenen Zahlung nannte Mietfuchs pünktlich
+  gezahlte Raten überfällig. Sehen Sie die Vereinbarung noch einmal an, wenn Sie deswegen gemahnt haben.
+- **Sie haben einen Vorschlag für die neue Vorauszahlung übernommen.** Er konnte zu hoch oder zu niedrig sein, vor allem
+  nach einem Einzug im Jahr oder bei eigener Heizperiode. Vergleichen Sie ihn mit dem neuen; die Abrechnung selbst war
+  davon nicht betroffen.
+- **Sie lesen Kontoauszüge ein.** Kam eine Lastschrift oder Überweisung zurück, ohne dass die Bank sie als Storno
+  kennzeichnete, schlug Mietfuchs sie als „Nachzahlung oder Guthaben“ vor. Haben Sie das so gebucht, gilt die Miete
+  als bezahlt, obwohl sie offen ist. So berichtigen Sie es: Öffnen Sie im Mietkonto im Reiter „Kontoauszug“ „Erledigte Umsätze
+  zeigen“, wählen Sie beim Umsatz „Lösen …“ und dann „Lösen und Zahlung löschen“, und buchen Sie den Ausgang neu als „Miete“,
+  nur mit dem Mietbetrag. Ebenso lösen Sie eine Kaution, die als Miete gebucht ist, weil sie genau so hoch ist, und buchen den
+  Eingang neu als „Kaution erhalten“. Laufen über das
+  Konto auch private Umsätze, kann eine Rücklastschrift ganz fehlen, und erneutes Einlesen meldet sie meist nicht: Vergleichen
+  Sie mit Ihrer Bank und erfassen Sie eine fehlende im Mietkonto als Zahlung der Art „Miete“ mit Minus, am Tag der Rückgabe
+  und ohne das Entgelt der Bank. Auszüge aus einem ZIP
+  konnten Umsätze doppelt speichern; die Karte „Konten“ im Reiter „Kontoauszug“ nennt sie und den Weg, sie zu berichtigen.
+- **Sie haben Mietverhältnisse aus einer Tabelle eingelesen.** Aus „850.000“ konnten 850.000 € statt 850 € werden. Prüfen
+  Sie Miete und Vorauszahlung.
+
+Alle Fälle mit Beispielen und die bekannten Grenzen stehen im [Changelog](CHANGELOG.md).
+
+---
+
 ## Sie wechseln von der Programmdatei zum Programm mit eigenem Fenster
 
 Seit Version 0.15 gibt es Mietfuchs unter Windows und macOS als eigenes Programm mit eigenem Fenster:
@@ -343,7 +467,8 @@ Vor jedem Update der Datenbank legt Mietfuchs eine Sicherung daneben, im Datenor
    einem Absturz, verschieben Sie sie mit. Bliebe sie liegen, wären danach beide Datenbanken unlesbar.
 3. Die Sicherung des **ersten** Schritts, den die neue Version angewandt hat, **kopieren** und der Kopie den
    Namen `mietfuchs.sqlite` geben. Die Sicherung selbst bleibt so erhalten. Beim Update auf die Version mit mehreren Objekten ist das
-   `mietfuchs.sqlite.vor-0001_objekte`. Liegen mehrere Sicherungen da, ist es die mit der
+   `mietfuchs.sqlite.vor-0001_objekte`, beim Update von 0.29 auf 0.30
+   `mietfuchs.sqlite.vor-0183_journal_ausloeser`. Liegen mehrere Sicherungen da, ist es die mit der
    kleinsten Nummer aus diesem Update, und zwar die ohne Zusatz am Ende: Eine Datei wie
    `….vor-0001_objekte.vom-2026-08-01-0930` ist ein älterer Stand von einem früheren Versuch,
    den Mietfuchs beim erneuten Update beiseitegelegt hat.

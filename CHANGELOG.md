@@ -188,7 +188,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und Betrag. Kam eine eigene Überweisung an den Mieter zurück, war sie grün mit einer erfassten Miete verknüpft; jetzt fragt
   die Zeile nach, und nennt nur der Verwendungszweck die Rückgabe, ist der Vorschlag gelb. Haben Sie sie schon anders als Miete von Hand erfasst, schlägt Mietfuchs gelb vor, sie damit zu verknüpfen. „Alle Ausgänge ohne Vorschlag beiseitelegen“ lässt auch Rückgaben ohne IBAN stehen. **Zu tun:** Sehen Sie im Mietkonto nach, ob eine Rücklastschrift aus dem
   Kontoauszug als „Nachzahlung oder Guthaben“ gebucht ist. Lösen Sie sie dann unter „Erledigte Umsätze zeigen“ mit „Lösen
-  und Zahlung löschen“ und buchen Sie den Ausgang neu als „Miete“. Früher weggefallene Rückgaben auf einem Mischkonto holt
+  und Zahlung löschen“ und buchen Sie den Ausgang neu als „Miete“. Hat die Bank ein Entgelt mit abgezogen, buchen Sie nur den
+  Mietbetrag als Miete, den Rest legen Sie beiseite. Früher weggefallene Rückgaben auf einem Mischkonto holt
   erneutes Einlesen nicht verlässlich nach: Meist gilt der Tag als schon eingelesen, manchmal kommt die Rückgabe dazu oder die
   Vorschau fragt nach ihr. Haben Sie sie schon von Hand erfasst, verknüpfen Sie den Umsatz mit dieser Zahlung, statt ihn neu
   zu buchen. Vergleichen Sie auf diesem Konto die Rücklastschriften Ihrer Bank mit dem Mietkonto und erfassen Sie eine
@@ -264,7 +265,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einer Überweisung teilt der Vorschlag auf. Die Rückfrage zu „Alle grünen übernehmen“ nennt
   außerdem Anzahl und Betrag je Art. **Zu tun:** Betroffen sind Sie nur, wenn eine Kaution genau so hoch ist wie die Monatsmiete mit Vorauszahlung.
   Sehen Sie dann im Mietkonto nach, ob die Kaution als Miete gebucht ist. Lösen Sie sie in dem Fall unter „Erledigte Umsätze
-  zeigen“ mit „Lösen und Zahlung löschen“ und buchen Sie den Eingang neu als „Kaution erhalten“
+  zeigen“ mit „Lösen und Zahlung löschen“ und buchen Sie den Eingang neu als „Kaution erhalten“. Betroffen ist auch 0.29.0
   ([#1517](https://github.com/speedone/mietfuchs/issues/1517)).
 - Kontoauszug: Haben Sie eine Zuordnung gelöst, die Zahlung behalten und den Umsatz wieder mit ihr verknüpft, hieß es beim
   Löschen „Diese Zahlung haben Sie selbst erfasst“, obwohl sie aus dem Auszug stammt. Der Satz stimmt jetzt und nennt den Weg:
@@ -412,9 +413,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1445](https://github.com/speedone/mietfuchs/issues/1445)).
 - **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizung einen eigenen Zeitraum hat und der Mieter im Jahr einzog.**
   Mietfuchs rechnet die Kosten eines Mieters auf ein volles Jahr hoch. Für die Heizung zählte es dabei seine Tage im
-  Abrechnungsjahr statt in der Heizperiode. Beispiel: Heizperiode Juli bis Juni, Abrechnung 2025, Einzug am 01.03.2025,
-  Heizkosten 1.460 € und Grundsteuer 365 € im Jahr: bisher 79 € im Monat, jetzt 152 €. Auch bei einem Einzug am 01.01. war der
-  Vorschlag zu niedrig, weil der Mieter erst ein halbes Jahr Heizung trug (91 € statt 152 €). Die Abrechnung selbst ändert sich
+  Abrechnungsjahr statt in der Heizperiode. Beispiel: Heizperiode Juli bis Juni, Heizkosten zeitanteilig geteilt, Abrechnung
+  2025, Einzug am 01.03.2025, Heizkosten 1.460 € und Grundsteuer 365 € im Jahr: bisher 79 € im Monat, jetzt 152 € (nach Gradtagen
+  geteilt waren es 69 €). Auch bei einem Einzug am 01.01. war der Vorschlag zu niedrig, weil der Mieter erst ein halbes Jahr
+  Heizung trug (zeitanteilig 91 € statt 152 €, nach Gradtagen 101 €). Die Abrechnung selbst ändert sich
   nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, sehen Sie sich den neuen in der Abrechnung an; für künftige
   Monate können Sie die Vorauszahlung anpassen ([#1456](https://github.com/speedone/mietfuchs/issues/1456)).
 - **Vorschlag für die Vorauszahlung: Heizkosten eines Mieters, der im Jahr einzog, rechnet Mietfuchs jetzt nach Gradtagen aufs Jahr
@@ -445,7 +447,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zu tun ist: Haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen ([#1477](https://github.com/speedone/mietfuchs/issues/1477)).
 - **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum fehlte der Brennstoff aus dem Vorrat.** Betroffen sind Sie, wenn Sie
   den Abrechnungszeitraum oder die Heizperiode umgestellt haben und Heizöl, Flüssiggas oder Pellets mit Anfangs- und Endbestand erfassen,
-  oder wenn eine Gasrechnung in den nächsten Zeitraum reicht. Beispiel: Mai bis Dezember, Rechnung 680 €, dazu 570 € aus dem
+  oder wenn eine Gasrechnung in den nächsten Zeitraum reicht. Beispiel: Mai bis Dezember, Rechnung 680 € mit Leistungszeitraum, dazu 570 € aus dem
   Vorrat verbraucht, 365 € Grundsteuer im Jahr: vorgeschlagen waren 151 € im Monat, richtig sind 252 €. Mit Anfangs- und Endbestand gibt es
   den Vorschlag jetzt auch, wenn an der Lieferung kein Leistungszeitraum steht. Gilt eine Brennstoffrechnung nur für Sommertage, etwa 30 € für den
   Juli, wurden daraus 2.225 € im Jahr; jetzt gibt es dann keinen Vorschlag, und ein Hinweis sagt es. Die Abrechnung selbst ändert sich
@@ -453,7 +455,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1478](https://github.com/speedone/mietfuchs/issues/1478)).
 - **Vorschlag für die Vorauszahlung: Nach einem Tausch der Heizanlage zählte die Heizung doppelt.** Betroffen sind Sie, wenn die alte oder die
   neue Anlage eine eigene Heizperiode hat. Beispiel: alte Anlage Juli 2024 bis Juni 2025 mit 1.460 €, neue Juli bis Dezember 2025 mit
-  610 €, Grundsteuer 365 €: bisher 274 € im Monat, jetzt 152 €. Beide Anlagen zählen jetzt als eine Heizung. Zog ein
+  610 € (Rechnung mit Leistungszeitraum), Grundsteuer 365 €: bisher 274 € im Monat, jetzt 152 €. Beide Anlagen zählen jetzt als eine Heizung. Zog ein
   Mieter rund um den Tausch ein und lässt sich aus seinen Kosten nicht verlässlich auf ein ganzes Jahr schließen, gibt es keinen
   Vorschlag, und ein Hinweis nennt den Tausch. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen
   solchen Vorschlag übernommen, zahlt Ihr Mieter zu viel voraus; passen Sie die Vorauszahlung an
@@ -661,7 +663,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Zeiträumen höchstens 4 % der Tage) und hat er mindestens drei Viertel der Zeit ohne Messwert mitgemessen, rechnet Mietfuchs den
   Verbrauch ohne Messwert auf den ganzen Zeitraum hoch und sagt es in einem Hinweis. Das gilt auch, wenn Sie für den Verbrauch ohne
   eigenen Zähler einen Schlüssel oder Empfänger gewählt haben; „im Verhältnis der Zähler“ bleibt wie gewählt. Haben Sie Mieter als
-  Empfänger gewählt, kann ihr Anteil auch steigen: Bisher fiel die Wahl weg, wenn dem Hauptzähler ein Tag fehlte. Ein Hauptzähler, der im
+  Empfänger gewählt, kann ihr Anteil auch steigen: Bisher fiel die Wahl weg, wenn dem Hauptzähler ein Tag fehlte. Die Lücke Ihrer
+  eigenen Wohnung geht dann mit dem Rest an die gewählten Empfänger, und der Hinweis sagt es. Ein Hauptzähler, der im
   Jahr getauscht und als neuer Zähler angelegt wurde, zählt mit dem alten zusammen, auch wenn dessen Endstand
   erst zum 31.12. eingetragen ist; dann fragt ein Hinweis nach dem Tag des Tauschs. Gilt die
   Position nur für ausgewählte Wohnungen, zählt der Hauptzähler nach Abzug der übrigen, wenn diese bis auf wenige Tage gemessen sind.
@@ -679,8 +682,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kaltwasserzähler und dann durch den Warmwasserzähler dahinter. Beispiel: Wasser 2.000,00 €, zwei Wohnungen mit je 100 m³ am
   Kaltwasserzähler, eine davon mit 30 m³ hinter dem Boiler. Bisher 1.130,43 € und 869,57 €, richtig sind je 1.000,00 €. Was zu
   tun ist: Entfernen Sie bei Wohnungen mit Boiler oder Durchlauferhitzer unter „Weitere Angaben - Anschlüsse“ das Häkchen
-  „Warmwasser“; dann zählt deren Warmwasserzähler beim Kaltwasser nicht mehr mit. Ohne Warmwasserzähler hinter dem Boiler
-  ändert sich nichts. Für Tage, an denen der Kaltwasserzähler nicht abgelesen ist, zählt weiter der Warmwasserzähler. Zahlt ein
+  „Warmwasser“; dann zählt deren Warmwasserzähler beim Kaltwasser nicht mehr mit. Von selbst ändert sich nur etwas, wo das
+  Häkchen schon entfernt ist. Ohne Warmwasserzähler hinter dem Boiler ändert sich nichts. Für Tage, an denen der Kaltwasserzähler nicht abgelesen ist, zählt weiter der Warmwasserzähler. Zahlt ein
   anderer Mieter jetzt mehr, können Sie das bei einer schon verschickten Abrechnung in der Regel nicht mehr nachfordern, wenn
   seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Betroffen ist auch Version 0.29.0
   ([#1473](https://github.com/speedone/mietfuchs/issues/1473)).
@@ -693,9 +696,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1475](https://github.com/speedone/mietfuchs/issues/1475)).
 - **Allgemeinverbrauch im Verhältnis der Zähler: Überschnitten sich in einem Zimmer zwei Mietverhältnisse, zahlten die übrigen Mieter
   zu wenig.** Betroffen ist nur eine Wohnung mit Zimmern und gemeinsamem Zähler, wenn das Zimmer zeitweise außerhalb der Abrechnung
-  liegt. Beispiel: Wasser 1.000,00 €, zwei Mietverhältnisse zugleich in einem Zimmer, das ab 01.03. außerhalb liegt. Der Mieter der
-  Wohnung daneben zahlte 380,39 €, richtig sind 400,73 €, gleich wie viele Mietverhältnisse dort eingetragen sind; bei einer
-  Gutschrift bekam er zu wenig. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an und prüfen Sie, ob das ältere
+  liegt. Beispiel: Wasser 1.000,00 €, zwei Mietverhältnisse zugleich in einem Zimmer, das ab 01.03. außerhalb liegt. In Version
+  0.29.0 zahlte der Mieter der Wohnung daneben 333,33 €, richtig sind 400,73 €, gleich wie viele Mietverhältnisse dort eingetragen
+  sind (siehe auch [#1367](https://github.com/speedone/mietfuchs/issues/1367)); bei einer Gutschrift bekam er zu wenig. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an und prüfen Sie, ob das ältere
   Mietverhältnis ein Auszugsdatum braucht. Bei verschickten können Sie einen höheren Anteil in der Regel nicht mehr nachfordern, wenn
   seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Betroffen ist auch Version 0.29.0
   ([#1495](https://github.com/speedone/mietfuchs/issues/1495)).
@@ -803,34 +806,36 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB)
   ([#1468](https://github.com/speedone/mietfuchs/issues/1468)).
 - **Vorwegabzug für Gewerbe: Ein Mieter zahlte zu viel, wenn es im Zeitraum eine Weile gar keine Wohnung oder
-  keinen Laden gab und an anderen Tagen niemand für sie zahlte.**
-  Betroffen sind Kostenpositionen mit Vorwegabzug, wenn eine Einheit zwischen Wohnen und Gewerbe wechselt und an anderen Tagen eine
-  Wohnung (oder ein Laden) zwar da ist, aber niemand für sie zahlt, etwa weil sie außerhalb der Abrechnung liegt. Beispiel: Müll
-  1.200,00 € nach Fläche mit 40 % Vorwegabzug, zwei gleich große Einheiten. Die eine ist bis 30.06. ein Laden und danach eine
-  Wohnung außerhalb der Abrechnung, die andere bis 30.11. ein Laden und im Dezember eine Wohnung. Ihr Mieter zahlte in Version
-  0.29.0 1.031,30 €, jetzt 432,60 €; 598,70 € tragen Sie. Die 720,00 € für die Wohnungen liegen jetzt gleichmäßig auf den 184
-  Tagen, an denen es eine Wohnung gibt. Bei einer Gutschrift ist es umgekehrt: Der
-  Mieter bekommt weniger, und mehr davon bleibt bei Ihnen. Außerdem verteilt Mietfuchs eine Position mit einem solchen Wechsel jetzt auch,
-  wenn es Wohnungen (oder Läden) nur außerhalb der Abrechnung gab. In Version 0.29.0 zahlte dann niemand etwas. Bleibt die zweite
-  Einheit im Beispiel das ganze Jahr ein Laden, zahlen die Mieter der Läden jetzt den Vorwegabzug, 159,12 € und 320,88 €, und 720,00 €
-  tragen Sie. Sind beide zuerst Wohnungen und wird nur die erste am 01.07. zum Laden außerhalb der Abrechnung, zahlen die Mieter der
-  Wohnungen 238,68 € und 481,32 €, und 480,00 € tragen Sie. Beim Schlüssel nach Anzahl der Geräte
-  zahlte außerdem ein Mieter zu viel, dessen Wohnung kurz nach einer anderen zum Laden wurde: Wird die erste Wohnung am 01.07. ein
-  Laden außerhalb der Abrechnung und die zweite am 02.07. ein Laden, zahlte deren Mieter in Version 0.29.0 1.021,48 €, jetzt 839,37 €.
-  Dafür kann ein anderer Mieter mehr zahlen, hier der der ersten Wohnung 358,02 € statt 178,52 €.
-  Nach Anzahl der Geräte ändert sich der Betrag auch dann, wenn eine Einheit im Zeitraum in die Abrechnung kommt oder sie verlässt und
-  es an anderen Tagen keine Wohnung gab: Kommt die erste Wohnung am 01.02. dazu und werden beide am 01.07. Läden, zahlen ihre Mieter
-  538,34 € und 661,66 € statt 569,42 € und 630,58 €. Der Rechenweg nennt bei Geräten jetzt außerdem, für wie viele Tage jede Zeit
-  zählt, zum Beispiel „181 von 362 Gerätetagen, für 181 von 334 Tagen“. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an. Abgeschlossene bleiben, wie sie
-  sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu wenig berechnet haben. Was ein Mieter jetzt mehr
-  zahlt, können Sie dort in der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen
-  sind (§ 556 Abs. 3 BGB) ([#1591](https://github.com/speedone/mietfuchs/issues/1591)).
+  keinen Laden gab und an anderen Tagen niemand für sie zahlte.** Betroffen sind Kostenpositionen mit Vorwegabzug, wenn eine Einheit
+  zwischen Wohnen und Gewerbe wechselt. Jetzt liegt der Betrag für die Wohnungen gleichmäßig auf den Tagen, an denen es eine Wohnung
+  gibt, der für die Läden auf den Tagen mit einem Laden. Die Tage, für die niemand zahlt, tragen Sie. Alle Beispiele: Müll 1.200,00 €
+  mit 40 % Vorwegabzug, zwei gleich große Einheiten.
+  - **Weniger für den Mieter:** Die eine Einheit ist bis 30.06. ein Laden und danach eine Wohnung außerhalb der Abrechnung, die andere
+    bis 30.11. ein Laden und im Dezember eine Wohnung. Nach Fläche zahlte ihr Mieter in Version 0.29.0 1.031,30 €, jetzt 432,60 €;
+    598,70 € tragen Sie. Bei einer Gutschrift ist es umgekehrt: Der Mieter bekommt weniger, mehr davon bleibt bei Ihnen.
+  - **Bisher gar nicht verteilt:** Lagen alle Wohnungen (oder alle Läden) an jedem ihrer Tage außerhalb der Abrechnung, zahlte in Version
+    0.29.0 niemand etwas. Bleibt die zweite Einheit im Beispiel das ganze Jahr ein Laden, zahlen die Mieter der Läden jetzt den
+    Vorwegabzug, 159,12 € und 320,88 €, und 720,00 € tragen Sie. Sind beide zuerst Wohnungen und wird nur die erste am 01.07. zum Laden
+    außerhalb der Abrechnung, zahlen die Mieter der Wohnungen 238,68 € und 481,32 €, und 480,00 € tragen Sie.
+  - **Nach Anzahl der Geräte kann ein anderer Mieter mehr zahlen:** Wird die erste Wohnung am 01.07. ein Laden außerhalb der Abrechnung
+    und die zweite am 02.07. ein Laden, zahlte der Mieter der zweiten in Version 0.29.0 1.021,48 €, jetzt 839,37 €. Der Mieter der ersten
+    zahlt dafür 358,02 € statt 178,52 €. Der Betrag ändert sich auch, wenn eine Einheit im Zeitraum in die Abrechnung kommt oder sie
+    verlässt und es an anderen Tagen keine Wohnung gab: Kommt die erste Wohnung am 01.02. dazu und werden beide am 01.07. Läden, zahlen
+    ihre Mieter 538,34 € und 661,66 € statt 569,42 € und 630,58 €. Der Rechenweg nennt jetzt, für wie viele Tage jede Zeit zählt, zum
+    Beispiel „181 von 362 Gerätetagen, für 181 von 334 Tagen“.
+
+  Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an. Abgeschlossene bleiben, wie sie sind; haben Sie eine solche schon
+  verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu wenig berechnet haben. Was ein Mieter jetzt mehr zahlt, können Sie dort in
+  der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB)
+  ([#1591](https://github.com/speedone/mietfuchs/issues/1591)).
 - **Anlage V: Fehlt bei Ihrer selbst genutzten Wohnung die Personenzahl, war bei Kosten nach Personen zu viel abziehbar.**
   Betroffen ist, wer im Haus selbst wohnt, dort keine „Personen im eigenen Haushalt“ eingetragen hat und nach Personen umlegt,
   während eine andere Wohnung leer steht oder für alle Mieter 0 Personen eingetragen sind. Beispiel: Müll 365,00 €, die zweite
   Wohnung steht das ganze Jahr leer. Bisher galten 365,00 € als Leerstand und waren abziehbar, jetzt sind sie privat, bis Sie die
   Zahl eintragen. Mit einer eingetragenen Person sind es 182,50 € privat und 182,50 € abziehbar. Hatte der Mieter der zweiten
-  Wohnung 0 Personen, waren bisher 182,50 € abziehbar, jetzt nichts. Die Beträge der Mieter ändern sich nicht. Ein Hinweis nennt
+  Wohnung 0 Personen, waren bisher 182,50 € abziehbar, jetzt nichts, solange Ihre Zahl fehlt. Wohnt bei Ihnen niemand und tragen
+  Sie deshalb 0 ein, wird dann nach Wohnfläche geteilt, 182,50 € bleiben abziehbar
+  ([#1508](https://github.com/speedone/mietfuchs/issues/1508)). Die Beträge der Mieter ändern sich nicht. Ein Hinweis nennt
   den Betrag. Was zu tun ist: Tragen Sie unter Stammdaten bei Ihrer Wohnung die „Personen im eigenen Haushalt“ ein. Haben Sie eine
   Anlage V mit dieser Lage schon abgegeben, prüfen Sie die abgezogenen Beträge. Abgeschlossene Abrechnungen bleiben, wie sie sind.
   Betroffen ist auch Version 0.29.0 ([#1424](https://github.com/speedone/mietfuchs/issues/1424)).
@@ -860,8 +865,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Abrechnungseinheit, gleich ob am Anfang oder am Ende, oder zeitweise als selbstgenutzt eingetragen): Verlangt wurden vom
   Zähler nur die Tage, für die der Mieter Kosten trägt, und er galt als lückenlos, auch wenn er für die übrige bewohnte Zeit
   fehlte. Jetzt zählen die bewohnten Tage, wie bei einer Wohnung, die das ganze Jahr außerhalb ist: Fehlt ein Teil, erscheint
-  der Hinweis, der Rest bleibt als abziehbarer Anteil beim Vermieter, und der private Anteil sinkt (im Beispiel von 800 € auf
-  0 €). Dasselbe gilt für eine Kostenposition mit Bezugszähler, deren Rest Ihr Eigenanteil ist. Die Anteile der Mieter an der
+  der Hinweis, und der Rest wird für die Anlage V nach Fläche und Tagen ohne Messwert geteilt
+  ([#1469](https://github.com/speedone/mietfuchs/issues/1469)); der private Anteil sinkt. Beispiel: Vom Hauptzähler bleibt ein Rest
+  von 800,00 €, Ihre eigene Wohnung hat keinen Zähler, und beim gleich großen Mieter fehlen 90 von 365 Tagen: Bisher waren
+  800,00 € privat, jetzt sind es 641,76 €. Dasselbe gilt für eine Kostenposition mit Bezugszähler, deren Rest Ihr Eigenanteil ist. Die Anteile der Mieter an der
   Position können sich dabei um einen Cent beim Runden verschieben. Abgeschlossene Abrechnungen bleiben, wie sie sind, und mit
   ihnen der Eigenanteil in der Anlage V ihres Jahres. Für ein Jahr, dessen Abrechnung noch nicht abgeschlossen ist, sehen Sie
   die Anlage V bitte in beiden Fällen neu an; ebenso, wenn die Abrechnung mit einer sehr alten Version abgeschlossen wurde oder
@@ -884,7 +891,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1393](https://github.com/speedone/mietfuchs/issues/1393)).
 - Kosten nach Personen nach einem verschobenen Einzug: Lagen in der Personenzahl mehrere Einträge vor dem Einzug, etwa weil der
   Einzug später auf ein anderes Datum geändert wurde, zählten Tage vor dem Einzug mit, und der Mieter trug zu viel. Jetzt zählt
-  kein Tag vor dem Einzug, und es gilt der letzte Eintrag davor. Abgeschlossene Abrechnungen bleiben unverändert
+  kein Tag vor dem Einzug, und es gilt der letzte Eintrag davor. Die übrigen Mieter, ein Leerstand und Ihr Eigenanteil tragen
+  entsprechend mehr. Was zu tun ist: Sehen Sie offene Abrechnungen neu an, wenn Sie den Einzug eines Mieters nachträglich verschoben
+  haben. Zahlt ein anderer Mieter jetzt mehr, können Sie das bei einer schon verschickten Abrechnung in der Regel nicht mehr
+  nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB). Abgeschlossene
+  Abrechnungen bleiben unverändert. Betroffen ist auch Version 0.29.0
   ([#1362](https://github.com/speedone/mietfuchs/issues/1362)).
 - Ein Datum, das es nicht gibt, etwa der 30.02., nimmt Mietfuchs an keiner Stelle mehr an, auch nicht aus Tabelle, Kontoauszug,
   E-Rechnung, KI-Auswertung oder Schnittstelle. Steht ein solches oder anders geschriebenes Datum („2020-1-5“, „30.02.2026“, ein Datum mit
@@ -951,7 +962,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   hieß das Konto trotzdem lückenlos, etwa bei einer Miete von 850,00 €, die der Monatsauszug einmal und Mietfuchs zweimal zeigt.
   Jetzt nennt die Karte „Konten“ den Tag, den Betrag und die Datei und sagt, wie Sie es beheben. Prüfen Sie an der Bank, ob es
   wirklich zwei Zahlungen waren. Voraussetzung ist ein Auszug mit Anfangs- und Endsaldo über diese Tage; für die letzten zwei
-  Wochen kommt der Hinweis erst mit dem nächsten Auszug. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert sich von
+  Wochen kommt der Hinweis erst mit dem nächsten Auszug. In 0.29.0 fehlte der Hinweis bei Tagesberichten (camt.052); an Umsätzen und Zahlungen ändert sich von
   selbst nichts ([#1404](https://github.com/speedone/mietfuchs/issues/1404)).
 - Kontoauszug: Eine einzige Buchung in fremder Währung verhinderte, dass Mietfuchs den Auszug übernahm; damit fehlten auch alle
   Umsätze in Euro. Jetzt werden die Umsätze in Euro eingelesen. Nennt die Bank zur Buchung den Eurobetrag und bestätigen ihn die
@@ -964,10 +975,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kontoauszug: Nahmen Sie einen Import zurück, dessen Tage auch in einer anderen eingelesenen Datei standen, konnte das Konto weiter
   lückenlos heißen, obwohl die Umsätze fehlten. Jetzt nennt es die Tage und die Datei, die Sie dafür noch einmal einlesen. Das gilt
   für Dateien, die Sie ab dieser Fassung einlesen ([#1403](https://github.com/speedone/mietfuchs/issues/1403)).
-- Kontoauszug: Wer zuerst die CSV-Datei und danach den Auszug mit Anfangs- und Endsaldo einlas, bekam keine Aussage, ob das Konto
-  lückenlos ist, weil der Auszug keine neuen Umsätze brachte. Jetzt zählen seine Salden in jeder Reihenfolge, und auch eine doppelte
-  Zahlung aus der CSV-Datei fällt dann auf. Haben Sie Ihre Auszüge schon so eingelesen, lesen Sie den Auszug noch einmal ein; es wird
-  nichts doppelt übernommen. Bei mehr als zehn Importen zeigt die Karte „Konten“ die letzten zehn, die übrigen auf Klick
+- Kontoauszug: Wer zuerst einen Tagesbericht (camt.052) und danach den Auszug mit Anfangs- und Endsaldo einlas, bekam keine Aussage,
+  ob das Konto lückenlos ist, weil der Auszug keine neuen Umsätze brachte. Jetzt zählen seine Salden in jeder Reihenfolge, auch nach
+  einer CSV-Datei, und eine doppelte Zahlung daraus fällt dann auf. Haben Sie in 0.29.0 zuerst Tagesberichte eingelesen, lesen Sie
+  den Auszug noch einmal ein; Umsätze, die sicher schon da sind, kommen nicht doppelt dazu. Bei mehr als zehn Importen zeigt die Karte „Konten“ die letzten zehn, die übrigen auf Klick
   ([#1437](https://github.com/speedone/mietfuchs/issues/1437)).
 - Kontoauszug: Lehnte Mietfuchs einen Auszug ab, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten, stand das nur in
   der Vorschau. Nach dem Einlesen der übrigen erinnerte nichts mehr daran, dass Umsätze fehlen können. Jetzt nennt die Karte
@@ -988,13 +999,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   was offen ist; insgesamt bleibt es gleich. Bitte sehen Sie die Karte „Nachzahlungen und Guthaben aus Abrechnungen“ dann
   einmal durch ([#1336](https://github.com/speedone/mietfuchs/issues/1336)).
 - Kontoauszüge als ZIP: Enthielten zwei Auszüge in einer ZIP-Datei dieselben Tage, etwa ein Tagesauszug und der Monatsauszug,
-  speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Das passiert nicht mehr. Kann Mietfuchs nicht
+  speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Das passiert nicht mehr. Betroffen ist auch 0.29.0. Kann Mietfuchs nicht
   erkennen, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, etwa auf zwei Blättern eines Auszugs, fragt die Vorschau; bis zur
   Antwort bleibt nur dieser Umsatz zurück und steht unter „Konten“ als offen. Kommt dieselbe Zahlung mehrmals vor, tragen Sie ein, wie
   oft sie insgesamt auf Ihrem Konto steht ([#1449](https://github.com/speedone/mietfuchs/issues/1449)). Gefragt wird auch, wenn zwei
   gleiche Zahlungen in Auszügen verschiedener Formate stehen und die Salden für zwei sprechen
   ([#1459](https://github.com/speedone/mietfuchs/issues/1459)). Auf einem gemischten Konto fragt Mietfuchs, ob eine Zahlung
-  einzeln übernommen werden soll, wenn sie in der Tagessumme Ihrer privaten Umsätze stecken könnte. Ihre Antwort merkt sich Mietfuchs für diese
+  einzeln übernommen werden soll, wenn sie in der Tagessumme Ihrer privaten Umsätze stecken könnte. Geht die Summe genau auf und
+  spricht kein Saldo dagegen, fragt es nicht: Die Zahlung gilt dann als schon enthalten. Ihre Antwort merkt sich Mietfuchs für diese
   Datei. Sind Umsätze schon doppelt gespeichert, steht es im Reiter „Kontoauszug“ unter „Konten“, mit dem Weg, wie Sie es
   berichtigen; gelöscht wird von selbst nichts
   ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).
@@ -1002,9 +1014,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   eine zurück, bleiben die Umsätze der anderen stehen ([#1324](https://github.com/speedone/mietfuchs/issues/1324)). Lesen Sie die
   Datei danach noch einmal ein, hängt jede Zahlung wieder an dem Auszug, der sie zeigt
   ([#1463](https://github.com/speedone/mietfuchs/issues/1463)).
-- Kontoauszüge mit nachgebuchten Zahlungen: Zeigten zwei Auszüge dieselbe nachgebuchte Miete und hatten Sie „zwei Zahlungen“
-  geantwortet, kam die zweite mit einem späteren Auszug ohne Frage noch einmal dazu. Jetzt fragt Mietfuchs, wie oft sie auf Ihrem
-  Konto steht. Eine Differenz zwischen Umsätzen und Salden, die sich mit nachgebuchten Zahlungen nicht erklären lässt, steht
+- Kontoauszüge mit nachgebuchten Zahlungen: Zeigen mehrere Auszüge dieselbe nachgebuchte Miete und ist nicht sicher, ob es eine
+  Zahlung ist oder mehrere, fragt Mietfuchs, wie oft sie auf Ihrem Konto steht. Eine Differenz zwischen Umsätzen und Salden, die sich mit nachgebuchten Zahlungen nicht erklären lässt, steht
   jetzt unter „Konten“ ([#1462](https://github.com/speedone/mietfuchs/issues/1462)).
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
@@ -1342,6 +1353,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs, ob ihr Stand zu diesem Zähler gehört ([#1334](https://github.com/speedone/mietfuchs/issues/1334)).
 - Verbrauch: Verteilen Sie den Allgemeinverbrauch „im Verhältnis der Zähler“ und gehört eine Wohnung oder ein Zimmer nur einen
   Teil des Jahres zur Abrechnung, bekam auch die Zeit außerhalb einen Teil davon. Sie trugen dann zu viel, Ihre Mieter zu wenig.
+  Beispiel: Wasser 1.000,00 €, in einer Wohnung mit gemeinsamem Zähler liegt ein Zimmer ab 01.03. außerhalb der Abrechnung. Der
+  Mieter der Wohnung daneben zahlte in Version 0.29.0 333,33 €, jetzt 400,73 €. Zahlt ein Mieter jetzt mehr, können Sie das bei
+  einer schon verschickten Abrechnung in der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate
+  vergangen sind (§ 556 Abs. 3 BGB).
   Betroffen ist auch 0.29.0; abgeschlossene Abrechnungen bleiben, wie sie sind ([#1367](https://github.com/speedone/mietfuchs/issues/1367)).
 - Wohnung mit Zimmern und einem gemeinsamen Zähler: Stand ein Zimmer leer, nannte die Abrechnung als Grund für Ihren Anteil
   „Wohnung außerhalb der Abrechnungseinheit“. Jetzt steht dort Leerstand. Ihr Anteil ändert sich dadurch nicht, außer in seltenen
@@ -1364,10 +1379,26 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1527](https://github.com/speedone/mietfuchs/issues/1527)).
 - **Kontoauszug: falsche Lücke trotz vollständiger Auszüge.** Enthielt nur ein Auszug ohne neue Umsätze einen bestimmten Tag, zählte
   der Tag nicht. Beispiel: Auszüge vom 01.07. bis 12.07., vom 14.07. bis 02.08. und danach vom 13.07. bis 01.08. ergaben eine Lücke,
-  jetzt „lückenlos vom 01.07. bis 02.08.“. Umsätze und Beträge waren nicht betroffen
+  jetzt „lückenlos vom 01.07. bis 02.08.“. Umsätze und Beträge waren nicht betroffen. Betroffen ist auch 0.29.0: Steht dort eine solche Lücke, lesen Sie den
+  Auszug, der den fehlenden Tag enthält, noch einmal ein
   ([#1546](https://github.com/speedone/mietfuchs/issues/1546)).
 - Brennstoffvorrat: Steht dort eine Gutschrift ohne die Lieferung, die sie berichtigt, nennt der Hinweis in der Abrechnung jetzt
   getrennt, was nicht stimmt und was zu tun ist, ebenso bei einer Lieferung ohne Betrag ([#1548](https://github.com/speedone/mietfuchs/issues/1548)).
+- Rechtsgrundlagen einer offenen Heizkostenabrechnung: Bei den Gradtagszahlen steht jetzt, dass die Heizkostenverordnung sie verlangt,
+  aber keine Tabelle nennt, und dass Mietfuchs Werte aus der Praxis nimmt. Kein Betrag ändert sich.
+
+### Bekannt
+
+- Vorwegabzug für Gewerbe nach Anzahl der Geräte: Wird eine Wohnung im Jahr zum Laden und verlässt die Abrechnung, kann ein Tag Unterschied beim
+  Umbau den Betrag spürbar zwischen den Mietern verschieben, im Beispiel rund 60 € von 1.200 € ([#1596](https://github.com/speedone/mietfuchs/issues/1596)).
+- Anlage V, Kosten nach Personen: In seltenen Lagen kann der private Teil falsch sein, die Abrechnungen der Mieter sind davon nicht betroffen:
+  - Sie nutzen eine vermietete Wohnung zwischendurch selbst, und derselbe Mieter wohnt danach weiter dort ([#1588](https://github.com/speedone/mietfuchs/issues/1588)).
+  - Die Personenzahl Ihrer eigenen Wohnung fehlt, alle Mieter haben 0 Personen, und es kommt ein Umbau, ein Kauf oder eine fehlende Fläche
+    dazu. Tragen Sie die Zahl ein ([#1590](https://github.com/speedone/mietfuchs/issues/1590)).
+  - Eine Einheit liegt außerhalb der Abrechnung, und im Jahr ändert sich die Eigennutzung oder die Personenzahl
+    ([#1592](https://github.com/speedone/mietfuchs/issues/1592)).
+  - Mit Vorwegabzug liegt eine Einheit zeitweise außerhalb, und an manchen Tagen ist niemand mit Personen eingetragen
+    ([#1593](https://github.com/speedone/mietfuchs/issues/1593)).
 
 ## [0.29.0] – 2026-12-24
 
