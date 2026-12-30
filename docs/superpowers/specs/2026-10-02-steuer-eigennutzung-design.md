@@ -38,6 +38,9 @@ Zufallsbestände hält das fest.
 
 ### F1: Umlagefähige Kosten - Eigenanteil aus der Abrechnung
 
+**Nachtrag (#1434, #1467):** Im Jahr eines Kaufs oder Verkaufs zählt nur die Besitzzeit, und an Tagen mit einer Einheit außerhalb die
+Fläche. Stand: [steuer.md](../../entwicklung/steuer.md).
+
 **Entscheidung:** Für umlagefähige Kostenarten ist der private Anteil der Eigenanteil, den die
 Nebenkostenabrechnung desselben Jahres für diese Position ausweist (`landlordParts` mit dem Grund
 `selfUse`, #142). Abrechnung und Steuerübersicht nennen damit dieselbe Zahl.

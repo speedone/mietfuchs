@@ -415,7 +415,7 @@ test('Einheit außerhalb der Abrechnungseinheit: umlagefähige Kosten nach der F
 
 // Durchsicht S2 (#801): Der Schlüssel nach Geräten verteilt über Wohnungen wie „Einheiten“; mit einer Einheit außerhalb
 // zählt deshalb die Fläche des ganzen Gebäudes, ohne steht der Anteil nach Fläche zum Vergleich daneben.
-test('Schlüssel nach Geräten: wie „Einheiten“, mit Einheit außerhalb nach dem Gebäude, sonst laut Abrechnung mit Vergleich', () => {
+test('Schlüssel nach Geräten: wie „Einheiten“, mit Einheit außerhalb erst deren Teil nach Fläche, sonst laut Abrechnung mit Vergleich', () => {
   // Die Ausstattung steht nicht in `SnapshotSource` (die db.json kannte sie nicht); sie kommt an den Schnappschuss.
   const withDevices = (src: SnapshotSource, equipment: SnapshotEquipment[]): TaxReport => taxReport({ ...snapshotOf(src, 2025), equipment })
   const melder = (unitId: string, quantity: number, i: number): SnapshotEquipment => ({
@@ -423,13 +423,13 @@ test('Schlüssel nach Geräten: wie „Einheiten“, mit Einheit außerhalb nach
   })
   const wartung = item('rwm', { category: 'Sonstige Betriebskosten', amountCents: 300000, key: 'devices', deviceKind: 'smokeAlarm' })
   // Eigen 1 Melder, vermietet 3, der Laden außerhalb 2: Die Abrechnung verteilt über 4 Melder, eigen 3.000 € × 1/4 = 750 €;
-  // nach dem Gebäude 3.000 € × 100/300 = 1.000 €.
+  // Der Laden trägt nach Fläche 3.000 € × 100/300 = 1.000 €, von den übrigen 2.000 € trägt die eigene Wohnung 1/4 = 500 €.
   const r = withDevices(source({
     units: [own('eigen', 100), rented('og', 100), { id: 'laden', name: 'Laden', areaM2: 100, participates: false, selfUsed: false }],
     tenancies: [tenancy('t', 'og')],
     costItems: [wartung],
   }), [melder('eigen', 1, 0), melder('og', 3, 1), melder('laden', 2, 2)])
-  assert.deepEqual(split(r, 'rwm'), { privat: 100000, abziehbar: 200000, zuordnung: 'area', prozent: 66.67 })
+  assert.deepEqual(split(r, 'rwm'), { privat: 50000, abziehbar: 250000, zuordnung: 'area', prozent: 83.33 })
   assert.equal(itemOf(r, 'rwm').settlementPrivateCents, 75000)
   // Ohne Einheit außerhalb laut Abrechnung, die Fläche (100 von 200 m²) zum Vergleich.
   const f = withDevices(source({
@@ -514,4 +514,41 @@ test('Nicht umlagefähig: die Position nennt die Einheiten, denen sie zugeordnet
   assert.equal(itemOf(r, 'gebaeude').taxUnits, null, 'ganzes Gebäude')
   assert.equal(itemOf(r, 'leer').taxUnits, null, 'eine leere Liste nennt keine Einheit (Durchsicht)')
   assert.equal(itemOf(r, 'wasser').taxUnits, null, 'umlagefähig: die Zuordnung ist der Umlageschlüssel, nicht „Betrifft“')
+})
+
+test('Vereinbarte Anteile und Direktzuordnung: Teilnehmer aus einem früheren Schlüssel gehen die Aufteilung nichts an (#1440)', () => {
+  // Drei Einheiten je 50 m², A vermietet, B selbst genutzt, C außerhalb und ohne Anteil: 1.200 € × 50/150 = 400 € privat. Mit den Teilnehmern
+  // A und B galt der Eigenanteil der Abrechnung, und nicht umlagefähig war mit A allein nichts privat.
+  const outside = (id: string): SnapshotUnit => ({ id, name: id, areaM2: 50, participates: false })
+  const of = (over: Partial<SnapshotCostItem>, units = [rented('A', 50), own('B', 50), outside('C')]): TaxExpenseItem =>
+    itemOf(tax(source({ units, tenancies: [tenancy('a', 'A')], costItems: [item('x', { amountCents: 120000, key: 'custom', customShares: { A: 40, B: 50 }, ...over })] })), 'x')
+  for (const participantUnitIds of [undefined, ['A', 'B'], ['A'], ['B'], []]) {
+    for (const category of ['Gartenpflege', 'Nicht umlagefähig']) assert.equal(of({ category, participantUnitIds }).privateCents, 40000, `${category} ${participantUnitIds}`)
+  }
+  assert.equal(of({ category: 'Nicht umlagefähig', participantUnitIds: ['A'] }).taxUnits, null)
+  // Ergeben die Anteile 100 %, bleibt für C nichts (#1497): B die Hälfte, mit und ohne Teilnehmer.
+  for (const participantUnitIds of [undefined, ['A', 'B'], ['A']]) assert.equal(of({ category: 'Gartenpflege', customShares: { A: 50, B: 50 }, participantUnitIds }).privateCents, 60000, `100 %, ${participantUnitIds}`)
+  // Bei der Fläche gelten die Teilnehmer weiter: nur A und B, je die Hälfte.
+  assert.equal(of({ category: 'Gartenpflege', key: 'area', participantUnitIds: ['A', 'B'] }).privateCents, 60000)
+  // Beliebige Häuser: mit und ohne gespeicherte Teilnehmer dasselbe Blatt.
+  for (let i = 0; i < 200; i++) {
+    const units = ['A', 'B', 'C', 'D'].map((id, k): SnapshotUnit => { const kind = k === 0 ? 0 : (i >> (k - 1)) % 3; const area = 20 + ((i * 17 + k * 31) % 80); return kind === 0 ? rented(id, area) : kind === 1 ? own(id, area) : { ...outside(id), areaM2: area } })
+    const key = i % 3 === 0 ? { key: 'direct' as const, directUnitId: ['A', 'B', 'C', 'D'][i % 4] } : { customShares: { A: 40, B: 30, D: 30 } }
+    const stale = ['A', 'B', 'C', 'D'].filter((_, k) => (i >> k) % 2 === 1)
+    for (const category of ['Gartenpflege', 'Nicht umlagefähig']) assert.deepEqual(of({ category, ...key, participantUnitIds: stale }, units), of({ category, ...key }, units), JSON.stringify({ i, key, stale }))
+  }
+})
+
+test('Wohnung mit Zimmern: Der private Teil folgt der Abrechnung wie ohne Zimmer, erst ein Zimmer außerhalb geht nach Fläche (#1453)', () => {
+  // Müll 1.200 € nach Personen. X mit drei Personen, Z1 mit einer, Z2 leer (zählt mit einer), S selbst mit einer: 1 von 6 = 200 €. Nach
+  // Fläche waren es 50 von 140 m², 428,57 €. Ist Z2 außerhalb, gehen dafür 20/140 weg (171,43 €), vom Rest trägt S 1 von 5: 205,71 €.
+  const house = (rooms: boolean, z2: Partial<SnapshotUnit> = {}): TaxReport => tax(source({
+    units: [...(rooms ? [{ ...rented('W', 40), participates: false }] : []), { ...rented('Z1', 20), ...(rooms ? { parentUnitId: 'W' } : {}) }, { ...rented('Z2', 20), ...(rooms ? { parentUnitId: 'W' } : {}), ...z2 }, own('S', 50, 1), rented('X', 50)],
+    tenancies: [tenancy('x', 'X', '2020-01-01', null, 3), tenancy('z', 'Z1')],
+    costItems: [item('muell', { category: 'Müllbeseitigung', key: 'persons', amountCents: 120000 })],
+  }))
+  for (const rooms of [false, true]) assert.deepEqual(split(house(rooms), 'muell'), { privat: 20000, abziehbar: 100000, zuordnung: 'settlement', prozent: 83.33 }, `${rooms}`)
+  for (const rooms of [false, true]) assert.deepEqual(split(house(rooms, { participates: false }), 'muell'), { privat: 20571, abziehbar: 99429, zuordnung: 'area', prozent: 82.86 }, `${rooms}, Z2 außerhalb`)
+  // Auch der Hinweis „Wohnungen außerhalb der Abrechnungseinheit“ erscheint nicht wegen der Wohnung, nur wegen eines Zimmers.
+  assert.deepEqual([house(false).excludedExists, house(true).excludedExists, house(true, { participates: false }).excludedExists], [false, false, true])
 })

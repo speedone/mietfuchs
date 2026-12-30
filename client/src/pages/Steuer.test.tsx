@@ -536,7 +536,7 @@ test('Der Hinweis zum Personenschlüssel beschreibt Leerstand wie die Abrechnung
 test('Einheiten außerhalb: der Abstand zur Abrechnung nennt die richtige Richtung (#163, Durchsicht)', async () => {
   // Eigene Wohnung 100 m² mit 1 Person, vermietet 50 m² mit 4 Personen, dazu 50 m² außerhalb der
   // Abrechnungseinheit; Müll 1.000 € nach Personen: Die Abrechnung sagt 200 € privat, die
-  // Gebäudefläche 500 €. Das sind 300 € mehr privat, nicht weniger.
+  // Seite bekommt hier 500 €. Das sind 300 € mehr privat, nicht weniger.
   await zeige(MIXED([POS({ allocation: 'area', category: 'Müllabfuhr', description: 'Müll', amountCents: 100000, privateCents: 50000, deductibleCents: 50000, settlementPrivateCents: 20000 })], { excludedExists: true }))
   const kasten = screen.getByText(/über das ganze Gebäude/)
   expect(kasten.textContent).toMatch(/300,00\s€\s*mehr privat/)
@@ -757,12 +757,14 @@ test('verbilligte Vermietung: der Satz zur Totalüberschussprognose steht druckb
     cheapRent: {
       law: { split: 50, paid: 66, cite: '§ 21 Abs. 2 Satz 1 und 2 EStG', text: '' },
       units: [{
-        unitId: 'a', unitName: 'DG', paidFactor: 1, gratuitousCents: 0, unallocated: [], sources: [quelle],
+        unitId: 'a', unitName: 'DG', paidFactor: 1, gratuitousCents: 0, unallocated: [], sources: [quelle], notes: ['„Wasser“: Für DG fehlt eine Angabe.'],
         tenancies: [{ tenancyId: 't', tenantName: 'Tochter', days: 365, baseRentCents: 660000, chargesCents: 0, chargesSource: 'settlement', directChargesCents: 0, entgeltCents: 660000, comparisonCents: 1080000, quotePercent: 61.11, verdict: 'forecast', missingMonths: [] }],
       }],
     },
   }))
   const satz = await screen.findByText(/Fällt sie negativ aus/)
+  const note = screen.getAllByText(/„Wasser“: Für DG fehlt eine Angabe/).filter((e) => e.closest('.no-print') === null)
+  expect(note.length, 'der Hinweis zur Kürzung nach Fläche (#1441, #1442) steht auch im Druck').toBe(1)
   expect(satz.closest('.no-print')).toBeNull()
   expect(screen.getAllByText(/Mietspiegel Musterstadt/).some((e) => e.closest('.no-print') === null)).toBe(true)
 })

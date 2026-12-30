@@ -6,6 +6,7 @@
 // und steht im Rechenweg; weicht sie ab, meldet die Abrechnung das (`co2.refund-differs`). Gerechnet wird mit
 // derselben Einstufung wie bei der eigenen Aufteilung des Vermieters (`selfSplit`, Heizung PR 7 und 18): Stufe,
 // § 8, § 9 und die hälftige Teilung nach § 5a gemischt nach Gradtagen, § 9 nur auf den Teil nach Stufen.
+import { roundShare } from '../../shared/numbers.ts'
 import type { Co2Refund, Co2StageRange, PeriodKey } from '../../shared/types.ts'
 import type { Co2Stage } from '../../shared/law/co2kostaufg.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
@@ -123,7 +124,7 @@ export function refundProposal(b: RefundBasis, l: RefundLaw): RefundProposal | n
   // selbst gewählt hat und das ihm gehört (BT-Drs. 20/3172, S. 35); die Oberfläche fragt so.
   const cutRaw = b.ownAppliances ? (before * l.cutPercent) / 100 : 0
   const raw = before - cutRaw
-  return { cents: Math.round(raw), raw, excluded: null, value: split.value, stagePercent: split.stage?.landlordPercent ?? null, permille: split.permille, co2Raw, gridFeeRaw, bioRaw, cutRaw }
+  return { cents: roundShare(raw), raw, excluded: null, value: split.value, stagePercent: split.stage?.landlordPercent ?? null, permille: split.permille, co2Raw, gridFeeRaw, bioRaw, cutRaw }
 }
 
 // Ob eine Vorauszahlung auf Betriebskosten vereinbart ist (§ 6 Abs. 2 Satz 4): eine Staffel mit einem Betrag über

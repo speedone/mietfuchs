@@ -1498,7 +1498,7 @@ const REST_KEY_LABELS: Record<Exclude<MeterRestChoice, 'standard'>, string> = {
   area: 'nach Fläche',
   persons: 'nach Personen',
   units: 'nach Einheiten',
-  landlord: 'trägt der Vermieter (abziehbar)',
+  landlord: 'trägt der Vermieter',
   selfUse: 'als Ihr Eigenanteil',
 }
 export function meterRestKeyOptions(stored: MeterRest | null = null): { value: MeterRestChoice; label: string }[] {

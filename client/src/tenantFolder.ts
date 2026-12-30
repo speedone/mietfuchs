@@ -14,6 +14,7 @@ import { loadPart } from './loadPart'
 import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib'
 import type { CostItem, Settlement, UploadInfo } from './types'
 import { isNotAllocable } from './types'
+import { participantsOf } from '../../shared/allocation.ts'
 import { fmtEuro } from './api'
 import type { ReceiptUpload } from './receipts'
 import { isXmlReceipt } from './eInvoiceXml'
@@ -43,7 +44,7 @@ export type TenantFolderPlan = { entries: FolderEntry[]; documents: FolderDocume
 // Mieters auf der Rechnung) und eine Position mit **Teilnehmern** (#94). Die Mappe geht an jeden
 // Mieter des Objekts, auch an die, die mit diesen Kosten nichts zu tun haben (Durchsicht).
 export const isIndividualAmounts = (c: CostItem): boolean =>
-  c.key === 'amounts' || c.key === 'direct' || (Array.isArray(c.participantUnitIds) && c.participantUnitIds.length > 0)
+  c.key === 'amounts' || c.key === 'direct' || (participantsOf(c) ?? []).length > 0
 
 export function planTenantFolder(
   settlement: Settlement,

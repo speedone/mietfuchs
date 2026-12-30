@@ -144,10 +144,11 @@ test('Invariante: Die Anteile laut Abrechnung sind zusammen nie mehr als die Pos
     const s: TaxSource = { ...source, units: source.units.map((u) => ({ ...u, localRents: [{ ...RENT, monthlyCents: 5000000 }] })) }
     for (const year of TAX_STOCK_YEARS) {
       const mm = (n: number): string => `${year}-${String(1 + (n % 12)).padStart(2, '0')}-${['01', '15', '28'][n % 3]}`
-      const plain = taxReportFor(s, TAX_STOCK_PROPERTY, year)
-      const before = new Map(plain.expenses.items.map((i) => [i.costItemId, i.deductibleCents + (i.gratuitousCents ?? 0)]))
       for (const o of [{ sold: mm(seed) }, { bought: mm(seed * 5) }, { bought: `${year}-0${1 + (seed % 4)}-01`, sold: mm(6 + (seed % 6)) }, { sold: `${year}-01-01` }]) {
         const r = taxReportFor(withOwned(s, TAX_STOCK_PROPERTY, o), TAX_STOCK_PROPERTY, year)
+        // Derselbe Bestand ohne ortsübliche Miete: Der private Teil zählt selbst nur die Besitzzeit (#1434).
+        const plain = taxReportFor(withOwned(source, TAX_STOCK_PROPERTY, o), TAX_STOCK_PROPERTY, year)
+        const before = new Map(plain.expenses.items.map((i) => [i.costItemId, i.deductibleCents + (i.gratuitousCents ?? 0)]))
         for (const i of r.expenses.items) {
           const where = `Startwert ${seed}, ${year}, ${JSON.stringify(o)}, ${i.costItemId}`
           const g = i.gratuitousCents ?? 0
@@ -184,7 +185,7 @@ test('Leistungszeitraum: Einzelbeträge und Kosten nur nach dem Kauf zählen gan
   }
   assert.equal(amounts({}).charges, 90000, 'ohne Angabe: das ganze Jahr, davon 6 von 12 Monaten')
   assert.equal(amounts({ serviceFrom: '2026-07-01', serviceTo: '2026-12-31' }).charges, 180000)
-  assert.match(amounts({}).text, /Zeit vom 01\.07\.2026 bis 31\.12\.2026.*Einzelbeträge gelten dabei/)
+  assert.match(amounts({}).text, /Zeit vom 01\.07\.2026 bis 31\.12\.2026.*Ein Einzelbetrag gilt dabei für die Tage, an denen das Mietverhältnis läuft/)
 })
 
 // Die Abrechnung verteilt Fläche, Einheiten, Personen und Direktes über das ganze Jahr, auch wenn die Rechnung nur für die Zeit
@@ -426,7 +427,7 @@ test('Personen, Gradtage und Nutzungswechsel: Der Anteil folgt dem Schlüssel, d
 // zählt und wer sie hat. Der Anteil des verbilligten Mieters an der Position ist die Summe seiner Tage in der Besitzzeit durch die
 // Summe aller. `perDay`: Jeder Tag trägt gleich viel vom Betrag (Fläche, Einheiten), sonst zählt die Menge selbst.
 const YEAR_DAYS = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(YEAR, 0, 1 + i)).toISOString().slice(0, 10))
-type DayCase = { s: TaxSource; perDay: boolean; first: (day: string) => number; all: (day: string) => number }
+type DayCase = { s: TaxSource; perDay: boolean; first: (day: string, window: string[]) => number; all: (day: string, window: string[]) => number }
 const DAY_CASES = ['meter', 'main', 'persons', 'devices', 'area', 'units', 'degree', 'rooms', 'roomPersons', 'rest'] as const
 function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
   const r = makeRng(seed * 31 + DAY_CASES.indexOf(kind))
@@ -471,23 +472,20 @@ function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
     }
   }
   if (kind === 'rest') {
-    // Der Rest geht nach den Zählern; W liegt nur einen Teil des Jahres in der Abrechnung, steht dort leer und nimmt außerhalb nichts
-    // vom Rest auf (#1367): Jeder m³ innerhalb zählt mit demselben Aufschlag, jeder außerhalb ohne.
+    // Der Rest geht nach den Zählern; W liegt nur einen Teil des Jahres in der Abrechnung und steht dort leer. In der Abrechnung nimmt W außerhalb nichts vom
+    // Rest auf (#1367), für die Steuer schon (#163): Jeder m³ zählt mit demselben Aufschlag, die Anteile sind die an den Zählern.
     const from = day(20, 340)
     const after = int(2) === 0
     const perDay = new Map([...list.map((t) => t.unitId), 'uW'].map((id) => [id, (1 + int(40)) / 100]))
     const on = (id: string): number => perDay.get(id) ?? 0
     const extra = 1 + int(20)
-    const inside = (d: string): boolean => (d < from) !== after
-    const counted = 365 * sumOf((t) => on(t.unitId)) + YEAR_DAYS.filter(inside).length * on('uW')
-    const factor = 1 + extra / counted
     const all = 365 * [...perDay.values()].reduce((x, v) => x + v, 0) + extra
     return {
       s: { ...base, units: [...base.units, { id: 'uW', propertyId: H, name: 'W', areaM2: 40, participates: !after, usageChanges: [{ from, usage: after ? 'vermietet' as const : 'ausgenommen' as const }], localRents: [] }],
         meters: [...perDay.keys(), 'main'].map((id) => ({ id: `m${id}`, propertyId: H, name: id, unitId: id === 'main' ? null : id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
         readings: [...[...perDay].flatMap(([id, v]) => [reading(`m${id}`, D0, 0), reading(`m${id}`, D1, 365 * v)]), reading('mmain', D0, 0), reading('mmain', D1, all)],
         costItems: [item('x', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: null, subMeters: [] } })] },
-      perDay: false, first: (d) => (here(a, d) ? on(a.unitId) * factor : 0), all: (d) => sumOf((t) => on(t.unitId)) * factor + on('uW') * (inside(d) ? factor : 1),
+      perDay: false, first: (d) => (here(a, d) ? on(a.unitId) : 0), all: () => sumOf((t) => on(t.unitId)) + on('uW'),
     }
   }
   if (kind === 'persons') return { s: { ...base, costItems: [item('x', { key: 'persons', amountCents })] }, perDay: false, first: (d) => (here(a, d) ? personsOn(a, d) : 0), all: (d) => sumOf((t) => personsOn(t, d)) }
@@ -506,13 +504,14 @@ function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
     perDay: false, first: (d) => (here(a, d) ? area(a.unitId) * on(d) : 0), all: (d) => sumOf((t) => area(t.unitId)) * on(d) }
   }
   if (kind === 'area' || kind === 'units') {
-    // Eine weitere Wohnung liegt nur einen Teil des Jahres in der Abrechnungseinheit.
+    // Eine weitere Wohnung liegt nur einen Teil des Jahres in der Abrechnungseinheit. Außerhalb zählt sie mit ihrer Fläche am ganzen
+    // Gebäude, und die übrigen teilen, was von diesem Tag bleibt (#1442).
     const from = day(20, 340)
     const [before, after] = int(2) === 0 ? [true, false] : [false, true]
     const units = [...base.units, { id: 'uW', propertyId: H, name: 'W', areaM2: 90, participates: before, usageChanges: [{ from, usage: after ? 'vermietet' as const : 'ausgenommen' as const }], localRents: [] }]
     const w = (id: string): number => (kind === 'units' ? 1 : area(id))
     const inside = (d: string): boolean => (d < from ? before : after)
-    return { s: { ...base, units, costItems: [item('x', { key: kind, amountCents })] }, perDay: true, first: (d) => (here(a, d) ? w(a.unitId) : 0), all: (d) => sumOf((t) => w(t.unitId)) + (inside(d) ? (kind === 'units' ? 1 : 90) : 0) }
+    return { s: { ...base, units, costItems: [item('x', { key: kind, amountCents })] }, perDay: true, first: (d) => (here(a, d) ? w(a.unitId) : 0), all: (d) => (inside(d) ? sumOf((t) => w(t.unitId)) + (kind === 'units' ? 1 : 90) : sumOf((t) => w(t.unitId)) / (1 - 90 / (90 + sumOf((t) => area(t.unitId))))) }
   }
   // Alle Wohnungen außer der letzten sind Zimmer einer Wohnung mit gemeinsamem Zähler; er geht nach Fläche oder Personentagen auf sie.
   const rooms = list.slice(0, -1)
@@ -536,7 +535,7 @@ for (const kind of DAY_CASES) {
       const c = dayCase(kind, seed)
       for (const [o, from, to] of [[{ bought: '2026-07-01' }, '2026-07-01', D1], [{ sold: '2026-06-30' }, '2026-01-01', '2026-06-30'], [{ bought: '2026-03-15' }, '2026-03-15', D1], [{ bought: '2026-02-01', sold: '2026-10-31' }, '2026-02-01', '2026-10-31']] as const) {
         const days = YEAR_DAYS.filter((d) => from <= d && d <= to)
-        const expected = c.perDay ? days.reduce((x, d) => x + c.first(d) / c.all(d), 0) / days.length : days.reduce((x, d) => x + c.first(d), 0) / days.reduce((x, d) => x + c.all(d), 0)
+        const expected = c.perDay ? days.reduce((x, d) => x + c.first(d, days) / c.all(d, days), 0) / days.length : days.reduce((x, d) => x + c.first(d, days), 0) / days.reduce((x, d) => x + c.all(d, days), 0)
         const r = report(c.s, o)
         const t = r.cheapRent?.units[0]?.tenancies[0]
         // Bei hoher Umlage in kurzer Zeit gilt die Miete als entgeltlich, dann gibt es keine Kürzung.
@@ -644,13 +643,14 @@ const ownedShareOf = (s: TaxSource, o: Owned, id: string): number => {
 }
 
 // Direktzuordnung (#1380): 365 € auf die Wohnung von A, die bis 30.11. vermietet und im Dezember ausgenommen ist. Kauf am
-// 01.07.: 153 von 184 Tagen = 303,51 €. Eine andere Wohnung, die das ganze Jahr ausgenommen ist, hat damit nichts zu tun.
+// 01.07.: 153 von 184 Tagen = 303,51 € laut Abrechnung; der Dezember kostet dieselbe Wohnung 61,49 €, zusammen 365 € (#1442). Eine andere Wohnung, die das ganze Jahr ausgenommen ist, hat damit nichts zu tun.
 test('Direktzuordnung im Kaufjahr: Nur die zugeordnete Einheit zählt, eine andere ausgenommene ändert nichts', () => {
-  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('d', { key: 'direct', directUnitId: 'uA', amountCents: 36500 })], 65000)
+  // Im Dezember zahlt A keine Umlagen (0 € direkt gezahlt, #1423).
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }], directCharges: [{ from: '2026-12', monthlyCents: 0 }] })], [item('d', { key: 'direct', directUnitId: 'uA', amountCents: 36500 })], 65000)
   const alone: TaxSource = { ...s, units: s.units.map((u) => ({ ...u, usageChanges: [{ from: '2026-12-01', usage: 'ausgenommen' as const }] })) }
   const beside: TaxSource = { ...alone, units: [...alone.units, { id: 'uZ', propertyId: H, name: 'uZ', areaM2: 50, participates: false, localRents: [] }] }
-  near(ownedShareOf(alone, { bought: '2026-07-01' }, 'd'), (36500 * 153) / 184, 2, 'allein')
-  near(ownedShareOf(beside, { bought: '2026-07-01' }, 'd'), (36500 * 153) / 184, 2, 'neben einer ausgenommenen Wohnung')
+  near(ownedShareOf(alone, { bought: '2026-07-01' }, 'd'), 36500, 2, 'allein')
+  near(ownedShareOf(beside, { bought: '2026-07-01' }, 'd'), 36500, 2, 'neben einer ausgenommenen Wohnung')
   assert.equal(cutOf(report(beside, { bought: '2026-07-01' }), 'd'), cutOf(report(alone, { bought: '2026-07-01' }), 'd'))
 })
 
@@ -672,11 +672,9 @@ test('Rest des Hauptzählers im Kaufjahr: In der Besitzzeit kann er größer sei
 
 // Geräte mit zwei Abschnitten, von Hand (Regel in steuer.md: nicht neu verteilen, jeder Abschnitt mit seiner eigenen Basis, jeder
 // Empfänger mit seiner Menge in der Besitzzeit). Rauchwarnmelder 365 €. A: 1 Gerät. B leer: 3 Geräte, am 31.01. ausgebaut. C leer:
-// 1 Gerät, ab 01.07. ausgenommen. Abschnitt Januar bis Juni: 181 €, Gerätetage A 181, B 93, C 181 = 455, ein Gerätetag 181/455 €.
-// Abschnitt Juli bis Dezember: 184 €, nur A, ein Gerätetag 1 €. Kauf am 01.02.: In der Besitzzeit fallen an bei A 150 × 181/455 + 184 =
-// 243,67 €, bei C 59,67 €, bei B nichts. Anteil von A: 243,67 / 303,34 = 80,33 % = 293,20 €. Verteilte man die 365 € über die
-// Besitzzeit neu (Februar bis Juni 163,92 € auf 300 Gerätetage), kämen 283,04 € heraus: Die im Januar ausgebauten Geräte von B
-// trügen dann nichts mehr, und ein Gerätetag kostete mehr als in der Abrechnung.
+// 1 Gerät, ab 01.07. ausgenommen. Kauf am 01.02.: Jeder der 334 Tage der Besitzzeit wiegt gleich viel. Februar bis Juni (150 Tage) haben
+// A und C je ein Gerät, A trägt also die Hälfte. Ab Juli (184 Tage) ist C außerhalb und zählt mit der Fläche, 50 von 160 m² (#1442); den
+// Rest trägt A, die einzige mit Gerät. 365 € × (75 + 184 × 110/160) / 334 = 220,20 €.
 test('Nach Geräten mit Nutzungswechsel im Kaufjahr: Ein Gerätetag zählt, was er in der Abrechnung kostet', () => {
   const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('g', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents: 36500, keyAgreedTenancyIds: ['A'] })], 65000)
   const device = (id: string, unitId: string, quantity: number, removedOn: string | null) => ({ id, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity, installedOn: '2020-01-01', removedOn, ownership: 'owned' as const, responsible: 'landlord' as const, tenantReimbursed: false })
@@ -685,8 +683,7 @@ test('Nach Geräten mit Nutzungswechsel im Kaufjahr: Ein Gerätetag zählt, was 
       { id: 'uC', propertyId: H, name: 'uC', areaM2: 50, participates: true, localRents: [], usageChanges: [{ from: '2026-07-01', usage: 'ausgenommen' as const }] }],
     equipment: [device('a', 'uA', 1, null), device('b', 'uB', 3, '2026-01-31'), device('c', 'uC', 1, null)],
   }
-  const a = (150 * 181) / 455 + 184
-  near(ownedShareOf(two, { bought: '2026-02-01' }, 'g'), (36500 * a) / (a + (150 * 181) / 455), 2, 'Kauf am 01.02.')
+  near(ownedShareOf(two, { bought: '2026-02-01' }, 'g'), (36500 * (75 + (184 * 110) / 160)) / 334, 2, 'Kauf am 01.02.')
 })
 
 // Kostentage (#1390): Ein Mietverhältnis in einer Einheit, die in seiner Zeit nicht vermietet ist, hat keinen Kostenanteil

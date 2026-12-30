@@ -632,7 +632,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Hauptzahl die abziehbaren Werbungskosten, und jede Position steht mit Gesamtbetrag, privatem
    und abziehbarem Teil da: Was einer Einheit direkt zugeordnet ist, gehört ganz zu ihr, Kosten
    des ganzen Gebäudes werden nach Wohn- und Nutzfläche aufgeteilt, bei umlagefähigen Kosten
-   gilt der Eigenanteil aus der Betriebskostenabrechnung. Der Rechenweg je Position lässt sich
+   gilt der Eigenanteil aus der Betriebskostenabrechnung; gehört eine Einheit nicht zur Abrechnung, geht vorher ihr Teil nach Fläche ab. Der Rechenweg je Position lässt sich
    aufklappen, und der Ausdruck taugt als gesonderte Aufstellung für das Finanzamt. Hinweise
    nennen, was nicht gerechnet wird (etwa die AfA). Schuldzinsen zählen nur, wenn du sie als „Nicht
    umlagefähig“ erfasst; eine eigene Zeile haben sie noch nicht. Bei Inklusivmiete und Pauschale
@@ -662,7 +662,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mieter selbst erledigt (Treppenhaus und Flure, Gehweg und Winterdienst, Gartenpflege), ab welchem Monat und
    wahlweise bis wann. Bei den Kosten markierst du die Positionen, die genau diese Arbeit betreffen, als „vom Mieter als
    Hauswart erledigt“ (der Haken erscheint nur, wenn ein Mieter des Objekts die Arbeit im Zeitraum erledigt). Diese
-   trägt er für die Tage seiner Tätigkeit nicht; seinen Anteil trägst du, nicht die übrigen Mieter (für seine eigene
+   trägt er für die Tage seiner Tätigkeit nicht, gezählt nur in der Zeit, für die er abgerechnet wird; seinen Anteil trägst du, nicht die übrigen Mieter (für seine eigene
    Arbeit entstehen keine umlagefähigen Kosten, § 1 BetrKV). Gebühren der Gemeinde, Material oder eine Firma für andere
    Arbeiten der Kostenart markierst du nicht; die trägt er wie jeder andere. Bekommt er eine Vergütung, die mit der
    Miete verrechnet wird, trägst du sie als Staffel je Monat ein: Im Mietkonto zählt sie ab dem Beginn der Erfassung bis

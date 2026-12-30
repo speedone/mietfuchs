@@ -677,11 +677,11 @@
  },
  {
   "code": "meter.unit-partial",
-  "text": "„Wasser“: der Zähler von EG (181 von 365 Tagen) deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der beim Vermieter bleibt. Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und EG: rund 531,88 € sind Ihr Eigenanteil und in der Anlage V privat, rund 268,12 € bleiben beim Vermieter und abziehbar. An den Beträgen der Mieter ändert die Schätzung nichts. Bitte die fehlenden Ablesungen nachtragen; ein Messwert fehlt bei EG für 01.07.–31.12.2025."
+  "text": "„Wasser“: der Zähler von EG (181 von 365 Tagen) deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der beim Vermieter bleibt. Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und EG: rund 531,88 € sind Ihr Eigenanteil, rund 268,12 € bleiben beim Vermieter und sind kein Eigenanteil. An den Beträgen der Mieter ändert die Schätzung nichts. Den privaten Teil für die Steuer rechnet die Anlage V eigens. Bitte die fehlenden Ablesungen nachtragen; ein Messwert fehlt bei EG für 01.07.–31.12.2025."
  },
  {
   "code": "meter.unit-without-meter",
-  "text": "„Wasser“: für OG und DG gibt es keinen abgelesenen Zähler „Kaltwasser“ - Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und DG: rund 400,00 € sind Ihr Eigenanteil und in der Anlage V privat, rund 400,00 € bleiben beim Vermieter und abziehbar. An den Beträgen der Mieter ändert die Schätzung nichts. Ein Zwischenzähler macht das genau. Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart."
+  "text": "„Wasser“: für OG und DG gibt es keinen abgelesenen Zähler „Kaltwasser“ - Mietfuchs schätzt, wie viel vom Rest des Hauptzählers Ihr eigener Verbrauch ist, und teilt ihn nach Fläche und Tagen ohne Messwert auf OG und DG: rund 400,00 € sind Ihr Eigenanteil, rund 400,00 € bleiben beim Vermieter und sind kein Eigenanteil. An den Beträgen der Mieter ändert die Schätzung nichts. Den privaten Teil für die Steuer rechnet die Anlage V eigens. Ein Zwischenzähler macht das genau. Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart."
  },
  {
   "code": "model.prepayment-unsettled",

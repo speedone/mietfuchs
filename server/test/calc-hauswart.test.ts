@@ -129,6 +129,15 @@ test('Durchsicht M3: Tätigkeit erst ab Juli: t1 trägt die Tage bis Juni, den R
   assert.match(only(noticesOf(s, 'caretaker.exempt')).text, /für 184 von 365 Tagen, 252,05\s€/)
 })
 
+test('Hinweis „selbst erledigt“: Eine gekürzte Position steht mit dem übrigen Betrag in der Abrechnung, eine ganz erledigte fehlt (#1486)', () => {
+  const garden = (from: string, ...more: SnapshotCostItem[]) => only(noticesOf(settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', from), span('Gebäudereinigung')] }), tenancy('t2', 'u2')], costItems: [item(), ...more] }), 'caretaker.exempt')).text
+  const cleaning = item({ id: 'r', category: 'Gebäudereinigung', description: 'Treppenhaus' })
+  assert.match(garden('2025-01'), /In der Abrechnung von Mieter t1 \(u1\) fehlt sie\. /)
+  assert.match(garden('2025-07'), /In der Abrechnung von Mieter t1 \(u1\) steht sie mit dem übrigen Betrag\. /)
+  assert.match(garden('2025-01', cleaning), /In der Abrechnung von Mieter t1 \(u1\) fehlen sie\. /)
+  assert.match(garden('2025-07', cleaning), /In der Abrechnung von Mieter t1 \(u1\) fehlt „Treppenhaus“; „Gartenpflege“ steht dort mit dem übrigen Betrag\. /)
+})
+
 test('Durchsicht M3: Tätigkeit bis März, dann nicht mehr: nur Januar bis März beim Vermieter', () => {
   // 90 von 365 Tagen: 500 × 90/365 = 123,29 €.
   const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', '2024-05', '2025-03')] }), tenancy('t2', 'u2')] })
@@ -140,6 +149,85 @@ test('Durchsicht M3: Tätigkeit ganz außerhalb des Zeitraums: keine Wirkung', (
   const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', '2026-01')] }), tenancy('t2', 'u2')] })
   assert.equal(shareOf(s, 't1'), 50000)
   assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+})
+
+// ---------- Selbst erledigt und zeitweise nicht in der Abrechnung (#1476) ----------
+
+type Changes = NonNullable<SnapshotUnit['usageChanges']>
+const outFrom = (from: string, back?: string): Changes => [{ from, usage: 'ausgenommen' }, ...(back === undefined ? [] : [{ from: back, usage: 'vermietet' as const }])]
+const work = (...spans: [string, string?][]): CaretakerTaskSpan[] => spans.map(([from, until]) => span('Gartenpflege', from, until))
+// Gartenpflege 1.200 €, zwei gleich große Wohnungen; t1 in u1 mit `changes`, die Arbeit nach `tasks`.
+const garden = (changes: Changes, tasks: CaretakerTaskSpan[], over: Partial<SnapshotTenancy> = {}, more: Partial<SnapshotCostItem> = {}, year = 2025): ComputedSettlement =>
+  computeSettlement(snapshotOf(source({
+    units: [unit('u1', { usageChanges: changes }), unit('u2')],
+    tenancies: [tenancy('t1', 'u1', { start: '2020-01-01', caretakerTasks: tasks, ...over }), tenancy('t2', 'u2', { start: '2020-01-01' })],
+    costItems: [item({ amountCents: 120000, period: calendarPeriod(year), ...more })],
+  }), year))
+const notAgreedOf = (s: ComputedSettlement): number => (s.landlord.rows.find((r) => r.costItemId === 'k')?.landlordParts ?? []).filter((p) => p.reason === 'notAgreed').reduce((a, p) => a + p.cents, 0)
+
+test('Selbst erledigt erst in der Zeit außerhalb der Abrechnung: t1 trägt seine abgerechneten Tage ganz (#1476)', () => {
+  // Bis 30.06. teilen sich beide 1.200 € × 181/365, t1 trägt die Hälfte: 297,53 €. Ab 01.07. ist t1 nicht dabei; was er dann selbst erledigt,
+  // mindert nichts. Bisher 297,53 € × 181/365 = 147,54 €.
+  const s = garden(outFrom('2025-07-01'), work(['2025-07']))
+  assert.equal(shareOf(s, 't1'), 29753)
+  assert.equal(shareOf(s, 't2'), 90247)
+  assert.equal(s.landlord.totalCents, 0)
+  assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+})
+
+test('Selbst erledigt in der ganzen abgerechneten Zeit: t1 trägt nichts (#1476)', () => {
+  // Bisher 297,53 € × 184/365 = 149,99 €.
+  const s = garden(outFrom('2025-07-01'), work(['2025-01', '2025-06']))
+  assert.equal(shareOf(s, 't1'), 0)
+  assert.equal(shareOf(s, 't2'), 90247)
+  assert.equal(notAgreedOf(s), 29753)
+  assert.match(only(noticesOf(s, 'caretaker.exempt')).text, /„Gartenpflege“ \(297,53\s€\)/)
+})
+
+test('Selbst erledigt und zeitweise außerhalb: Es zählen nur die abgerechneten Tage, im Zähler und im Nenner (#1476)', () => {
+  const cases: [string, ComputedSettlement, number, number][] = [
+    // Der Zustand wechselt in der Tätigkeit: April bis September, abgerechnet bis Juni. 297,534 € × 90/181 = 147,95 € bleiben (Januar bis März).
+    ['Wechsel in der Tätigkeit', garden(outFrom('2025-07-01'), work(['2025-04', '2025-09'])), 14795, 14959],
+    // Februar (28), Mai und Juni (61), Oktober bis Dezember außerhalb: 89 von 181 Tagen. 297,534 € × 92/181 = 151,23 €.
+    ['mehrere Zeiträume', garden(outFrom('2025-07-01'), work(['2025-02', '2025-02'], ['2025-05', '2025-06'], ['2025-10'])), 15123, 14630],
+    // Einzug 01.03., abgerechnet 122 Tage: 1.200 € × 122/365 / 2 = 200,548 €; Mai und Juni selbst: die Hälfte.
+    ['Einzug im Jahr', garden(outFrom('2025-07-01'), work(['2025-05']), { start: '2025-03-01' }), 10027, 10027],
+    // Auszug 30.09. aus der Zeit außerhalb: wie ohne Auszug.
+    ['Auszug nach dem Wechsel', garden(outFrom('2025-07-01'), work(['2025-07']), { end: '2025-09-30' }), 29753, 0],
+    // Auszug 31.05., vor dem Wechsel: 1.200 € × 151/365 / 2 = 248,219 €; Mai selbst: × 120/151 = 197,26 €.
+    ['Auszug vor dem Wechsel', garden(outFrom('2025-07-01'), work(['2025-05']), { end: '2025-05-31' }), 19726, 5096],
+    // Bis 31.03. außerhalb und bis dahin selbst erledigt: abgerechnet 275 Tage, 1.200 € × 275/365 / 2 = 452,05 €.
+    ['anfangs außerhalb', garden([{ from: '2020-01-01', usage: 'ausgenommen' }, { from: '2025-04-01', usage: 'vermietet' }], work(['2024-01', '2025-03'])), 45205, 0],
+    // Vom Vermieter selbst genutzt ab 01.07.: dieselben Tage; u1 bleibt in der Basis, 600 € × 181/365.
+    ['ab Juli selbst genutzt', garden([{ from: '2025-07-01', usage: 'eigen' }], work(['2025-07'])), 29753, 0],
+    // April bis Juni außerhalb: Abgerechnet wird nur der erste Abschnitt (90 Tage), 1.200 € × 90/365 / 2 = 147,95 €. Ab Juli selbst mindert ihn nicht.
+    ['zurück ab Juli', garden(outFrom('2025-04-01', '2025-07-01'), work(['2025-07'])), 14795, 0],
+    // Schaltjahr: 182 von 366 Tagen, 1.200 € × 182/366 / 2 = 298,36 €; Februar (29) selbst: × 153/182 = 250,82 €.
+    ['Schaltjahr', garden(outFrom('2024-07-01'), work(['2024-02', '2024-02'], ['2024-07']), {}, {}, 2024), 25082, 4754],
+    // Ein vereinbarter Einzelbetrag gilt für alle vermieteten Tage, auch nach der Rückkehr: 274 Tage, davon 184 selbst erledigt. 100 € × 90/274.
+    ['Einzelbetrag', garden(outFrom('2025-04-01', '2025-07-01'), work(['2025-07']), {}, { key: 'amounts', tenancyAmounts: { t1: 10000, t2: 110000 } }), 3285, 6715],
+  ]
+  for (const [name, s, tenant, landlord] of cases) {
+    assert.ok(Math.abs(shareOf(s, 't1') - tenant) <= 1, `${name}: t1 ${shareOf(s, 't1')} statt ${tenant}`)
+    assert.ok(Math.abs(notAgreedOf(s) - landlord) <= 1, `${name}: Vermieter ${notAgreedOf(s)} statt ${landlord}`)
+  }
+})
+
+test('Selbst erledigt, Zimmer zeitweise außerhalb: dieselbe Regel (#1476)', () => {
+  // Wohnung 60 m² mit zwei gleichen Zimmern, daneben u2 mit 60 m². Bis 30.06. trägt z1 ein Viertel von 1.200 € × 181/365: 148,77 €.
+  const of = (...tasks: [string, string?][]) => settle({
+    units: [unit('w', { areaM2: 60 }), unit('z1', { areaM2: 20, parentUnitId: 'w', usageChanges: outFrom('2025-07-01') }), unit('z2', { areaM2: 20, parentUnitId: 'w' }), unit('u2', { areaM2: 60 })],
+    tenancies: [tenancy('t1', 'z1', { caretakerTasks: work(...tasks) }), tenancy('t2', 'z2'), tenancy('t3', 'u2')], costItems: [item({ amountCents: 120000 })],
+  })
+  assert.equal(shareOf(of(['2025-07']), 't1'), 14877)
+  assert.equal(shareOf(of(['2025-01', '2025-06']), 't1'), 0)
+})
+
+test('Selbst erledigt und zeitweise außerhalb: Hinweis und Rechenweg nennen die abgerechneten Tage (#1476)', () => {
+  const s = garden(outFrom('2025-07-01'), work(['2025-04', '2025-09']))
+  assert.match(only(noticesOf(s, 'caretaker.exempt')).text, /für 91 von 181 abgerechneten Tagen, 149,59\s€/)
+  const row = s.statements.find((x) => x.tenancyId === 't1')?.rows.find((r) => r.costItemId === 'k') ?? assert.fail('keine Zeile')
+  assert.match(row.steps?.find((x) => x.label === 'abzüglich Hauswarttätigkeit')?.value ?? '', /^91 von 181 abgerechneten Tagen selbst erledigt: /)
 })
 
 test('Vergütung ohne Position „Hauswart“: Hinweis mit Jahresbetrag, Fundstellen und dem Rat, sie zu erfassen', () => {

@@ -78,9 +78,9 @@ test('Baum: Beleg einer Position nur für EG links liegt unter EG links, mehrere
     tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }, { id: 't2', unitId: 'u2', tenantName: 'Lang', start: '2021-03-01', end: null }],
     uploads: [upload('eg.pdf'), upload('alle.pdf'), upload('eingang.pdf'), upload('foto.jpg', { kind: 'meterPhoto' }), upload('ordner.pdf', { folderId: 'f1' })],
     costItems: [
-      { id: 'c1', propertyId: 'p1', category: 'Wasser', description: 'Wasser', amountCents: 41230, invoiceFile: 'eg.pdf', tenancyAmounts: { t1: 41230 } },
-      { id: 'c2', propertyId: 'p1', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 1000, invoiceFile: 'alle.pdf', tenancyAmounts: { t1: 500, t2: 500 } },
-      { id: 'c3', propertyId: 'p1', category: 'Versicherung', description: 'Police', amountCents: 2000, invoiceFile: 'ordner.pdf' },
+      { id: 'c1', key: 'amounts' as const, propertyId: 'p1', category: 'Wasser', description: 'Wasser', amountCents: 41230, invoiceFile: 'eg.pdf', tenancyAmounts: { t1: 41230 } },
+      { id: 'c2', key: 'amounts' as const, propertyId: 'p1', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 1000, invoiceFile: 'alle.pdf', tenancyAmounts: { t1: 500, t2: 500 } },
+      { id: 'c3', key: 'area' as const, propertyId: 'p1', category: 'Versicherung', description: 'Police', amountCents: 2000, invoiceFile: 'ordner.pdf' },
     ],
     folders: [{ id: 'f1', parentFolderId: null, propertyId: 'p1', unitId: null, tenancyId: null, equipmentId: null, damageId: null, workId: null, name: 'Versicherungen', createdAt: '' }],
   }), { today: TODAY })
@@ -100,7 +100,7 @@ test('Baum: Beleg einer Arbeit am Gerät liegt beim Gerät, das Gerät erscheint
     equipment: [{ id: 'e1', propertyId: 'p1', unitId: 'u1', label: 'Gastherme' }, { id: 'e2', propertyId: 'p1', unitId: 'u1', label: 'Herd' }],
     works: [{ id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: 'e1', damageId: null, kind: 'maintenance', doneOn: '2025-05-02', costItemIds: ['c1'] }],
     uploads: [upload('wartung.pdf')],
-    costItems: [{ id: 'c1', propertyId: 'p1', category: 'Wartung', description: 'Wartung', amountCents: 15000, invoiceFile: 'wartung.pdf', directUnitId: 'u1' }],
+    costItems: [{ id: 'c1', key: 'direct' as const, propertyId: 'p1', category: 'Wartung', description: 'Wartung', amountCents: 15000, invoiceFile: 'wartung.pdf', directUnitId: 'u1' }],
   }), { today: TODAY })
   assert.deepEqual(labels(must(tree, 'unit:u1').children), ['Geräte & Prüfungen'])
   assert.deepEqual(labels(must(tree, 'devices:u1').children), ['Gastherme'])
@@ -357,7 +357,7 @@ test('#651: Baum mit 13.000 Belegen und 2.300 Mietverhältnissen in deutlich unt
   const units = Array.from({ length: 500 }, (_, i) => unit(`u${i}`, `p${i % 50}`, `W ${i}`))
   const tenancies = Array.from({ length: 2300 }, (_, i) => ({ id: `t${i}`, unitId: `u${i % 500}`, tenantName: `M ${i}`, start: '2020-01-01', end: null }))
   const costItems = Array.from({ length: 13000 }, (_, i) => ({
-    id: `c${i}`, propertyId: `p${i % 50}`, category: 'Wasser', description: `Pos ${i}`, amountCents: 100, invoiceFile: `f${i}.pdf`,
+    id: `c${i}`, key: 'amounts' as const, propertyId: `p${i % 50}`, category: 'Wasser', description: `Pos ${i}`, amountCents: 100, invoiceFile: `f${i}.pdf`,
     tenancyAmounts: { [`t${i % 2300}`]: 100 },
   }))
   const works = Array.from({ length: 300 }, (_, i) => ({ id: `w${i}`, propertyId: `p${i % 50}`, unitId: null, equipmentId: null, damageId: null, kind: 'repair' as const, doneOn: '2025-01-01', costItemIds: [`c${i * 40}`] }))
@@ -384,4 +384,15 @@ test('Baum: Darlehen (#1148) mit Jahresauszug am ersten Objekt, Verweis am zweit
   assert.equal(must(tree, 'ref:p2:loan:l1').refOf, 'loan:l1')
   assert.equal(findNode(tree, 'loans:p3'), null)
   assert.equal(findNode(buildArchiveTree(input({ ...base, loans: [{ ...loan, files: [] }] }), { today: TODAY }), 'loans:p1'), null, 'ohne Beleg kein Ordner')
+})
+
+test('Teilnehmer aus einem früheren Schlüssel legen den Beleg nicht in den Ordner einer Wohnung (#1440)', () => {
+  // Bei Fläche gilt „nur Wohnung EG links“, bei vereinbarten Anteilen sind es alle Wohnungen des Hauses.
+  const at = (key: 'custom' | 'area') => buildArchiveTree(input({
+    properties: [property('p1', 'Haus')], units: [unit('u1', 'p1', 'EG links'), unit('u2', 'p1', 'EG rechts')], uploads: [upload('garten.pdf')],
+    costItems: [{ id: 'g', key, propertyId: 'p1', category: 'Gartenpflege', description: 'Garten', amountCents: 1000, invoiceFile: 'garten.pdf', participantUnitIds: ['u1'], ...(key === 'custom' ? { customShares: { u1: 50, u2: 50 } } : {}) }],
+  }), { today: TODAY })
+  const [area, custom] = [at('area'), at('custom')]
+  assert.deepEqual([must(area, 'unit:u1').entries.map((e) => e.id), must(area, 'common:p1').entries.map((e) => e.id)], [['garten.pdf'], []])
+  assert.deepEqual([must(custom, 'unit:u1').entries.map((e) => e.id), must(custom, 'common:p1').entries.map((e) => e.id)], [[], ['garten.pdf']])
 })

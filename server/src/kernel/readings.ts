@@ -427,6 +427,18 @@ export function restOverGaps(mains: SnapshotReading[][], gaps: readonly Spans[],
   const limit = Math.max(0, (main / days) * lacking - over(othersUse, outside))
   return { rest: main - others + (more > 0 ? Math.min(more, limit) : more), main, others }
 }
+// Derselbe Rest für einen Teil des Zeitraums (Besitzzeit bei Kauf oder Verkauf), `null` ohne belegbaren: was der Hauptzähler dort an seinen
+// Tagen mehr zeigt, und vom Hochgerechneten der Teil, den die Tage ohne Messwert haben, die er ausließ. Fehlt ihm kein Tag, ist `gaps` ohne Belang.
+export function restWithin(mains: SnapshotReading[][], gaps: readonly Spans[], period: { from: string, to: string }, mainUse: (s: Span) => number, othersUse: (s: Span) => number): ((s: Span) => number) | null {
+  const { window, at } = mainCoverage(mains, period)
+  const seen = (s: Span): number => window.reduce((a, x) => { const part = cut(x, s); return a + (part ? mainUse(part) - othersUse(part) : 0) }, 0)
+  if (at === null) return seen
+  const { rest, main, others } = restOverGaps(mains, gaps, period, mainUse, othersUse)
+  if (rest === null) return null
+  const unseen = gaps.flatMap((g) => [...minus(g, window)])
+  const days = unseen.reduce((a, x) => a + spanDays(x), 0)
+  return (s) => seen(s) + (days === 0 ? 0 : ((rest - (main - others)) * unseen.reduce((a, x) => { const part = cut(x, s); return a + (part ? spanDays(part) : 0) }, 0)) / days)
+}
 const daysOfSpans = (list: Spans): number => list.reduce((a, x) => a + spanDays(x), 0)
 
 // **Die Ablesungen je Zähler, die eine Stelle dafür.** Einmal gruppiert statt bei jeder Frage alle Ablesungen zu

@@ -64,7 +64,7 @@ export const withoutLocalRent = (unit: Unit, from: string): LocalRentEntry[] => 
 export type DirectChargeForm = { tenancyId: string; originalFrom: string; from: string; amount: string }
 export type DirectChargeField = 'from' | 'amount'
 
-export const emptyDirectChargeForm = (tenancyId: string, year: number): DirectChargeForm => ({ tenancyId, originalFrom: '', from: `${year}-01`, amount: '' })
+export const emptyDirectChargeForm = (tenancyId: string, from: string): DirectChargeForm => ({ tenancyId, originalFrom: '', from, amount: '' })
 export const directChargeToForm = (tenancyId: string, e: PrepaymentEntry): DirectChargeForm => ({ tenancyId, originalFrom: e.from, from: e.from, amount: centsText(e.monthlyCents) })
 
 export function buildDirectCharges(form: DirectChargeForm, tenancies: readonly Tenancy[]): { problems: Problem<DirectChargeField>[] } | { tenancyId: string; directCharges: PrepaymentEntry[] } {
@@ -97,20 +97,52 @@ export function ownedText(r: CheapRentReport, year: number): string | null {
     : `Das Objekt gehört Ihnen ${year} nicht mehr. Für Kosten, die Sie noch zahlen, gilt die Quote aus ${r.quoteYear}, dem letzten Jahr Ihres Besitzes.`
 }
 
+// Zeit, für die die Abrechnung dem Mieter keine Umlagen zuteilt (#1423): außerhalb der Abrechnung, auch die Zeit danach (#1452). Vereinbarte
+// Vorauszahlungen zählen dort von selbst; hierher kommt nur, wer keine hat.
+type Unbilled = NonNullable<CheapRentTenancy['unbilled']>
+const unbilledText = (spans: Unbilled): string =>
+  `Vom ${spans.map((r) => `${fmtDate(r.from)} bis ${fmtDate(r.to)}`).join(' und vom ')} fehlen die Umlagen: Die Abrechnung führt die Wohnung dort nicht, und Vorauszahlungen sind nicht vereinbart.`
+const ENTER_UNBILLED = (spans: Unbilled): string =>
+  `Tragen Sie unter „Direkt gezahlte Kosten“ ab ${spans.map((r) => monthLabel(r.from.slice(0, 7))).join(' und ab ')} ein, was der Mieter dann im Monat an umlagefähigen Kosten gezahlt hat, gleich an wen, oder 0 €`
+// Ungekürzt heißt: Die Übersicht zieht womöglich zu viel ab. Das steht vor der Anleitung.
+const NOT_CUT = 'Die Quote ist deshalb nur eine Untergrenze. Bis Sie das eintragen, kürzt Mietfuchs nicht, und Sie ziehen womöglich zu viel ab.'
+const enterHeating = (from: string): string => `Der Mieter heizt außerdem selbst: Tragen Sie dort auch ab ${monthLabel(from)} ein, was er im Monat unmittelbar an den Versorger zahlt, oder 0 €.`
+// Ein Betrag gilt, bis ein neuer beginnt: Endet die Zeit im Jahr, zählte er sonst neben der Abrechnung weiter.
+const endUnbilled = (spans: Unbilled): string => {
+  const months = spans.flatMap((r) => (r.until ? [monthLabel(r.until)] : []))
+  return months.length === 0 ? '' : ` Der Betrag läuft sonst weiter: Tragen Sie ab ${months.join(' und ab ')} ein, was er dann noch direkt an Dritte zahlt, oder 0 €.`
+}
+// Der Monat, ab dem ein neuer Eintrag im Formular beginnt: der, den der Satz verlangt, sonst Januar.
+export const directChargeStart = (t: CheapRentTenancy | undefined, year: number): string => t?.unbilled?.[0]?.from.slice(0, 7) ?? t?.heatingFrom ?? `${year}-01`
+
 // Was die Quote eines Mietverhältnisses bedeutet, in einem Satz.
 export function verdictText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>, owned = false): string {
+  const after = t.directAfterReturn
+  // Vorauszahlung und Eintrag für dieselbe Zeit, oder ein Eintrag für die Zeit außerhalb, der weiterläuft: Mietfuchs kann nicht wissen, ob es
+  // dieselbe Zahlung ist, und sagt es.
+  return `${quoteText(t, law, owned)}${t.directWithPrepaidCents ? ` Für die Zeit außerhalb der Abrechnung zählen die vereinbarten Vorauszahlungen von selbst und dazu ${fmtEuro(t.directWithPrepaidCents)}, die Sie unter „Direkt gezahlte Kosten“ eingetragen haben. Meinen beide dieselbe Zahlung, löschen Sie den Eintrag; sonst ist die Quote zu hoch, und Sie ziehen womöglich zu viel ab.` : ''}${after ? ` Ein Betrag unter „Direkt gezahlte Kosten“ begann, als die Wohnung nicht zur Abrechnung gehörte, und gilt seither weiter; ab ${monthLabel(after.from)} zählt er mit ${fmtEuro(after.cents)} zusätzlich zu den Umlagen laut Abrechnung. Zahlt der Mieter das nicht mehr direkt, legen Sie ab ${monthLabel(after.from)} einen Eintrag mit 0 € an; sonst ist die Quote zu hoch, und Sie ziehen womöglich zu viel ab.` : ''}`
+}
+function quoteText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>, owned: boolean): string {
   const charges = t.chargesSource === 'settlement' ? (owned ? 'Umlagen laut Abrechnung, davon in Ihrer Besitzzeit' : 'Umlagen laut Abrechnung des Jahres') : 'Umlagen laut vereinbarten Vorauszahlungen'
+  const prepaid = t.prepaidOutsideCents ? ` und vereinbarten Vorauszahlungen von ${fmtEuro(t.prepaidOutsideCents)} für die Zeit außerhalb der Abrechnung, zusammen` : ''
   const direct = t.directChargesCents ? `, direkt an Dritte gezahlt ${fmtEuro(t.directChargesCents)}` : ''
-  const base = `${t.tenantName}: Entgelt ${fmtEuro(t.entgeltCents)} (Kaltmiete ${fmtEuro(t.baseRentCents)}${t.parkingRentCents !== undefined ? `, Stellplatz ${fmtEuro(t.parkingRentCents)}` : ''}, ${charges} ${fmtEuro(t.chargesCents)}${direct}) von ortsüblich ${fmtEuro(t.comparisonCents)}`
+  const base = `${t.tenantName}: Entgelt ${fmtEuro(t.entgeltCents)} (Kaltmiete ${fmtEuro(t.baseRentCents)}${t.parkingRentCents !== undefined ? `, Stellplatz ${fmtEuro(t.parkingRentCents)}` : ''}, ${charges}${prepaid} ${fmtEuro(t.chargesCents)}${direct}) von ortsüblich ${fmtEuro(t.comparisonCents)}`
   const quote = t.quotePercent === null ? '' : ` = ${t.quotePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
+  // Fehlen Umlagen, die an der Einordnung nichts ändern können, wird gerechnet, und der Satz nennt sie trotzdem.
+  const still = t.unbilled && t.unbilled.length > 0
+    ? ` ${unbilledText(t.unbilled)} Auch mit den höchsten denkbaren Umlagen bliebe es dabei, die Quote wäre nur etwas höher. ${ENTER_UNBILLED(t.unbilled)}, damit sie genau stimmt.${endUnbilled(t.unbilled)}` : ''
   switch (t.verdict) {
     case 'split':
-      return `${base}${quote}. Unter ${law.split} %: Die Werbungskosten der Wohnung sind nur zum entgeltlichen Teil abziehbar; Mietfuchs kürzt sie.`
+      return `${base}${quote}. Unter ${law.split} %: Die Werbungskosten der Wohnung sind nur zum entgeltlichen Teil abziehbar; Mietfuchs kürzt sie.${still}`
     case 'forecast':
-      return `${base}${quote}. Zwischen ${law.split} und unter ${law.paid} %: Ob die Werbungskosten voll abziehbar sind, entscheidet eine Totalüberschussprognose. Fällt sie negativ aus, sind die Werbungskosten nur zum entgeltlichen Teil abziehbar (BMF-Schreiben vom 08.10.2004, BStBl I S. 933, Rz. 13). Mietfuchs rechnet die Prognose nicht und kürzt nicht.`
+      return `${base}${quote}. Zwischen ${law.split} und unter ${law.paid} %: Ob die Werbungskosten voll abziehbar sind, entscheidet eine Totalüberschussprognose. Fällt sie negativ aus, sind die Werbungskosten nur zum entgeltlichen Teil abziehbar (BMF-Schreiben vom 08.10.2004, BStBl I S. 933, Rz. 13). Mietfuchs rechnet die Prognose nicht und kürzt nicht.${still}`
     case 'paid':
       return `${base}${quote}. Ab ${law.paid} % gilt die Vermietung als entgeltlich.`
     case 'lowerBound':
+      if (t.unbilled && t.unbilled.length > 0) {
+        return `${base}${quote}. ${unbilledText(t.unbilled)} ${NOT_CUT} ${ENTER_UNBILLED(t.unbilled)}.${endUnbilled(t.unbilled)}${t.heatingFrom ? ` ${t.unbilled.some((r) => r.from.slice(0, 7) === t.heatingFrom) ? 'Der Mieter heizt selbst: Rechnen Sie mit, was er im Monat unmittelbar an den Versorger zahlt.' : enterHeating(t.heatingFrom)}` : ''}`
+      }
+      if (t.heatingFrom) return `${base}${quote}. ${NOT_CUT} ${enterHeating(t.heatingFrom)}`
       return `${base}${quote}. Der Mieter heizt selbst; was er unmittelbar an den Versorger zahlt, gehört auch zum Entgelt, und die Quote ist deshalb höher. Mietfuchs kürzt nicht. Tragen Sie ein, was er unmittelbar an den Versorger zahlt; dann rechnet Mietfuchs die Quote.`
     case 'incomplete':
       return `${t.tenantName}: Für ${t.missingMonths.map((m) => MONTH_NAMES[m - 1]).join(', ')} fehlt die ortsübliche Miete; Mietfuchs rechnet die Quote nicht.`

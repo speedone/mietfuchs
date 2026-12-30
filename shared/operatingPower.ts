@@ -3,6 +3,7 @@
 import type { HeatingEnergy, HeatingMethod, HeatingSource, HeatingSupply, OperatingPowerDevice, OperatingPowerHandling } from './types.ts'
 import { plantSpan } from './heatingPeriod.ts'
 import { billingEnergy } from './heatDelivery.ts'
+import { roundShare } from './numbers.ts'
 
 // Die Kostenart des Allgemeinstroms (§ 2 Nr. 11 BetrKV, Beleuchtung). Dieselbe Zeichenkette wie in
 // shared/categories.ts; categories.test.ts hält beide zusammen.
@@ -65,7 +66,7 @@ export function operatingPowerShare(i: OperatingPowerInput): OperatingPowerShare
   steps.push(measured
     ? `gemessen mit Zwischenzähler: ${kwhText(kwh)} von ${kwhText(i.billKwh)} der Stromrechnung = ${percent}`
     : `zusammen ${kwhText(kwh)} von ${kwhText(i.billKwh)} der Stromrechnung = ${percent}`)
-  const cents = Math.round(i.billCents * ratio)
+  const cents = roundShare((i.billCents * kwh) / i.billKwh)
   // Festlegung im Schätzermessen: Anteil am Rechnungsbetrag samt Grundpreis. Der Text sagt es, damit der
   // Vermieter die Festlegung sieht.
   steps.push(`${percent} des Rechnungsbetrags einschließlich Grundpreis (${euro(i.billCents)}) = ${euro(cents)}`)

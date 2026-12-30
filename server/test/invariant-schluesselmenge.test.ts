@@ -11,8 +11,10 @@ import { computeSettlement, keyUsageOf } from '../src/calc.ts'
 import { costDays, ownedShares, usageRanges, vacantRanges } from '../src/ownedWindow.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { snapshotFor } from '../src/snapshot.ts'
+import { participantsOf } from '../../shared/allocation.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
-import { BRANCH_STOCK_TODAY, ownershipDistributionStock, ownershipEdgeStock, overlapMeterStock, personGapStock } from '../testing/branchStocks.ts'
+import { BRANCH_STOCK_TODAY, ownershipCommercialStock, ownershipDistributionStock, ownershipEdgeStock, ownershipRestStock, overlapMeterStock, personGapStock } from '../testing/branchStocks.ts'
 import { roomStock } from '../testing/distributionStocks.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 
@@ -20,6 +22,46 @@ import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 // (#1410), kommt zuerst bei Startwert 41 vor; mit 200 fängt die Invariante jede der Korrekturen #1406, #1410 und #1411 an
 // Dutzenden Beständen, wenn man sie zurücknimmt.
 const SEEDS = Number(process.env.INV_TO ?? 200)
+
+// Derselbe Bestand als „nur Heizung“ einer Anlage mit freiem Schlüssel: Der Anteil der Zeit folgt dann den Gradtagen, auch bei
+// Geräten und bei Zimmern am Zähler ihrer Wohnung (#1430). Dazu zwei Lagen, die sonst kein Bestand hat: Teilnehmer an einer
+// Direktzuordnung, die sie nichts angehen (#1415), und je Position nach Verbrauch eine zweite, an der ein Zimmer nicht teilnimmt
+// und deren Zähler der Wohnung nach Personen auf die Zimmer geht (#1412).
+const heatingOnly = (s: Snapshot): Snapshot => {
+  const flats = new Set(s.rooms?.roomsOf.keys() ?? [])
+  const room = [...(s.rooms?.roomsOf.values() ?? [])].flat().at(-1)
+  const others = s.units.filter((u) => !flats.has(u.id) && u.id !== room?.id).map((u) => u.id)
+  const items = s.costItems.filter((c) => c.key !== 'heatingSystem' && !c.doneByCaretaker && !c.commercialShare && !c.operatingPower)
+  return {
+  ...s,
+  heatingPlants: [{ id: 'nur-heizung', propertyId: TAX_STOCK_PROPERTY, name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }] as unknown as NonNullable<Snapshot['heatingPlants']>,
+  costItems: [
+    ...items.map((c) => ({ ...c, category: HEATING_CATEGORY, heatingPlantId: 'nur-heizung', heatingTarget: 'heating' as const,
+      ...(c.key === 'direct' || c.key === 'custom' ? { participantUnitIds: s.units.filter((u) => u.id !== c.directUnitId).slice(-1).map((u) => u.id) } : {}) })),
+    ...(room ? items.filter((c) => c.key === 'meter').map(({ meterRest: _, ...c }) => ({ ...c, id: `${c.id}-ohne-zimmer`, roomSplit: 'persons' as const, participantUnitIds: others })) : []),
+  ],
+  }
+}
+
+// Derselbe Bestand mit einem Hauptzähler, der 100 mehr misst als alle Zähler zusammen, einem Zwischenzähler und einem verteilten
+// Rest an jeder Position nach Verbrauch (#1418): So kommt der Rest auch auf Zimmer am Zähler ihrer Wohnung.
+const withRest = (s: Snapshot, seed: number): Snapshot => {
+  const [before, last] = [`${Number(s.period.from.slice(0, 4)) - 1}-12-31`, s.period.to]
+  const cold = s.meters.filter((m) => m.type === 'kaltwasser')
+  const others = s.meters.filter((m) => !(m.type === 'kaltwasser' && m.unitId === null))
+  const main = { id: 'v-haupt', propertyId: TAX_STOCK_PROPERTY, unitId: null, type: 'kaltwasser', name: 'Haupt', unit: 'm³' }
+  const read = (meterId: string, value: number) => [{ id: `${meterId}-0`, meterId, date: before, value: 0 }, { id: `${meterId}-1`, meterId, date: last, value }]
+  // Reichlich: alle Stände zusammen, damit der Rest nie negativ ist
+  const top = cold.reduce((a, m) => a + Math.max(0, ...s.readings.filter((r) => r.meterId === m.id).map((r) => r.value + (r.oldEndValue ?? 0))), 0) + 1000
+  const key = (['standard', 'meter', 'area', 'persons', 'units', 'selfUse'] as const)[seed % 6] ?? 'area'
+  return {
+    ...s,
+    meters: [...others, main, { ...main, id: 'v-zwischen', name: 'Zwischen', scope: 'common' }] as Snapshot['meters'],
+    readings: [...s.readings, ...read('v-haupt', top), ...read('v-zwischen', 40)] as Snapshot['readings'],
+    costItems: s.costItems.filter((c) => c.key === 'meter' && c.meterType === 'kaltwasser' && c.category !== HEATING_CATEGORY && !(key === 'standard' && c.participantUnitIds))
+      .map((c) => ({ ...c, meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters: [{ meterId: 'v-zwischen', target: 'landlord' as const }] } })),
+  }
+}
 
 type Finding = { rule: 1 | 2; text: string }
 // Die beiden Aussagen an einem Schnappschuss über ein Kalenderjahr; gibt zurück, wie viele Vergleiche es waren.
@@ -49,15 +91,15 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
       const whole = ownedShares({ item, year, owned: year, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares: cents, landlord })
       for (const [id, c] of cents) {
         shares++
-        if (Math.abs((whole.get(id) ?? 0) - c) > 1e-6 * Math.max(1, Math.abs(c))) findings.push({ rule: 2, text: `${where}, ${item.id} (${item.key}), ${id}: Abrechnung ${c} ct, Besitzzeit über das ganze Jahr ${whole.get(id)}` })
+        if (Math.abs((whole?.get(id) ?? 0) - c) > 1e-6 * Math.max(1, Math.abs(c))) findings.push({ rule: 2, text: `${where}, ${item.id} (${item.key}), ${id}: Abrechnung ${c} ct, Besitzzeit über das ganze Jahr ${whole?.get(id)}` })
       }
     }
     // 1. Betrag je Menge. Nicht bei Einzelbeträgen (jeder Mieter hat seinen Betrag) und nicht bei vereinbarten Anteilen (feste
     // Prozente: Der Betrag folgt dem Prozentsatz und den Tagen, eine gemeinsame Menge gibt es nur je Einheit).
     if (item.key === 'amounts' || item.key === 'custom') continue
     // Auch nicht, wo der Anteil eines Mieters nicht allein dem Schlüssel folgt: Hauswarttätigkeit (seine Vergütung geht ab), nicht
-    // vereinbarte Kostenart, ein nach eigenem Schlüssel verteilter Rest am Zähler.
-    if (item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || (item.meterRest && item.meterRest.key !== 'landlord')) continue
+    // vereinbarte Kostenart. Ein nach eigenem Schlüssel verteilter Rest am Zähler und der Vorwegabzug für Gewerbe gehören dazu (#1418).
+    if (item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0) continue
     const measured: { id: string; cents: number; amount: number }[] = []
     for (const t of snapshot.tenancies) {
       const c = cents.get(t.id) ?? 0
@@ -69,19 +111,21 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
       else measured.push({ id: t.id, cents: c, amount })
     }
     const [a] = measured
-    // Dasselbe für Leerstand, Eigennutzung und den Teil außerhalb beim Vermieter, gegen den ersten Mieter. Nicht, wo der Rest des
-    // Hauptzählers im Eigenanteil steckt (er hat keine eigene Menge je Einheit), und nicht bei einem negativen Rest.
-    const affected = item.key === 'direct' ? snapshot.units.filter((u) => u.id === item.directUnitId) : item.participantUnitIds ? snapshot.units.filter((u) => item.participantUnitIds?.includes(u.id)) : snapshot.units
+    // Dasselbe für Leerstand, Eigennutzung und den Teil außerhalb beim Vermieter, gegen den ersten Mieter. Der Rest des
+    // Hauptzählers zählt mit seinem eigenen Teil zur Eigennutzung (`ownRest`, #1469).
+    const participants = participantsOf(item)
+    const affected = item.key === 'direct' ? snapshot.units.filter((u) => u.id === item.directUnitId) : participants ? snapshot.units.filter((u) => participants.includes(u.id)) : snapshot.units
     const sumUnits = (of: (u: typeof affected[number]) => number): number => affected.reduce((x, u) => x + of(u), 0)
     const amountOf: Record<string, () => number> = {
-      selfUse: () => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', year), 'self')),
+      selfUse: () => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', year), 'self')) + (usage.selfMore ?? 0) + usage.ownRest(year) * usage.mainRest([year]),
+      mainMeterRest: () => (1 - usage.ownRest(year)) * usage.mainRest([year]) + (usage.landlordMore ?? 0),
       vacancy: () => sumUnits((u) => usage.amount(u, vacantRanges(u, snapshot.tenancies, year, year), 'vacant')) + usage.unassigned(year),
       outsideUnit: () => usage.outside(year),
       noDevices: () => usage.noDevices(year),
     }
     const byReason = new Map<string, number>()
     for (const part of landlord) byReason.set(part.reason, (byReason.get(part.reason) ?? 0) + part.cents)
-    if (a && usage.mainTotal === 0 && !overlapping) for (const [reason, c] of byReason) {
+    if (a && !overlapping) for (const [reason, c] of byReason) {
       const amount = amountOf[reason]?.()
       if (amount === undefined || Math.abs(c) < 2) continue
       ratios++
@@ -105,11 +149,16 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
 test('Invariante: Betrag je Menge ist bei allen Mietern einer Position gleich, und die Besitzzeit über das ganze Jahr ergibt die Abrechnung', () => {
   const findings: Finding[] = []
   const seen = { ratios: 0, shares: 0, stocks: 0 }
-  const run = (snapshot: Snapshot, where: string): void => {
+  const runOne = (snapshot: Snapshot, where: string): void => {
     const n = check(snapshot, where, findings)
     seen.ratios += n.ratios
     seen.shares += n.shares
     seen.stocks++
+  }
+  const run = (snapshot: Snapshot, where: string): void => {
+    runOne(snapshot, where)
+    runOne(heatingOnly(snapshot), `nur Heizung, ${where}`)
+    runOne(withRest(snapshot, seen.stocks), `mit verteiltem Rest, ${where}`)
   }
   for (let seed = 1; seed <= SEEDS; seed++) {
     // Jeder Schlüssel mit Mieterwechsel, Leerstand, Nutzungswechsel, Zählern und Hauptzähler, im Kalenderjahr
@@ -126,6 +175,8 @@ test('Invariante: Betrag je Menge ist bei allen Mietern einer Position gleich, u
     // Personenschlüssel mit Tagen, an denen keine Einheit Personen trägt (#1421)
     const gap = personGapStock(seed)
     run(snapshotFor(gap.source, TAX_STOCK_PROPERTY, calendarYearPeriod(gap.year)), `Tage ohne Personen, Startwert ${seed}`)
+    // Vorwegabzug für Gewerbe mit Umbau, Rest des Hauptzählers mit Schlüssel und Zwischenzählern (#1418)
+    for (const [name, x] of [['Vorwegabzug', ownershipCommercialStock(seed)], ['verteilter Rest', ownershipRestStock(seed)]] as const) runOne(snapshotFor(x.source, TAX_STOCK_PROPERTY, calendarYearPeriod(x.year)), `${name}, Startwert ${seed}`)
   }
   assert.deepEqual(findings.slice(0, 8).map((f) => `Aussage ${f.rule}: ${f.text}`), [], `${findings.length} Treffer in ${seen.stocks} Beständen`)
   assert.ok(seen.ratios > SEEDS * 20 && seen.shares > SEEDS * 40, `nur ${seen.ratios} Verhältnisse und ${seen.shares} Anteile verglichen`)

@@ -101,7 +101,8 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   nicht anfällt. Der Haken steht im Formular nur, wenn ein Mieter des Objekts die Arbeit im Zeitraum erledigt
   (`caretakerTenancies` in client/src/costForm.ts), kommt beim Übernehmen aus dem Vorjahr mit und fällt bei jedem Wechsel
   der Kostenart weg (auch zwischen zwei Tätigkeiten). **Nur für die Tage der Tätigkeit** (Durchsicht M3, `caretakerDays`): ganz erledigt wie „nicht
-  vereinbart“ ohne Zeile, sonst bleibt die Zeile und der Anteil der Tage (`raw × Tage/Tage im Zeitraum`) geht als
+  vereinbart“ ohne Zeile, sonst bleibt die Zeile und der Anteil der Tage (`raw × Tage/abgerechnete Tage`, #1476: Tage, an denen die
+  Wohnung nicht zur Abrechnung gehört, zählen in beiden nicht) geht als
   `LandlordReason` `notAgreed` an den Vermieter, mit dem Schritt „abzüglich Hauswarttätigkeit“ im Rechenweg. Hinweis
   `caretaker.exempt` (Stufe `hint`) nennt Position, Tage und Betrag. Steht er zugleich in `notAgreedTenancyIds`, gilt
   der Eintrag der Position (nur `allocation.not-agreed`). „Hauswart“ selbst trägt er weiter. Die übrigen Mieter tragen

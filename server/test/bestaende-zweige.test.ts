@@ -11,8 +11,9 @@ import { CALENDAR_RULES, calendarYearPeriod, periodKey, periodOfKey } from '../.
 import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 import { splitUsers, verifiedUsers } from '../testing/heatingUsers.ts'
-import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
-import { absorbedStock, commercialStock, conversionBranch, halfSplitStock, heatingPeriodStock, installmentStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, ownDetailsStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, roomConversionBranch, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, closedFuelStock, heatingUserStock, USER_CASE_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { dayByDay, eachDay, nextDay, personsOn, supports, usageOn } from '../testing/dayByDay.ts'
+import { taxByDay } from '../testing/taxByDay.ts'
+import { absorbedStock, caretakerOutsideStock, cheapOutsideStock, cheapNotAgreedStock, commercialStock, conversionBranch, halfSplitStock, heatingPeriodStock, installmentStock, meterGapBranch, meterGapEdgeBranch, ownDetailsStock, ownershipCommercialStock, ownershipDistributionStock, ownershipRestStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled, formerMeterBranch, roomConversionBranch, closedFuelStock, heatingUserStock, USER_CASE_KINDS } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -231,10 +232,14 @@ test('Kauf und Verkauf mit verbilligter Vermietung: Die Anlage V kürzt, und jed
 // Miete) kommt aus dem Bericht; **die Tage und Mengen der Besitzzeit rechnet der unabhängige Rechner**. Ein Tag zu früh
 // oder zu spät verschiebt den Anteil um rund ein 365stel der Position und fällt damit auf.
 test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der Besitzzeit, Tag für Tag gezählt', () => {
-  const seen = { checked: 0, negativeRest: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>() }
+  const seen = { checked: 0, negativeRest: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>(), rest: 0, commercial: 0, outside: 0, bounded: 0, missing: 0, rebuilt: 0 }
   const failures: string[] = []
-  for (let seed = 1; seed <= SEEDS * 3; seed++) {
-    const { source, year, bought, sold } = ownershipDistributionStock(seed)
+  for (let seed = 1; seed <= SEEDS * 5; seed++) {
+    const { source: drawn, year, bought, sold } = seed > SEEDS * 4 ? ownershipRestStock(seed) : seed > SEEDS * 3 ? ownershipCommercialStock(seed) : ownershipDistributionStock(seed)
+    // In jedem Monat 0 € direkt gezahlt: Damit ist auch für Zeit außerhalb der Abrechnung beantwortet, was der Mieter an Umlagen
+    // zahlt, und die Quote ist keine Untergrenze (#1423).
+    const answered = Array.from({ length: 12 }, (_, m) => ({ from: `${year}-${String(m + 1).padStart(2, '0')}`, monthlyCents: 0 }))
+    const source = { ...drawn, tenancies: drawn.tenancies.map((t) => ({ ...t, directCharges: answered })) }
     const period = calendarYearPeriod(year)
     // Verkauf am Monatsersten: Die Miete des Monats war noch nicht fällig, er gehört dem Erwerber. Ab dem 8.: Sie war
     // fällig (dritter Werktag, § 556b Abs. 1 BGB), der Monat bleibt.
@@ -248,12 +253,11 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
     if (split.some((t) => { const own = source.tenancies.find((x) => x.id === t.tenancyId); return own?.costModel === 'flatRate' || own?.costModel === 'inclusive' })) continue
     for (const item of snapshot.costItems) {
       // Nur Positionen, deren Anteil nach der Regel der Menge folgt: die gewöhnlichen Schlüssel ohne Sonderfall, die
-      // Direktzuordnung und der Verbrauch (#1380). Beim Verbrauch nicht dabei ist ein Rest, der nach Zählern, Fläche, Personen
-      // oder Einheiten verteilt wird: Er folgt auch in der Besitzzeit dem Aufschlag des ganzen Jahres (steuer.md), Tag
-      // für Tag gerechnet käme etwas anderes heraus. Ein Rest, der beim Vermieter bleibt, und der Hauptzähler als Basis
-      // sind dabei.
+      // Direktzuordnung und der Verbrauch (#1380), auch mit einem nach Zählern, Fläche, Personen oder Einheiten verteilten Rest
+      // und mit Vorwegabzug für Gewerbe (#1418).
       if (!['area', 'units', 'persons', 'custom', 'devices', 'external', 'direct', 'meter'].includes(item.key)) continue
-      if ((item.meterRest && item.meterRest.key !== 'landlord') || item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || item.serviceFrom !== undefined) continue
+      // Den Abzug des Betriebsstroms hebt eine Ausgleichszeile auf, er wird nicht gekürzt (steuer.md).
+      if (item.operatingPower === 'deduction' || item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || item.serviceFrom !== undefined) continue
       const row = report.expenses.items.find((r) => r.costItemId === item.id)
       const own = dayByDay(snapshot, item, window)
       const whole = dayByDay(snapshot, item)
@@ -262,7 +266,11 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
       // Steuer zählt ihn dann als 0 (steuer.md); der Rechner hier zöge ihn von der Basis ab. Diese Bestände bleiben aus:
       // Über 1.500 Startwerte waren sie die einzigen Abweichungen beim Verbrauch.
       const negativeRest = (r: typeof own): boolean => (r.exact.get('mainMeterRest') ?? 0) * item.amountCents < 0 || r.selfRest * item.amountCents < 0
-      if (item.key === 'meter' && (negativeRest(own) || negativeRest(whole))) { seen.negativeRest++; continue }
+      if (item.key === 'meter' && (own.negativeRest || whole.negativeRest || negativeRest(own) || negativeRest(whole))) { seen.negativeRest++; continue }
+      // Fehlt der verbilligten Wohnung jeder Zähler, teilt die Abrechnung ihr nichts zu, und die Steuer kürzt nach Fläche (#1451); eine
+      // Wohnung mit Zähler darf hier nicht landen.
+      if (item.key === 'meter' && split.some((t) => own.exact.get(t.tenancyId) === undefined || !(snapshot.meters ?? []).some((m) => m.unitId === source.tenancies.find((x) => x.id === t.tenancyId)?.unitId))
+        && row.steps.some((s) => String(s.value).includes('fehlt eine Angabe'))) { seen.missing++; continue }
       // Die Quote, wie der Bericht sie nennt (auf zwei Stellen abgeschnitten); unentgeltlich ist höchstens alles, auch wenn
       // das Entgelt durch Gutschriften unter 0 fällt.
       const raw = split.reduce((a, t) => a + (own.exact.get(t.tenancyId) ?? 0) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100), 0)
@@ -271,15 +279,62 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
       const expected = limit >= 0 ? Math.min(Math.max(Math.round(raw), 0), limit) : Math.max(Math.min(Math.round(raw), 0), limit)
       const got = row.gratuitousCents ?? 0
       seen.checked++
-      if (got !== 0) { seen.cut++; seen.keys.add(item.key); if (bought) seen[bought.endsWith('-01') ? 'firstOfMonth' : 'midMonth']++; if (bought) seen.bought++; if (sold) seen.sold++ }
+      if (got !== 0) { seen.cut++; if (item.meterRest && item.meterRest.key !== 'landlord') seen.rest++; if (item.commercialShare) seen.commercial++; seen.keys.add(item.key); if (bought) seen[bought.endsWith('-01') ? 'firstOfMonth' : 'midMonth']++; if (bought) seen.bought++; if (sold) seen.sold++ }
       // Quote auf zwei Stellen und Cent je Mietverhältnis: ein paar Cent Spielraum, weit unter einem Tag der Position.
       const slack = Math.max(15, Math.abs(item.amountCents) * 0.0002)
+      // Liegt eine betroffene Wohnung in der Besitzzeit an einem Tag außerhalb der Abrechnung, geht ihr Teil dort nach Fläche (#1442). Den Wert
+      // rechnet taxByDay.ts, Tag für Tag; wo es nichts sagt (Vorwegabzug, Rest mit eigenem Schlüssel, Geräte), gilt nur die Schranke des Abziehbaren.
+      const only = item.key === 'direct' ? [item.directUnitId] : item.key === 'custom' ? null : item.participantUnitIds ?? null
+      const affected = snapshot.units.filter((u) => !only || only.includes(u.id))
+      // Ebenso, was vereinbarte Anteile oder die Wohnungszähler keiner Wohnung zuordnen: nach Fläche an alle (#1509).
+      const unassigned = item.key === 'custom' || Math.abs(own.exact.get('mainMeterRest') ?? 0) > 1e-9
+      // Vorwegabzug, und eine Einheit wechselt im Jahr zwischen Wohnung und Laden: Im Kaufjahr zählt jeder Tag für sich, mit den Seiten von
+      // diesem Tag (#1528). Nach Fläche und Einheiten steht der Wert hier, sonst gilt nur die Schranke des Abziehbaren.
+      // Ebenso, wenn auf einer Seite niemand Personen hat: Ihr Teil geht nach Fläche an diese Seite (#1508).
+      const personsIn = (u: (typeof affected)[number], d: string): number => {
+        const t = snapshot.tenancies.find((x) => x.unitId === u.id && x.start <= d && (x.end === null || d <= x.end))
+        return usageOn(u, d) === 'eigen' ? u.selfPersons ?? 0 : t ? personsOn(t, d) : 1
+      }
+      const rebuilt = affected.some((u) => (u.kindChanges ?? []).some((k) => k.from > period.from))
+// Leerstand allein zählt nicht als Person: Dann misst der Schlüssel auf dieser Seite nichts.
+      const measured = (side: typeof affected): boolean => side.some((u) => eachDay(window.from, window.to).some((d) => (usageOn(u, d) === 'eigen' || snapshot.tenancies.some((x) => x.unitId === u.id && x.start <= d && (x.end === null || d <= x.end))) && personsIn(u, d) > 0))
+      const nobody = item.key === 'persons' && !rebuilt && [true, false].some((shop) => { const side = affected.filter((u) => (u.kind === 'gewerbe') === shop); return side.length > 0 && !measured(side) })
+      if (item.commercialShare && (rebuilt || nobody) && !affected.some((u) => eachDay(window.from, window.to).some((d) => usageOn(u, d) === 'ausgenommen'))) {
+        seen.rebuilt++
+        const part = item.commercialShare.mode === 'percent' ? item.commercialShare.basisPoints / 10000 : item.commercialShare.amountCents / item.amountCents
+        const isShop = (u: (typeof affected)[number], d: string): boolean => ((u.kindChanges ?? []).filter((k) => k.from <= d).sort((a, b) => (a.from < b.from ? -1 : 1)).at(-1)?.kind ?? u.kind) === 'gewerbe'
+        const list = eachDay(window.from, window.to)
+        let want = 0
+        for (const d of list) for (const t of split) {
+          const s = source.tenancies.find((x) => x.id === t.tenancyId)
+          const flat = affected.find((u) => u.id === s?.unitId)
+          if (!s || !flat || s.start > d || (s.end !== null && s.end < d)) continue
+          const [side, other] = [affected.filter((u) => isShop(u, d) === isShop(flat, d)), affected.filter((u) => isShop(u, d) !== isShop(flat, d))]
+          const pot = other.length === 0 ? 1 : isShop(flat, d) ? part : 1 - part
+          // Die Gewerbeseite teilt nie nach Personen, sondern nach Fläche.
+          const idle = item.key === 'persons' && (isShop(flat, d) || !measured(side))
+          const size = (u: (typeof affected)[number]): number => (item.key === 'area' || idle ? u.areaM2 : item.key === 'persons' ? personsIn(u, d) : 1)
+          // Nach Personen zählen die Personentage der ganzen Besitzzeit, sonst wiegt jeder Tag gleich viel.
+          const base = item.key === 'persons' && !idle ? list.reduce((a, day) => a + side.reduce((b, u) => b + personsIn(u, day), 0), 0) : side.reduce((a, u) => a + size(u), 0) * list.length
+          want += (item.amountCents * pot * size(flat) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100)) / base
+        }
+        if (nobody || ['area', 'units'].includes(item.key) ? Math.abs(got - want) > slack : Math.abs(got) > Math.abs(limit)) failures.push(`Startwert ${seed}, ${item.id} (${item.key}), Umbau mit Vorwegabzug: gekürzt ${got} ct statt ${want} ct`)
+        continue
+      }
+      if (item.key !== 'amounts' && (unassigned || affected.some((u) => eachDay(window.from, window.to).some((d) => usageOn(u, d) === 'ausgenommen')))) {
+        seen.outside++
+        const byDay = taxByDay(snapshot, item, new Set(split.map((t) => t.tenancyId)), window)
+        if (byDay) seen.bounded++
+        const want = byDay ? split.reduce((a, t) => a + (byDay.shares.get(t.tenancyId) ?? 0) * item.amountCents * Math.min(1, 1 - (t.quotePercent ?? 100) / 100), 0) : null
+        if (want === null ? Math.abs(got) > Math.abs(limit) : Math.abs(got - want) > slack) failures.push(`Startwert ${seed}, ${item.id} (${item.key}), Zeit außerhalb oder Rest ohne Wohnung: gekürzt ${got} ct statt ${want} ct`)
+        continue
+      }
       if (Math.abs(got - expected) > slack) failures.push(`Startwert ${seed}, ${item.id} (${item.amountCents} ct, ${item.key}), Kauf ${bought ?? '-'}, Verkauf ${sold ?? '-'}, Besitzzeit ${window.from} bis ${window.to}: gekürzt ${got} ct, Tag für Tag gerechnet ${expected} ct`)
     }
   }
   if (process.env.INV_SHOW) console.log(failures.join("\n"))
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} Abweichungen`)
-  assert.ok(seen.cut > SEEDS && seen.bought > 0 && seen.sold > 0 && seen.firstOfMonth > 0 && seen.midMonth > 0 && seen.keys.size >= 8 && seen.negativeRest < seen.checked / 20, `negativer Rest ${seen.negativeRest}, geprüft ${seen.checked}, gekürzt ${seen.cut}, Kauf ${seen.bought}, Verkauf ${seen.sold}, Monatserster ${seen.firstOfMonth}, im Monat ${seen.midMonth}, Schlüssel ${[...seen.keys]}`)
+  assert.ok(seen.cut > SEEDS && seen.bought > 0 && seen.sold > 0 && seen.firstOfMonth > 0 && seen.midMonth > 0 && seen.keys.size >= 8 && seen.rest > SEEDS && seen.commercial > SEEDS && seen.negativeRest < seen.checked / 20 && seen.bounded > SEEDS && seen.missing > 0 && seen.missing < seen.checked / 20 && seen.outside < seen.checked / 2 && seen.rebuilt > SEEDS, `negativer Rest ${seen.negativeRest}, geprüft ${seen.checked}, mit Zeit außerhalb ${seen.outside}, davon mit engen Schranken ${seen.bounded}, ohne Zähler ${seen.missing}, gekürzt ${seen.cut}, Kauf ${seen.bought}, Verkauf ${seen.sold}, Monatserster ${seen.firstOfMonth}, im Monat ${seen.midMonth}, verteilter Rest ${seen.rest}, Vorwegabzug ${seen.commercial}, Schlüssel ${[...seen.keys]}`)
 })
 
 // Umsatzsteuer auf die Miete je Monat, eigens gerechnet: Der Regelsatz ist 19 % (§ 12 Abs. 1 UStG). Bemessungsgrundlage ist
@@ -494,6 +549,65 @@ test('Fehlende Angaben bei der eigenen Wohnung: jede Lage kommt vor, und die Rec
   assert.ok(Object.values(seen).every((n) => n > 5), `Lagen: ${JSON.stringify(seen)}`)
 })
 
+test('Verbilligte Wohnung zeitweise außerhalb: jede Einordnung kommt vor, die Kürzung ist nie mehr als abziehbar', () => {
+  const seen = new Map<string, number>()
+  const count = (key: string): void => { seen.set(key, (seen.get(key) ?? 0) + 1) }
+  for (let seed = 1; seed <= SEEDS * 2; seed++) {
+    const { source, year } = cheapOutsideStock(seed)
+    const report = taxReportFor(source, TAX_STOCK_PROPERTY, year)
+    for (const i of report.expenses.items) assert.ok((i.gratuitousCents ?? 0) >= 0 && i.deductibleCents >= 0 && (i.gratuitousCents ?? 0) + i.deductibleCents === i.amountCents, `Startwert ${seed}: ${i.costItemId}`)
+    for (const u of report.cheapRent?.units ?? []) {
+      for (const n of u.notes ?? []) count(n.includes('zählt deshalb ein anderer Betrag') ? 'gemindert' : n.includes('fehlt eine Angabe') ? 'ohne Angabe' : 'nach Fläche')
+      for (const t of u.tenancies) { if (t.unbilled) count(`ohne Umlagen, ${t.verdict}`); if (t.prepaidOutsideCents) count('Vorauszahlung') }
+    }
+    if (report.expenses.items.some((i) => i.steps.some((s) => String(s.value).includes('gemessener Verbrauch in der übrigen Zeit')))) count('gemessen')
+  }
+  for (const key of ['gemindert', 'nach Fläche', 'ohne Umlagen, lowerBound', 'ohne Umlagen, split', 'Vorauszahlung', 'gemessen']) assert.ok((seen.get(key) ?? 0) > 0, `${key} kommt nicht vor: ${JSON.stringify([...seen])}`)
+})
+
+test('Verbilligte Wohnung mit nicht vereinbarten Kosten: gekürzt wird auch, was der Mieter nicht trägt (#1458)', () => {
+  let [cut, kept] = [0, 0]
+  for (let seed = 1; seed <= SEEDS * 2; seed++) {
+    const { source, year } = cheapNotAgreedStock(seed)
+    const report = taxReportFor(source, TAX_STOCK_PROPERTY, year)
+    for (const u of report.cheapRent?.units ?? []) for (const t of u.tenancies.filter((x) => x.verdict === 'split')) {
+      for (const c of source.costItems.filter((x) => (x.notAgreedTenancyIds ?? []).includes(t.tenancyId) && x.amountCents > 10000)) {
+        const item = report.expenses.items.find((x) => x.costItemId === c.id)
+        if (!item || item.deductibleCents + (item.gratuitousCents ?? 0) === 0) continue
+        if ((item.gratuitousCents ?? 0) > 0) cut++; else kept++
+      }
+    }
+  }
+  assert.ok(cut > 0 && kept === 0, `gekürzt ${cut}, ungekürzt ${kept}`)
+})
+
+// #1476: Selbst erledigte Tage zählen nur in der abgerechneten Zeit. Der unabhängige Rechner zählt sie Tag für Tag.
+test('Arbeit selbst erledigt und Wohnung zeitweise außerhalb: Jede Position wie Tag für Tag gerechnet (#1476)', () => {
+  const seen = { whole: 0, part: 0, none: 0, persons: 0 }
+  for (let seed = 1; seed <= SEEDS * 3; seed++) {
+    const { source, year } = caretakerOutsideStock(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const [{ snapshot, traces } = assert.fail('keine Abrechnung')] = all
+    for (const item of snapshot.costItems.filter((c) => c.doneByCaretaker === true && supports(snapshot, c))) {
+      const own = dayByDay(snapshot, item)
+      const trace = traces.find((t) => t.costItemId === item.id) ?? assert.fail('keine Verteilung')
+      if (own.kind !== 'shares') continue
+      for (const recipient of new Set([...own.exact.keys(), ...trace.lines.map((l) => l.recipient)])) {
+        const got = trace.lines.find((l) => l.recipient === recipient)?.exact ?? 0
+        assert.ok(Math.abs(got - (own.exact.get(recipient) ?? 0)) < 1e-4, `Startwert ${seed}, Position ${item.id}: ${recipient} trägt im Kern ${got} ct, Tag für Tag gerechnet ${own.exact.get(recipient) ?? 0} ct`)
+      }
+      if (item.key === 'persons') seen.persons++
+      for (const t of snapshot.tenancies.filter((x) => (x.caretakerTasks ?? []).length > 0 && (snapshot.units.find((u) => u.id === x.unitId)?.usageChanges ?? []).length > 0)) {
+        const free = dayByDay(snapshot, { ...item, doneByCaretaker: undefined })
+        const [now, before] = [own.exact.get(t.id) ?? 0, free.kind === 'shares' ? free.exact.get(t.id) ?? 0 : 0]
+        if (before > 0) seen[now < 1e-6 ? 'whole' : before - now < 1e-6 ? 'none' : 'part']++
+      }
+    }
+  }
+  assert.ok(Object.values(seen).every((n) => n > 5), `ganz, teilweise und gar nicht in der abgerechneten Zeit, nach Personen: ${JSON.stringify(seen)}`)
+})
+
 test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände haben am Übertrag einen Eigenanteil, der nach dem Abschluss heute anders ausfiele', () => {
   let differs = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
@@ -508,7 +622,7 @@ test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände habe
 })
 
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, heatingUserStock, conversionBranch, roomConversionBranch, ownDetailsStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, vatStock, perUnitStock, installmentStock, absorbedStock, closedFuelStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, ownershipCommercialStock, ownershipRestStock, overlapMeterStock, personGapStock, heatingUserStock, conversionBranch, roomConversionBranch, ownDetailsStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, vatStock, perUnitStock, installmentStock, absorbedStock, cheapOutsideStock, cheapNotAgreedStock, caretakerOutsideStock, closedFuelStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

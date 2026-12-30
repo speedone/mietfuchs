@@ -345,6 +345,8 @@ test('Invariante (#94): Mieteranteile + Vermieteranteil ergeben die Gesamtkosten
 // der Fläche der Teilnehmer auf, eine umlagefähige übernimmt den Eigenanteil der Abrechnung.
 test('Invariante (#163): Steuer mit Teilnehmern - privat + abziehbar = Betrag, privat aus Abrechnung oder Fläche der Teilnehmer', () => {
   const rnd = makeRng(163094)
+  let mitRest = 0
+  let nebenAussen = 0
   for (let i = 0; i < 400; i++) {
     const src = randomSource(rnd)
     for (const c of src.costItems) if (rnd() < 0.4) c.category = 'Nicht umlagefähig'
@@ -359,16 +361,42 @@ test('Invariante (#163): Steuer mit Teilnehmern - privat + abziehbar = Betrag, p
       if (!c) return assert.fail(`${fall}: Position ${x.costItemId} fehlt`)
       if (x.allocation === 'area') {
         const betroffen = src.units.filter((u) => !c.participantUnitIds || c.participantUnitIds.includes(u.id))
-        const flaeche = betroffen.reduce((a, u) => a + (u.areaM2 || 0), 0)
-        const eigen = betroffen.filter((u) => u.selfUsed && !u.participates).reduce((a, u) => a + (u.areaM2 || 0), 0)
-        const roh = flaeche > 0 ? (c.amountCents * eigen) / flaeche : 0
-        assert.ok(Math.abs(x.privateCents - roh) <= 0.5, `${fall}: ${x.privateCents} gegen ${roh}`)
+        // Ohne jede eingetragene Fläche zählen beim Schlüssel alle Einheiten gleich (#1502).
+        const ohneFlaeche = x.settlementPrivateCents !== null && c.key !== 'area' && c.key !== 'custom' && !betroffen.some((u) => u.areaM2 > 0)
+        const gross = (u: { areaM2: number }): number => (ohneFlaeche ? 1 : u.areaM2 || 0)
+        const flaeche = betroffen.reduce((a, u) => a + gross(u), 0)
+        const eigene = betroffen.filter((u) => u.selfUsed && !u.participates)
+        const eigen = eigene.reduce((a, u) => a + gross(u), 0)
+        // Neben einer Einheit außerhalb geht erst deren Teil nach Fläche, der Rest im Verhältnis der Abrechnung; fehlt ein vereinbarter Anteil oder den eigenen Wohnungen der Miteigentumsanteil, zählen sie nach Fläche.
+        const aussen = betroffen.filter((u) => !u.selfUsed && !u.participates).reduce((a, u) => a + gross(u), 0)
+        const ohneAnteil = (c.key === 'custom' && !betroffen.every((u) => Object.hasOwn(c.customShares ?? {}, u.id))) || (c.externalBasis?.measure === 'mea' && !eigene.some((u) => (u.mea ?? 0) > 0))
+        // Fehlt der Miteigentumsanteil nur manchen Einheiten: Beispiele in steuer-verteilung-kern.test.ts, Summe in invariant-steuer-vergabe.test.ts
+        if (c.externalBasis?.measure === 'mea' && !ohneAnteil && !betroffen.every((u) => (u.mea ?? 0) > 0)) continue
+        const nachSchluessel = x.settlementPrivateCents !== null && !ohneAnteil
+        // Tage, an denen niemand ein Gerät hat, gehen neben der Einheit außerhalb nach Fläche an die übrigen (Beispiele in steuer-verteilung-kern.test.ts)
+        const ohneGeraet = (s.landlord.rows.find((row) => row.costItemId === x.costItemId)?.landlordParts ?? []).some((p) => p.reason === 'noDevices' && p.cents !== 0)
+        if (nachSchluessel && (ohneGeraet || (c.key === 'devices' && x.settlementPrivateCents === 0))) continue
+        if (nachSchluessel && c.key !== 'area') nebenAussen += 1
+        const roh = flaeche === 0 ? 0 : nachSchluessel ? ((x.settlementPrivateCents ?? 0) * (flaeche - aussen)) / flaeche : (c.amountCents * eigen) / flaeche
+        assert.ok(Math.abs(x.privateCents - roh) <= (nachSchluessel ? 1.5 : 0.5), `${fall}: ${x.privateCents} gegen ${roh}`)
       }
     }
     const ausAbrechnung = r.expenses.items.filter((x) => x.category !== 'Nicht umlagefähig' && x.allocation !== 'area' && x.allocation !== 'unsplittable')
     const verglichen = r.expenses.items.reduce((a, x) => a + (x.settlementPrivateCents ?? 0), 0)
-    assert.equal(ausAbrechnung.reduce((a, x) => a + x.privateCents, 0) + verglichen, s.selfUsedShareCents, fall)
+    // Bei Einzelbeträgen kommt für eine eigene Wohnung ohne Betrag hinzu, was die Beträge offen lassen (#1493): nie mehr als der Rest in der Abrechnung.
+    const offen = ausAbrechnung.reduce((a, x) => {
+      const zeile = s.landlord.rows.find((row) => row.costItemId === x.costItemId)
+      const teil = (reason: string): number => (zeile?.landlordParts ?? []).filter((p) => p.reason === reason).reduce((b, p) => b + p.cents, 0)
+      const mehr = x.privateCents - teil('selfUse')
+      if (src.costItems.find((k) => k.id === x.costItemId)?.key !== 'amounts') return a
+      assert.ok(mehr >= 0 && mehr <= teil('amountsRest'), `${fall}: ${x.costItemId} ${mehr} von ${teil('amountsRest')}`)
+      mitRest += mehr > 0 ? 1 : 0
+      return a + mehr
+    }, 0)
+    assert.equal(ausAbrechnung.reduce((a, x) => a + x.privateCents, 0) + verglichen - offen, s.selfUsedShareCents, fall)
   }
+  assert.ok(nebenAussen >= 50, `nur ${nebenAussen} Positionen nach Schlüssel neben einer Einheit außerhalb`)
+  assert.ok(mitRest >= 10, `nur ${mitRest} Positionen mit offenem Rest`)
 })
 
 test('Einzelbeträge: mit einer selbstgenutzten Wohnung sagt die Abrechnung, dass ihr Anteil nicht ausgewiesen ist', () => {

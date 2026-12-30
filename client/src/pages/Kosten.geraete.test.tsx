@@ -102,3 +102,11 @@ test('Gespeicherte Art ohne Geräte: angezeigt wie gespeichert, mit Zusatz; gese
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ key: 'devices', deviceKind: 'smokeAlarm', keyAgreedTenancyIds: ['t1', 't2'] })
 })
+
+test('Die Liste nennt „nur …“ nicht, wenn die Teilnehmer noch vom früheren Schlüssel stehen (#1440)', async () => {
+  const base: CostItem = { id: 'g', propertyId: 'objekt-1', period: calendarPeriod(YEAR), category: 'Müllabfuhr', description: 'Müll', amountCents: 10000, key: 'area', participantUnitIds: ['u1'] }
+  costItems = [base, { ...base, id: 'c', description: 'Garten', category: 'Gartenpflege', key: 'custom', customShares: { u1: 1, u2: 1 } }]
+  page()
+  await screen.findAllByText(/Garten/)
+  expect(screen.getAllByText(/^nur EG/)).toHaveLength(1)
+})

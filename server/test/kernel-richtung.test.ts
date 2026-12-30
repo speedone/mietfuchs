@@ -79,9 +79,9 @@ const OCCUPANCY_CALLS: Record<string, { count: number, why: string }> = {
   'server/src/kernel/occupancy.ts': { count: 3, why: 'die eine Stelle: Nutzung, Kostentage und Überschneidungen des Bereichs' },
   'server/src/ownedWindow.ts': { count: 2, why: '`costDays` fragt `costSpan` für ein einzelnes Mietverhältnis, auch ohne seine Einheit; `usageRanges` fragt die Nutzung in einer beliebigen Spanne der Besitzzeit' },
   'server/src/calc.ts': {
-    count: 7,
+    count: 8,
     why: 'Mietkonto und Steuer rechnen im Kalenderjahr ohne Belegung: ob ein Mietverhältnis im Jahr besteht (`tenancyDaysIn` in ledgerRows, receivedIncome, splitForTax) und die Tage je Nutzung für die Aufteilung bei Eigennutzung (`usageDays`, zweimal in einer Funktion); '
-      + 'der Vorwegabzug für Gewerbe zählt die Tage eines Mietverhältnisses je Abschnitt gleicher Art (`tenancyDaysIn`); die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen (`usageSpans`)',
+      + 'der Vorwegabzug für Gewerbe zählt die Tage eines Mietverhältnisses je Abschnitt gleicher Art (`tenancyDaysIn`); die Eigenleistung des Mieters vergleicht die abgerechneten Tage mit denen des Mietverhältnisses, nur für den Text (`tenancyDaysIn` in caretakerParts); die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen (`usageSpans`)',
   },
   'server/src/cheapRent.ts': { count: 1, why: 'die verbilligte Vermietung zieht von den Tagen eines Mietverhältnisses die der Eigennutzung ab (`usageDays`); ob dort die Kostentage gelten sollen, ist nicht entschieden' },
   'shared/unitUsage.ts': { count: 12, why: 'dort stehen `usageSpans`, `usageDays` und `usageAt`, und die Fragen nach der Nutzung im Zeitraum bauen darauf' },

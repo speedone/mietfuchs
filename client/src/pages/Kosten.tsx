@@ -1,5 +1,6 @@
 import SmallRepairField from '../components/SmallRepairField'
 import { savedNotes } from '../smallRepairForm'
+import { participantsOf } from '../../../shared/allocation.ts'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import InfoTip from '../components/InfoTip'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -117,6 +118,7 @@ import { useMediaQuery } from '../components/MobileNav'
 import Co2RefundsCard from '../components/Co2RefundsCard'
 import { usePeriod } from '../period'
 import { useOpenForm, useProperty, withProperty } from '../property'
+import { costShareHint } from '../taxView'
 import Drawer from '../components/Drawer'
 import { useSaving } from '../useSaving'
 import { ifUnchanged, isStale, refreshSeen, staleText } from '../staleRecord'
@@ -212,6 +214,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const view = usePeriod()
   const { key, label, at, param, period, year } = view
   const { property } = useProperty()
+  const ownedCostHint = costShareHint(property, period.from, period.to)
   const propertyId = property?.id
   const toast = useToast()
   // Kein doppeltes Speichern (Durchsicht S1): `busy` an Fenster und Knopf, ein zweiter Aufruf fällt weg.
@@ -1263,8 +1266,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     {keyListText(i, units)}
                     {showsKeyFields(i.category) && <>
                     {/* Eine Einschränkung auf Teilnehmer (#105) soll man in der Liste sehen, nicht erst im Formular. */}
-                    {i.participantUnitIds && (
-                      <div className="muted">nur {i.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
+                    {participantsOf(i) && (
+                      <div className="muted">nur {(participantsOf(i) ?? []).map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
                     )}
                     {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
                     {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
@@ -1415,8 +1418,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                   </td>
                   <td>
                     {keyListText(r.source, units)}
-                    {showsKeyFields(r.source.category) && r.source.participantUnitIds && (
-                      <div className="muted">nur {r.source.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ')}</div>
+                    {showsKeyFields(r.source.category) && participantsOf(r.source) && (
+                      <div className="muted">nur {(participantsOf(r.source) ?? []).map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ')}</div>
                     )}
                     {/* Was übernommen wird (`r.notAgreed`), ohne Mieter, die im neuen Zeitraum nicht mehr wohnen (#258). */}
                     {showsKeyFields(r.source.category) && notAgreedText(r.notAgreed, tenancies) && <div className="muted">{notAgreedText(r.notAgreed, tenancies)}</div>}
@@ -1682,6 +1685,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             <Field label="Betrag €" required hint={inputVatShown ? `${GROSS_AMOUNT_HINT} ${CREDIT_HINT}` : CREDIT_HINT} {...formErrors.field('amount')}>
               <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="z. B. 480,00" />
             </Field>
+            {/* #1434: Kauf oder Verkauf im Zeitraum. */}
+            {ownedCostHint && <NoticeBox level="hint" className="basis-full">{ownedCostHint}</NoticeBox>}
             {/* Laienprobe B19: Welcher Betrag der Messdienstabrechnung gemeint ist, steht dort, wo er eingetragen wird; über die volle Breite. */}
             {form.category === HEATING_CATEGORY && form.key === 'amounts' && plants.some((p) => p.method === 'service') && (
               <NoticeBox level="warning" className="basis-full">
@@ -1840,7 +1845,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                 <div className="field-group-label"><Term id="agreedShares">Vereinbarte Anteile</Term></div>
                 <div className="muted">
                   Anteil je Wohnung in Prozent, wie im Mietvertrag vereinbart (§ 556a Abs. 1 BGB).
-                  Was unter 100 % fehlt, trägt der Vermieter.
+                  Was unter 100 % fehlt, trägt in der Abrechnung der Vermieter. Ein leeres Feld zählt als 0 %, wenn die übrigen Anteile schon 100 % ergeben.
+                  Sonst tragen Sie bei den Wohnungen hier 0 ein, wo nichts vereinbart ist.
                 </div>
                 <div className="row">
                   {basisUnits.map((u) => (

@@ -73,6 +73,13 @@ const TAX_STEP_BETRIEBSKOSTEN: Known = {
   why: '#1097: der Rechenweg der Steuer sagt „Betriebskostenabrechnung“',
 }
 
+// #1460: Anteile an den CO₂-Kosten je Mieter so gerundet, dass sie mit dem Anteil des Vermieters die Kosten ergeben; je Mieter genau ein Cent.
+const CO2_SUM: Known = {
+  path: /^\/api\/settlement\/2025\?property=[^.]+\.heating\[0\]\.co2\.tenants\[tenancyId=[^\]]+\]\.tenantCents: /,
+  holds: (line) => { const m = /: (\d+) wurde (\d+)$/.exec(line); return m !== null && Math.abs(Number(m[1]) - Number(m[2])) === 1 },
+  why: '#1460: im CO₂-Ausweis der zentralen Heizung ergeben die Anteile von Vermieter und Mietern jetzt zusammen die Kosten; nur Anzeige, gebucht ist der Anteil des Vermieters, und der bleibt',
+}
+
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
 // Ein Eintrag nimmt den Pfad aus dem Vergleich; er gehört zu einer im CHANGELOG genannten Änderung.
 // `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten), auf
@@ -87,27 +94,27 @@ const KNOWN: Record<string, Known[]> = {
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.19.0+heizung': [
-    BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN,
+    BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM,
     { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
   '0.21.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
   '0.22.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.21.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.22.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.21.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
+  '0.22.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
   '0.23.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
   '0.24.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
   '0.25.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.23.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.24.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.25.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.23.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
+  '0.24.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
+  '0.25.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
   '0.26.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
-  '0.26.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.26.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN, CO2_SUM],
   '0.27.0': [],
-  '0.27.0+heizung': [],
+  '0.27.0+heizung': [CO2_SUM],
   '0.28.0': [],
-  '0.28.0+heizung': [],
+  '0.28.0+heizung': [CO2_SUM],
   '0.29.0': [],
-  '0.29.0+heizung': [],
+  '0.29.0+heizung': [CO2_SUM],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.

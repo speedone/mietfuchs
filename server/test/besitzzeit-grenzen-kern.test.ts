@@ -64,7 +64,7 @@ const near = (a: number, b: number, slack: number, where: string): void => asser
 
 const daysOf = (r: Range): number => (Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86400000 + 1
 // Jeder Tag zählt gleich (Fläche, Einheiten, feste Personenzahl).
-const BY_DAYS: KeyUsage = { byDays: true, amount: () => 0, outside: () => 0, unassigned: () => 0, noDevices: () => 0, mainRest: () => 0, mainTotal: 0, measure: daysOf }
+const BY_DAYS: KeyUsage = { byDays: true, amount: () => 0, outside: () => 0, unassigned: () => 0, noDevices: () => 0, mainRest: () => 0, ownRest: () => 0, missing: () => false, hasMain: false, measure: daysOf }
 // Eine Menge je Wohnung und Tag (Verbrauch): `rateOf` nennt, was ein Tag der Wohnung zählt.
 const byRate = (rateOf: (unitId: string, day: string) => number): KeyUsage => ({
   ...BY_DAYS, byDays: false,
@@ -82,7 +82,7 @@ function sharesIn(d: Direct): Record<string, number> {
     units: snap.units.filter((u) => !(d.without ?? []).includes(u.id)), tenancies: snap.tenancies, usage: d.usage ?? BY_DAYS,
     shares: new Map(Object.entries(d.shares)), landlord: d.landlord ?? [],
   }
-  return Object.fromEntries(ownedShares(input))
+  return Object.fromEntries(ownedShares(input) ?? [])
 }
 const nearAll = (got: Record<string, number>, want: Record<string, number>, where: string): void => {
   assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), where)
@@ -274,6 +274,52 @@ test('Nach Verbrauch mit Teilnehmerliste: Der Teil eines Zimmers außerhalb der 
   const s = stock(ROOM_TENANCIES, [{ ...WATER, participantUnitIds: ['uA', 'uZ1'] }], ROOMS,
     { meters: waterMeters(['uA', 'wg']), readings: [reading('muA', '2025-12-31', 0), reading('muA', '2026-12-31', 40), reading('mwg', '2025-12-31', 0), reading('mwg', '2026-12-31', 60)] })
   assert.equal(shareOf(report(s, BOUGHT), 'w'), 48000)
+})
+
+test('Vereinbarte Anteile: Teilnehmer aus einem früheren Schlüssel nehmen eine selbst genutzte Wohnung nicht aus der Rechnung (#1415)', () => {
+  // A 60 €, Eigenanteil von B 30 €, B ist ab dem Kauf am 01.07. selbst genutzt. In der Besitzzeit: A 60 € × 184/365 = 30,2466 €, der Eigenanteil
+  // ganz, 30 €. Anteil A = 90 € × 30,2466 / 60,2466. Zählte B nicht mit, folgte ihr Teil dem Mieter, und A bekäme 60 €.
+  const partA = 6000 * 184 / 365
+  const self = unit('uB', { usageChanges: [{ from: '2026-07-01', usage: 'eigen' }] })
+  const got = sharesIn({ tenancies: [A], more: [self], item: { key: 'custom', customShares: { uA: 2, uB: 1 }, participantUnitIds: ['uA'] }, shares: { A: 6000 }, landlord: [{ reason: 'selfUse', cents: 3000 }], usage: byRate(() => 1) })
+  nearAll(got, { A: 9000 * partA / (partA + 3000) }, 'mit gespeicherten Teilnehmern')
+})
+
+test('Vorwegabzug für Gewerbe ohne Fläche: Der Teil geht nach Einheiten, auch in der Besitzzeit (#1418)', () => {
+  // 1.200 € nach Personen, 30 % vorweg für den Laden ohne eingetragene Fläche: 360 €. A allein trägt 840 €. Der Laden ist bis 30.06. vermietet, danach
+  // leer. In der Besitzzeit: A 840 € × 184/365 = 423,45 €, Leerstand 360 € × 184/365 = 181,48 € (alle leeren Tage), Mieter des Ladens 0 €. Anteil A =
+  // 1.200 € × 423,45 / 604,93 = 840 €. Ohne Menge für den Laden folgte sein Leerstand dem Durchschnitt der Mieter, und A bekäme mehr.
+  const s = stock([A, tenancy('S', { end: '2026-06-30' })], [item('p', { key: 'persons', amountCents: 120000, commercialShare: { mode: 'percent', basisPoints: 3000 } })], [unit('uS', { areaM2: 0, kind: 'gewerbe' })])
+  assert.equal(shareOf(report(s, BOUGHT), 'p'), 84000)
+})
+
+// Wasser 1.200 €, Hauptzähler und zwei Wohnungen mit Ständen zum Jahreswechsel und zum Kauf
+const withRest = (main: [number, number], a: [number, number], b: [number, number], meterRest: Item['meterRest'], areaB = 50): TaxSource => stock([A, tenancy('B')], [{ ...WATER, meterRest }], [unit('uB', { areaM2: areaB })], {
+  meters: [...(waterMeters(['uA', 'uB']) ?? []), { id: 'main', propertyId: H, name: 'main', unitId: null, type: 'kaltwasser' as const, unit: 'm³' }],
+  readings: ([['main', main], ['muA', a], ['muB', b]] as const).flatMap(([id, [first, second]]) => [reading(id, '2025-12-31', 0), reading(id, '2026-06-30', first), reading(id, '2026-12-31', first + second)]) })
+
+test('Verteilter Rest des Hauptzählers: Misst das Jahr keinen Rest, gibt es auch in der Besitzzeit keinen zu verteilen (#1418)', () => {
+  // Hauptzähler 100 m³ (40 + 60), A und B je 50 m³ (30 + 20): Im Jahr bleibt kein Rest, die Abrechnung teilt je zur Hälfte. In der zweiten
+  // Jahreshälfte mäße der Hauptzähler 20 m³ mehr; nach Fläche (50 und 150 m²) verteilt, bekäme A nur 500 €.
+  const s = withRest([40, 60], [30, 20], [30, 20], { referenceMeterId: null, behindMeterIds: null, key: 'area', unitIds: null, subMeters: [] }, 150)
+  assert.equal(shareOf(report(s, BOUGHT), 'w'), 60000)
+})
+
+test('Verteilter Rest nur für eine Wohnung: Die übrigen bekommen auch in der Besitzzeit keinen Aufschlag (#1418)', () => {
+  // Rest 40 m³, nur A: Hauptzähler 60 + 20, beide Wohnungen je 10 + 10. Die Abrechnung gibt A (20 + 40) / 80 von 1.200 € = 900 €. Nach dem Kauf
+  // gibt es keinen Rest, A und B je 10 m³: je 600 €. Mit Aufschlag auch bei B bliebe es bei 900 €.
+  const s = withRest([60, 20], [10, 10], [10, 10], { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: ['uA'], subMeters: [] })
+  assert.equal(shareOf(report(s), 'w'), 90000)
+  assert.equal(shareOf(report(s, BOUGHT), 'w'), 60000)
+})
+
+test('Verteilter Rest mit Teilnehmerliste: Der Zähler einer Wohnung, die nicht teilnimmt, zählt mit seinem Verbrauch in der Besitzzeit (#1412)', () => {
+  // Hauptzähler 100 m³ (60 + 40), A 40 (20 + 20), B 40, alle vor dem Kauf; nur A nimmt teil. Die Abrechnung gibt A (40 + Rest 20) / 100 von 1.200 €
+  // = 720 €, der Teil von B bleibt beim Vermieter (außerhalb). Nach dem Kauf: Hauptzähler 40, A 20, Rest 20, B nichts, also alles für A.
+  const s = withRest([60, 40], [20, 20], [40, 0], { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: null, subMeters: [] })
+  const onlyA = { ...s, costItems: s.costItems.map((c) => ({ ...c, participantUnitIds: ['uA'] })) }
+  assert.equal(shareOf(report(onlyA), 'w'), 72000)
+  assert.equal(shareOf(report(onlyA, BOUGHT), 'w'), 120000)
 })
 
 // ---------- Verbilligte Vermietung: Tage eines Mietverhältnisses (cheapRent.ts) ----------

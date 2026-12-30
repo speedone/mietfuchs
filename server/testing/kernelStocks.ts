@@ -663,6 +663,15 @@ export function emptySideStock(): CompareStock {
     costItems: [{ id: 'persons', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 36500, key: 'persons', commercialShare: { mode: 'amount', amountCents: 14600 } }],
   })
 }
+// #1493: Einzelbeträge, für die eigene Wohnung ist keiner eingetragen. Offen sind 600 €, sie gehören ganz ihr.
+export function openAmountsStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
+  return builtHouse({
+    units: [unit('a', {}), unit('eigen', { participates: false, selfUsed: true })],
+    tenancies: [builtTenancy('ta', 'a', 1)],
+    costItems: [{ id: 'beträge', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 120000, key: 'amounts', tenancyAmounts: { ta: 60000 } }],
+  })
+}
 // #1429: Wasser hinter einem Hauptzähler. „x“ hat der Vermieter bis Mitte 2023 selbst genutzt, seitdem vermietet, ihr Zähler deckt die
 // ganze Mietzeit im Jahr (Einzug am 01.03.2025); „eigen“ nutzt er selbst, ohne Zähler.
 export function earlierSelfUseStock(): CompareStock {
@@ -760,6 +769,49 @@ export function ownRoomStock(): CompareStock {
 
 // #1475: wie eben, das leere Zimmer hat einen Mieter mit 0 Personen, der Hauptzähler zeigt 12 m³, und der Allgemeinverbrauch von 2 m³ geht
 // im Verhältnis der Zähler: „a“ 8 von 10 Teilen, die Wohnung mit Zimmern 2.
+// Kosten, die in der Abrechnung niemand trägt oder die eine Wohnung doppelt zählen, in einem Haus mit eigener Wohnung (#1442, #1502, #1508, #1509, #1514).
+export type LooseCase = 'Anteile' | 'Beträge' | 'Zimmer' | 'Hauptzähler' | 'ohne Fläche' | 'ohne Personen' | 'Überschneidung' | 'Vorwegabzug' | 'Einheit außerhalb' | 'Einheit außerhalb, Geräte'
+export function looseStock(kind: LooseCase): CompareStock {
+  const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
+  const own = { participates: false, selfUsed: true }
+  const item = (over: Record<string, unknown>) => [{ id: 'müll', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 120000, key: 'area', ...over }]
+  const water = { category: 'Wasser/Abwasser', description: 'Wasser', key: 'meter', meterType: 'kaltwasser' }
+  const metered = (list: [string, string | null, number][]) => ({
+    meters: list.map(([id, unitId]) => ({ id, propertyId: 'h', unitId, type: 'kaltwasser', name: id, unit: 'm³' })),
+    readings: list.flatMap(([meterId, , value]) => [{ id: `${meterId}0`, meterId, date: '2024-12-31', value: 0 }, { id: `${meterId}1`, meterId, date: '2025-12-31', value }]),
+  })
+  const two = [unit('a'), unit('eigen', own)]
+  if (kind === 'Anteile') return builtHouse({ units: two, tenancies: [builtTenancy('ta', 'a', 1)], costItems: item({ key: 'custom', customShares: { a: 30, eigen: 30 } }) })
+  if (kind === 'Beträge') return builtHouse({ units: two, tenancies: [builtTenancy('ta', 'a', 1)], costItems: item({ key: 'amounts', tenancyAmounts: { ta: 30000 }, selfAmounts: { eigen: 30000 } }) })
+  if (kind === 'Zimmer') {
+    return builtHouse({
+      units: [unit('a'), unit('w', { areaM2: 40, participates: false }), unit('z1', { areaM2: 20, parentUnitId: 'w' }), unit('z2', { areaM2: 20, parentUnitId: 'w', ...own, selfPersons: 0 })],
+      tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tz', 'z1', 0)], costItems: item({ ...water, roomSplit: 'persons' }), ...metered([['za', 'a', 60], ['zw', 'w', 40]]),
+    })
+  }
+  if (kind === 'Hauptzähler') {
+    return builtHouse({
+      units: [unit('a'), unit('eigen', { ...own, selfPersons: 0 })], tenancies: [builtTenancy('ta', 'a', 0)],
+      costItems: item({ ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'persons', unitIds: null, subMeters: [] } }), ...metered([['za', 'a', 40], ['ze', 'eigen', 40], ['haupt', null, 100]]),
+    })
+  }
+  // Laden mit 40 % vorweg, eine vermietete Wohnung, die das ganze Jahr nicht in der Abrechnung ist, die eigene (#1442)
+  if (kind === 'Vorwegabzug') {
+    return builtHouse({
+      units: [unit('a', { kind: 'gewerbe' }), unit('b', { participates: false }), unit('eigen', own)], tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tb', 'b', 1)],
+      costItems: item({ commercialShare: { mode: 'percent', basisPoints: 4000 } }),
+    })
+  }
+  // Eine Wohnung das ganze Jahr außerhalb, die eigene mit drei Personen und drei Geräten neben einem Mieter mit je einem (#1529)
+  if (kind === 'Einheit außerhalb' || kind === 'Einheit außerhalb, Geräte') {
+    const equipment = ['a', 'b', 'eigen'].map((unitId) => ({ id: `g${unitId}`, propertyId: 'h', unitId, kind: 'smokeAlarm', label: 'x', quantity: unitId === 'eigen' ? 3 : 1, installedOn: '2015-01-01', removedOn: null, ownership: null, responsible: null }))
+    return builtHouse({ units: [unit('a'), unit('b', { participates: false }), unit('eigen', { ...own, selfPersons: 3 })], tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tb', 'b', 1)],
+      ...(kind === 'Einheit außerhalb' ? { costItems: item({ key: 'persons' }) } : { costItems: item({ key: 'devices', deviceKind: 'smokeAlarm' }), equipment }) })
+  }
+  if (kind === 'ohne Fläche') return builtHouse({ units: [unit('a', { areaM2: 0 }), unit('eigen', { ...own, areaM2: 0 })], tenancies: [builtTenancy('ta', 'a', 1)], costItems: item({}) })
+  if (kind === 'ohne Personen') return builtHouse({ units: [unit('a'), unit('eigen', { ...own, selfPersons: 0 })], tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-06-30' }, { ...builtTenancy('tb', 'a', 0), start: '2025-07-01' }], costItems: item({ key: 'persons' }) })
+  return builtHouse({ units: two, tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-07-31' }, { ...builtTenancy('tb', 'a', 1), start: '2025-07-01' }], costItems: item({}) })
+}
 export function unsplitRoomsStock(): CompareStock {
   const stock = ownRoomStock()
   return {

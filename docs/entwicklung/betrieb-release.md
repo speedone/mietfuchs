@@ -493,7 +493,8 @@ Schritt, der den Bericht baut.
   [kernelFuzz.ts](../../server/testing/kernelFuzz.ts)): Jeder mitgeschriebene Aufruf wird mit festem Startwert verändert
   (Beträge, Tage, Kennwörter, Felder, Listen), und der Kern von heute muss dasselbe ergeben oder dieselbe Meldung werfen
   wie `kernBasis`, auch bei Eingaben ohne fachlichen Sinn. Abwandlungen, die Zeichen des Kerns erreichen, die sonst
-  nichts erreicht, stehen in `server/test/fixtures/kern/abwandlungen.jsonl.gz` und zählen in der Abdeckung mit. **Nach
+  nichts erreicht, stehen in `server/test/fixtures/kern/abwandlungen.jsonl.gz` und zählen in der Abdeckung mit;
+  ebenso Aufrufe aus Zufallstests mit künstlichen Beständen, die die Liste gegen 0.29.0 nicht nachrechnen kann. **Nach
   jedem Schritt des Umbaus der lange Lauf von Hand**: `node scripts/kern-abwandeln.mjs --seed 7 --minuten 30`.
   Erreicht heißt nicht geprüft: Eine Abwandlung kann einen Zweig durchlaufen, ohne dass sein Ergebnis in die Ausgabe
   gelangt; von fünf eingebauten Fehlern fand der Lauf der CI zwei, der lange einen weiteren.

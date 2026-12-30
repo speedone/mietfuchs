@@ -185,8 +185,9 @@ function splitLate(rows: readonly SupplementRow[], positionOf: (r: SupplementRow
     const raised = base.filter((p) => p.difference > 0)
     const fallen = base.filter((p) => p.difference <= 0)
     const whole = sum(base.map((p) => Math.max(0, p.before)))
-    const lost = whole === 0 ? 0 : sum(fallen.filter((p) => p.now === 0).map((p) => Math.max(0, p.before))) / whole
-    const freed = new Map(list.map((r) => [r, Math.round(0 - r.beforeCents * lost) + 0]))
+    // Erst multiplizieren, dann teilen: Mit dem schon geteilten Bruch fiele ein halber Cent auf die falsche Seite (#1432).
+    const lost = sum(fallen.filter((p) => p.now === 0).map((p) => Math.max(0, p.before)))
+    const freed = new Map(list.map((r) => [r, whole === 0 ? 0 : Math.round((0 - r.beforeCents * lost) / whole) + 0]))
     const up = sum(raised.map((p) => p.difference))
     const down = sum(fallen.map((p) => p.difference)) + sum([...freed.values()])
     const rest = own.difference - sum([...freed.values()])

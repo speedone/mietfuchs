@@ -8,6 +8,8 @@ import { baseRentArrears, computeSettlement, rentLedger, rentOpenByMonth, rentSl
 import { snapshotFor } from '../src/snapshot.ts'
 import { laterPrepayments } from '../src/laterPrepayments.ts'
 import { planMarkPaid } from '../src/markPaid.ts'
+import { eachDay, usageOn } from '../testing/dayByDay.ts'
+import { taxByDay } from '../testing/taxByDay.ts'
 import { taxOverview } from '../src/taxOverview.ts'
 import { rentTransferMonth } from '../../shared/archive.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
@@ -163,6 +165,7 @@ const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 25) }, (_, k) =>
 test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor alles wie ohne Archivieren; Abrechnung gleich, Salden schließen an', () => {
   let cases = 0
   let reduced = 0
+  const privateChecked = { sale: 0, later: 0 }
   for (const seed of SEEDS) {
     const drawn = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: seed % 2 === 0 })
     // Ortsübliche Miete an einem Teil der Wohnungen: Die Quote kürzt die Werbungskosten.
@@ -230,11 +233,34 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
       const owned = (Date.UTC(year, ownDays, 1) - Date.UTC(year, 0, 1)) / 86400000
       if (ty.cheapRent?.quoteYear === undefined) for (const u of ty.cheapRent?.units ?? []) {
         const unpaid = u.tenancies.filter((t) => t.verdict === 'split').reduce((a, t) => a + (1 - Math.max(0, t.entgeltCents / t.comparisonCents)) * t.days / owned, 0)
-        assert.ok(Math.abs(u.paidFactor - (1 - Math.min(1, unpaid))) < 1e-9, `${where} ${u.unitId}: entgeltlicher Anteil`)
+        // Im Verkaufsjahr kürzt Mietfuchs mit der ungerundeten Quote (#1438), das Blatt nennt ganze Cent: höchstens 1,5 Cent je Mietverhältnis daneben
+        const slack = ownDays < 12 ? u.tenancies.filter((t) => t.verdict === 'split').reduce((a, t) => a + (1.5 / t.comparisonCents) * t.days / owned, 0) : 0
+        assert.ok(Math.abs(u.paidFactor - (1 - Math.min(1, unpaid))) < 1e-9 + slack, `${where} ${u.unitId}: entgeltlicher Anteil ${u.paidFactor} statt ${1 - Math.min(1, unpaid)}`)
       }
-      // Der private Teil folgt der Abrechnung, die gleich bleibt; bei einem Auszug verschöbe der Leerstand dort Rest-Cents.
       const e = ty.expenses
-      assert.deepEqual([e.totalCents, e.privateCents, e.deferredCents], [tx.expenses.totalCents, tx.expenses.privateCents, tx.expenses.deferredCents], `${where}: Werbungskosten wie ohne Archivieren`)
+      assert.deepEqual([e.totalCents, e.deferredCents], [tx.expenses.totalCents, tx.expenses.deferredCents], `${where}: Werbungskosten wie ohne Archivieren`)
+      // Der private Teil bleibt vor dem Verkauf gleich. Danach zählt nur die Eigennutzung in der Besitzzeit (#1434): im Jahr des Verkaufs nach der
+      // Tagesrechnung, in späteren nach Fläche und Tagen des letzten Jahres im Besitz.
+      // Positionen eines anderen Abrechnungszeitraums, die in diesem Jahr nur bezahlt sind, bleiben hier außen vor.
+      for (const [k, row] of e.items.entries()) {
+        const item = y.costItems.find((c) => c.id === row.costItemId)
+        if (item && `${year}-12` < from) assert.equal(row.privateCents, tx.expenses.items[k]?.privateCents, `${where}: privat vor dem Verkauf`)
+        if (`${year}-12` < from) continue
+        if (!item || item.key === 'amounts' || item.key === 'direct') continue
+        const lastYear = last.slice(0, 4)
+        const window = { from: `${lastYear}-01-01`, to: last }
+        let want: number | null = null
+        if (Number(lastYear) === year) want = item.serviceFrom ? null : taxByDay(y, item, new Set(), window)?.privateShare ?? null
+        else {
+          const days = eachDay(window.from, window.to)
+          const units = y.units.filter((u) => !item.participantUnitIds || item.participantUnitIds.includes(u.id))
+          const area = units.reduce((a, u) => a + u.areaM2, 0)
+          want = units.reduce((a, u) => a + (u.areaM2 * days.filter((d) => usageOn(u, d) === 'eigen').length) / days.length, 0) / area
+        }
+        if (want === null) continue
+        privateChecked[Number(lastYear) === year ? 'sale' : 'later']++
+        assert.ok(Math.abs(row.privateCents - want * row.amountCents) <= 2, `${where}: privat ${item.id} (${item.key}) ${row.privateCents} statt ${(want * row.amountCents).toFixed(1)}`)
+      }
       // Gekürzt nur mit einer Quote unter der Grenze; in den Jahren vor dem Verkauf genau wie ohne Archivieren. Ein Auszug ist
       // hier kein Maßstab: Er verteilt die Kosten neu und verschiebt so die Quote.
       if ((e.gratuitousCents ?? 0) !== 0) assert.ok(ty.cheapRent?.units.some((u) => u.tenancies.some((t) => t.verdict === 'split')), `${where}: gekürzt ohne Quote unter der Grenze`)
@@ -244,6 +270,7 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
     }
   }
   assert.ok(cases > SEEDS.length)
+  assert.ok(privateChecked.sale > 0 && privateChecked.later > 0, JSON.stringify(privateChecked))
   assert.ok(reduced > 0, 'mindestens eine Kürzung bei verbilligter Vermietung')
 })
 
@@ -367,16 +394,20 @@ test('Verbilligte Vermietung, Verkauf im Jahr: gekürzt wird mit der Quote über
     const [u] = r.cheapRent?.units ?? []
     const [t] = u?.tenancies ?? []
     if (!u || !t) return assert.fail('keine Quote')
-    return { u, t, unpaid: 1 - t.entgeltCents / t.comparisonCents, items: r.expenses.items }
+    // Bei einem Verkauf kürzt Mietfuchs mit der ungerundeten Quote (#1438), das Blatt nennt ganze Cent: Entgelt (Umlagen und Direktes je
+    // höchstens einen halben Cent daneben) und ortsübliche Miete lassen so viel Spielraum, bezogen auf 15.000 €.
+    return { u, t, unpaid: 1 - t.entgeltCents / t.comparisonCents, slack: 4 + (archive ? 1500000 * 1.5 / t.comparisonCents : 0), items: r.expenses.items }
   }
   // Reparatur 10.000 € und Grundsteuer 5.000 €, eine Wohnung: ganz vermietet, also Betrag × (1 − Quote)
   for (const archive of [null, sold('2026-01-31'), sold('2026-06-30'), sold('2026-11-30')]) {
-    const { u, unpaid, items } = cut(archive)
-    assert.ok(Math.abs(u.gratuitousCents - 1500000 * unpaid) <= 4, `${archive?.archivedOn}: ${u.gratuitousCents} statt ${1500000 * unpaid}`)
+    const { u, unpaid, slack, items } = cut(archive)
+    assert.ok(Math.abs(u.gratuitousCents - 1500000 * unpaid) <= slack, `${archive?.archivedOn}: ${u.gratuitousCents} statt ${1500000 * unpaid} (± ${slack})`)
     assert.ok(!JSON.stringify(items).includes('auch Leerstand'), String(archive?.archivedOn))
   }
+  // Verkauf Ende Januar von Hand: 100 € Miete und 5.000 € ÷ 12 Umlagen auf 1.100 € ortsübliche Miete, 15.000 € × (1 − 516,6667 ÷ 1.100)
+  assert.equal(cut(sold('2026-01-31')).u.gratuitousCents, 795455)
   // Leerstand bis März zählt weiter als entgeltlich: 91 von 181 Tagen
   const vacant = cut(sold('2026-06-30'), { start: '2026-04-01' })
-  assert.ok(Math.abs(vacant.u.gratuitousCents - 1500000 * vacant.unpaid * 91 / 181) <= 4, String(vacant.u.gratuitousCents))
+  assert.ok(Math.abs(vacant.u.gratuitousCents - 1500000 * vacant.unpaid * 91 / 181) <= vacant.slack, String(vacant.u.gratuitousCents))
   assert.ok(JSON.stringify(vacant.items).includes('auch Leerstand'))
 })

@@ -10,6 +10,7 @@
 import type { ItemFinancing, Loan, TaxExpenseItem, TaxReport } from '../../shared/types.ts'
 import type { OwnCosts } from '../../shared/propertyReturn.ts'
 import { hasAmounts, noLines, type CashFlowYear, type CashItem, type CashLine, type DecidedItem } from '../../shared/cashFlow.ts'
+import { roundShare } from '../../shared/numbers.ts'
 import { isNotAllocable, looksLikeFinancing, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { allowsPaidOn } from '../../shared/paidOn.ts'
 import { vatMonthOf } from '../../shared/monthRate.ts'
@@ -142,7 +143,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
           if (share > 0 && stored && stored.amountCents !== 0) {
             if (stored.inputVatCents == null) vatUnknown++
             else {
-              inputVatCents += Math.round((stored.inputVatCents * item.amountCents * share) / stored.amountCents)
+              inputVatCents += roundShare((stored.inputVatCents * item.amountCents * share) / stored.amountCents)
               if (vacant && stored.inputVatCents !== 0) own.vatVacant = true
             }
           }

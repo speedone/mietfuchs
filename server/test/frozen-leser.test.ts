@@ -265,6 +265,7 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['legacy/schema.ts', 'json_valid(${t.settlement})', 'Bedingung des eingefrorenen Schemas'],
     ['db/regression.ts', 'firstDifference(vorher.settlement, gegenstueck.settlement)', 'der Umstieg vergleicht zwei Stände als Ganzes, gelesen wird kein Wert'],
     ['calc.ts', '{ part, settlement }) =>', 'die Steuer rechnet hier ihre Abrechnung frisch (`computeSettlement`), kein gespeicherter Stand'],
+    ['calc.ts', 'settledInputOf(single.snapshot, item, single.settlement,', 'die Steuer rechnet die Abrechnung hier ohne überschneidende Tage frisch (`computeSettlement` in der Zeile davor, #1514), kein gespeicherter Stand'],
     ['legacy/validate.ts', "fieldOf(entry, 'settlement')", 'der Validator prüft nur, ob eine alte db.json einen Stand trägt (Format 0), und liest keinen Wert daraus'],
     ['db/journal.ts', "closed_settlements: ['settlement']", 'die Spalte, die das Journal ausblendet; gelesen wird kein Wert'],
     ['db/journal.ts', "closed_settlement_history: ['settlement']", 'wie oben'],

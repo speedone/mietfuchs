@@ -118,7 +118,13 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Mieterzeilen), sonst das Soll der Vorauszahlungen; die Pauschale mit ihrem Soll. Verglichen wird in ganzen Cent,
   nicht über die Gleitkommaquote. Unter der Grenze von Satz 1 (`split`) wird gekürzt, darunter bis Satz 2 (`paid`)
   nur genannt (Totalüberschussprognose nach Verwaltungsauffassung), vor 2012 gar nicht (keine Fassung). „Mieter
-  heizt selbst“ ohne Eintrag macht die Quote zur Untergrenze (`lowerBound`, keine Kürzung). **Was der Mieter direkt an
+  heizt selbst“ ohne Eintrag macht die Quote zur Untergrenze (`lowerBound`, keine Kürzung). **Zeit ohne Umlagen aus der Abrechnung**
+  (#1423, #1452): Tage außerhalb der Abrechnung und die nach dem ersten vermieteten Abschnitt, denn nur ihn bucht sie. Vereinbarte
+  Vorauszahlungen zählen dort von selbst mit ihrem Soll (`prepaidOutsideCents`), wie bei einer Wohnung, die das ganze Jahr außerhalb ist. Gibt
+  es keine, nennt `unbilled` die Zeit, bis ein direkt gezahlter Betrag in ihr beginnt (auch 0 €; begann sie im Vorjahr, auch dort). Ausgesetzt
+  wird die Kürzung nur, wenn die höchsten denkbaren Umlagen (ortsübliche Warmmiete dieser Zeit abzüglich dessen, was für sie schon zählt) eine
+  Grenze erreichen; sonst höbe ein einziger Tag die ganze Kürzung auf. „Direkt gezahlt“ heißt an Dritte und zählt zur Vorauszahlung dazu; stehen
+  beide an derselben Zeit, kann es dieselbe Zahlung sein, und die Karte nennt den Betrag (`directWithPrepaidCents`). **Was der Mieter direkt an
   Dritte zahlt** (IX R 7/20, Rz. 21; OFD Frankfurt, Tz. 3), steht am Mietverhältnis als Staffel je Monat
   (`Tenancy.directCharges`, Tabelle `tenancy_direct_charges`, derselbe Schritt 0066; Staffel, weil die Quote je Monat
   des Mietverhältnisses rechnet), geht nur ins Entgelt (`directChargesCents`), nie in Werbungskosten, Mietkonto oder
@@ -127,27 +133,84 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Anteil laut Abrechnung × (1 − Quote) (`settledShare`; der Anteil deckt schon seine Tage und folgt dem Schlüssel,
   Durchsicht von PR #422, S1); sonst (nicht umlagefähig, Pauschale, Inklusivmiete, kein Kalenderzeitraum) Betrag ×
   Gewicht (direkt 1, sonst Fläche über die betroffenen Einheiten, IX R 26/06, Auslegung) × Σ (1 − Quote) × Tage /
-  Tage des Jahres. Entgeltlicher Anteil der Wohnung = 1 − min(1, Σ (1 − Quote) × Tage / Tage des Jahres); Leerstand
+  Tage des Jahres. Ebenso nach Fläche und Tagen, wenn die Abrechnung die Position nicht verteilt hat (`noBasis`, wie beim privaten Teil) oder
+  ihr Schlüssel in der Besitzzeit nichts misst; ein Einzelbetrag bleibt bei seinem Mieter (#1441, Auslegung, `notes` an der Wohnung).
+  Fehlt nur für die verbilligte Wohnung die Menge (kein Stand, kein Miteigentumsanteil, kein Einzelbetrag), ebenso; eine abgelesene 0 bleibt 0
+  (`KeyUsage.missing`, #1451). **Was die Abrechnung für eine Wohnung beim Vermieter führt, zählt mit dem Anteil der Abrechnung** (`HeldShare.aside`, #1458, Auslegung): nicht
+  vereinbarte Kosten, vom Mieter selbst erledigte Arbeiten, Pauschale und Inklusivmiete, Tage nach dem abgerechneten Abschnitt. Der Schlüssel misst dort
+  dasselbe wie beim Nachbarn mit Abrechnung, die Fläche nähme es den übrigen weg. Verbrauch außerhalb der Abrechnung zählt nach dem Zähler (#1454).
+  **Eine Verteilung für alle:** `partsWithin` (ownedWindow.ts) legt jede Zeile der Abrechnung in Stücke je Wohnung, Mietverhältnis und Grund (`Piece`), und
+  Anteil, Eigenanteil und Rest summieren nur diese Stücke. Wer einen Grund beim Vermieter ergänzt, ordnet ihn dort ein, sonst fehlt er in der Summe
+  (invariant-steuer-anteile.test.ts); taxByDay.ts rechnet Tag für Tag dagegen.
+  **`distribute` (ownedWindow.ts) vergibt jede Position genau einmal**, für den privaten Teil und die Kürzung zugleich (#1442, #1467, #1487 bis #1490,
+  Auslegung). Jeder Abschnitt der Zeit wiegt so viel wie seine Tage, bei „nur Heizung“ seine Gradtage, und in jedem ergeben die Teile aller Einheiten von
+  vornherein sein Gewicht; **gekappt oder aufgefüllt wird danach nichts**. Alle Tage ohne Einheit außerhalb zusammen folgen dem Verhältnis der
+  Abrechnung. In jedem Abschnitt mit einer Einheit außerhalb geht deren Teil nach Fläche des ganzen Gebäudes, den Rest teilen die
+  übrigen, auch der Eigenanteil, im Verhältnis der Abrechnung in diesem Abschnitt; trägt dort niemand etwas, nach Fläche. **Eine eigene Wohnung zählt damit genau wie eine unentgeltlich
+  vermietete** (#1529, Auslegung; vorher ging der Eigenanteil dort nach Fläche, eine Garage außerhalb hob also den Schlüssel für das ganze Haus auf). Wächter: invariant-steuer-vergabe.test.ts, ausgenommen Personen ohne Einheit
+  außerhalb und ohne Kauf und ein fehlender Miteigentumsanteil: Dort steht der Eigenanteil laut Abrechnung fest. So ändert ein Tag mehr oder weniger nur seinen Teil. Vereinbarte Anteile
+  zählen statt der Fläche, wenn **jede** Einheit der Position einen hat, auch 0 %, oder die eingetragenen schon 100 % ergeben, dann zählt ein leeres Feld als 0
+  (`sharesAgreed`, #1497); fehlt sonst einer oder sind es ohne Verteilung über 100 %, gilt für alle die Fläche. Aus beiden gemischt ergäben sie nicht 1. Dasselbe gilt für den privaten Teil und die Kürzung, auch wenn die Abrechnung nichts verteilt. Verbrauch und Einzelbeträge
+  ordnen selbst zu, dort zählt die ganze Zeit zusammen. Fehlt Wohnungen die Ablesung, bekommen sie den Rest des Hauptzählers, ohne Hauptzähler
+  mindestens ihren Teil nach Fläche, auch wenn sie nicht verbilligt vermietet sind. Ein Zimmer, das an der Position nicht teilnimmt, folgt seiner Nutzung (#1488), ebenso eine
+  Wohnung, die nicht teilnimmt, deren Zähler aber hinter dem Hauptzähler hängt. **Was die Abrechnung niemandem zuteilt, obwohl es verteilt werden soll** (alle
+  Einheiten einer Seite außerhalb, zeitweise kein Gerät), teilen alle im Verhältnis ihrer Anteile, nur in einem Abschnitt mit einer Einheit außerhalb nach
+  Fläche (`Piece.mark`). **Rest des Hauptzählers und Zwischenzähler** (#1509, Auslegung) vergibt die Anlage V selbst, auch wo die Abrechnung einen Teil
+  als Eigenanteil führt: Bleibt der Rest beim Vermieter, geht er **ganz** nach Fläche und **bewohnten Tagen** an die Einheiten ohne Messwert, bei
+  jeder Einstellung des Rests. Bewohnt heißt selbst genutzt oder vermietet, auch unentgeltlich und außerhalb der Abrechnung. Leere Tage zählen nicht: Eine leere Wohnung verbraucht kaum
+  etwas, die Abrechnung zählt sie dort ebenfalls nicht (`ownRestShare`), und zu viel Abzug wäre der schlimmere Fehler. Hat keine von ihnen bewohnte Tage, oder fehlt keiner ein Messwert, geht er nach
+  Fläche und Tagen an alle. Eine eigene Wohnung mit abgelesenem Zähler, der nicht hinter dem Bezugszähler hängt (`measuredElsewhere`), ist gemessen. **Hinter einem gewählten Bezugszähler** zählt eine
+  ganzjährig ausgenommene Einheit am Rest nur, wenn sie dort genannt ist (Zähler dahinter oder Empfänger, `KeyUsage.apart`): Ob sie dahinter hängt, weiß niemand; der Rechenweg nennt sie. Am Hauptzähler des Hauses hängen alle, auch wenn der einzige Hauptzähler ausdrücklich als Bezugszähler gespeichert ist.
+  **Ein Zwischenzähler, den der Vermieter trägt** (Ziel „Vermieter“, `landlordMore`, Stück `common`), ist nicht dieser Rest: Er misst Verbrauch, der erkennbar keiner Wohnung ohne
+  Zähler gehört, und geht nach Fläche und Tagen, auch leeren, immer an **alle** Einheiten, auch an gemessene. **Rest und Zwischenzähler mit eigenem Schlüssel** (Fläche, Einheiten, Personen, eine Wohnung) vergibt
+  `distribute` als eigene gedachte Position (`KeyUsage.keyed`), damit dort dieselben Regeln gelten wie überall, auch für Einheiten außerhalb (#163) und Zimmer (#1489). Geht der Rest im Verhältnis
+  der Zähler, trägt ihn auch eine Einheit außerhalb nach ihrem Verbrauch (`KeyUsage.joined`). Eine Wohnung mit
+  Zimmern ist keine Einheit außerhalb, nur ihre Zimmer zählen (#1453). **Ein Rest, der zu keiner Wohnung gehört**
+  (Hauptzähler bei lauter abgelesenen Wohnungen, auch wenn er beim Vermieter bleiben soll, ein Zwischenzähler, den der Vermieter trägt, vereinbarte Anteile unter 100 %, Einzelbeträge für alle Wohnungen und
+  Zeiten unter dem Rechnungsbetrag), geht nach Fläche und Tagen an alle beteiligten Einheiten (`placeLeftover`, #1509, Auslegung). Abziehbar ist davon nur der Teil der
+  entgeltlich vermieteten; ganz abziehbar bliebe er auch in einem Haus, das niemand entgeltlich bewohnt. **Was erkennbar einer Wohnung gehört, folgt ihrer Nutzung**
+  und geht nicht an alle: die Direktzuordnung, der Anteil einer leeren Wohnung, der offene Betrag neben einer Zeit ohne Betrag, der Verbrauch hinter dem Hauptzähler
+  ohne eigenen Zähler oder mit einer Lücke. **Lassen
+  Einzelbeträge etwas offen, und fehlt einer Zeit der Betrag**, geht der offene Rest nach Fläche und Tagen an alle Zeiten ohne Betrag (`openAmounts`, #1451, #1493,
+  Auslegung): Eigennutzung ist privat, verbilligt Vermietetes gekürzt, Leerstand abziehbar. Es zählt das Mietverhältnis mit seinen Tagen, nicht die Wohnung; ein
+  Betrag, den die Abrechnung nicht bucht, weil das Mietverhältnis in ihr keinen Tag hat, deckt nichts. Hat keine dieser Zeiten eine Wohnung mit Fläche, zu gleichen Teilen; fehlt die Fläche nur
+  der eigenen, bekommt sie nichts, und der Rechenweg sagt es (`unsized`), ebenso beim Rest des Hauptzählers. **Beim Vorwegabzug** gehört eine Zeit, in der auf einer Seite
+  niemand eine Menge hat (kein Gerät, 0 Personen, 0 m²), nach Fläche den Einheiten dieser Seite, nie der anderen (`KeyUsage.idle`, #1494). Gilt das im
+  ganzen Jahr, verteilt die Abrechnung nichts; dann bildet `sidesOf` ihre Zeilen aus dem Vorwegabzug, damit es keinen Sprung zum Umbau am 31.12. gibt. Nach Personen gilt das auch, wenn dort jemand mit 0 Personen wohnt und daneben
+  eine Wohnung leer steht oder die eigene 0 Personen hat. Nur eine Zeit, in der
+  auf der Seite alle außerhalb sind, teilen sich die übrigen (#1490). **Liegt eine Einheit außerhalb, kommt erst der Vorwegabzug, dann die Fläche in der Seite**
+  (`KeyUsage.sides`, #1442); im Kauf- oder Verkaufsjahr behält jede Seite ihren Betrag, auch wenn sich ihre Menge im Jahr ändert (#1519). Tage, an denen niemand
+  Personen hat, gehen auch neben einer eigenen Wohnung mit eingetragenen 0 Personen nach Fläche an alle (`KeyUsage.empty`, #1508); fehlt ihre Personenzahl, gelten sie weiter
+  ganz als privat (#1424). **Überschneiden sich Mietverhältnisse**, zählt die Wohnung je Tag einmal, für das früher begonnene (`withoutOverlaps`, #1514); nach Personen
+  zählen beide Haushalte wie in der Abrechnung. „Nur Heizung“ nach Personen geht nach Tagen und nicht nach Gradtagen, weil die Abrechnung es so verteilt. **Ohne Vorwegabzug gilt dasselbe für alle Einheiten der Position** (#1502, Auslegung): Tage, an denen
+  niemand Personen hat, der Zähler einer Wohnung mit lauter Zimmern ohne Personen, der Rest des Hauptzählers oder ein Zwischenzähler, dessen Schlüssel niemanden misst; hat keine Einheit eine
+  Fläche, zu gleichen Teilen. Ausgenommen sind Tage ohne Gerät (sie folgen den übrigen Anteilen) und Leerstand. Fehlt in einer nicht verteilten Position die
+  Fläche der eigenen Wohnung, bleibt der private Teil offen, bis sie eingetragen ist (`unsplittable`). **Ein Einzelbetrag, den die Abrechnung nicht bucht**, zählt im Kauf- oder Verkaufsjahr nur mit seinen Tagen in der
+  Besitzzeit, wie ein gebuchter (#1501).
+  Ein gebuchter zählt auch für die Tage, an denen die Wohnung außerhalb ist und der Mieter weiter dort wohnt. Wächter: invariant-steuer-vergabe.test.ts.
+  Entgeltlicher Anteil der Wohnung = 1 − min(1, Σ (1 − Quote) × Tage / Tage des Jahres); Leerstand
   zählt als entgeltlich (Auslegung, im Rechenweg genannt). **Kauf oder Verkauf im Jahr** (#1161, #1167,
   [ownedWindow.ts](../../server/src/ownedWindow.ts)): Statt des Jahres zählt die Besitzzeit, vom Eigentumsübergang bis zum Ende
   des letzten eigenen Monats (`rentTransferMonth`), aus dem Objekt gelesen. Miete, ortsübliche Miete
-  und Umlagen (`ownedCharges`, `monthFactor`) zählen in der Quote alle über ihre Monate, ein angebrochener nach Kalendertagen, auch wo
+  und Umlagen (`ownedCharges`, `monthFactor`; diese nur über die Monate der Kostentage, #1439) zählen in der Quote alle über ihre Monate, ein angebrochener nach Kalendertagen, auch wo
   der Anteil an der Position der Menge folgt: Der Nenner gewichtet jeden Monat gleich, nach Tagen (181/365 statt 6/12), Gradtagen oder
   Verbrauch gerechnet kippte die Quote ohne Änderung am Mietverhältnis über die Grenze (#1330). Über die Grenze entscheidet dort der
-  ungerundete Wert, sonst täte es ein Rundungscent im Monat des Kaufs. Ausnahme sind Einzelbeträge mit Leistungszeitraum: Sie zählen
-  zu ihrer Zeit. **Dieser Zeitmaßstab ist eine Auslegung**; eine Fundstelle zum Kauf- oder Verkaufsjahr wurde nicht gefunden. Neu verteilt wird nicht: Ein gedachter Auszug am Übergang ließe die Wohnung leer stehen, und
+  ungerundete Wert, sonst täte es ein Rundungscent im Monat des Kaufs; Anzeige und Kürzung nehmen denselben (#1438). Ausnahme sind Einzelbeträge: Sie zählen
+  zu den Tagen, an denen das Mietverhältnis läuft, auch denen außerhalb der Abrechnung, nur nicht deiner Eigennutzung; mit Leistungszeitraum nur in ihm (#1413, #1501). **Der private Teil zählt im Kauf- oder Verkaufsjahr ebenso nur
+  in der Besitzzeit** (#1434, `ownedPartOf`), auch als Basis nach § 82b; abgeschlossene Abrechnungen behalten ihren Eigenanteil, nur die Steuer weicht ab und
+  nennt den Zeitraum. Ein Einzelbetrag für die eigene Wohnung bleibt, wie er eingetragen ist; den Rest teilen die übrigen im Verhältnis ihrer Beträge in der Besitzzeit (`besideOwnAmount`, #1507). Ob ein Jahresbetrag den Teil der anderen Seite enthält, kann Mietfuchs nicht wissen: Kostenformular und
+  Steuerseite sagen es (`costShareHint`, `ownedTaxHint`). **Dieser Zeitmaßstab ist eine Auslegung**; eine Fundstelle zum Kauf- oder Verkaufsjahr wurde nicht gefunden. Neu verteilt wird nicht: Ein gedachter Auszug am Übergang ließe die Wohnung leer stehen, und
   das verschiebt jeden Schlüssel anders. Jeder Empfänger der unveränderten Abrechnung zählt mit dem Teil seiner Menge in der
   Besitzzeit, das Verhältnis dieser Teile ist der Anteil an der ganzen Position. Die Menge ist, wonach die Abrechnung teilt
   (`keyUsageOf` in calc.ts, #1317, #1319, #1323, #1326, #1327): Tage mal Fläche, Einheiten oder Anteil, Personentage, Gerätetage, bei
   „nur Heizung“ Gradtage. **Nach Verbrauch** ist es der Verbrauch an genau diesen Tagen aus `consumptionInPeriod`, in der gemeinsamen
   Einheit und beim Kaltwasser samt Warmwasserzähler: beim Mieter an seinen Tagen, beim Leerstand an den leeren, beim Rest des
-  Hauptzählers die Differenz zu den Wohnungszählern, soweit er Eigenanteil ist, dort und nicht noch einmal beim Vermieter (#1331). Diese Differenz kann in der Besitzzeit größer sein als im ganzen Jahr, wenn die Wohnungen vor allem davor oder danach verbraucht haben; sie zählt dann in voller Höhe, ein negativer Rest zählt als 0 (#1380). Ein Rest, den die Abrechnung nach Zählern, Fläche, Personen oder Einheiten verteilt, folgt auch in der Besitzzeit dem Aufschlag des ganzen Jahres. Eine Direktzuordnung misst nur ihre Einheit; ausgenommene Tage anderer Einheiten zählen dort nicht (#1380). Zwischen zwei Ablesungen gilt gleichmäßiger Verbrauch. Der Zähler einer Wohnung mit
+  Hauptzählers die Differenz zu den Wohnungszählern, soweit er Eigenanteil ist, dort und nicht noch einmal beim Vermieter (#1331). Welcher Teil das ist, ergeben die Tage ohne Messwert, die in der Besitzzeit liegen, mit derselben Regel wie in der Abrechnung (`ownRestShare`, #1469). Fehlen dem Hauptzähler wenige Tage, gilt sein hochgerechneter Rest, und das Hochgerechnete gehört zu den Tagen ohne Messwert, die er ausließ (`restWithin`, #1483). Diese Differenz kann in der Besitzzeit größer sein als im ganzen Jahr, wenn die Wohnungen vor allem davor oder danach verbraucht haben; sie zählt dann in voller Höhe, ein negativer Rest zählt als 0 (#1380). Auch einen Rest, den die Abrechnung nach Zählern, Fläche, Personen oder Einheiten verteilt (`meterRest`), bildet die Besitzzeit aus den Ständen an ihren Tagen und verteilt ihn dort nach demselben Maßstab; beim Vorwegabzug für Gewerbe zählt jede Seite mit ihrer eigenen Menge (#1418). Eine Direktzuordnung misst nur ihre Einheit; ausgenommene Tage anderer Einheiten zählen dort nicht (#1380). Zwischen zwei Ablesungen gilt gleichmäßiger Verbrauch. Der Zähler einer Wohnung mit
   Zimmern geht wie in `splitFlat` nach Fläche oder Personentagen auf sie. Wechselt eine Wohnung im selben Jahr zwischen „ausgenommen“ und
   „vermietet“, zählt jeder Abschnitt mit seiner eigenen Verteilbasis, der des ganzen Jahres: Ein Gerätetag oder ein Quadratmetertag zählt in der Besitzzeit, was er im Abschnitt der Abrechnung kostet, auch wenn Geräte davor ausgebaut wurden. **Die Aufteilung nach Tagen und Verbrauch in der Besitzzeit ist eine
   Auslegung**: § 21 Abs. 2 EStG regelt die Aufteilung in einen entgeltlichen und einen unentgeltlichen Teil, aber nicht, wie sich eine
-  Jahresposition auf die Zeit vor und nach dem Übergang verteilt. Näherung nach Fläche und Tagen bleiben die eigene Heizkostenabrechnung,
-  ein anders verteilter Rest des Hauptzählers (`meterRest`) und der Vorwegabzug für Gewerbe. Nur Einzelbeträge gelten für den
-  Leistungszeitraum der Position, ohne Angabe für das ganze Jahr; die übrigen Schlüssel verteilt die Abrechnung immer über das
+  Jahresposition auf die Zeit vor und nach dem Übergang verteilt. Näherung nach Fläche und Tagen bleibt die eigene Heizkostenabrechnung.
+  Nur Einzelbeträge gelten für den Leistungszeitraum der Position; die übrigen Schlüssel verteilt die Abrechnung immer über das
   Jahr. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
   folgen der Quote des letzten Jahres im Besitz (`lastOwned`, `quoteYear`; Auslegung), sonst bleibt es ungekürzt mit Hinweis.
   Invariante: invariant-besitzzeit.test.ts, darin „jeder Tag“ mit einem Maßstab, der Tag für Tag unabhängig nachrechnet. Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
@@ -162,6 +225,20 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Steuer und wird wie jede Position gekürzt (Integrationsdurchsicht 0.13.0, M1). Die Übersicht.csv des Steuer-ZIP bekommt die Spalte „unentgeltlich“ nur mit
   einem unentgeltlichen Teil. Ohne Eintrag fehlt `cheapRent`, und keine Zahl ändert sich (Prüfsummen tax-golden.json).
   Invariante: invariant-steuer-verbilligt.test.ts.
+  **Was belegt ist und was nicht** (nachgeschlagen am 29.12.2026, Volltexte nur, wo genannt). Belegt: die Grenzen von 50 und 66 % (§ 21 Abs. 2 EStG; Merkblatt des
+  Bayerischen Landesamts für Steuern vom 05.12.2022, gelesen); dass Werbungskosten nicht abziehbar sind, soweit sie auf den unentgeltlichen Teil entfallen (BFH vom 05.11.2002,
+  IX R 48/01, und vom 14.01.1998, X R 57/93, beide dort zitiert); die ortsübliche Marktmiete als Kaltmiete zuzüglich der umlagefähigen Kosten (R 21.3 EStR; BFH vom
+  10.05.2016, IX R 44/15); die Fläche als Maßstab im gemischt genutzten Gebäude: Gebäudebezogene Aufwendungen, die keinem Teil eindeutig zugeordnet sind, werden
+  „regelmäßig nach dem Verhältnis“ der Wohn- und Nutzflächen aufgeteilt (BFH vom 24.06.2008, IX R 26/06, gelesen; dort Läden und eigene Wohnung, alles einheitlich
+  finanziert). Für Schuldzinsen ebenso „grundsätzlich“ BFH vom 01.04.2009, IX R 35/08 (Leitsatz 1, gelesen); im Fall selbst galt aber die Aufteilung des Kaufpreises im
+  Vertrag (Leitsatz 2), das Urteil belegt also nur die Regel. Außerdem BFH vom 09.07.2002, IX R 65/00, und BMF vom 16.04.2004, IV C 3 - S 2211 - 36/04. Ein Urteil zu Kosten, die
+  eine Abrechnung nach einem anderen Schlüssel verteilt hat oder nicht umlegt, fand sich nicht. **Auslegung ohne
+  unmittelbare Fundstelle**: der nicht umgelegte Rest nach Fläche (gestützt auf § 9 Abs. 1 Satz 1 EStG, IX R 48/01, IX R 26/06 und IX R 35/08), eine Einheit außerhalb nach
+  Fläche statt nach dem Schlüssel, und **die Quote als Durchschnitt des Jahres, wenn sich die Miete im Jahr ändert**. § 21 Abs. 2 EStG nennt weder das Jahr noch den
+  einzelnen Abschnitt, und eine Fundstelle dafür oder dagegen wurde nicht gefunden. Beispiel: ortsübliche Miete unverändert, Quote 45 % bis Juni und 70 % ab Juli. Mietfuchs rechnet mit
+  57,5 % und kürzt nichts, nennt aber die Totalüberschussprognose; je Abschnitt wären für das erste Halbjahr 55 % der Kosten nicht abziehbar. Gemittelt wird über die
+  vermietete Zeit, im Kauf- oder Verkaufsjahr über die in der Besitzzeit (`averaged`; Rechenweg oder Karte sagen es, wenn ein Abschnitt allein unter
+  66 % läge).
 - **Jahr des Abflusses** (#255): Allein `outflowShares` ([outflow.ts](../../server/src/outflow.ts)) bestimmt es,
   Rangfolge `paidOn` (Datum der ganzen Zahlung), dann `taxYear`, dann Beginn des Zeitraums
   (`statedOutflowYear` in [shared/paidOn.ts](../../shared/paidOn.ts) für Formular und Schreibwege). Keine

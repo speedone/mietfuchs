@@ -21,6 +21,8 @@
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import type { AcquisitionSum, NoticeLevel, Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
 import { andList } from '../../shared/wording.ts'
+import { rentTransferMonth } from '../../shared/archive.ts'
+import { readableOr } from '../../shared/time/day.ts'
 import { fmtDate, fmtEuro } from './api'
 import { anlageVLines } from './anlageV'
 import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
@@ -173,7 +175,7 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 //                        die heutige Rechnung; es gilt der eingefrorene Stand.
 //   `mixedUseLabor35a`   Eine Position mit §35a-Lohnanteil hat einen privaten Teil.
 //   `mixedUseExcludedArea` Es gibt Einheiten außerhalb der Abrechnungseinheit; umlagefähige
-//                        Positionen sind deshalb nach der Fläche des ganzen Gebäudes aufgeteilt, und
+//                        Positionen sind deshalb über das ganze Gebäude aufgeteilt, und
 //                        der Hinweis beziffert den Abstand zum Eigenanteil der Abrechnung.
 //   `mixedUseClosedItemsChanged` Positionen nach dem Abschluss erfasst oder im Betrag geändert;
 //                        sie sind heute gerechnet und nicht aus dem eingefrorenen Stand.
@@ -381,7 +383,7 @@ export function keyNotAreaDifference(report: TaxReport): { count: number; differ
 export const keyNotAreaTitle = (differenceCents: number): string =>
   `Der private Teil folgt dem Umlageschlüssel der Abrechnung. Nach der Fläche gerechnet weicht er um zusammen ${fmtEuro(differenceCents)} ab.`
 
-// Positionen, die wegen Einheiten außerhalb der Abrechnungseinheit nach der Gebäudefläche statt
+// Positionen, die wegen Einheiten außerhalb der Abrechnungseinheit über das ganze Gebäude statt
 // laut Abrechnung aufgeteilt sind, und der Abstand zusammen (wie oben als Summe der Beträge).
 // **Die Richtung steht getrennt daneben** (Durchsicht): Beim Flächenschlüssel ergibt die
 // Gebäudefläche weniger privat als die Abrechnung, bei Personen, Einheiten oder vereinbarten
@@ -400,7 +402,7 @@ export function excludedAreaDifference(report: TaxReport): { count: number; diff
 // Die Zuordnung einer Position in der Sprache des Vordrucks: „direkt“ oder „verhältnismäßig“ mit
 // dem abzugsfähigen Anteil in Prozent.
 export function allocationLabel(item: TaxExpenseItem): string {
-  const pct = item.deductiblePercent !== null ? `, abziehbar ${item.deductiblePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %` : ''
+  const pct = item.deductiblePercent !== null ? `, abziehbar ${item.deductiblePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %${item.gratuitousCents ? ' vor der Kürzung' : ''}` : ''
   switch (item.allocation) {
     case 'settlement': return `anteilig${pct} (laut Abrechnung)`
     case 'area': return `anteilig${pct} (nach Fläche)`
@@ -652,6 +654,37 @@ export const usageChangeTouchesWithdrawal = (report: TaxReport): boolean =>
 // A4.6: der Satz zur Entnahme im Hinweis `etwHousingMoney` (R1, R4).
 export const ETW_WITHDRAWAL_TEXT = 'Entnahmen aus der Erhaltungsrücklage zählen abweichend im Jahr, in dem die Gemeinschaft sie ausgibt, also nach der Hausgeldabrechnung dieses Jahres; die Zuführung, die in den gezahlten Vorschüssen steckt, ziehen Sie ab.'
 
+
+// ---------- Kauf oder Verkauf im Zeitraum (#1434) ----------
+
+// Abziehbar ist nur, was die eigene Besitzzeit trägt; aus einem Jahresbetrag kann Mietfuchs den Teil der anderen Seite nicht herausrechnen.
+// Mit den Mietern wird dagegen über den ganzen Zeitraum abgerechnet: Der Hinweis rät deshalb nicht, dort weniger einzutragen. `null` ohne
+// Übergang im Zeitraum; am ersten Tag gehört er ganz dem Käufer.
+type Ownership = Pick<Property, 'ownershipTransferOn'> & Parameters<typeof rentTransferMonth>[0]
+export function partYearOwnership(p: Ownership | null | undefined, from: string, to: string): 'purchase' | 'sale' | 'both' | null {
+  if (!p) return null
+  const bought = Boolean(p.ownershipTransferOn && p.ownershipTransferOn > from && p.ownershipTransferOn <= to)
+  const month = readableOr(() => rentTransferMonth(p), null)
+  const sold = month !== null && `${month}-01` > from && `${month}-01` <= to
+  return bought && sold ? 'both' : bought ? 'purchase' : sold ? 'sale' : null
+}
+const OTHER_SIDE = { purchase: { when: 'Sie haben das Objekt in dieser Zeit gekauft', who: 'des Verkäufers', whom: 'dem Verkäufer' }, sale: { when: 'Sie haben das Objekt in dieser Zeit verkauft oder übertragen', who: 'des Erwerbers', whom: 'dem Erwerber' },
+  both: { when: 'Sie haben das Objekt in dieser Zeit gekauft und wieder verkauft oder übertragen', who: 'des Verkäufers und des Erwerbers', whom: 'dem Verkäufer und dem Erwerber' } }
+export function costShareHint(p: Ownership | null | undefined, from: string, to: string): string | null {
+  const kind = partYearOwnership(p, from, to)
+  if (kind === null) return null
+  const side = OTHER_SIDE[kind]
+  return `${side.when}. Rechnen Sie mit den Mietern über den ganzen Zeitraum ab, tragen Sie den ganzen Betrag ein. In der Anlage V zählt nur der Teil, der auf Ihre Besitzzeit entfällt; den Teil ${side.who} kann Mietfuchs aus einem Jahresbetrag nicht herausrechnen.`
+}
+export function ownedTaxHint(p: Ownership | null | undefined, year: number): { title: string; action: string } | null {
+  const kind = partYearOwnership(p, `${year}-01-01`, `${year}-12-31`)
+  if (kind === null) return null
+  const { who, whom } = OTHER_SIDE[kind]
+  return {
+    title: kind === 'purchase' ? 'Kauf in diesem Jahr: Nur Ihre eigenen Kosten sind abziehbar.' : kind === 'both' ? 'Kauf und Verkauf oder Übertragung in diesem Jahr: Nur Ihre eigenen Kosten sind abziehbar.' : 'Verkauf oder Übertragung in diesem Jahr: Nur Ihre eigenen Kosten sind abziehbar.',
+    action: `Steht bei einer Position der Betrag für das ganze Jahr, enthält „abziehbar“ auch den Teil ${who}. Ziehen Sie ihn selbst ab, etwa nach der Abrechnung mit ${whom}; Mietfuchs kann einen Jahresbetrag nicht aufteilen. Ihre Eigennutzung zählt nur in der Zeit, in der Ihnen das Objekt gehört.`,
+  }
+}
 
 // ---------- Kopf der Anlage V (#96 PR 2, Entwurf B1, B3) ----------
 
