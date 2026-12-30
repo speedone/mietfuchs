@@ -142,8 +142,8 @@ export type KeyUsage = {
   // ganz dort, für die Steuer gehört er nach Fläche allen (`idle` mit `selfUse`, #1508). Mit `u` nur der Teil, den sie dieser Wohnung gibt.
   empty?: (r: Span, u?: SnapshotUnit) => number
   // Vorwegabzug für Gewerbe: die beiden Seiten in einer Zeit ohne Umbau, jede mit ihrem Teil der Position und allen ihren Einheiten, auch denen
-  // außerhalb. Gibt es eine Seite nicht, gehört alles der anderen. `sideCuts`: die Tage eines Umbaus.
-  sides?: (r: Span) => { share: number; units: SnapshotUnit[] }[]
+  // außerhalb. `share`: ihr Betrag im Jahr als Teil der Position. `sideCuts`: die Tage eines Umbaus.
+  sides?: (r: Span) => { shop: boolean; share: number; units: SnapshotUnit[] }[]
   sideCuts?: readonly string[]
   // Was der Hauptzähler über die Wohnungszähler hinaus misst, und welcher Teil davon in dieser Zeit Eigenanteil ist, von 0 bis 1: nach
   // Fläche und Tagen ohne Messwert wie in der Abrechnung (`ownRestShare`, #1469).
@@ -429,6 +429,22 @@ export function sidesOf(input: OwnedShareInput): OwnedShareInput | null {
   if (!item.commercialShare || idle === undefined || !units.some((u) => idle(year, u, 'noDevices') + idle(year, u, 'vacancy') > 0)) return null
   return rowsOf(input)
 }
+// Welche Seiten des Vorwegabzugs es in dieser Zeit gibt
+export const sidesWithin = (usage: KeyUsage, window: Span): { shop: boolean; rest: boolean } => {
+  const found = usage.sides ? sectionsAt(window, (usage.sideCuts ?? []).map((d): Span => ({ from: d, to: window.to }))).flatMap(usage.sides) : []
+  return { shop: found.some((x) => x.shop), rest: found.some((x) => !x.shop) }
+}
+// Misst der Schlüssel nach Personen nur deshalb niemanden, weil die Personenzahl der eigenen Wohnung fehlt (#1424)? Eine eingetragene 0 ist eine Angabe.
+export const missesOwnPersons = (usage: KeyUsage, units: readonly SnapshotUnit[], year: Span): boolean =>
+  units.some((u) => usage.amount(u, usageRanges(u, 'eigen', year), 'self') - (usage.empty?.(year, u) ?? 0) > 1e-9)
+// **Dann verteilt die Abrechnung nichts, und ihre Zeit ist ganz privat, auch neben einer Einheit außerhalb (#1585):** Deren Teil geht zuerst nach Fläche ab.
+// `null` in jeder anderen Lage. Nur für eine Position mit `selfWithoutBasisCents`: Ohne Verteilung kann auch
+// der Vorwegabzug ohne Gewerbeeinheit sein, und dann haben die Bewohner Personen. `nobody`: die Mengen, wenn auch Leerstand keine Person zählt.
+export function ownPersonsOf(input: OwnedShareInput, nobody: () => KeyUsage): OwnedShareInput | null {
+  const { item, usage, units, year } = input
+  const participants = participantsOf(item)
+  return item.key === 'persons' && missesOwnPersons(usage, units.filter((u) => participants === null || participants.includes(u.id)), year) ? rowsOf({ ...input, usage: nobody() }) : null
+}
 // Die Zeilen, die eine Abrechnung mit den Mengen von `input.usage` hätte
 function rowsOf(input: OwnedShareInput): OwnedShareInput {
   const { item, usage, units, tenancies, year } = input
@@ -477,7 +493,8 @@ const sumOf = <T>(list: readonly T[], of: (x: T) => number): number => list.redu
 // Wohnung beim Vermieter, `area` geht nach Fläche. `nominal`: der Teil nach Fläche und Tagen allein; `area` weicht davon ab, wo eine Angabe
 // fehlt und der Rest der Abrechnung mitzählt.
 // `rest`: sein Teil an dem, was weder ein Anteil noch ein Betrag oder Zähler jemandem zuordnet (#1509).
-export type HeldShare = { settled: number; aside: number; area: number; nominal: number; rest: number; missing: boolean; aloof: boolean; idle: boolean }
+// `idle`: was davon in `aside` auf eine Zeit entfällt, in der der Schlüssel niemanden misst (#1589).
+export type HeldShare = { settled: number; aside: number; area: number; nominal: number; rest: number; missing: boolean; aloof: boolean; idle: number }
 export type Distribution = {
   held: Map<string, HeldShare>
   // Der Eigenanteil: laut Abrechnung und nach Fläche an den Tagen mit einer Einheit außerhalb oder ohne Einzelbetrag. `idle`: der Teil von
@@ -540,7 +557,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   const within = (spans: readonly Span[], s: readonly Span[]): Span[] => spans.flatMap((r) => s.flatMap((x) => cut(r, x) ?? []))
 
   const held = new Map<string, HeldShare>()
-  const of = (id: string): HeldShare => { const x = held.get(id) ?? { settled: 0, aside: 0, area: 0, nominal: 0, rest: 0, missing: false, aloof: false, idle: false }; held.set(id, x); return x }
+  const of = (id: string): HeldShare => { const x = held.get(id) ?? { settled: 0, aside: 0, area: 0, nominal: 0, rest: 0, missing: false, aloof: false, idle: 0 }; held.set(id, x); return x }
   const self = { settled: 0, area: 0, idle: 0, rest: 0 }
   const unsized = new Set<SnapshotUnit>()
   let [shifted, empty, lacking, spread, shared, sided, leftover]: [Distribution['reason'], boolean, boolean, boolean, boolean, boolean, boolean] = [input.overlaps ? 'overlap' : undefined, false, false, false, false, false, false]
@@ -595,13 +612,28 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     self.rest += (amount * sumOf(list, (x) => (x.own ? x.nominal : 0))) / nominal
     for (const { t, days: own, weight } of heldShares(list.filter((x) => !x.own))) of(t.id).rest += (weight * timeOf(own) * amount) / nominal
   }
-  // Beim Vorwegabzug der Teil einer Einheit nach Fläche an ihrer Seite, in einer Zeit ohne Umbau
-  type Side = { share: number; ids: ReadonlySet<string> | null; by: (u: SnapshotUnit) => number }
-  const sidesIn = (s: Span): Side[] => usage.sides?.(s).map((x) => {
-    const [ids, size] = [new Set(x.units.map((u) => u.id)), sumOf(x.units, (u) => u.areaM2 || 0)]
-    return { share: x.share, ids, by: (u) => (!ids.has(u.id) ? 0 : (x.share * (size > 0 ? u.areaM2 || 0 : 1)) / (size > 0 ? size : ids.size)) }
-  }) ?? [{ share: 1, ids: null, by: portion }]
+  // Beim Vorwegabzug der Teil einer Einheit nach Fläche an ihrer Seite, in einer Zeit ohne Umbau. `share`: was die Seite an einem Tag trägt, die ganze
+  // Position auf alle Tage der Besitzzeit gelegt ist 1.
+  type Side = { shop: boolean; share: number; ids: ReadonlySet<string> | null; by: (u: SnapshotUnit) => number }
   const rebuilds = (usage.sideCuts ?? []).map((d): Span => ({ from: d, to: window.to }))
+  // **Der Betrag einer Seite liegt wie in der Abrechnung gleichmäßig auf den Tagen des Jahres, an denen es sie gibt (#1528).** In der Besitzzeit zählen ihre
+  // Tage darin, gemessen an höchstens so vielen, wie die Besitzzeit hat: Gibt es beide Seiten an jedem Tag der Besitzzeit, trägt jede genau ihren Betrag, und
+  // mehr trägt eine nur, wenn die andere in der Besitzzeit Tage ohne sich hat. Zusammen ist es immer die ganze Position.
+  const perDay = usage.sides === undefined ? null : ((sides: NonNullable<KeyUsage['sides']>) => {
+    const daysWith = (spans: readonly Span[], shop: boolean): number => sumOf(spans.filter((s) => sides(s).some((x) => x.shop === shop)), usage.measure)
+    const [owned, year] = [sectionsAt(window, rebuilds), sectionsAt(input.year, (usage.sideCuts ?? []).map((d): Span => ({ from: d, to: input.year.to })))]
+    const list = [true, false].map((shop) => {
+      const days = daysWith(owned, shop)
+      const amount = sumOf(owned.flatMap(sides).filter((x) => x.shop === shop).slice(0, 1), (x) => x.share)
+      return { shop, days, weight: days === 0 ? 0 : (amount * days) / Math.min(daysWith(year, shop), length) }
+    }).filter((x) => x.days > 0)
+    const sum = sumOf(list, (x) => x.weight)
+    return new Map(list.map((x) => [x.shop, ((sum === 0 ? 1 / list.length : x.weight / sum) * length) / x.days]))
+  })(usage.sides)
+  const sidesIn = (s: Span): Side[] => usage.sides?.(s).map((x) => {
+    const [ids, size, share] = [new Set(x.units.map((u) => u.id)), sumOf(x.units, (u) => u.areaM2 || 0), perDay?.get(x.shop) ?? 0]
+    return { shop: x.shop, share, ids, by: (u) => (!ids.has(u.id) ? 0 : (share * (size > 0 ? u.areaM2 || 0 : 1)) / (size > 0 ? size : ids.size)) }
+  }) ?? [{ shop: false, share: 1, ids: null, by: portion }]
   const all = (spans: readonly Span[]): void => {
     for (const s of usage.sides ? spans.flatMap((x) => sectionsAt(x, rebuilds)) : spans) for (const { by, ids } of sidesIn(s)) {
       sided ||= ids !== null
@@ -720,7 +752,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
       if (x.part) h.settled += share
       else h.aside += share
       h.aloof ||= x.aloof
-      h.idle ||= x.idle
+      if (x.idle) h.idle += share
     }
   }
 
@@ -736,11 +768,13 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     for (const [id, x] of d.held) {
       const h = of(id)
       const own = share * (x.settled + x.area + x.rest)
+      // Misst der Schlüssel dieses Teils niemanden, ist alles davon die Zeit ohne Menge, auch neben gemessenem Verbrauch (#1589).
+      const unmeasured = d.empty ? own : 0
       // Was ein Mietverhältnis laut Abrechnung nicht trägt (Pauschale, nicht vereinbart, zum Teil selbst erledigt), steht dort beim Vermieter.
       const kept = input.carried?.get(id)?.part ?? ((input.shares.get(id) ?? 0) === 0 ? 1 : 0)
-      h.settled += own * (1 - kept)
-      h.aside += own * kept + share * x.aside
-      h.idle ||= x.idle || d.empty
+      h.settled += (own - unmeasured) * (1 - kept)
+      h.aside += (own - unmeasured) * kept + unmeasured + share * x.aside
+      h.idle += unmeasured + share * x.idle
     }
     self.settled += share * (d.self.settled + d.self.area + d.self.rest)
     self.idle += share * (d.self.idle + (d.empty ? d.self.area : 0))
@@ -755,27 +789,43 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   const left = 1 - sumOf(keyed, (x) => x.share)
   if (byAreaOnly) { empty = true; all([window]) } else if (left > 1e-9) {
     const inside = minus(window, away)
-    // Beim Vorwegabzug hat jede Seite an jedem Tag ihren festen Teil, auch wenn sich Personen oder Geräte in ihr im Jahr ändern (#1519).
-    const sections = inside.length > 0 && !keepsSelf && usage.sides ? sectionsAt(window, rebuilds) : []
-    if (sections.some((s) => sidesIn(s).length > 1)) for (const s of sections) {
-      const days = within(inside, [s])
-      if (days.length === 0) continue
-      const items = itemsIn(days, true)
-      for (const { share, ids, by } of sidesIn(s)) settle(days, items.filter((x) => x.unitId !== null && ids?.has(x.unitId)), share * timeOf(days), true, by)
-    } else if (inside.length > 0) settle(inside, itemsIn(inside, true), left * timeOf(inside), true)
+    // Eine Seite des Vorwegabzugs über die Zeiten zwischen den Umbauten, `amount` für ihre Einheiten in der Abrechnung
+    const settleSide = (pieces: readonly { days: readonly Span[]; side: Side; items: readonly Item[] }[], amount: number, whole: boolean): void => {
+      const items = pieces.flatMap((x) => x.items.filter((i) => i.unitId !== null && x.side.ids?.has(i.unitId)))
+      if (items.some((x) => x.owned !== 0)) { settle(pieces.flatMap((x) => x.days), items, amount, whole); return }
+      // Die Seite misst in dieser Zeit nichts: nach Fläche an ihre Einheiten
+      const list = pieces.flatMap((x) => areaShares(x.days, () => true, whole ? ['vermietet', 'ausgenommen'] : ['vermietet'], x.side.by).concat(ownArea(x.days, () => true, x.side.by)))
+      const nominal = sumOf(list, (x) => x.nominal)
+      if (nominal > 0) placeAll(list, amount / nominal)
+    }
+    // Auf jeder Seite des Vorwegabzugs teilen die Mengen aller ihrer Tage, auch wenn sich Personen oder Geräte in ihr im Jahr ändern (#1519).
+    const inSides = inside.length > 0 && !keepsSelf && usage.sides
+      ? sectionsAt(window, rebuilds).flatMap((s) => { const days = within(inside, [s]); return days.length === 0 ? [] : sidesIn(s).map((side) => ({ days, side, items: itemsIn(days, true) })) }) : []
+    if (new Set(inSides.map((x) => x.side.shop)).size > 1) {
+      for (const shop of [true, false]) {
+        const pieces = inSides.filter((x) => x.side.shop === shop)
+        settleSide(pieces, sumOf(pieces, (x) => x.side.share * timeOf(x.days)), true)
+      }
+    } else if (inside.length > 0) settle(inside, itemsIn(inside, true), inSides.length > 0 ? sumOf(inSides, (x) => x.side.share * timeOf(x.days)) : left * timeOf(inside), true)
     // Auch eine Einheit außerhalb ohne eingetragene Fläche setzt Grenzen, sonst zählte ihr Abschnitt zusätzlich zu `inside`.
     // Beim Vorwegabzug zuerst die Seiten, dann die Fläche in ihnen: Was dem Gewerbe gehört, hängt nicht daran, ob eine Wohnung außerhalb ist.
-    if (away.length > 0) for (const s of sectionsAt(window, [...rebuilds, ...units.filter((u) => portion(u) > 0 || awayUnits.includes(u)).flatMap((u) => [...usageRanges(u, 'ausgenommen', window), ...usageRanges(u, 'eigen', window)])])) {
+    // In einem Jahr mit Umbau ist weder er noch ein Wechsel der Eigennutzung eine Grenze: Jede Seite gibt erst Tag für Tag den Teil der Einheiten
+    // außerhalb ab, den Rest teilen ihre Mengen im Verhältnis der Abrechnung. Sonst änderte eine winzige Garage außerhalb die Beträge aller (#1528).
+    const usesThatCut: readonly UnitUsage[] = rebuilds.length > 0 ? ['ausgenommen'] : ['ausgenommen', 'eigen']
+    if (away.length > 0) for (const s of sectionsAt(window, units.filter((u) => portion(u) > 0 || awayUnits.includes(u)).flatMap((u) => usesThatCut.flatMap((x) => usageRanges(u, x, window))))) {
       if (!away.some((r) => cut(r, s) !== null)) continue
       // Fehlt ein vereinbarter Anteil, gilt für alle die Fläche (#1497)
       if (item.key === 'custom' && !agreed) { all([s]); continue }
-      const items = itemsIn([s], false)
-      for (const { share, ids, by } of sidesIn(s)) {
-        sided ||= ids !== null
-        const out = areaShares([s], () => true, ['ausgenommen'], by)
+      const pieces = sectionsAt(s, rebuilds).flatMap((r) => { const items = itemsIn([r], false); return sidesIn(r).map((side) => ({ days: [r], side, items })) })
+      // Was von einem Stück bleibt, wenn der Teil der Einheiten außerhalb vergeben ist
+      const kept = pieces.map(({ days, side }): number => {
+        sided ||= side.ids !== null
+        const out = areaShares(days, () => true, ['ausgenommen'], side.by)
         placeByArea(out, 1)
-        settle([s], ids === null ? items : items.filter((x) => x.unitId !== null && ids.has(x.unitId)), Math.max(0, share * timeOf([s]) - sumOf(out, (x) => x.nominal)), false, by)
-      }
+        return Math.max(0, side.share * timeOf(days) - sumOf(out, (x) => x.nominal))
+      })
+      if (rebuilds.length === 0) for (const [i, { days, side: { ids, by }, items }] of pieces.entries()) settle(days, ids === null ? items : items.filter((x) => x.unitId !== null && ids.has(x.unitId)), kept[i] ?? 0, false, by)
+      else for (const shop of [true, false]) settleSide(pieces.filter((x) => x.side.shop === shop), sumOf(pieces.map((x, i) => (x.side.shop === shop ? kept[i] ?? 0 : 0)), (x) => x), false)
     }
   }
   return { held, self, unsized: [...unsized], unplaced: inWindow?.unplaced ?? [], outside: timeOf(away), empty, shared, restMoved, joined, sided, agreed, plain: wholeYear && !empty && !lacking && !leftover && away.length === 0 && !spread && shifted === undefined, ...(shifted ? { reason: shifted } : {}) }
