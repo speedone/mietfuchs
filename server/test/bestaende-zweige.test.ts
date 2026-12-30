@@ -232,7 +232,7 @@ test('Kauf und Verkauf mit verbilligter Vermietung: Die Anlage V kürzt, und jed
 // Miete) kommt aus dem Bericht; **die Tage und Mengen der Besitzzeit rechnet der unabhängige Rechner**. Ein Tag zu früh
 // oder zu spät verschiebt den Anteil um rund ein 365stel der Position und fällt damit auf.
 test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der Besitzzeit, Tag für Tag gezählt', () => {
-  const seen = { checked: 0, negativeRest: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>(), rest: 0, commercial: 0, outside: 0, bounded: 0, missing: 0, rebuilt: 0 }
+  const seen = { checked: 0, negativeRest: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>(), rest: 0, commercial: 0, outside: 0, bounded: 0, missing: 0, unasked: 0, rebuilt: 0 }
   const failures: string[] = []
   for (let seed = 1; seed <= SEEDS * 5; seed++) {
     const { source: drawn, year, bought, sold } = seed > SEEDS * 4 ? ownershipRestStock(seed) : seed > SEEDS * 3 ? ownershipCommercialStock(seed) : ownershipDistributionStock(seed)
@@ -271,6 +271,8 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
       // Wohnung mit Zähler darf hier nicht landen.
       if (item.key === 'meter' && split.some((t) => own.exact.get(t.tenancyId) === undefined || !(snapshot.meters ?? []).some((m) => m.unitId === source.tenancies.find((x) => x.id === t.tenancyId)?.unitId))
         && row.steps.some((s) => String(s.value).includes('fehlt eine Angabe'))) { seen.missing++; continue }
+      // Ebenso ein verbilligter Mieter ohne Personenzahl beim Schlüssel nach Personen (#1617): Sein Teil geht nach Fläche und Tagen. Nachgerechnet in steuer-anteile.test.ts und steuer-verteilung-kern.test.ts.
+      if (item.key === 'persons' && snapshot.tenancies.some((t) => { if (!split.some((x) => x.tenancyId === t.id)) return false; const u = snapshot.units.find((x) => x.id === t.unitId); const days = eachDay(period.from, period.to).filter((d) => t.start <= d && (t.end === null || d <= t.end)); return u !== undefined && u.areaM2 > 0 && days.length > 0 && days.every((d) => personsOn(t, d) === 0) })) { seen.unasked++; continue }
       // Die Quote, wie der Bericht sie nennt (auf zwei Stellen abgeschnitten); unentgeltlich ist höchstens alles, auch wenn
       // das Entgelt durch Gutschriften unter 0 fällt.
       const raw = split.reduce((a, t) => a + (own.exact.get(t.tenancyId) ?? 0) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100), 0)

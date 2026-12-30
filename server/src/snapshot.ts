@@ -1571,6 +1571,10 @@ export function heatingSnapshotFor(stored: Parameters<typeof snapshotFor>[0], pr
     ...dayNotesOf(notes, propertyId, narrowed, plants),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
+    // Kauf und Verkauf für die Anlage V, wie in der Abrechnung des Objekts (#1603)
+    ...ownershipOf(found),
+    // Ohne sie verteilte der Schlüssel nach Geräten hier nichts (#1607).
+    ...equipmentPart(source.equipment, propertyId),
     heatingPlants: plants,
     co2Statements: (source.co2Statements ?? []).filter((c) => c.plantId === plantId),
     heatingPeriodRows: (source.heatingPeriodRows ?? []).filter((r) => r.plantId === plantId || line.has(r.plantId)),

@@ -91,7 +91,8 @@ export type CheapRentInput = {
   // Wem eine umlagefähige Position gehört, die die Abrechnung des Kalenderjahres kennt (`PlacedItem`), oder `null`, wenn sie sie nicht kennt
   // (nicht umlagefähig, keine Abrechnung über genau das Kalenderjahr, Position aus einem anderen Teil). Dann gilt die Fläche (Durchsicht von
   // PR #422, S1).
-  placed?: (costItemId: string) => PlacedItem | null
+  // Mit `reduced` (den gekürzten Mietverhältnissen) geht der Teil derer, denen die Personenzahl fehlt, nach Fläche (#1617); `null`, wenn das niemanden betrifft.
+  placed?: (costItemId: string, reduced?: ReadonlySet<string>) => PlacedItem | null
   // Die Tage, für die die Abrechnung diesem Mietverhältnis Kosten zubucht
   billedDays?: (tenancyId: string) => Span | null
   // Die Umlagen einer Mieterzeile ohne verrechnete CO₂-Erstattung (`recurringShareCents` in calc.ts, K4); mit `owned` der
@@ -102,11 +103,11 @@ type WorkUnit = CheapRentUnit & { unpaid: number; averaged?: string; splits: { t
 // Der Teil eines Mietverhältnisses. `said`: sein Anteil laut Abrechnung, `share`: was davon zählt (meist dasselbe); `aside`: was die Abrechnung
 // für diese Wohnung beim Vermieter führt, `asideKind` sagt, warum: `carried` trägt der Mieter nicht, `later` die Tage nach einer Zeit außerhalb,
 // `measured` dort gemessen, `aloof` eine Wohnung oder ein Zimmer, das nicht teilnimmt, `idle` die Zeit, in der auf seiner Seite des Vorwegabzugs niemand eine Menge hat, `nobody` dasselbe ohne Vorwegabzug, `side` die andere Seite, wenn die Abrechnung deshalb nichts verteilt. `area`: was nach Fläche geht, als Bruchteil der Position, `nominal` nach
-// Fläche und Tagen allein. `idle`: was von `aside` auf eine Zeit entfällt, in der niemand eine Menge hat; `asideKind` gilt dann nur dem Übrigen (#1589). `rest`: sein Teil am nicht umgelegten Rest in Cent (#1509). `missing`: Ihm fehlt eine Angabe. `silent`: Seine Abrechnung nennt die Position ohnehin nicht.
-export type Placed = { said: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'side'; idle?: { cents: number; kind: 'idle' | 'nobody' }; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
+// Fläche und Tagen allein. `compare`: womit Hinweis und Rechenweg `share` vergleichen, wenn nicht mit `said` (Vorwegabzug, `sidedShares`). `idle`: was von `aside` auf eine Zeit entfällt, in der niemand eine Menge hat; `asideKind` gilt dann nur dem Übrigen (#1589). `rest`: sein Teil am nicht umgelegten Rest in Cent (#1509). `missing`: Ihm fehlt eine Angabe. `silent`: Seine Abrechnung nennt die Position ohnehin nicht.
+export type Placed = { said: number; compare?: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'side'; idle?: { cents: number; kind: 'idle' | 'nobody' }; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
 // `all`: Alles geht nach Fläche, weil die Abrechnung die Position nicht verteilt hat oder ihr Schlüssel in der Besitzzeit nichts misst; Karte
 // und Rechenweg sagen es (#1441). `agreed`: nach dem vereinbarten Anteil statt der Fläche, `sided`: nach Fläche auf der Seite der Einheit beim Vorwegabzug. `reason`: warum `share` sonst abweicht.
-export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
+export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; moved: boolean; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
 
 // Warum die Kürzung nicht einfach dem Anteil laut Abrechnung folgt. An der Karte steht je Grund ein Satz mit allen Positionen, im Rechenweg
 // derselbe mit der einen.
@@ -119,7 +120,7 @@ const CUT_REASONS: Record<CutReason, (unitName: string) => string> = {
   overlap: (u) => `Zwei Mietverhältnisse in derselben Wohnung überschneiden sich. Die Betriebskostenabrechnung bucht diese Tage bei beiden. Für die Steuer zählt die Wohnung an jedem Tag einmal, bei dem Mietverhältnis, das früher begann; für ${u} kann deshalb ein anderer Betrag gelten als der Anteil laut Abrechnung.`,
   unread: () => 'Die Betriebskostenabrechnung hat diese Kosten nicht verteilt, etwa weil Zählerstände fehlen oder kein Verbrauch gemessen ist. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen.',
   noQuantity: () => 'Für Ihre Besitzzeit gibt es nichts, wonach sich diese Kosten verteilen ließen, etwa keinen gemessenen Verbrauch. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen.',
-  missing: (u) => `Für ${u} fehlt eine Angabe, etwa der Zählerstand, der Miteigentumsanteil oder der Einzelbetrag. In der Betriebskostenabrechnung stehen dafür 0 €. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen; gibt es einen Hauptzähler, zählt dessen Rest, bei Einzelbeträgen, was sie vom Rechnungsbetrag offen lassen.`,
+  missing: (u) => `Für ${u} fehlt eine Angabe, etwa der Zählerstand, die Personenzahl, der Miteigentumsanteil oder der Einzelbetrag. In der Betriebskostenabrechnung stehen dafür 0 €. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen; gibt es einen Hauptzähler, zählt dessen Rest, bei Einzelbeträgen, was sie vom Rechnungsbetrag offen lassen.`,
   carried: (u) => `Für ${u} trägt der Mieter diese Kosten nicht nach der Abrechnung: Sie sind nicht vereinbart, stecken in Pauschale oder Miete, oder er erledigt die Arbeit selbst. Zur Wohnung gehören sie trotzdem; Mietfuchs nimmt den Anteil, den die Abrechnung dafür bei Ihnen führt.`,
   alongside: (u) => `Für ${u} stehen diese Kosten nicht oder nur für einen Teil des Jahres in der Betriebskostenabrechnung. Diesen Teil setzt Mietfuchs nach Wohnfläche und Tagen an, den Rest nach den Anteilen laut Abrechnung.`,
   agreed: (u) => `Für ${u} stehen diese Kosten nicht oder nur für einen Teil des Jahres in der Betriebskostenabrechnung. Diesen Teil setzt Mietfuchs nach dem vereinbarten Anteil und nach Tagen an.`,
@@ -369,6 +370,11 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
   // Schlüssel). Sonst: Betrag × Gewicht der Wohnung (direkt 1, sonst Fläche) × (1 − Quote) × Tage / Tage des Jahres.
   const reduced = units.filter((u) => u.unpaid > 0)
   const said = new Map<WorkUnit, Map<CutReason, string[]>>()
+  const reducedIds = new Set(reduced.flatMap((u) => u.splits.map((t) => t.tenancyId)))
+  const cutOf = (placed: PlacedItem | null, item: CheapItem): number => reduced.flatMap((u) => u.splits).reduce((a, t) => {
+    const p = placed?.of.get(t.tenancyId)
+    return p === undefined ? a : a + (p.share + p.aside + (p.rest ?? 0) + p.area * item.amountCents) * t.rate
+  }, 0)
   for (const item of input.items) {
     const raws: { unit: WorkUnit; raw: number; why: string; leer: boolean; settled?: true }[] = []
     const reasons = new Map<WorkUnit, CutReason>()
@@ -379,7 +385,10 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
     const reasonsOf = (u: WorkUnit): CutReason[] => { const own = reasons.get(u); return [...(own === undefined ? [] : [own]), ...(carried.has(u) ? ['carried' as const] : []), ...(rested.has(u) ? ['rest' as const] : [])] }
     // Wohnungen, von denen ein Teil nach Fläche dazukommt, während die Abrechnung die Position kennt
     const beside = new Set<WorkUnit>()
-    const placed = input.placed?.(item.id) ?? null
+    const usual = input.placed?.(item.id) ?? null
+    const filled = usual === null ? null : input.placed?.(item.id, reducedIds) ?? null
+    // Was nach Fläche an die eine Wohnung geht, fehlt auch einer anderen gekürzten. Dadurch darf die Kürzung zusammen nie sinken.
+    const placed = filled !== null && Math.abs(cutOf(filled, item)) >= Math.abs(cutOf(usual, item)) ? filled : usual
     for (const u of reduced) {
       const unit = input.units.find((x) => x.id === u.unitId)
       if (!unit) continue
@@ -392,8 +401,9 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
         if (!p) continue
         known = true
         if (p.share) {
-          const same = roundShare(p.share) === roundShare(p.said)
-          raws.push({ unit: u, raw: (same ? p.said : p.share) * t.rate, why: `${fmtCents(roundShare(p.share))}${same ? '' : ` statt ${fmtCents(roundShare(p.said))}`} Anteil ${t.tenantName} laut Abrechnung × ${fmtPct(t.rate)}`, leer: false, settled: true })
+          const compare = p.compare ?? p.said
+          const same = !placed.moved || roundShare(p.share) === roundShare(compare)
+          raws.push({ unit: u, raw: (roundShare(p.share) === roundShare(p.said) ? p.said : p.share) * t.rate, why: `${fmtCents(roundShare(p.share))}${same ? '' : ` statt ${fmtCents(roundShare(compare))}`} Anteil ${t.tenantName} laut Abrechnung × ${fmtPct(t.rate)}`, leer: false, settled: true })
           if (!same) reasons.set(u, placed.reason ?? 'shifted')
         }
         // Was auf eine Zeit ohne Menge entfällt, steht für sich, damit gemessener Verbrauch nicht so heißt (#1589).

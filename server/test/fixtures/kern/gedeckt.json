@@ -256,7 +256,7 @@
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 2,
    "leeres-zimmer-leerstand": 28,
    "mietverhaeltnis-ohne-abrechnung": 9,
-   "privater-teil-tage-ausserhalb": 31,
+   "privater-teil-tage-ausserhalb": 26,
    "rest-nach-flaeche-und-tagen": 1,
    "rueckstand-evtl-mehr": 11,
    "zaehler-luecke-eigene-wohnung": 24,
@@ -267,7 +267,7 @@
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 4,
    "eigene-zaehlerluecke-nicht-an-mieter": 81,
    "mietverhaeltnis-ohne-abrechnung": 11,
-   "privater-teil-tage-ausserhalb": 51,
+   "privater-teil-tage-ausserhalb": 46,
    "rueckstand-evtl-mehr": 13,
    "zaehler-luecke-eigene-wohnung": 10,
    "zaehler-lueckenlos-bei-ueberschneidung": 27,
@@ -279,7 +279,7 @@
    "eigene-zaehlerluecke-nicht-an-mieter": 25,
    "leeres-zimmer-leerstand": 11,
    "mietverhaeltnis-ohne-abrechnung": 14,
-   "privater-teil-tage-ausserhalb": 55,
+   "privater-teil-tage-ausserhalb": 51,
    "rest-nach-flaeche-und-tagen": 1,
    "rueckstand-evtl-mehr": 17,
    "teilnehmer-ohne-messwert-hinter-dem-hauptzaehler": 10,
@@ -310,7 +310,7 @@
   "7": {
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 1,
    "mietverhaeltnis-ohne-abrechnung": 7,
-   "privater-teil-tage-ausserhalb": 41,
+   "privater-teil-tage-ausserhalb": 44,
    "rest-nach-flaeche-und-tagen": 1,
    "rueckstand-evtl-mehr": 9,
    "zaehler-luecke-eigene-wohnung": 10,
@@ -457,9 +457,9 @@
    "privater-teil-der-besitzzeit": 143
   },
   "6": {
-   "anlage-v-besitzzeit": 34,
+   "anlage-v-besitzzeit": 23,
    "kaltmiete-fehlt": 10,
-   "privater-teil-der-besitzzeit": 250
+   "privater-teil-der-besitzzeit": 268
   },
   "7": {},
   "8": {
@@ -471,54 +471,50 @@
   "1": {
    "anlage-v-besitzzeit": 149,
    "kaltmiete-fehlt": 2,
-   "kuerzung-nach-flaeche-und-tagen": 158,
-   "privater-teil-der-besitzzeit": 164,
+   "privater-teil-der-besitzzeit": 320,
    "vorwegabzug-umbau-und-laden": 3
   },
   "2": {
-   "anlage-v-besitzzeit": 126,
-   "kuerzung-nach-flaeche-und-tagen": 178,
+   "anlage-v-besitzzeit": 120,
+   "privater-teil-der-besitzzeit": 178,
    "quote-ohne-umlagen-ausserhalb": 385,
    "vorschlag-leerstand-vor-einzug": 6,
    "vorwegabzug-umbau-und-laden": 398
   },
   "3": {
-   "anlage-v-besitzzeit": 343,
-   "kuerzung-nach-flaeche-und-tagen": 175,
-   "privater-teil-der-besitzzeit": 7,
+   "anlage-v-besitzzeit": 337,
+   "privater-teil-der-besitzzeit": 182,
    "vorwegabzug-umbau-und-laden": 3
   },
   "4": {
-   "anlage-v-besitzzeit": 235,
+   "anlage-v-besitzzeit": 224,
    "kaltmiete-fehlt": 4,
    "quote-ohne-umlagen-ausserhalb": 245,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 279
   },
   "5": {
-   "anlage-v-besitzzeit": 383,
+   "anlage-v-besitzzeit": 365,
    "kaltmiete-fehlt": 2,
-   "kuerzung-nach-flaeche-und-tagen": 7,
+   "privater-teil-der-besitzzeit": 7,
    "vorwegabzug-umbau-und-laden": 3
   },
   "6": {
-   "anlage-v-besitzzeit": 242,
+   "anlage-v-besitzzeit": 231,
    "kaltmiete-fehlt": 2,
-   "kuerzung-nach-flaeche-und-tagen": 355,
-   "privater-teil-der-besitzzeit": 2,
-   "quote-ohne-umlagen-ausserhalb": 131,
+   "privater-teil-der-besitzzeit": 357,
+   "quote-ohne-umlagen-ausserhalb": 126,
    "vorschlag-leerstand-vor-einzug": 2,
    "vorwegabzug-umbau-und-laden": 105
   },
   "7": {
    "anlage-v-besitzzeit": 247,
-   "kuerzung-nach-flaeche-und-tagen": 172,
-   "privater-teil-der-besitzzeit": 7,
+   "privater-teil-der-besitzzeit": 179,
    "vorwegabzug-umbau-und-laden": 2
   },
   "8": {
-   "anlage-v-besitzzeit": 246,
-   "kuerzung-nach-flaeche-und-tagen": 179,
+   "anlage-v-besitzzeit": 234,
+   "privater-teil-der-besitzzeit": 179,
    "quote-ohne-umlagen-ausserhalb": 323,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 204
@@ -548,7 +544,7 @@
   "4": {
    "anlage-v-besitzzeit": 142,
    "leerstand-ohne-flaeche-mit-wechsel": 200,
-   "privater-teil-der-besitzzeit": 288,
+   "privater-teil-der-besitzzeit": 290,
    "vorschlag-brennstoffvorrat": 2,
    "vorschlag-leerstand-vor-einzug": 4
   },
@@ -573,13 +569,13 @@
   "8": {
    "anlage-v-besitzzeit": 2,
    "eigennutzung-neben-einheit-ausserhalb": 63,
-   "privater-teil-der-besitzzeit": 13,
+   "privater-teil-der-besitzzeit": 26,
    "vorschlag-keine-heizkosten-erfasst": 1
   }
  },
  "Kauf und Verkauf mit verteiltem Rest des Hauptzählers": {
   "1": {
-   "kuerzung-nach-flaeche-und-tagen": 230,
+   "kuerzung-nach-flaeche-und-tagen": 225,
    "privater-teil-der-besitzzeit": 7,
    "rest-nach-den-zaehlern": 55,
    "umlagen-der-gebuchten-tage": 222,
@@ -587,7 +583,7 @@
   },
   "2": {
    "anlage-v-besitzzeit": 21,
-   "kuerzung-nach-flaeche-und-tagen": 51,
+   "kuerzung-nach-flaeche-und-tagen": 46,
    "privater-teil-der-besitzzeit": 6,
    "restcent-genau-halber-cent": 1,
    "umlagen-der-gebuchten-tage": 350,
@@ -605,7 +601,7 @@
    "kuerzung-nach-flaeche-und-tagen": 106,
    "privater-teil-der-besitzzeit": 9,
    "rest-nach-den-zaehlern": 50,
-   "umlagen-der-gebuchten-tage": 274,
+   "umlagen-der-gebuchten-tage": 273,
    "vorschlag-leerstand-vor-einzug": 2
   },
   "5": {
@@ -614,7 +610,7 @@
    "privater-teil-der-besitzzeit": 5,
    "quote-ohne-umlagen-ausserhalb": 164,
    "rest-nach-den-zaehlern": 176,
-   "umlagen-der-gebuchten-tage": 51,
+   "umlagen-der-gebuchten-tage": 37,
    "vorschlag-leerstand-vor-einzug": 5
   },
   "6": {
@@ -633,8 +629,8 @@
    "vorschlag-leerstand-vor-einzug": 7
   },
   "8": {
-   "anlage-v-besitzzeit": 32,
-   "kuerzung-nach-flaeche-und-tagen": 67,
+   "anlage-v-besitzzeit": 27,
+   "kuerzung-nach-flaeche-und-tagen": 66,
    "privater-teil-der-besitzzeit": 2,
    "quote-ohne-umlagen-ausserhalb": 83,
    "rest-nach-den-zaehlern": 66,
@@ -731,7 +727,7 @@
    "personen-tage-ohne-einheit": 252,
    "privater-teil-tage-ausserhalb": 94,
    "vorschlag-leerstand-vor-einzug": 6,
-   "zimmer-nicht-ausserhalb": 68
+   "zimmer-nicht-ausserhalb": 61
   },
   "4": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
@@ -752,7 +748,7 @@
    "personen-tage-ohne-einheit": 233,
    "privater-teil-der-besitzzeit": 111,
    "privater-teil-tage-ausserhalb": 20,
-   "quote-ohne-umlagen-ausserhalb": 117,
+   "quote-ohne-umlagen-ausserhalb": 116,
    "vorschlag-leerstand-vor-einzug": 6
   },
   "7": {
@@ -762,11 +758,11 @@
    "privater-teil-tage-ausserhalb": 81,
    "quote-ohne-umlagen-ausserhalb": 72,
    "vorschlag-leerstand-vor-einzug": 10,
-   "zimmer-nicht-ausserhalb": 72
+   "zimmer-nicht-ausserhalb": 73
   },
   "8": {
    "personen-tage-ohne-einheit": 212,
-   "privater-teil-tage-ausserhalb": 100
+   "privater-teil-tage-ausserhalb": 94
   }
  },
  "Ratenvereinbarung über einen Mietrückstand": {
@@ -893,9 +889,8 @@
  },
  "Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb": {
   "1": {
-   "kuerzung-nach-flaeche-und-tagen": 89,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 70,
-   "privater-teil-der-besitzzeit": 99,
+   "privater-teil-der-besitzzeit": 188,
    "privater-teil-vorwegabzug-ohne-menge": 32
   },
   "2": {
@@ -916,9 +911,9 @@
    "vorwegabzug-umbau-und-laden": 267
   },
   "5": {
-   "kuerzung-nach-flaeche-und-tagen": 256,
+   "kuerzung-nach-flaeche-und-tagen": 78,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 15,
-   "privater-teil-der-besitzzeit": 91,
+   "privater-teil-der-besitzzeit": 269,
    "privater-teil-vorwegabzug-ohne-menge": 16
   },
   "6": {
@@ -1253,7 +1248,7 @@
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
    "nicht-vereinbart-trotzdem-gekuerzt": 38,
-   "privater-teil-der-besitzzeit": 135,
+   "privater-teil-der-besitzzeit": 127,
    "rueckstand-evtl-mehr": 8,
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-eigene-heizperiode": 4,
@@ -1264,15 +1259,16 @@
    "eigennutzung-neben-einheit-ausserhalb": 36,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 24,
-   "nicht-vereinbart-trotzdem-gekuerzt": 240,
-   "privater-teil-der-besitzzeit": 260,
+   "kuerzung-nach-flaeche-und-tagen": 35,
+   "nicht-vereinbart-trotzdem-gekuerzt": 247,
+   "privater-teil-der-besitzzeit": 250,
    "rueckstand-evtl-mehr": 10,
    "vorschlag-leerstand-vor-einzug": 9,
    "vorschlag-nicht-verteilt": 4,
    "zaehlerluecke-nach-lage": 1
   },
   "3": {
-   "anlage-v-besitzzeit": 192,
+   "anlage-v-besitzzeit": 181,
    "eigennutzung-neben-einheit-ausserhalb": 99,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
@@ -1286,7 +1282,7 @@
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
    "nicht-vereinbart-trotzdem-gekuerzt": 93,
-   "privater-teil-der-besitzzeit": 350,
+   "privater-teil-der-besitzzeit": 370,
    "rueckstand-evtl-mehr": 9,
    "vorschlag-brennstoffvorrat": 2,
    "zaehlerluecke-nach-lage": 2
@@ -1298,7 +1294,7 @@
    "kaltmiete-fehlt": 16,
    "kuerzung-nach-flaeche-und-tagen": 5,
    "nicht-vereinbart-trotzdem-gekuerzt": 32,
-   "privater-teil-der-besitzzeit": 271,
+   "privater-teil-der-besitzzeit": 259,
    "rueckstand-evtl-mehr": 6,
    "vorschlag-eigene-heizperiode": 3,
    "vorschlag-leerstand-vor-einzug": 3,
@@ -1310,7 +1306,7 @@
    "eigennutzung-neben-einheit-ausserhalb": 254,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
-   "privater-teil-der-besitzzeit": 257,
+   "privater-teil-der-besitzzeit": 259,
    "rueckstand-evtl-mehr": 7,
    "vorschlag-brennstoffvorrat": 4,
    "zaehlerluecke-nach-lage": 1
@@ -1320,7 +1316,7 @@
    "eigennutzung-neben-einheit-ausserhalb": 111,
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
-   "kuerzung-nach-flaeche-und-tagen": 67,
+   "kuerzung-nach-flaeche-und-tagen": 76,
    "nicht-vereinbart-trotzdem-gekuerzt": 34,
    "privater-teil-der-besitzzeit": 183,
    "rueckstand-evtl-mehr": 8,
@@ -1335,8 +1331,8 @@
    "guthaben-nach-auszug": 1,
    "kaltmiete-fehlt": 18,
    "kuerzung-nach-flaeche-und-tagen": 59,
-   "nicht-vereinbart-trotzdem-gekuerzt": 228,
-   "privater-teil-der-besitzzeit": 188,
+   "nicht-vereinbart-trotzdem-gekuerzt": 258,
+   "privater-teil-der-besitzzeit": 190,
    "rueckstand-evtl-mehr": 9,
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-keine-heizkosten-erfasst": 2,

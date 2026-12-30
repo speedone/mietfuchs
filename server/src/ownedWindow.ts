@@ -143,7 +143,8 @@ export type KeyUsage = {
   empty?: (r: Span, u?: SnapshotUnit) => number
   // Vorwegabzug für Gewerbe: die beiden Seiten in einer Zeit ohne Umbau, jede mit ihrem Teil der Position und allen ihren Einheiten, auch denen
   // außerhalb. `share`: ihr Betrag im Jahr als Teil der Position. `sideCuts`: die Tage eines Umbaus.
-  sides?: (r: Span) => { shop: boolean; share: number; units: SnapshotUnit[] }[]
+  // `kept`: was die Abrechnung davon in dieser Zeit beim Vermieter lässt, weil alle Einheiten der Seite außerhalb sind.
+  sides?: (r: Span) => { shop: boolean; share: number; units: SnapshotUnit[]; kept: number }[]
   sideCuts?: readonly string[]
   // Was der Hauptzähler über die Wohnungszähler hinaus misst, und welcher Teil davon in dieser Zeit Eigenanteil ist, von 0 bis 1: nach
   // Fläche und Tagen ohne Messwert wie in der Abrechnung (`ownRestShare`, #1469).
@@ -167,6 +168,9 @@ export type KeyUsage = {
   // Fehlt für diese Einheit die Menge (kein abgelesener Zähler trotz Anschluss, kein Miteigentumsanteil)? Eine abgelesene 0 fehlt nicht (#1451),
   // auch nicht die einer eigenen Wohnung, deren Zähler nicht hinter dem Bezugszähler hängt.
   missing: (u: SnapshotUnit) => boolean
+  // Schlüssel nach Personen: die Tage dieser Mietverhältnisse, soweit für sie im ganzen Zeitraum keine Personenzahl eingetragen ist (#1617). Nur für
+  // gekürzte Mietverhältnisse (`OwnedShareInput.reduced`); `missing` gilt auch dem Eigenanteil und den Nachbarn.
+  unasked?: (u: SnapshotUnit, tenancyIds: ReadonlySet<string>) => readonly Span[]
   // Misst ein Hauptzähler das Ganze? Dann ist sein Rest der Verbrauch der Wohnungen ohne Messwert.
   hasMain: boolean
 }
@@ -190,6 +194,9 @@ export type OwnedShareInput = {
   carried?: ReadonlyMap<string, { reason: LandlordReason; part: number }>
   // Was die Einzelbeträge offen lassen, ist der CO₂-Anteil des Vermieters für die übrigen Wohnungen; der für die eigene steckt im Eigenbetrag.
   restOfOthers?: boolean
+  // Die Mietverhältnisse, deren Kosten die Steuer wegen verbilligter Miete kürzt. Nur bei ihnen ersetzt die Fläche eine fehlende Personenzahl (#1617):
+  // Bei einem gewöhnlich vermieteten Nachbarn senkte sie die Kürzung.
+  reduced?: ReadonlySet<string>
 }
 
 // Ein Einzelbetrag gilt für alle Tage seines Mietverhältnisses, auch für die außerhalb und danach: Er steht so in der Rechnung, und die Abrechnung
@@ -243,6 +250,14 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> | null 
   const basis = Math.abs(all) > Math.abs(settled) ? all : settled
   if (basis === 0 && known && total !== 0 && input.item.key !== 'amounts') return null
   return new Map(parts.map((p) => [p.id, basis === 0 ? 0 : (p.owned * total) / basis]))
+}
+
+// **Der Vergleichswert beim Vorwegabzug für Gewerbe.** Jede Seite behält in der Besitzzeit ihren Betrag (`perDay` in `distribute`, #1528). `ownedShares`
+// legt dagegen beide zusammen auf die Tage, und die Anlage V nennte einen Unterschied, den es nicht gibt (#1601). `null` ohne Vorwegabzug.
+export function sidedShares(input: OwnedShareInput): Map<string, number> | null {
+  if (!input.usage.sides) return null
+  const total = sumOf([...input.shares.values()], (x) => x) + sumOf(input.landlord, (x) => x.cents)
+  return new Map([...distribute(input, false, true).held].map(([id, x]) => [id, x.settled * total]))
 }
 
 // `building`: für die Vergabe in der Anlage V (`distribute`), sonst nach der Abrechnung
@@ -500,10 +515,14 @@ export type Distribution = {
   // Der Eigenanteil: laut Abrechnung und nach Fläche an den Tagen mit einer Einheit außerhalb oder ohne Einzelbetrag. `idle`: der Teil von
   // `settled`, den die Abrechnung nicht als Eigenanteil führt, weil auf der Seite der Wohnung niemand eine Menge hat
   self: { settled: number; area: number; idle: number; rest: number }
-  // Eigene Wohnungen ohne Einzelbetrag oder Messwert, die vom offenen Rest nichts bekommen, weil für sie keine Fläche eingetragen ist, für eine andere aber doch
+  // Eigene Wohnungen ohne Einzelbetrag, die vom offenen Rest nichts bekommen, weil für sie keine Fläche eingetragen ist, für eine andere aber doch
   unsized: SnapshotUnit[]
+  // Einheiten ohne Messwert und ohne Fläche, die am Rest des Hauptzählers mit der durchschnittlichen Fläche der übrigen zählen (#1605, #1613)
+  estimated: SnapshotUnit[]
   // Einheiten außerhalb ohne Zähler, die am Rest eines gewählten Bezugszählers keinen Teil haben (`KeyUsage.apart`)
   unplaced: readonly SnapshotUnit[]
+  // Selbst genutzte Einheiten, die nicht teilnehmen und deren Teil trotzdem privat zählt (`aloof`): Der Rechenweg nennt nur sie (#1600)
+  beside: ReadonlySet<string>
   // Der Teil der Zeit, in dem eine Einheit der Position außerhalb ist
   outside: number
   // Die Abrechnung sagt für diese Zeit nichts, etwa ohne Verbrauch; alles geht nach Fläche (#1441).
@@ -518,6 +537,9 @@ export type Distribution = {
   sided: boolean
   // Kein Anteil weicht von der Abrechnung ab: Es gelten ihre Cent.
   plain: boolean
+  // Es gibt einen Grund, aus dem ein Anteil von der Abrechnung abweicht. Ohne ihn ist ein Unterschied von einem Cent nur das Runden, etwa im Jahr
+  // eines Kaufs, und kein Hinweis (#1601).
+  moved: boolean
   // Vereinbarte Anteile statt der Fläche
   agreed: boolean
   // Warum ein Anteil abweicht, ohne dass etwas nach Fläche geht
@@ -536,8 +558,10 @@ export type Distribution = {
 // - **Was Einzelbeträge offen lassen**, geht nach Fläche und Tagen an alle Zeiten ohne Betrag (`openAmounts`): Eigennutzung ist privat, Leerstand
 //   bleibt abziehbar (#1493). Hat jede Zeit einen Betrag, bleibt der Rest beim Vermieter.
 // - **Misst der Schlüssel in einem Abschnitt nichts**, geht er nach Fläche (#1441).
-export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribution {
-  const { item, units, tenancies, usage, owned: window } = input
+// `asBilled`: wie die Abrechnung, also ohne den Teil von Einheiten außerhalb und ohne Ersatz für fehlende Angaben; nur zum Vergleich (`sidedShares`).
+export function distribute(input: OwnedShareInput, byAreaOnly = false, asBilled = false): Distribution {
+  const { item, units, tenancies, owned: window } = input
+  const usage: KeyUsage = asBilled ? { ...input.usage, missing: () => false, unasked: undefined } : input.usage
   const participants = participantsOf(item)
   const area = sumOf(units, (u) => (participants === null || participants.includes(u.id) ? u.areaM2 || 0 : 0))
   const areaPortion = (u: SnapshotUnit): number => (item.key === 'direct' ? (u.id === item.directUnitId ? 1 : 0)
@@ -547,7 +571,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   const byBuilding = item.key !== 'meter' && item.key !== 'amounts'
   // Auch eine Einheit ohne eingetragene Fläche ist außerhalb (#163); eine Wohnung mit Zimmern ist keine, nur ihre Zimmer zählen (#1453).
   const takesPart = (u: SnapshotUnit): boolean => (item.key === 'direct' ? u.id === item.directUnitId : participants === null || participants.includes(u.id)) && !units.some((x) => x.parentUnitId === u.id)
-  const awayUnits = units.filter((u) => byBuilding && takesPart(u) && usageRanges(u, 'ausgenommen', window).length > 0)
+  const awayUnits = units.filter((u) => !asBilled && byBuilding && takesPart(u) && usageRanges(u, 'ausgenommen', window).length > 0)
   // Ein Maßstab für alle Einheiten (#1497): die vereinbarten Anteile (`sharesAgreed`), sonst für alle die Fläche. Aus beiden gemischt ergäben sie nicht 1. Über 100 % verteilt die Abrechnung nichts, dann sagen die Anteile nichts.
   const over = byAreaOnly && Object.values(item.customShares ?? {}).reduce((a, x) => a + Math.max(0, Number(x) || 0), 0) > 100.0001
   const agreed = !over && sharesAgreed(item, units.filter(takesPart).map((u) => u.id))
@@ -560,8 +584,10 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   const of = (id: string): HeldShare => { const x = held.get(id) ?? { settled: 0, aside: 0, area: 0, nominal: 0, rest: 0, missing: false, aloof: false, idle: 0 }; held.set(id, x); return x }
   const self = { settled: 0, area: 0, idle: 0, rest: 0 }
   const unsized = new Set<SnapshotUnit>()
+  const estimated = new Set<SnapshotUnit>()
+  const beside = new Set<string>()
   let [shifted, empty, lacking, spread, shared, sided, leftover]: [Distribution['reason'], boolean, boolean, boolean, boolean, boolean, boolean] = [input.overlaps ? 'overlap' : undefined, false, false, false, false, false, false]
-  let [restMoved, joined] = [false, false]
+  let [restMoved, joined, caused] = [false, false, false]
 
   // Der Teil einer Einheit nach Fläche, auf die Mietverhältnisse ihrer Tage gelegt; was keines hält, ist Leerstand und bleibt abziehbar.
   // `by`: der Teil einer Einheit an der Position, sonst `portion`
@@ -574,6 +600,13 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   // Hat keine davon eine Fläche, zu gleichen Teilen (#1502)
   const evenly = <T extends AreaShare>(list: readonly T[]): T[] => { const some = list.filter((x) => x.weight > 0)
     return some.length > 0 ? some : list.map((x) => ({ ...x, weight: 1, nominal: timeOf(x.days) })) }
+  // **Der Rest des Hauptzählers: Eine Einheit ohne Fläche zählt mit der durchschnittlichen der übrigen**, nach fehlenden Tagen gewichtet wie in der
+  // Abrechnung (`ownRestShare`), eine fremde (#1605) wie die eigene (#1613). Sonst fiele ihr Verbrauch den anderen zu.
+  const averaged = (list: readonly AreaShare[]): readonly AreaShare[] => {
+    const known = list.filter((x) => x.weight > 0)
+    const weight = known.length === 0 ? 0 : sumOf(known, (x) => x.nominal) / sumOf(known, (x) => timeOf(x.days))
+    return weight === 0 ? list : list.map((x) => (x.weight > 0 ? x : { ...x, weight, nominal: weight * timeOf(x.days) }))
+  }
   const heldShares = (list: readonly AreaShare[]): { t: SnapshotTenancy; days: Span[]; weight: number }[] => list.flatMap(({ u, days, weight }) => {
     let taken: Span[] = []
     return tenancies.flatMap((t) => {
@@ -614,7 +647,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   }
   // Beim Vorwegabzug der Teil einer Einheit nach Fläche an ihrer Seite, in einer Zeit ohne Umbau. `share`: was die Seite an einem Tag trägt, die ganze
   // Position auf alle Tage der Besitzzeit gelegt ist 1.
-  type Side = { shop: boolean; share: number; ids: ReadonlySet<string> | null; by: (u: SnapshotUnit) => number }
+  type Side = { shop: boolean; share: number; kept: number; ids: ReadonlySet<string> | null; by: (u: SnapshotUnit) => number }
   const rebuilds = (usage.sideCuts ?? []).map((d): Span => ({ from: d, to: window.to }))
   // **Der Betrag einer Seite liegt wie in der Abrechnung gleichmäßig auf den Tagen des Jahres, an denen es sie gibt (#1528).** In der Besitzzeit zählen ihre
   // Tage darin, gemessen an höchstens so vielen, wie die Besitzzeit hat: Gibt es beide Seiten an jedem Tag der Besitzzeit, trägt jede genau ihren Betrag, und
@@ -632,8 +665,8 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
   })(usage.sides)
   const sidesIn = (s: Span): Side[] => usage.sides?.(s).map((x) => {
     const [ids, size, share] = [new Set(x.units.map((u) => u.id)), sumOf(x.units, (u) => u.areaM2 || 0), perDay?.get(x.shop) ?? 0]
-    return { shop: x.shop, share, ids, by: (u) => (!ids.has(u.id) ? 0 : (share * (size > 0 ? u.areaM2 || 0 : 1)) / (size > 0 ? size : ids.size)) }
-  }) ?? [{ shop: false, share: 1, ids: null, by: portion }]
+    return { shop: x.shop, share, kept: x.kept, ids, by: (u) => (!ids.has(u.id) ? 0 : (share * (size > 0 ? u.areaM2 || 0 : 1)) / (size > 0 ? size : ids.size)) }
+  }) ?? [{ shop: false, share: 1, kept: 0, ids: null, by: portion }]
   const all = (spans: readonly Span[]): void => {
     for (const s of usage.sides ? spans.flatMap((x) => sectionsAt(x, rebuilds)) : spans) for (const { by, ids } of sidesIn(s)) {
       sided ||= ids !== null
@@ -653,7 +686,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
       ...w.parts.map((x): Item => ({ unitId: tenancies.find((t) => t.id === x.id)?.unitId ?? null, tenancyId: x.id, owned: x.owned, said: x.owned, self: false, rest: false, part: true, aloof: false, idle: false, unshared: false, shared: false })),
       // Im Abschnitt mit einer Einheit außerhalb steht ihr Teil nach Fläche fest.
       ...w.landlord.filter((x) => whole || x.mark === 'aloof' || x.reason !== 'outsideUnit')
-        .map((x): Item => ({ unitId: x.unitId, tenancyId: x.tenancyId, owned: x.owned * (x.real ?? 1), said: x.owned, self: (x.reason === 'selfUse' && x.mark !== 'idle') || x.own === true, rest: REST_REASONS.includes(x.reason) && x.mark !== 'unshared' && x.mark !== 'common' && x.unitId === null && x.tenancyId === null, part: false, aloof: x.mark === 'aloof', idle: x.mark === 'idle', unshared: x.mark === 'unshared', shared: x.reason === 'selfUse' && x.mark === 'idle', ...(x.mark ? { mark: x.mark } : {}) })),
+        .map((x): Item => ({ unitId: x.unitId, tenancyId: x.tenancyId, owned: x.owned * (x.real ?? 1), said: x.owned, self: (x.reason === 'selfUse' && x.mark !== 'idle') || x.own === true, rest: REST_REASONS.includes(x.reason) && x.mark !== 'unshared' && x.mark !== 'common' && x.unitId === null && x.tenancyId === null, part: false, aloof: x.mark === 'aloof', idle: x.mark === 'idle', unshared: x.mark === 'unshared' && !asBilled, shared: x.reason === 'selfUse' && x.mark === 'idle', ...(x.mark ? { mark: x.mark } : {}) })),
     ].filter((x) => x.said !== 0)
   })
   // Fehlt der Einheit die Menge, und kennt die Abrechnung auch sonst keinen Teil von ihr?
@@ -671,8 +704,13 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     return [{ u, days: open, own: false }, { u, days: own, own: true }].flatMap((x) => (x.days.length === 0 ? [] : [{ ...x, nominal: portion(u) * timeOf(x.days), weight: portion(u) }]))
   })
 
+  // Die Tage ohne Personenzahl in diesen Spannen, nach Fläche (#1617)
+  const unasked = (spans: readonly Span[], by: (u: SnapshotUnit) => number): AreaShare[] => {
+    const [ask, ids] = [usage.unasked, input.reduced]
+    return ask === undefined || ids === undefined ? [] : units.flatMap((u) => (by(u) > 0 ? sharesOf([u], within(spans, ask(u, ids)), ['vermietet'], by) : []))
+  }
   // `weight` auf die Stücke, ohne das, was schon feststeht
-  const settle = (spans: readonly Span[], items: readonly Item[], weight: number, whole: boolean, by = portion): void => {
+  const settle = (spans: readonly Span[], items: readonly Item[], weight: number, whole: boolean, by = portion, nobody = unasked(spans, by)): void => {
     const own = sumOf(items, (x) => (x.self ? x.owned : 0))
     const real = items.filter((x) => !x.self && !x.unshared)
     // Hat keiner der übrigen wirkliche Bewohner, bleibt es bei den Teilen der Abrechnung; sonst gehörte ihr Teil neben dem Eigenanteil niemandem.
@@ -688,6 +726,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     shared ||= items.some((x) => x.shared)
     if (spare !== 0 && base !== 0 && item.key === 'meter') shifted ??= 'unshared'
     spread ||= spare !== 0
+    caused ||= spare !== 0
     // Was außer dem Eigenanteil übrig bleibt. Ohne Kauf, Verkauf und Zeit außerhalb steht der Eigenanteil in der Abrechnung fest.
     // Sonst teilen alle, auch der Eigenanteil, was niemandem zugeteilt ist, im Verhältnis ihrer Anteile.
     const free = keepsSelf && !overlap ? sumOf(others, (x) => x.said) + spare : base
@@ -700,8 +739,9 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     const lived = (u: SnapshotUnit, among: readonly Span[]): Span[] => within(among, union([...usageRanges(u, 'eigen', window), ...tenancies.flatMap((t) => (t.unitId === u.id ? clipped(t, window) ?? [] : []))]))
     const behind = (own: boolean): AreaShare[] => units.filter(takesPart).flatMap((u) => sharesOf([u], usage.apart?.(u) ? [] : unmeasured(u) ? lived(u, spans) : within(spans, usage.unread?.(u) ?? []), own ? ['eigen'] : ['vermietet', 'ausgenommen']).map((x) => ({ ...x, own })))
     const unread = usage.hasMain && open === null ? [...behind(false), ...behind(true)] : []
-    const absent: readonly AreaShare[] = open ?? (usage.hasMain ? evenly(unread)
-      : areaShares(spans, (u) => lacks(u, items), byBuilding ? ['vermietet'] : ['vermietet', 'ausgenommen']).concat(whole ? [] : ownArea(spans, (u) => lacks(u, items))))
+    const sized = averaged(unread)
+    const absent: readonly AreaShare[] = open ?? (usage.hasMain ? evenly(sized)
+      : areaShares(spans, (u) => lacks(u, items), byBuilding ? ['vermietet'] : ['vermietet', 'ausgenommen']).concat(whole ? [] : ownArea(spans, (u) => lacks(u, items)), nobody))
     const nominal = sumOf(absent, (x) => x.nominal)
     const placeAbsent = (factor: number): void => {
       placeAll(open ?? absent, factor, true)
@@ -725,13 +765,18 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
       return
     }
     self.settled += (weight * own) / total
+    for (const x of items) if (x.self && x.aloof && x.owned !== 0 && x.unitId !== null) beside.add(x.unitId)
     self.idle += (weight * sumOf(items, (x) => (x.self && x.idle ? x.owned : 0))) / total
     const room = (weight * free) / total
     const loose = base === 0 ? 0 : (room * rest) / base
-    const most = item.key === 'amounts' || usage.hasMain ? loose : Math.max(Math.min(nominal, room), loose)
+    // Tage, an denen niemand eine Menge hat, sind schon nach Fläche geteilt: Was wegen einer fehlenden Personenzahl nach Fläche geht, mindert sie nicht (#1617).
+    const resting = nobody.length === 0 || base === 0 ? 0 : sumOf(others, (x) => (x.idle && !x.rest ? x.owned : 0))
+    const still = resting === 0 ? 0 : (room * resting) / base
+    const most = item.key === 'amounts' || usage.hasMain ? loose : Math.max(Math.min(nominal, room - still), loose)
     const placed = nominal > 0 ? most : 0
     if (nominal > 0) { lacking = true; placeAbsent(placed / nominal) }
-    if (placed !== 0) for (const x of open === null ? unread : openTimes(spans)) if (x.own === true && !absent.some((y) => y.own === true && y.u === x.u)) unsized.add(x.u)
+    if (placed !== 0 && open !== null) for (const x of openTimes(spans)) if (x.own === true && !absent.some((y) => y.own === true && y.u === x.u)) unsized.add(x.u)
+    if (placed !== 0 && open === null) for (const [i, x] of sized.entries()) if (x !== unread[i]) estimated.add(x.u)
     // Neben einer Einheit außerhalb und nach Fläche statt nach vereinbarten Anteilen ist das Gewicht hier schon der Teil der übrigen: Dann gehört ihnen auch der Rest.
     if (nominal === 0 && loose !== 0) {
       if (whole || agreed || by !== portion) placeLeftover(spans, loose, (u) => !usage.apart?.(u))
@@ -748,7 +793,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     for (const x of others) {
       if (x.rest || x.mark === 'common' || x.tenancyId === null || (overlap && !x.part)) continue
       const h = of(x.tenancyId)
-      const share = ((room - ofAll - (nominal > 0 ? placed : loose)) * x.owned) / carriers
+      const share = resting !== 0 && x.idle ? (room * x.owned) / base : x.owned === 0 ? 0 : ((room - still - ofAll - (nominal > 0 ? placed : loose)) * x.owned) / (carriers - resting)
       if (x.part) h.settled += share
       else h.aside += share
       h.aloof ||= x.aloof
@@ -784,6 +829,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     // dass niemand den Rest trug (`unshared`): Dafür gilt der allgemeine Satz an der Karte.
     shifted ??= d.reason
     spread ||= !d.plain
+    caused ||= d.moved || d.self.rest !== 0 || [...d.held.values()].some((x) => x.rest !== 0)
   }
   spread ||= joined
   const left = 1 - sumOf(keyed, (x) => x.share)
@@ -792,21 +838,27 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
     // Eine Seite des Vorwegabzugs über die Zeiten zwischen den Umbauten, `amount` für ihre Einheiten in der Abrechnung
     const settleSide = (pieces: readonly { days: readonly Span[]; side: Side; items: readonly Item[] }[], amount: number, whole: boolean): void => {
       const items = pieces.flatMap((x) => x.items.filter((i) => i.unitId !== null && x.side.ids?.has(i.unitId)))
-      if (items.some((x) => x.owned !== 0)) { settle(pieces.flatMap((x) => x.days), items, amount, whole); return }
+      if (asBilled) {
+        const [carried, kept] = [sumOwned(items), sumOf(pieces, (x) => x.side.kept) * item.amountCents]
+        if (carried !== 0) settle(pieces.flatMap((x) => x.days), items, (amount * carried) / (carried + kept), whole)
+        return
+      }
+      if (items.some((x) => x.owned !== 0)) { settle(pieces.flatMap((x) => x.days), items, amount, whole, portion, pieces.flatMap((x) => unasked(x.days, x.side.by))); return }
       // Die Seite misst in dieser Zeit nichts: nach Fläche an ihre Einheiten
       const list = pieces.flatMap((x) => areaShares(x.days, () => true, whole ? ['vermietet', 'ausgenommen'] : ['vermietet'], x.side.by).concat(ownArea(x.days, () => true, x.side.by)))
       const nominal = sumOf(list, (x) => x.nominal)
       if (nominal > 0) placeAll(list, amount / nominal)
     }
     // Auf jeder Seite des Vorwegabzugs teilen die Mengen aller ihrer Tage, auch wenn sich Personen oder Geräte in ihr im Jahr ändern (#1519).
-    const inSides = inside.length > 0 && !keepsSelf && usage.sides
+    // Dasselbe, wenn jemandem die Personenzahl fehlt: Sein Teil nach Fläche geht nur seine Seite an (#1617).
+    const inSides = inside.length > 0 && (!keepsSelf || unasked(inside, portion).length > 0) && usage.sides
       ? sectionsAt(window, rebuilds).flatMap((s) => { const days = within(inside, [s]); return days.length === 0 ? [] : sidesIn(s).map((side) => ({ days, side, items: itemsIn(days, true) })) }) : []
     if (new Set(inSides.map((x) => x.side.shop)).size > 1) {
       for (const shop of [true, false]) {
         const pieces = inSides.filter((x) => x.side.shop === shop)
         settleSide(pieces, sumOf(pieces, (x) => x.side.share * timeOf(x.days)), true)
       }
-    } else if (inside.length > 0) settle(inside, itemsIn(inside, true), inSides.length > 0 ? sumOf(inSides, (x) => x.side.share * timeOf(x.days)) : left * timeOf(inside), true)
+    } else if (inside.length > 0) settle(inside, itemsIn(inside, true), inSides.length > 0 && !keepsSelf ? sumOf(inSides, (x) => x.side.share * timeOf(x.days)) : left * timeOf(inside), true)
     // Auch eine Einheit außerhalb ohne eingetragene Fläche setzt Grenzen, sonst zählte ihr Abschnitt zusätzlich zu `inside`.
     // Beim Vorwegabzug zuerst die Seiten, dann die Fläche in ihnen: Was dem Gewerbe gehört, hängt nicht daran, ob eine Wohnung außerhalb ist.
     // In einem Jahr mit Umbau ist weder er noch ein Wechsel der Eigennutzung eine Grenze: Jede Seite gibt erst Tag für Tag den Teil der Einheiten
@@ -828,5 +880,7 @@ export function distribute(input: OwnedShareInput, byAreaOnly = false): Distribu
       else for (const shop of [true, false]) settleSide(pieces.filter((x) => x.side.shop === shop), sumOf(pieces.map((x, i) => (x.side.shop === shop ? kept[i] ?? 0 : 0)), (x) => x), false)
     }
   }
-  return { held, self, unsized: [...unsized], unplaced: inWindow?.unplaced ?? [], outside: timeOf(away), empty, shared, restMoved, joined, sided, agreed, plain: wholeYear && !empty && !lacking && !leftover && away.length === 0 && !spread && shifted === undefined, ...(shifted ? { reason: shifted } : {}) }
+  // Der Teil am nicht umgelegten Rest (`rest`) steht für sich und ändert den Anteil laut Abrechnung nicht.
+  const moved = empty || lacking || away.length > 0 || caused || joined || shifted !== undefined
+  return { held, self, unsized: [...unsized], estimated: [...estimated], beside, unplaced: inWindow?.unplaced ?? [], outside: timeOf(away), empty, shared, restMoved, joined, sided, agreed, moved, plain: wholeYear && !moved && !leftover && !spread, ...(shifted ? { reason: shifted } : {}) }
 }

@@ -2811,8 +2811,10 @@ function privateByMeter(db: Db, item: CostItem): number {
     return own - (bill.self - kept.self) * (use(list) > 0 ? use(list.filter(isOut)) / use(list) : 0)
   }
   if ((Math.abs(bill.keeps - keptSubs) <= 2 && !(lived.length > 0 && lived.every((x) => isOwn(x.u))))) return own
-  const sized = lacking.some((x) => x.u.areaM2 > 0)
-  const weigh = (list: typeof lacking): number => list.reduce((x, y) => x + (sized ? y.u.areaM2 : 1) * y.days, 0)
+  // Ohne eingetragene Fläche zählt eine Einheit mit der durchschnittlichen der übrigen, je Tag ohne Messwert (#1605, #1613).
+  const sized = lacking.filter((x) => x.u.areaM2 > 0)
+  const average = sized.length > 0 ? sized.reduce((x, y) => x + y.u.areaM2 * y.days, 0) / sized.reduce((x, y) => x + y.days, 0) : 1
+  const weigh = (list: typeof lacking): number => list.reduce((x, y) => x + (y.u.areaM2 > 0 ? y.u.areaM2 : average) * y.days, 0)
   return own - (bill.self - kept.self) + restCents * (lacking.length > 0 ? weigh(lacking.filter((x) => isOwn(x.u))) / weigh(lacking) : ownShare(db.units.filter(behindIt)))
 }
 

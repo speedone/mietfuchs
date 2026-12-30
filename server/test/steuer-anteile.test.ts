@@ -7,6 +7,7 @@ import { snapshotOf } from '../src/snapshot.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotMeter, SnapshotSource, SnapshotTenancy, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { taxReport } from '../src/calc.ts'
+import { makeRng } from '../../shared/testing/random.ts'
 import { paysNothing, taxSharesOf } from '../testing/taxShares.ts'
 
 const YEAR = 2025
@@ -224,4 +225,67 @@ test('Abzug für Betriebsstrom: Er folgt der Vereinbarung seiner Stromrechnung (
   s.costItems.unshift(cost({ ...power, id: 'strom', notAgreedTenancyIds: ['a'] }))
   const heatingPlants: Snapshot['heatingPlants'] = [{ id: 'h', energy: 'gas', method: 'service', source: 'building', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: [{ unitId: 'A', heatedAreaM2: null }, { unitId: 'B', heatedAreaM2: null }] }]
   assert.deepEqual(Object.fromEntries(taxSharesOf(s, YEAR, 'p', { heatingPlants }).cuts), { a: -10000, b: -10000 })
+})
+
+test('Nach Personen, dem verbilligten Mieter fehlt die Personenzahl: Sein Teil geht nach Fläche und Tagen, wie bei anderen fehlenden Angaben (#1617)', () => {
+  // 1.200 €, A und B je 50 m², A mit 0 Personen. In der Abrechnung trägt B alles; für die Kürzung gehört A nach Fläche die Hälfte, B der Rest.
+  const byPersons = (over: Partial<SnapshotCostItem> = {}): SnapshotCostItem => cost({ category: 'Müllbeseitigung', key: 'persons', ...over })
+  const s = (more: Partial<SnapshotTenancy>, a: Partial<SnapshotUnit> = {}, item = byPersons()): SnapshotSource => house([unit('A', a), unit('B')], [tenancy('a', 'A', { persons: 0, ...more }), tenancy('b', 'B')], item)
+  const models: Partial<SnapshotTenancy>[] = [{}, { costModel: 'flatRate' }, { costModel: 'inclusive' }]
+  for (const model of models) for (const owned of [undefined, BOUGHT, { transferMonth: '2025-07' }]) {
+    assert.deepEqual(cuts(s(model), owned), { a: 60000, b: 60000 }, `${model.costModel}, ${JSON.stringify(owned)}`)
+    // Mit eingetragener Personenzahl ist es dieselbe Hälfte, jetzt laut Abrechnung.
+    assert.deepEqual(cuts(s({ ...model, persons: 1 }), owned), { a: 60000, b: 60000 }, `${model.costModel}, eine Person, ${JSON.stringify(owned)}`)
+  }
+  // Nur ab 01.07.: 1.200 € × 1/2 × 184/365 = 302,47 €. Die übrigen 897,53 € teilen B (365 Personentage) und der Leerstand davor (181): B 600 €.
+  assert.deepEqual(cuts(s({ start: '2025-07-01', costModel: 'flatRate' })), { a: 30247, b: 60000 })
+  // Mieterwechsel in A am 01.07., nur beim ersten fehlt die Zahl: 1.200 € × 1/2 × 181/365 = 297,53 €. Die übrigen 902,47 € teilen a2 (184) und B (365).
+  const change = house([unit('A'), unit('B')], [tenancy('a', 'A', { persons: 0, end: '2025-06-30' }), tenancy('a2', 'A', { start: '2025-07-01' }), tenancy('b', 'B')], byPersons())
+  assert.deepEqual(cuts(change), { a: 29753, a2: 30247, b: 60000 })
+  // Keine fehlende, sondern eine wirkliche 0: Stellplatz, Lager und Gewerbe, auch mit Fläche, und eine Garage ohne Fläche.
+  for (const a of [{ kind: 'stellplatz' as const }, { kind: 'lager' as const }, { kind: 'gewerbe' as const }, { areaM2: 0 }]) assert.deepEqual({ a: 0, ...cuts(s({}, a)) }, { a: 0, b: 120000 }, JSON.stringify(a))
+  // Der Rechenweg nennt die Personenzahl, auch ohne Abrechnung an den Mieter.
+  const steps = (x: SnapshotSource): string => JSON.stringify(taxReport(snapshotOf({ ...x, units: x.units.map((u) => ({ ...u, localRents: [{ from: '2010-01', monthlyCents: 1e12, source: 'Mietspiegel', sourceDate: '2024-01-01' }] })) }, YEAR)).expenses.items[0]?.steps)
+  for (const model of models) assert.match(steps(s(model)), /Für A fehlt eine Angabe, etwa der Zählerstand, die Personenzahl/)
+  assert.doesNotMatch(steps(s({ persons: 1 })), /fehlt eine Angabe/)
+})
+
+test('Vorwegabzug und verteilter Rest nach Personen, dem verbilligten Mieter fehlt die Personenzahl (#1617)', () => {
+  // 1.200 €, 40 % vorweg für den Laden G (100 m²), 720 € nach Personen auf A (0 Personen) und B, je 50 m²: A nach Fläche seiner Seite 360 €, B ebenso.
+  const shop = house([unit('A'), unit('B'), unit('G', { kind: 'gewerbe', areaM2: 100 })], [tenancy('a', 'A', { persons: 0 }), tenancy('b', 'B'), tenancy('g', 'G')],
+    cost({ category: 'Müllbeseitigung', key: 'persons', commercialShare: { mode: 'percent', basisPoints: 4000 } }))
+  for (const owned of [undefined, BOUGHT]) assert.deepEqual(cuts(shop, owned), { a: 36000, b: 36000, g: 48000 }, JSON.stringify(owned))
+  // Hauptzähler 100 m³ (12 € je m³), A 30, B 50, der Rest von 20 m³ nach Personen: A 360 + 120 €, B 600 + 120 €.
+  const metered = house([unit('A'), unit('B')], [tenancy('a', 'A', { persons: 0 }), tenancy('b', 'B')], cost(rest('persons')), [year('H', null, 100), year('mA', 'A', 30), year('mB', 'B', 50)])
+  assert.deepEqual(cuts(metered), { a: 48000, b: 72000 })
+})
+
+test('Invariante: Wem die Personenzahl fehlt, der zählt mit seiner Fläche, den Rest teilen die übrigen nach Personen (#1617)', () => {
+  let missing = 0
+  for (let seed = 1; seed <= 300; seed++) {
+    const rnd = makeRng(seed * 7919 + 1617)
+    const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+    // Alle wohnen das ganze Jahr dort, jeder Tag ist wie der andere.
+    const homes = Array.from({ length: int(2, 5) }, (_, i) => ({ id: `W${i}`, areaM2: int(20, 120), persons: rnd() < 0.35 ? 0 : int(1, 5), kind: rnd() < 0.15 ? 'lager' as const : undefined }))
+    const own = rnd() < 0.3 ? int(1, 4) : 0
+    if (!homes.some((x) => x.persons > 0)) continue
+    const item = cost({ category: 'Müllbeseitigung', key: 'persons', amountCents: int(10000, 900000) })
+    const s = house([...homes.map((x) => unit(x.id, { areaM2: x.areaM2, ...(x.kind ? { kind: x.kind } : {}) })), ...(own > 0 ? [unit('S', { participates: false, selfUsed: true, selfPersons: own, areaM2: 70 })] : [])],
+      homes.map((x) => tenancy(`t${x.id}`, x.id, { persons: x.persons })), item)
+    const area = homes.reduce((a, x) => a + x.areaM2, own > 0 ? 70 : 0)
+    const persons = homes.reduce((a, x) => a + x.persons, own)
+    const lacking = homes.filter((x) => x.persons === 0 && x.kind === undefined)
+    const free = 1 - own / persons
+    // Der Eigenanteil der Abrechnung steht fest; vom Übrigen erst die ohne Zahl nach Fläche, höchstens alles, dann die anderen.
+    const wanted = lacking.reduce((a, x) => a + x.areaM2 / area, 0)
+    const placed = Math.min(wanted, free)
+    const got = taxSharesOf(s, YEAR, 'p')
+    for (const x of homes) {
+      const want = lacking.includes(x) ? (x.areaM2 / area / wanted) * placed : x.persons === 0 ? 0 : ((free - placed) * x.persons) / (persons - own)
+      assert.ok(Math.abs((got.cuts.get(`t${x.id}`) ?? 0) - want * item.amountCents) <= 3, `Startwert ${seed}, ${x.id}: ${got.cuts.get(`t${x.id}`)} statt ${want * item.amountCents}, ${JSON.stringify(homes)}, eigene ${own}`)
+    }
+    assert.ok(Math.abs(got.privateCents - (own / persons) * item.amountCents) <= 1, `Startwert ${seed}: privat ${got.privateCents}`)
+    if (lacking.length > 0) missing++
+  }
+  assert.ok(missing > 100, `nur ${missing} Bestände ohne Personenzahl`)
 })

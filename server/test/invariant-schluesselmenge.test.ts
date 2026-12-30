@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, keyUsageOf } from '../src/calc.ts'
-import { costDays, ownedShares, usageRanges, vacantRanges } from '../src/ownedWindow.ts'
+import { costDays, ownedShares, sidedShares, usageRanges, vacantRanges } from '../src/ownedWindow.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { participantsOf } from '../../shared/allocation.ts'
@@ -88,8 +88,9 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
     // als Besitzzeit bleibt jedem Mieter sein Betrag. (Dass ein Leistungszeitraum ganz außerhalb einer kürzeren Besitzzeit „dem
     // Jahr folgt“, ist eine Auslegung in ownedWindow.ts `coveredRange` und keine Aussage der Abrechnung; hier nicht geprüft.)
     if (!overlapping) {
-      const whole = ownedShares({ item, year, owned: year, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares: cents, landlord })
-      for (const [id, c] of cents) {
+      const input = { item, year, owned: year, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares: cents, landlord }
+      // Ebenso der Vergleichswert beim Vorwegabzug (#1601)
+      for (const whole of [ownedShares(input), ...(usage.sides ? [sidedShares(input)] : [])]) for (const [id, c] of cents) {
         shares++
         if (Math.abs((whole?.get(id) ?? 0) - c) > 1e-6 * Math.max(1, Math.abs(c))) findings.push({ rule: 2, text: `${where}, ${item.id} (${item.key}), ${id}: Abrechnung ${c} ct, Besitzzeit über das ganze Jahr ${whole?.get(id)}` })
       }

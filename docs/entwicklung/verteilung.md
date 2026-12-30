@@ -171,7 +171,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   oder weil er eine Lücke hat (`gapOf`, #1470: welche Tage, nicht nur wie viele; ein Zähler, der leere Tage misst, ersetzt keinen).
   Liegen diese Tage alle in eigener Zeit, ist der Rest Eigenanteil; wohnt dort nur ein Mieter, bleibt er abziehbar beim Vermieter.
   Trifft beides zu, wird er nach Fläche mal Tagen ohne Messwert geteilt, eine Schätzung, die der Hinweis mit beiden Beträgen und der
-  fehlenden Zeit nennt; eine Einheit ohne Fläche zählt mit der durchschnittlichen der übrigen. Kein Mieterbetrag hängt daran.
+  fehlenden Zeit nennt; eine Einheit ohne Fläche zählt mit der durchschnittlichen der übrigen,
+  nach fehlenden Tagen gewichtet, auch in der Anlage V, bei fremden (#1605) wie eigenen Einheiten (#1613). Kein Mieterbetrag hängt daran.
   Verworfen: alles oder nichts (ein fehlender Tag kippte den ganzen Rest) und nur Tage, an denen alle Einheiten ohne Zähler
   selbstgenutzt sind (leere Zeit galt dann als fremder Verbrauch). **Eine Lücke auf
   der Seite des Vermieters lädt keinem Mieter etwas auf** (#1471, `landlordMisses`): Haben alle bewohnten Einheiten einen Zähler, fehlen ihm

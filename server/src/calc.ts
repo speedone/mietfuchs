@@ -98,7 +98,7 @@ import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, reco
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned, type Placed, type PlacedItem } from './cheapRent.ts'
-import { costDays, isEmptyWindow, distribute, monthFactor, ownedPartOf, ownedShares, ownedWindow, rentedRanges, missesOwnPersons, ownPersonsOf, sidesOf, sidesWithin, usageRanges, vacantRanges, withoutOverlaps, type KeyUsage, type OwnedShareInput, type UsedBy } from './ownedWindow.ts'
+import { costDays, isEmptyWindow, distribute, monthFactor, ownedPartOf, ownedShares, sidedShares, ownedWindow, rentedRanges, missesOwnPersons, ownPersonsOf, sidesOf, sidesWithin, usageRanges, vacantRanges, withoutOverlaps, type KeyUsage, type OwnedShareInput, type UsedBy } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -736,6 +736,13 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
     hasMain: mains.length > 0,
     unsplit: (r) => [...flatQuantity.keys()].reduce((a, id) => a + unsplitOf(id, r), 0),
     measure,
+    // Dieselbe Frage wie beim Hinweis `basis.tenancy-no-persons`: ein Mietverhältnis in einer Wohnung mit Fläche ohne eine Person im ganzen Zeitraum.
+    // Bei Gewerbe, Stellplatz, Lager und ohne Fläche ist die 0 eine Angabe, ebenso eine im Jahr auf 0 geänderte Zahl.
+    // Tage, an denen niemand Personen hat, gehen ohnehin nach Fläche an alle (`idle`, #1502).
+    ...(item.key === 'persons' ? { unasked: (u: SnapshotUnit, tenancyIds: ReadonlySet<string>) => (u.areaM2 > 0 ? personTenants.flatMap((t) => {
+      const own = t.unitId === u.id && tenancyIds.has(t.id) && !(personDaysInPeriod(t, year.from, year.to) > 0) ? costDays(t, u, year) : null
+      return own === null || isNonResidential(kindAt(u, own.from, unitById.get(u.parentUnitId ?? ''))) ? [] : minus(own, union([...personGapDays().away]))
+    }) : []) } : {}),
     missing: (u) => (type ? !measured.has(u.id) && !(u.noConnection ?? []).includes(type) : item.key === 'external' && item.externalBasis?.measure === 'mea' && !(weight(u) > 0)),
   }
 }
@@ -864,7 +871,7 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
     if (nobody && beside && missesOwnPersons(usage, members, year)) { const days = usageWith({ nobody: true }); return { usage: days, rate: cents / item.amountCents / days.total(year) } }
     if (all > 0 && !nobody) return { usage, rate: cents / item.amountCents / all }
     // Das ganze Jahr hat auf dieser Seite niemand eine Menge: Jeder Tag zählt gleich, wie sonst ein Abschnitt ohne Menge (#1494).
-    return { usage: { ...usage, amount: () => 0, outsideShare: () => 0, unassigned: spanDays, total: spanDays }, rate: cents / item.amountCents / spanDays(year) }
+    return { usage: { ...usage, amount: () => 0, outsideShare: () => 0, unassigned: spanDays, total: spanDays, unasked: undefined }, rate: cents / item.amountCents / spanDays(year) }
   }
   const parts = [
     part(item.key === 'units' || !(area > 0) ? 'units' : 'area', shops, deduction.deducted, true),
@@ -876,6 +883,10 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
   // Eine Einheit zählt in der Gruppe, der sie angehört; ihre Tage in der anderen schneidet `side` weg.
   const groupOf = [new Set(shops.map((u) => u.id)), new Set(others.map((u) => u.id))]
   const sum = (of: (usage: PartUsage, i: number) => number): number => parts.reduce((a, p, i) => a + (p.rate === 0 ? 0 : p.rate * of(p.usage, i)), 0)
+  const idleOn = (x: PartUsage, i: number, r: Span, u: SnapshotUnit, reason: string): number => shops.length === 0 ? 0 : sideSections.reduce((a, { span, weights }) => {
+    const [days, w] = [cutSpan(r, span), weights[i]?.get(u.id) ?? 0]
+    return days === null || w === 0 ? a : a + w * (reason === 'noDevices' ? x.noDevices(days) : reason === 'vacancy' ? x.unassigned(days) : reason === 'selfUse' ? x.empty?.(days) ?? 0 : 0)
+  }, 0)
   return {
     byDays: false,
     amount: (u, ranges, by) => sum((x, i) => (groupOf[i]?.has(u.id) ? x.amount(u, ranges, by) : 0)),
@@ -885,15 +896,13 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
     unshared: (r) => sum((x, i) => awayAmount(x, r, sectionsFrom([year.from, ...cuts], year.to), (s) => units.some((u) => present(u, s) && side(i === 0)(u).some((k) => cutSpan(k, s) !== null)))),
     noDevices: (r) => sum((x) => x.noDevices(r)),
     // Ohne Gewerbe gibt es keine zweite Seite, und der Vorwegabzug sagt nichts.
-    idle: (r, u, reason) => shops.length === 0 ? 0 : sum((x, i) => sideSections.reduce((a, { span, weights }) => {
-      const [days, w] = [cutSpan(r, span), weights[i]?.get(u.id) ?? 0]
-      return days === null || w === 0 ? a : a + w * (reason === 'noDevices' ? x.noDevices(days) : reason === 'vacancy' ? x.unassigned(days) : reason === 'selfUse' ? x.empty?.(days) ?? 0 : 0)
-    }, 0)),
+    idle: (r, u, reason) => sum((x, i) => idleOn(x, i, r, u, reason)),
     empty: (r, u) => sum((x) => x.empty?.(r, u) ?? 0),
     sides: (r) => {
       const [shop, rest] = [true, false].map((x) => everyone.filter((u) => (kindAt(u, r.from, parentOf(u)) === 'gewerbe') === x))
       const share = deduction.deducted / item.amountCents
-      return [...(shop?.length ? [{ shop: true, share, units: shop }] : []), ...(rest?.length ? [{ shop: false, share: 1 - share, units: rest }] : [])]
+      const kept = parts.map((p, i) => (p.rate === 0 ? 0 : p.rate * (p.usage.unassigned(r) + p.usage.noDevices(r) - units.reduce((a, u) => a + idleOn(p.usage, i, r, u, 'vacancy') + idleOn(p.usage, i, r, u, 'noDevices'), 0))))
+      return [...(shop?.length ? [{ shop: true, share, units: shop, kept: kept[0] ?? 0 }] : []), ...(rest?.length ? [{ shop: false, share: 1 - share, units: rest, kept: kept[1] ?? 0 }] : [])]
     },
     sideCuts: [...new Set(everyone.flatMap((u) => kindSpans(u).map((x) => x.from)))].filter((d) => d > year.from).sort(compareText),
     total: (r) => sum((x) => x.total(r)),
@@ -904,6 +913,7 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
     measure: spanDays,
     // Fläche, Einheiten, Personen und Geräte fehlen nie; mit Zählern oder Miteigentumsanteilen gibt es keinen Vorwegabzug (`COMMERCIAL_SHARE_KEYS`).
     missing: () => false,
+    unasked: (u, ids) => parts.flatMap((x, i) => (groupOf[i]?.has(u.id) ? x.usage.unasked?.(u, ids).flatMap((d) => side(i === 0)(u).flatMap((s) => cutSpan(d, s) ?? [])) ?? [] : [])),
     hasMain: false,
   }
 }
@@ -3201,6 +3211,11 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     }, 0)
   }
   const placedItems = new Map<string, PlacedItem | null>()
+  // Fehlt einem gekürzten Mietverhältnis bei dieser Position die Personenzahl? (#1617)
+  const asksReduced = (item: SnapshotCostItem, ids: ReadonlySet<string>): boolean => {
+    const usage = usageOf(item)
+    return [usage, ...(usage.within?.(owned ?? wholeYear, true)?.keyed ?? []).map((x) => x.usage)].some((x) => snapshot.units.some((u) => (x.unasked?.(u, ids).length ?? 0) > 0))
+  }
   const settledItem = (id: string): SnapshotCostItem | undefined => { const item = same?.part.items.find((c) => c.id === id); return item && !isNotAllocable(item.category) ? item : undefined }
   const cheap = cheapRentOf({
     year,
@@ -3229,16 +3244,17 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     deductible: (id) => split.items.get(id)?.deductibleCents,
     // Durchsicht von PR #422, S1: die Anteile laut Abrechnung des Kalenderjahres, nur für Positionen, die genau diese Abrechnung verteilt;
     // wie sie sich mit dem Teil nach Fläche verbinden, rechnet `distribute` (ownedWindow.ts).
-    placed: (costItemId) => {
+    placed: (costItemId, reduced) => {
       const known = placedItems.get(costItemId)
-      if (known !== undefined) return known
+      if (reduced === undefined && known !== undefined) return known
       const value = ((): PlacedItem | null => {
         const item = settledItem(costItemId)
         if (same === undefined || !item) return null
         const window = owned ?? wholeYear
         // Nach dem Verkauf sagt die Abrechnung nichts über die Besitzzeit; dann gilt die Fläche mit der Quote des letzten Jahres (`afterSale`).
         if (isEmptyWindow(window)) return null
-        const input = settledInput(item, same.settlement, window)
+        if (reduced !== undefined && !asksReduced(item, reduced)) return null
+        const input = { ...settledInput(item, same.settlement, window), ...(reduced ? { reduced } : {}) }
         const none = undistributed(same.settlement, item.id)
         // Der Vorwegabzug oder die fehlende Personenzahl der eigenen Wohnung sagen es auch, wo die Abrechnung nichts verteilt.
         const asksPersons = same.settlement.landlord.rows.some((r) => r.costItemId === item.id && r.selfWithoutBasisCents !== undefined)
@@ -3247,6 +3263,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
         const total = [...input.shares.values(), ...input.landlord.map((x) => x.cents)].reduce((a, x) => a + x, 0)
         const billedInput = input.overlaps ? settledInputOf(snapshot, item, same.settlement, wholeYear, window, keyUsageOf(snapshot, item, wholeYear), true) : input
         const usual = none || !owned ? null : ownedShares(billedInput)
+        const compare = none || !owned ? null : sidedShares(billedInput)
         const { notAgreed, caretakers } = contractOf(same.part.items, item, snapshot.tenancies, wholeYear, unitsById(snapshot.units))
         const of = new Map([...found.held].map(([id, x]): [string, Placed] => {
           const t = tenancyById.get(id)
@@ -3255,9 +3272,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
           const billed = same.settlement.statements.some((st) => st.tenancyId === id && st.scope !== 'heating')
           return [id, {
             // Verteilt die Abrechnung nichts, ist auch der Teil der anderen Seite keiner laut Abrechnung.
-            said, share: sides ? 0 : found.plain ? said : x.settled * total, aside: (sides ? x.settled + x.aside : x.aside) * total, area: x.area, nominal: x.nominal, ...(x.rest !== 0 ? { rest: x.rest * item.amountCents } : {}),
+            said, ...(compare ? { compare: compare.get(id) ?? 0 } : {}), share: sides ? 0 : found.plain ? said : x.settled * total, aside: (sides ? x.settled + x.aside : x.aside) * total, area: x.area, nominal: x.nominal, ...(x.rest !== 0 ? { rest: x.rest * item.amountCents } : {}),
             ...(x.idle !== 0 && !carried ? { idle: { cents: x.idle * total, kind: item.commercialShare ? 'idle' as const : 'nobody' as const } } : {}), asideKind: carried ? 'carried' : sides && item.commercialShare ? 'side' : x.aloof ? 'aloof' : item.key === 'meter' ? 'measured' : 'later',
-            ...(x.missing && billed ? { missing: true } : {}), ...(none && (!billed || carried) ? { silent: true } : {}),
+            // Eine fehlende Personenzahl nennt der Rechenweg auch bei einer Inklusivmiete, die keine Abrechnung bekommt (#1617).
+            ...(x.missing && (billed || reduced !== undefined) ? { missing: true } : {}), ...(none && (!billed || carried) ? { silent: true } : {}),
           }]
         }))
         // Ein Anteil von 0 laut Abrechnung ist auch zugeordnet, etwa der einer Garage ohne Fläche; nur eine fehlende Angabe bleibt offen.
@@ -3266,9 +3284,9 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
           const known = item.key === 'amounts' ? Object.hasOwn(item.tenancyAmounts ?? {}, st.tenancyId) : u !== undefined && !input.usage.missing(u)
           if (known && !of.has(st.tenancyId)) of.set(st.tenancyId, { said: 0, share: 0, aside: 0, area: 0, nominal: 0, asideKind: 'later' })
         }
-        return { of, agreed: found.agreed, ...(found.sided ? { sided: true as const } : {}), ...(sides ? {} : none ? { all: 'undistributed' as const } : found.empty ? { all: 'noQuantity' as const } : {}), ...(found.reason ? { reason: found.reason } : {}) }
+        return { of, agreed: found.agreed, moved: found.moved, ...(found.sided ? { sided: true as const } : {}), ...(sides ? {} : none ? { all: 'undistributed' as const } : found.empty ? { all: 'noQuantity' as const } : {}), ...(found.reason ? { reason: found.reason } : {}) }
       })()
-      placedItems.set(costItemId, value)
+      if (reduced === undefined) placedItems.set(costItemId, value)
       return value
     },
     billedDays: (id) => { const t = tenancyById.get(id); return t ? costDays(t, snapshot.units.find((u) => u.id === t.unitId), wholeYear) : null },
@@ -3997,9 +4015,9 @@ export function settledInputOf(snapshot: Snapshot, item: SnapshotCostItem, settl
     singleDays.set(snapshot, single)
     return { ...settledInputOf(single.snapshot, item, single.settlement, year, window, keyUsageOf(single.snapshot, item, year), true), overlaps: true }
   }
+  // Alle Mieterzeilen der Position, auch die einer getrennten Heizkostenabrechnung (`scope`): Ohne sie bekäme die eigene Wohnung den ganzen Rest (#1603).
   const shares = new Map<string, number>()
   for (const st of settlement.statements) {
-    if (st.scope === 'heating') continue
     for (const r of st.rows) if (r.costItemId === item.id) shares.set(st.tenancyId, (shares.get(st.tenancyId) ?? 0) + r.shareCents)
   }
   const unitById = unitsById(snapshot.units)
@@ -4014,7 +4032,8 @@ export function settledInputOf(snapshot: Snapshot, item: SnapshotCostItem, settl
     item, year, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares, carried,
     landlord: settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []),
     // „Messdienstabrechnung liegt bei“: Der Hinweis `co2.service-enclosed` lässt den CO₂-Teil der eigenen Wohnung in ihren Eigenbetrag eintragen.
-    restOfOthers: item.key === 'amounts' && (snapshot.co2Statements ?? []).some((x) => x.method === 'serviceEnclosed' && x.plantId === item.heatingPlantId && x.period === settlement.period.key),
+    // Die Angabe hängt an der Heizperiode, auch wo diese in der Abrechnung des Objekts steht (`snapshot.period`, nicht `settlement.period`).
+    restOfOthers: item.key === 'amounts' && (snapshot.co2Statements ?? []).some((x) => x.method === 'serviceEnclosed' && x.plantId === item.heatingPlantId && x.period === snapshot.period.key),
   }
 }
 // Wer die Position laut Vertrag nicht trägt und wer die Arbeit an wie vielen Tagen selbst erledigt; ein Abzug beim Betriebsstrom folgt
@@ -4066,7 +4085,37 @@ function taxUsage(units: readonly SnapshotUnit[], from: string, to: string) {
   }
 }
 
+// **Jede Position mit dem Zeitraum ihrer Abrechnung (#1603).** Eine Heizanlage mit eigener Heizperiode kann in der Abrechnung des Objekts stehen; verteilt
+// ist sie dort über ihre Heizperiode (`heatingParts`). Mit den Tagen, Personen und der Besitzzeit des Objektzeitraums käme ein anderer privater Teil heraus.
 function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: ComputedSettlement, calendar: Pick<BillingPeriod, 'from' | 'to'>): TaxSplit {
+  const partOf = new Map((snapshot.heatingParts ?? []).filter((x) => !x.separate && !sameSpan(x.period, snapshot.period)).flatMap((x) => x.items.map((c) => [c.id, x] as const)))
+  const parts = [...new Set(items.flatMap((c) => partOf.get(c.id) ?? []))]
+  if (parts.length === 0) return splitPeriod(snapshot, items, settlement, calendar, items)
+  const splits = [
+    splitPeriod(snapshot, items.filter((c) => !partOf.has(c.id)), settlement, calendar, items),
+    // Derselbe Ausschnitt wie die Teilabrechnung in `computeSettlement`; der abgeschlossene Stand ist der des Objekts.
+    ...parts.map((x) => splitPeriod({
+      ...snapshot, period: x.period, previousPeriod: x.previous, year: Number(x.period.from.slice(0, 4)), costItems: x.items, previousCostItems: x.previousItems,
+      heatingParts: [], ...((plant) => (plant ? { scope: { kind: 'heatingPart' as const, plant } } : {}))(snapshot.heatingPlants?.find((p) => p.id === x.plantId)),
+    }, items.filter((c) => partOf.get(c.id) === x), settlement, calendar, items, snapshot.period)),
+  ]
+  const byId = new Map(splits.flatMap((x) => [...x.items]))
+  return {
+    // In der Reihenfolge der Positionen, wie ohne eigene Heizperiode
+    items: new Map(items.flatMap((c) => { const x = byId.get(c.id); return x ? [[c.id, x] as const] : [] })),
+    selfUseChangedInYear: splits.some((x) => x.selfUseChangedInYear),
+    usageChangedUnits: [...new Set(splits.flatMap((x) => x.usageChangedUnits))],
+    usageLeftRentalUnits: [...new Set(splits.flatMap((x) => x.usageLeftRentalUnits))],
+    closedSelfUseDiffers: splits.some((x) => x.closedSelfUseDiffers),
+    // Jeder Teil zählt über alle Positionen der Abrechnung (`billed`).
+    closedItemsChanged: splits[0]?.closedItemsChanged ?? 0,
+  }
+}
+
+// `billed`: alle Positionen dieser Abrechnung in diesem Steuerjahr; an ihnen misst sich ihr eingefrorener Stand. `bill`: der Zeitraum der Abrechnung,
+// wenn der Schnappschuss nur eine Heizperiode darin ist.
+function splitPeriod(snapshot: Snapshot, items: SnapshotCostItem[], settlement: ComputedSettlement, calendar: Pick<BillingPeriod, 'from' | 'to'>, billed: SnapshotCostItem[], bill: BillingPeriod | null = null): TaxSplit {
+  const billLabel = bill === null ? periodLabel(snapshot.period) : `${periodLabel(bill)}, Heizperiode ${periodLabel(snapshot.period)}`
   // Gefragt wird nur der Teil des Zeitraums im Steuerjahr; sonst meldete Mai bis April eine Vermietung im Juni 2024
   // auch für 2025.
   const from = snapshot.period.from > calendar.from ? snapshot.period.from : calendar.from
@@ -4118,20 +4167,20 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   // schrieben; geändert ist sie deshalb nicht (Durchsicht), und privat ist an 0 € ohnehin nichts.
   const asClosed = (c: SnapshotCostItem): boolean =>
     !!frozen && (totals === null || (Object.hasOwn(totals, c.id) ? totals[c.id] === c.amountCents : c.amountCents === 0))
-  const closedItemsChanged = frozen ? items.filter((c) => !asClosed(c)).length : 0
+  const closedItemsChanged = frozen ? billed.filter((c) => !asClosed(c)).length : 0
   let fromSettlement = (c: SnapshotCostItem) => liveOf(c.id)
   let closedSelfUseDiffers = false
   if (frozen && frozen.selfUseByItem) {
     const byItem = frozen.selfUseByItem
     fromSettlement = (c) => (asClosed(c) ? (Object.hasOwn(byItem, c.id) ? byItem[c.id] : undefined) ?? { selfCents: 0, noBasis: false } : liveOf(c.id))
-    closedSelfUseDiffers = items.some((c) => asClosed(c) && fromSettlement(c).selfCents !== liveOf(c.id).selfCents)
+    closedSelfUseDiffers = billed.some((c) => asClosed(c) && fromSettlement(c).selfCents !== liveOf(c.id).selfCents)
   } else if (frozen) {
     // Ein Archivstück von vor #142 kennt nur die Summe. Sie wird auf die Positionen, die so auf dem
     // Papier standen, im Verhältnis der heutigen Eigenanteile verteilt, mit dem Restverfahren und
     // der Kennung als Entscheid. Ohne heutigen Eigenanteil lässt sie sich nicht verteilen, und das
     // sagt der Hinweis. Ist seither eine Position entfallen oder geändert, enthält die Summe auch
     // ihren Anteil; das bleibt eine Näherung, und der Hinweis erscheint.
-    const allocable = items.filter((c) => !isNotAllocable(c.category) && asClosed(c))
+    const allocable = billed.filter((c) => !isNotAllocable(c.category) && asClosed(c))
     const today = allocable.map((c) => liveOf(c.id).selfCents)
     const todaySum = today.reduce((a, c) => a + c, 0)
     const parts = todaySum !== 0
@@ -4141,7 +4190,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
     fromSettlement = (c) => (asClosed(c) ? { selfCents: distributed.get(c.id) ?? 0, noBasis: liveOf(c.id).noBasis } : liveOf(c.id))
     // Ein Zeitraum ohne Positionen in diesem Steuerjahr (Mai bis April: der Vorzeitraum) verteilt hier nichts; seine
     // Abweichung gehört in das Jahr, in dem seine Positionen stehen.
-    closedSelfUseDiffers = items.length > 0 && todaySum !== frozen.selfUsedShareCents
+    closedSelfUseDiffers = billed.length > 0 && todaySum !== frozen.selfUsedShareCents
   }
 
   // **Gibt es Einheiten außerhalb der Abrechnungseinheit, zählt das ganze Gebäude** (Durchsicht).
@@ -4188,7 +4237,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
     const today = liveOf(item.id).selfCents
     const settled = today !== 0 ? parts.self.settled * item.amountCents * (fromBill.selfCents / today) : fromBill.selfCents * (1 - parts.outside) + parts.self.settled * item.amountCents
     const [byArea, rest] = [parts.self.area * item.amountCents, parts.self.rest * item.amountCents]
-    return { outsideDays, agreed: parts.agreed, sided: parts.sided, shared: parts.shared, restMoved: parts.restMoved, joined: parts.joined, settled, byArea, rest, idle: parts.self.idle * item.amountCents, unsized: parts.unsized, unplaced: parts.unplaced, privateCents: roundHalfAway(Math.max(Math.min(settled + byArea + rest, Math.max(0, item.amountCents)), Math.min(0, item.amountCents))) }
+    return { outsideDays, agreed: parts.agreed, sided: parts.sided, shared: parts.shared, restMoved: parts.restMoved, joined: parts.joined, settled, byArea, rest, idle: parts.self.idle * item.amountCents, unsized: parts.unsized, estimated: parts.estimated, beside: parts.beside, unplaced: parts.unplaced, privateCents: roundHalfAway(Math.max(Math.min(settled + byArea + rest, Math.max(0, item.amountCents)), Math.min(0, item.amountCents))) }
   }
   // Nach Personen ohne Personenzahl der eigenen Wohnung zählen ihre Tage (#1424), in der Besitzzeit ebenso.
   const withoutPersons = (item: SnapshotCostItem, cents: number): number => {
@@ -4378,21 +4427,20 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
     } else {
       allocation = 'settlement'
       privateCents = inWindow?.privateCents ?? fromBill.selfCents
-      steps.push({ label: 'Zuordnung', value: `verhältnismäßig laut Betriebskostenabrechnung ${periodLabel(snapshot.period)}, verteilt nach ${keyLabelOf(item)}${frozen ? ' (abgeschlossene Abrechnung)' : ''}`, term: 'allocationKey' })
+      steps.push({ label: 'Zuordnung', value: `verhältnismäßig laut Betriebskostenabrechnung ${billLabel}, verteilt nach ${keyLabelOf(item)}${frozen ? ' (abgeschlossene Abrechnung)' : ''}`, term: 'allocationKey' })
       if (inWindow && fromBill.selfCents !== privateCents) steps.push({ label: 'Zum Vergleich Eigenanteil laut Abrechnung', value: fmtCents(fromBill.selfCents), term: 'ownShare' })
-      if (inWindow && ownRoom) steps.push({ label: 'Hinweis', value: 'Ihr eigenes Zimmer nimmt an dieser Position nicht teil. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt.' })
+      if (inWindow && ownBeside.some((u) => inWindow.beside.has(u.id) && snapshot.rooms?.flatOf.has(u.id))) steps.push({ label: 'Hinweis', value: 'Ihr eigenes Zimmer nimmt an dieser Position nicht teil. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt.' })
       if (inWindow && ownOpen && inWindow.byArea !== 0) steps.push({ label: 'Hinweis', value: `Für Ihre eigene Wohnung ist kein Einzelbetrag eingetragen. Was die Einzelbeträge vom Rechnungsbetrag offen lassen, verteilt Mietfuchs ${ownOpenUnits.some((u) => areaOf(u) > 0) ? 'nach Wohnfläche und Tagen auf alle Wohnungen und Zeiten ohne Betrag' : 'zu gleichen Teilen und nach Tagen auf alle Wohnungen und Zeiten ohne Betrag, weil für keine davon eine Fläche eingetragen ist'}; der Teil Ihrer Wohnung ist privat. Das ist eine Auslegung.` })
       if (inWindow && inWindow.rest !== 0) steps.push({ label: 'Hinweis', value: `Ein Teil dieser Kosten ist in der Betriebskostenabrechnung keiner Wohnung zugeordnet und bleibt dort bei Ihnen. Angefallen ist er für alle beteiligten Einheiten; Mietfuchs teilt ihn nach Wohnfläche und Tagen auf. Auf Ihre eigene Wohnung entfallen ${fmtCents(roundHalfAway(inWindow.rest))}, sie sind privat. Das ist eine Auslegung.` })
       if (inWindow && item.key === 'meter' && (inWindow.byArea !== 0 || (inWindow.restMoved && inWindow.rest === 0))) steps.push({ label: 'Hinweis', value: 'Was der Hauptzähler über die Wohnungszähler hinaus misst, ist der Verbrauch der Wohnungen ohne Messwert. Für die Steuer teilt Mietfuchs ihn nach Wohnfläche und bewohnten Tagen auf sie auf. Der private Teil kann deshalb vom Eigenanteil laut Abrechnung abweichen. Das ist eine Auslegung.' })
       if (inWindow && inWindow.joined) steps.push({ label: 'Hinweis', value: 'Am Rest des Hauptzählers oder an einem Zwischenzähler hat auch eine Einheit außerhalb der Abrechnungseinheit einen Teil. Die Betriebskostenabrechnung lässt sie dort weg. Für die Steuer geht ihr Teil zuerst ab, nach Wohnfläche oder, wenn der Rest im Verhältnis der Zähler geht, nach ihrem Verbrauch; das Übrige teilen die anderen wie in der Abrechnung. Das ist eine Auslegung.' })
       if (asked !== null && asked.unplaced.length > 0) steps.push({ label: 'Hinweis', value: `${andList(asked.unplaced.map((u) => u.name))} ${asked.unplaced.length === 1 ? 'hat keinen Zähler mit Ständen und zählt' : 'haben keinen Zähler mit Ständen und zählen'} hier nicht mit: Mietfuchs weiß nicht, ob ${asked.unplaced.length === 1 ? 'die Einheit' : 'die Einheiten'} hinter dem gewählten Bezugszähler ${asked.unplaced.length === 1 ? 'hängt' : 'hängen'}. Wenn ja, legen Sie dort einen Zähler mit Ständen an und haken ihn bei der Position unter „Zähler hinter dem Bezugszähler“ an. Ohne einen solchen Zähler bleibt es bei dieser Rechnung.` })
-      if (asked !== null && asked.unsized.length > 0) steps.push({ label: 'Hinweis', value: item.key === 'amounts'
-        ? `nicht aufteilbar: Für ${andList(asked.unsized.map((u) => u.name))} ist weder ein Einzelbetrag noch eine Fläche eingetragen. Mietfuchs setzt dafür nichts als privat an. Bitte tragen Sie den Betrag bei der Position oder die Fläche unter Stammdaten ein.`
-        : `nicht aufteilbar: Für ${andList(asked.unsized.map((u) => u.name))} fehlen der Messwert und die Fläche. Mietfuchs setzt dafür vom Rest des Hauptzählers nichts als privat an. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
+      if (asked !== null && asked.unsized.length > 0) steps.push({ label: 'Hinweis', value: `nicht aufteilbar: Für ${andList(asked.unsized.map((u) => u.name))} ist weder ein Einzelbetrag noch eine Fläche eingetragen. Mietfuchs setzt dafür nichts als privat an. Bitte tragen Sie den Betrag bei der Position oder die Fläche unter Stammdaten ein.` })
+      if (asked !== null && asked.estimated.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(asked.estimated.map((u) => u.name))} fehlt die Fläche, und der Messwert fehlt ganz oder zeitweise. Beim Rest des Hauptzählers rechnet Mietfuchs dafür mit der durchschnittlichen Fläche der übrigen Einheiten, denen ein Messwert fehlt, nach den fehlenden Tagen gewichtet wie in der Abrechnung. Das ist eine Schätzung. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
       if (inWindow) noteRebuild(item)
       if (inWindow && (inWindow.idle !== 0 || inWindow.shared) && !item.commercialShare) steps.push({ label: 'Hinweis', value: 'Zeitweise misst der Schlüssel für keine beteiligte Einheit etwas, etwa weil niemand mit Personen eingetragen ist. Die Betriebskostenabrechnung lässt den Teil dieser Zeit bei Ihnen. Mietfuchs rechnet ihn nach Wohnfläche und Tagen den beteiligten Einheiten zu; der Teil Ihrer eigenen ist privat. Das ist eine Auslegung.' })
       if (inWindow && (inWindow.idle !== 0 || inWindow.shared) && item.commercialShare) steps.push({ label: 'Hinweis', value: 'Beim Vorwegabzug für Gewerbe gab es zeitweise neben den Gewerbeeinheiten nur Wohnungen, für die der Schlüssel nichts misst, etwa ohne Gerät dieser Art. Die Betriebskostenabrechnung lässt den Teil dieser Zeit bei Ihnen. Nach Wohnfläche und Tagen gehört er zu diesen Wohnungen; der Teil Ihrer eigenen ist privat. Das ist eine Auslegung.' })
-      if (inWindow && ownFlat) steps.push({ label: 'Hinweis', value: 'Ihre eigene Wohnung nimmt an dieser Position nicht teil. Ihr gemessener Verbrauch steckt trotzdem in der Rechnung und ist hier als privat mitgezählt.' })
+      if (inWindow && ownBeside.some((u) => inWindow.beside.has(u.id) && !snapshot.rooms?.flatOf.has(u.id))) steps.push({ label: 'Hinweis', value: 'Ihre eigene Wohnung nimmt an dieser Position nicht teil. Ihr gemessener Verbrauch steckt trotzdem in der Rechnung und ist hier als privat mitgezählt.' })
       if (owned && item.key === 'amounts' && units.some((u) => (item.selfAmounts?.[u.id] ?? 0) !== 0 && usageRanges(u, 'eigen', period).length > 0)) steps.push({ label: 'Hinweis', value: 'Der Einzelbetrag für Ihre eigene Wohnung zählt ganz als privat, so wie er eingetragen ist. Er soll deshalb nur Ihre eigene Besitzzeit meinen.' })
       steps.push({ label: inWindow && ownedItem ? 'Eigenanteil in Ihrer Besitzzeit (privat)' : inWindow ? 'Eigenanteil (privat)' : 'Eigenanteil laut Abrechnung (privat)', value: fmtCents(privateCents), term: 'ownShare' })
       if (KEYS_NOT_AREA.includes(item.key)) {
