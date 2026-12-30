@@ -2294,9 +2294,16 @@ function creditOnly(d: Difference, stock: CompareStock, c: DifferenceContext): b
       const m = /^stock:([^:]+):(\d{4}-\d{2})/.exec(String(row.costItemId))
       if (m) carried.set(`${m[1]}|${m[2]}`, (carried.get(`${m[1]}|${m[2]}`) ?? 0) - num(row, 'totalCents'))
     }
+    // Die fehlende Rechnung muss unter den Positionen ohne Angabe stecken können: Alle als Brennstoff gelesen, tragen sie mit den gekennzeichneten die CO₂-Kosten (#1622).
+    const co2Of = new Map<string, number>(Object.values(c.all.old).flatMap((x) => records(at(x, '.heating'))).map((h) => [`${String(h.plantId)}|${String(h.period)}`, Number(at(h, '.co2.totalCents') ?? 0)] as const))
+    const canHide = (pot: string): boolean => {
+      const open = items.filter((x) => potOf(x) === pot && !marked(x) && x.heatingPart == null)
+      const possible = sum([...open, ...items.filter((x) => potOf(x) === pot && marked(x))].map((x) => num(x, 'amountCents'))) + (carried.get(pot) ?? 0)
+      return open.some((x) => num(x, 'amountCents') > 0) && possible > 0 && possible >= (co2Of.get(pot) ?? 0)
+    }
     // Auch ein Topf, in dem nur die Bestandsrechnung als Brennstoff zählt.
     const sums = new Map([...new Set([...items.filter(marked).map(potOf), ...carried.keys()])].map((pot) => [pot, sum(items.filter((x) => marked(x) && potOf(x) === pot).map((x) => num(x, 'amountCents'))) + (carried.get(pot) ?? 0)] as const)
-      .filter(([pot, cents]) => cents <= 0 || (freed.has(pot.split('|')[0] ?? '') && items.some((x) => !marked(x) && x.heatingPart == null && potOf(x) === pot && num(x, 'amountCents') > 0))))
+      .filter(([pot, cents]) => canHide(pot) && (cents <= 0 || freed.has(pot.split('|')[0] ?? ''))))
     const plants = new Set([...sums.keys()].map((pot) => pot.split('|')[0]))
     const stocked = new Set(Object.values(c.all.now).flatMap((x) => records(at(x, '.heating'))).filter((h) => isRecord(h.stock) && plants.has(String(h.plantId))).map((h) => h.plantId))
     const freeing = (x: Loose): Loose => (!sums.has(potOf(x)) ? x : stocked.has(x.heatingPlantId) ? (marked(x) ? x : { ...x, fuelDeliveryId: 'ohne-lieferung' }) : { ...x, heatingPart: undefined, fuelDeliveryId: null })
@@ -5582,7 +5589,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
     path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
     when: creditOnly,
-    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540, #1550). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
+    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet und fehlte die Angabe an der eigentlichen Rechnung, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540, #1550). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
     example: () => creditOnlyStock(),
   },
   {

@@ -597,6 +597,38 @@ test('#1550: Mit Bestandsrechnung entfällt der CO₂-Abzug bei Heizöl auch dan
   }
 })
 
+test('#1622: Der ganze Topf zählt nur, wenn die Positionen ohne Angabe die CO₂-Kosten tragen können; sonst bleibt der Fehler', () => {
+  // Gutschrift −50 €, Strom und Wartung 660 €, CO₂-Kosten 598,59 €, 95 % für den Vermieter.
+  const run = (gas: number, open: number | null, over: Partial<ReturnType<typeof delivery>> = {}, year = '2025') => {
+    const own = { period: periodKey(`${year}-05`), fuelDeliveryId: null }
+    return settle(`${year}-05`, {
+      heatingPlants: [plant(year === '2025' ? { gmodg43InstalledOn: null } : {})],
+      costItems: [item({ ...own, id: 'gas', amountCents: gas }), item({ ...own, id: 'strom', amountCents: 40000, heatingPart: 'operating' }), item({ ...own, id: 'miete', amountCents: 26000, heatingPart: 'metering' }),
+        ...(open === null ? [] : [item({ ...own, id: 'offen', amountCents: open, heatingPart: undefined })])],
+      fuelDeliveries: [delivery({ invoiceFrom: `${year}-05-01`, invoiceTo: `${Number(year) + 1}-04-30`, emissionsKg: 60000, co2CostCents: 59859, ...over })],
+    })
+  }
+  const paid = (r: ComputedSettlement) => r.statements.reduce((a, x) => a + x.rows.reduce((b, row) => b + row.shareCents, 0), 0)
+  const relief = (r: ComputedSettlement, kind: 'co2Relief' | 'gmodgRelief') => reliefs(r, kind).reduce((a, x) => a + x, 0)
+  // Ohne offene Position, mit einer kleinen und mit 1 Cent zu wenig: kein Abzug, die Mieter zahlen alle Positionen.
+  for (const [gas, open, cents] of [[-5000, null, 61000], [0, null, 66000], [100, null, 66100], [-5000, 1000, 62000], [100, 1000, 67100], [-5000, 64858, 125858]] as const) {
+    const r = run(gas, open)
+    assert.ok(codesOf(r).includes('co2.exceeds-heating') && !codesOf(r).includes('co2.share-approximated'), `${gas} ${open}`)
+    assert.equal(paid(r), cents, `${gas} ${open}`)
+  }
+  // Genau die CO₂-Kosten und mehr: Es gilt der ganze Topf (#1505, #1540). 95 % von 598,59 € sind 568,66 €.
+  for (const [gas, open] of [[-5000, 64859], [-5000, 600000], [100, 600000]] as const) {
+    const r = run(gas, open)
+    assert.ok(codesOf(r).includes('co2.share-approximated') && !codesOf(r).includes('co2.exceeds-heating'), `${gas} ${open}`)
+    assert.ok(Math.abs(relief(r, 'co2Relief') + 56866) <= 1, `${gas} ${open}`)
+  }
+  // Netzentgelte nach § 5a: 400 €, die Hälfte trägt der Vermieter; mit und ohne CO₂-Angaben.
+  for (const co2 of [{ co2CostCents: 0 }, { co2CostCents: null, emissionsKg: null }]) {
+    const half = (gas: number, open: number | null) => relief(run(gas, open, { gridFeeCents: 40000, bioCostCents: 0, ...co2 }, '2029'), 'gmodgRelief')
+    assert.deepEqual([half(-5000, null), half(-5000, 1000), half(-5000, 600000), half(10000, null)], [0, 0, -20000, -20000])
+  }
+})
+
 test('Invariante #1505: Ob eine Gutschrift gekennzeichnet ist, ändert die Abzüge nie um mehr als einen Rest-Cent', () => {
   let seed = 1505
   const next = (n: number): number => { seed = (seed * 48271) % 2147483647; return seed % n }
