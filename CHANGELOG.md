@@ -6,12 +6,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.30.0] – 2026-12-31
+
 ### Hinzugefügt
 
-- Energieausweis je Gebäude: Stehen in einem Objekt mehrere Gebäude, etwa Vorderhaus und Hinterhaus, legen Sie je Gebäude
-  einen Ausweis an und wählen bei „Gilt für“ seine Wohnungen. Mieterhöhung und Vergleichswohnungen nehmen dann den Ausweis,
-  der zur Wohnung gehört, und ein neuer Ausweis ersetzt nur seinen Vorgänger. Ohne diese Angabe gilt ein Ausweis wie bisher
-  für das ganze Objekt ([#1074](https://github.com/speedone/mietfuchs/issues/1074)).
 - **Abrechnung mit Vorbehalt je Kostenart** ([#1021](https://github.com/speedone/mietfuchs/issues/1021)): Steht beim
   Abschließen noch eine Rechnung aus, etwa der Grundsteuerbescheid, wählen Sie in der Rückfrage die Kostenart unter „Eine
   Rechnung steht noch aus?“. Das Anschreiben nennt sie dann ausdrücklich als vorbehalten. Ohne Wahl ändert sich nichts.
@@ -103,6 +101,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Auf dem Ausdruck steht dasselbe, die CSV-Datei hat dafür zwei neue Spalten am Ende: `Stellplatz am Mietverhältnis` und
   `Stellplatzmiete (EUR)`
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+- Energieausweis je Gebäude: Stehen in einem Objekt mehrere Gebäude, etwa Vorderhaus und Hinterhaus, legen Sie je Gebäude
+  einen Ausweis an und wählen bei „Gilt für“ seine Wohnungen. Mieterhöhung und Vergleichswohnungen nehmen dann den Ausweis,
+  der zur Wohnung gehört, und ein neuer Ausweis ersetzt nur seinen Vorgänger. Ohne diese Angabe gilt ein Ausweis wie bisher
+  für das ganze Objekt ([#1074](https://github.com/speedone/mietfuchs/issues/1074)).
 - Angelegten Stellplatz am Mietverhältnis wählen: Mietet jemand eine Garage oder einen Stellplatz mit der Wohnung, wählen Sie bei
   „Angelegter Stellplatz“ die Einheit aus; eine freie Bezeichnung geht weiterhin. Der Bericht „Belegung“ zeigt den Stellplatz dann
   genau einmal, als vermietet mit Mieter, Beginn und Miete, und „Leerstand und Mietausfall“ zählt ihn in dieser Zeit nicht als leer.
@@ -157,15 +159,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
-- Mietkonto mit Ratenvereinbarung: Ist der offene Teil eines Monats ganz gestundet, steht an der Karte „gestundet“ mit dem Betrag
-  statt „fällig seit“ mit dem alten Tag, ebenso in Druck und CSV; das gilt auch für einen Monat aus dem Vorjahr, der bisher als
-  „bisher bezahlt“ erschien. Beträge und Fristen ändern sich nicht
-  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
-- Darstellung: In der Abrechnung lag der Zusatz zum Vorwegabzug über der Spalte „Verteilung“, und der Kasten „Entwurf, nicht
-  versenden“ verdeckte im Druck den Namen im Briefkopf. Am Handy sind die Knöpfe im „Kopf der Anlage V“ wieder ganz zu sehen. Die
-  Knöpfe bei „Offene Umsätze“ haben Abstand, die Fristwarnung schreibt „noch 1 Tag“ und am letzten Tag
-  „heute ist der letzte Tag“, und beim Einlesen heißt es „Strg+S liest ein“
-  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
 - Ratenvereinbarung über einen Mietrückstand: Kam nach dem Anlegen eine frühere Teilzahlung zurück, etwa als Rücklastschrift, zählten
   pünktlich gezahlte Raten nicht mehr. Das Fenster nannte sie überfällig, und mit Verfallklausel hieß es, der ganze Rest könne verlangt
   werden. Dasselbe geschah, wenn Sie danach eine ältere Zahlung löschten oder die Miete für den Monat erhöhten. Jetzt bleiben
@@ -1423,9 +1416,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   getrennt, was nicht stimmt und was zu tun ist, ebenso bei einer Lieferung ohne Betrag ([#1548](https://github.com/speedone/mietfuchs/issues/1548)).
 - Rechtsgrundlagen einer offenen Heizkostenabrechnung: Bei den Gradtagszahlen steht jetzt, dass die Heizkostenverordnung sie verlangt,
   aber keine Tabelle nennt, und dass Mietfuchs Werte aus der Praxis nimmt. Kein Betrag ändert sich.
+- Mietkonto mit Ratenvereinbarung: Ist der offene Teil eines Monats ganz gestundet, steht an der Karte „gestundet“ mit dem Betrag
+  statt „fällig seit“ mit dem alten Tag, ebenso in Druck und CSV; das gilt auch für einen Monat aus dem Vorjahr, der bisher als
+  „bisher bezahlt“ erschien. Beträge und Fristen ändern sich nicht
+  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
+- Darstellung: In der Abrechnung lag der Zusatz zum Vorwegabzug über der Spalte „Verteilung“, und der Kasten „Entwurf, nicht
+  versenden“ verdeckte im Druck den Namen im Briefkopf. Am Handy sind die Knöpfe im „Kopf der Anlage V“ wieder ganz zu sehen. Die
+  Knöpfe bei „Offene Umsätze“ haben Abstand, die Fristwarnung schreibt „noch 1 Tag“ und am letzten Tag
+  „heute ist der letzte Tag“, und beim Einlesen heißt es „Strg+S liest ein“
+  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
 
 ### Bekannt
 
+- Zimmer am Zähler ihrer Wohnung: Stehen bei einem Zimmer 0 m², zahlen die Mieter der anderen Zimmer seinen Verbrauch mit, ohne dass
+  ein Hinweis erscheint. Tragen Sie die Fläche des Zimmers ein ([#1615](https://github.com/speedone/mietfuchs/issues/1615)).
+- Vorschlag für die neue Vorauszahlung: Ergibt die Rechnung genau einen halben Euro, kann er 1 € zu niedrig sein
+  ([#1614](https://github.com/speedone/mietfuchs/issues/1614)).
 - Vorwegabzug für Gewerbe nach Anzahl der Geräte: Wird eine Wohnung im Jahr zum Laden und verlässt die Abrechnung, kann ein Tag Unterschied beim
   Umbau den Betrag spürbar zwischen den Mietern verschieben, im Beispiel rund 60 € von 1.200 € ([#1596](https://github.com/speedone/mietfuchs/issues/1596)).
 - Anlage V, Kosten nach Personen: In seltenen Lagen kann der private Teil falsch sein, die Abrechnungen der Mieter sind davon nicht betroffen:
@@ -1436,6 +1442,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     ([#1592](https://github.com/speedone/mietfuchs/issues/1592)).
   - Mit Vorwegabzug liegt eine Einheit zeitweise außerhalb, und an manchen Tagen ist niemand mit Personen eingetragen
     ([#1593](https://github.com/speedone/mietfuchs/issues/1593)).
+- Anlage V bei verbilligter Vermietung: Rechnen Sie die Heizkosten getrennt ab, kürzt Mietfuchs alle Kosten dieses Jahres nach
+  Wohnfläche statt nach dem Anteil der Wohnung in der Abrechnung. Die Kürzung kann zu hoch oder zu niedrig sein, ohne dass eine Warnung
+  erscheint. Vergleichen Sie sie mit dem Anteil der Wohnung in der Abrechnung ([#1604](https://github.com/speedone/mietfuchs/issues/1604)).
+- Anlage V bei verbilligter Vermietung: Hat die Heizung eine eigene Heizperiode und steht sie in der Abrechnung des Hauses, rechnet die
+  Kürzung der Heizkosten mit dem Zeitraum des Hauses statt mit der Heizperiode. Auch hier kann sie ohne Warnung zu hoch oder zu niedrig
+  sein, etwa nach einem Mieterwechsel. Vergleichen Sie sie mit dem Anteil der Wohnung in der Abrechnung
+  ([#1608](https://github.com/speedone/mietfuchs/issues/1608)).
+- Anlage V, Verteilung nach Verbrauch: Ist nur der Hauptzähler abgelesen und fehlt bei einer vermieteten Wohnung die Fläche, gilt zu viel
+  als privat, und Sie ziehen zu wenig ab. Tragen Sie die Fläche der Wohnung ein ([#1609](https://github.com/speedone/mietfuchs/issues/1609)).
 
 ## [0.29.0] – 2026-12-24
 
@@ -7677,7 +7692,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.29.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/speedone/mietfuchs/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/speedone/mietfuchs/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/speedone/mietfuchs/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/speedone/mietfuchs/compare/v0.26.0...v0.27.0
