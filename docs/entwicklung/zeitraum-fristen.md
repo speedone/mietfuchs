@@ -111,7 +111,12 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   (abgelesen oder Betrag des Messdienstes: 100 ‰), explodierte der Kehrwert, und es gibt keinen Vorschlag (Festlegung). Enden zwei
   Heizperioden einer Anlage im Zeitraum, zählt nur die mit mehr Gradtagen des Mieters, nicht der Mittelwert: Sonst
   ginge eine Wartung nur in einer davon halb ein (#1465). Eine Anlage und ihre Nachfolger sind dabei eine Heizung (`heatingLines`, #1481);
-  rechnen sie in verschiedenen Zeiträumen ab, gelten die Kosten nur für die Tage, an denen sie heizen (`partlyActive`). **Nach einem
+  rechnen sie in verschiedenen Zeiträumen ab, gelten die Kosten nur für die Tage, an denen sie heizen (`partlyActive`, nur in einem vollen Zeitraum). **Im Rumpf gilt nach einem
+  Tausch dieselbe Regel wie ohne** (#1571): Ohne Leistungszeitraum zählt das Vorjahr, auch das der alten Anlage, wenn in ihm bis auf sieben Tage (Festlegung) immer eine
+  Anlage mit Brennstoff heizte (`wholeYear`), auch in der getrennten Heizkostenabrechnung (#1575). Es ersetzt nur den Brennstoff der Heizung, der der Zeitraum fehlt;
+  eine zweite bleibt bei ihrer Hochrechnung (`lineOf`, #1572). Steht im Vorjahr Brennstoff ohne Anlage (abgeschlossene Zeiträume bekommen keine), lässt er sich nicht
+  teilen, und die Summe gilt für alle. Eine Anlage, die hier oder im Vorjahr ohne Nachfolger endet, kann jede andere ersetzt haben: Dann zählt aller Brennstoff
+  zusammen, auch über eigene Heizperioden (`orphanIn`, `shortGroups`, #1577). Brennstoff ist, was gekennzeichnet oder verknüpft ist (`isFuelMarked`, #1576). **Nach einem
   Tausch gibt es einen Betrag nur, wo ein einziger Schritt aufs Jahr führt**: Die Folge heizt den Zeitraum ganz, oder der Mieter
   trug ihn ganz. Sonst nicht: Der Teil des Mieters und der Teil der Anlage überlagern sich je Schlüssel anders, und beide
   Faktoren nacheinander ergaben das Doppelte. Endet eine Anlage im Zeitraum und fehlen für die Zeit danach Heizkosten (Nachfolger im selben
@@ -119,7 +124,7 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   Die **getrennte Heizkostenabrechnung** enthält nur eine Anlage: Heizte sie nicht die ganze Heizperiode, gibt es dort keinen Betrag (`ownPart`, #1500).
   Zusammengerechnet wird nicht, denn die Kosten der anderen stehen in deren Abrechnung, die offen oder schon abgeschlossen sein kann.
   Eine **Abzugszeile** (CO₂, § 5a) geht mit dem Faktor der Positionen aufs Jahr, nach deren Anteil sie verteilt ist (`reliefBases`, #1499).
-  Trägt er im Rumpf an einer Anlage Kosten ohne Angabe und keine Brennstoffrechnung, gibt es keinen Vorschlag (#1504): Eine Direktposition kann auch eine Wartung sein.
+  Trägt er im Rumpf an einer Anlage Kosten ohne Angabe und keine Brennstoffrechnung, gibt es keinen Vorschlag (#1504): Eine Direktposition kann auch eine Wartung sein. Steht daneben gekennzeichneter Brennstoff, bleibt der Vorschlag, die Position ohne Angabe geht nach Tagen aufs Jahr, und `prepayment.heating-part-assumed` nennt sie und den Weg (#1551); als Brennstoff geraten wird sie nicht. Ohne Leistungszeitraum zählt eine feste Heizposition mit dem Betrag der letzten vollen Periode oder mit 0 (`undated` in prepaymentSuggestion.ts); derselbe Hinweis sagt es, bei einer gekennzeichneten nur, wenn sie fehlt.
   **Ob der Vorschlag „ohne Heizung“ gilt**, richtet sich nach der Anlage, die danach heizt (`separateLater`, #1506). Endet hier eine getrennte Heizperiode und steht
   daneben Brennstoff derselben Heizung (eine Wartung zählt nicht), enthält er sie; `suggestionIncludesHeating` sagt es dem abgeschlossenen Stand, denn ein früherer mit `suggestionWithoutHeating: false`
   kann trotzdem ohne Heizung sein (#435, `frozenWithoutHeating`). Trug er in keiner Heizperiode Kosten, gibt es keinen

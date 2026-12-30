@@ -2,7 +2,8 @@
 // gesperrte Fälle und die neue Staffel.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { frozenStepLetters, heatingSeparateAtFor, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { announcedHeatingPrepayment } from '../src/rentIncreaseSave.ts'
 import { computeSettlement } from '../src/calc.ts'
 import { snapshotOf } from '../src/snapshot.ts'
 import { lettersOf } from '../../shared/letter.ts'
@@ -113,6 +114,71 @@ test('Integrationsdurchsicht 0.13.0, #435 K1: ein Monat, der schon begonnen hat,
   assert.match(one({ today: '2026-06-15' }).notes.join(' '), /Mai 2026 hat schon begonnen/)
   // Auch ohne Versanddatum.
   assert.match(one({ today: '2026-05-01', sentAt: null }).notes.join(' '), /Mai 2026 hat schon begonnen.*rückwirkend/)
+})
+
+// #1538: Heizungstausch zum 01.07.2025. Die alte Anlage trägt noch „getrennt abgerechnet“ ohne Ende (von Hand gebauter
+// Bestand, die Oberfläche lehnt das ab), die neue rechnet mit dem Objekt ab. Zeitraum 2025, Heizperiode Juli bis Juni.
+// Von Hand: Die Heizperiode 07/2024 bis 06/2025 der alten Anlage endet in 2025 und ist getrennt abgerechnet, der Vorschlag
+// gilt deshalb „ohne Heizung“: 30,00 €. Bisher 40,00 € für alles. Ab Mai 2026 heizt nur die neue Anlage, deren Kosten die
+// Abrechnung des Objekts trägt; eine Heizstaffel gibt es nicht. Übernommen, sänke die ganze Vorauszahlung von 40,00 € auf
+// 30,00 €, und für die Heizung bliebe nichts. Richtig ist die Sperre von #435.
+const rules = { startMonth: 1, changes: [] }
+const way = { periodStartMonth: 7, periodChanges: [], separateSpans: [{ from: '2024-07', until: null }] }
+const oldPlant = { ...way, id: 'alt', units: null, endsOn: '2025-06-30', replacesPlantId: null }
+const newPlant = { id: 'neu', units: null, periodStartMonth: null, periodChanges: [], separateSpans: [], endsOn: null, replacesPlantId: 'alt' }
+const stock = { units: [{ id: 'eg' }], tenancies: [{ id: 't1', unitId: 'eg' }] }
+const swapLetters = [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 3000, from: '2026-05' }]
+
+test('#1538: eine beendete Anlage zählt nach ihrem Ende nicht mehr als getrennt abgerechnet', () => {
+  const at = heatingSeparateAtFor({ rules, plants: [oldPlant, newPlant], ...stock })
+  // Solange sie heizt, auch im Monat ihres letzten Betriebstags.
+  assert.equal(at('2025-05'), true)
+  assert.equal(at('2025-06', 't1'), true)
+  // Danach heizt die Nachfolgerin, und die rechnet mit dem Objekt ab.
+  assert.equal(at('2025-07'), false)
+  assert.equal(at('2026-05'), false)
+  assert.equal(at('2026-05', 't1'), false)
+  // Letzter Betriebstag mitten im Monat: Der Monat gehört noch ihr.
+  const mid = heatingSeparateAtFor({ rules, plants: [{ ...oldPlant, endsOn: '2025-09-14' }, newPlant], ...stock })
+  assert.equal(mid('2025-09'), true)
+  assert.equal(mid('2025-10'), false)
+  // Rechnet die Nachfolgerin selbst getrennt ab, bleibt es dabei.
+  const both = heatingSeparateAtFor({ rules, plants: [oldPlant, { ...newPlant, ...way, separateSpans: [{ from: '2025-07', until: null }] }], ...stock })
+  assert.equal(both('2026-05', 't1'), true)
+
+  // Die Übernahme: 30,00 € ohne Heizung ersetzten bisher die ganze Vorauszahlung von 40,00 €.
+  const plan = planPrepaymentSteps(input({ separate: true, letters: swapLetters, heatingSeparateAt: at }))
+  const it = plan.items[0] ?? assert.fail('kein Eintrag')
+  assert.equal(it.currentCents, 4000)
+  assert.equal(it.state, 'blocked')
+  assert.match(it.blocked ?? '', /nur den übrigen Betriebskosten.*Mai 2026.*nicht mehr getrennt.*entfiele die Vorauszahlung für die Heizung/)
+  assert.deepEqual(stepWrites(plan, [tenancy], ['t1']), [])
+
+  // Schreiben zur Mieterhöhung: Was die Heizkostenabrechnung der alten Anlage für Mai 2026 ankündigte (60,00 €), gilt nach dem
+  // Tausch nicht mehr als Ankündigung für die Heizvorauszahlung; solange die Anlage läuft, schon.
+  const heat = { ...tenancy, heatingPrepayments: [{ from: '2025-01', monthlyCents: 5000 }] }
+  const sent = [{ sentAt: '2026-03-03', letters: [{ ...swapLetters[0] ?? assert.fail(), cents: 6000 }] }]
+  assert.equal(announcedHeatingPrepayment(sent, heat, '2026-04', { separateAt: at }), null)
+  const running = heatingSeparateAtFor({ rules, plants: [{ ...oldPlant, endsOn: null }], ...stock })
+  assert.deepEqual(announcedHeatingPrepayment(sent, heat, '2026-04', { separateAt: running }), { cents: 6000, from: '2026-05' })
+})
+
+test('#1538, Umkehrfall: ohne Tausch und bei einer Anlage ohne Nachfolgerin bleibt die Antwort, wie sie war', () => {
+  // Der gewöhnliche Fall: eine laufende Anlage, getrennt abgerechnet. Der Betrag ohne Heizung geht in die Staffel.
+  const running = heatingSeparateAtFor({ rules, plants: [{ ...oldPlant, endsOn: null }], ...stock })
+  assert.equal(running('2026-05', 't1'), true)
+  const plan = planPrepaymentSteps(input({ separate: true, letters: swapLetters, heatingSeparateAt: running }))
+  assert.equal(plan.items[0]?.state, 'pending')
+  assert.deepEqual(stepWrites(plan, [tenancy], ['t1']).map((w) => w.entries.at(-1)), [{ from: '2026-05', monthlyCents: 3000 }])
+  // Ein letzter Betriebstag ohne Nachfolgerin (im Archiv möglich): Danach heizt niemand, der Betrag ohne Heizung stimmt
+  // also. Dieselbe Grenze wie beim Vorschlag der Abrechnung (`endedBefore` in calc.ts).
+  assert.equal(heatingSeparateAtFor({ rules, plants: [oldPlant], ...stock })('2026-05', 't1'), true)
+  // Keine Anlage, Anlage ohne getrennte Abrechnung, Wohnung ohne Anschluss.
+  assert.equal(heatingSeparateAtFor({ rules, plants: [], ...stock })('2026-05'), false)
+  assert.equal(heatingSeparateAtFor({ rules, plants: [{ ...newPlant, replacesPlantId: null }], ...stock })('2026-05', 't1'), false)
+  const noHeat = heatingSeparateAtFor({ rules, plants: [{ ...oldPlant, endsOn: null }], units: [{ id: 'eg', noConnection: ['waerme' as const] }], tenancies: stock.tenancies })
+  assert.equal(noHeat('2026-05'), true)
+  assert.equal(noHeat('2026-05', 't1'), false)
 })
 
 test('K1: getrennte Heizung ohne Heizstaffel ab dem Monat bekommt einen Satz', () => {

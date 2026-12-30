@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallLinkedOilStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, vacantBeforeStock, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallLinkedOilStock, smallMarkedStock, halfSeparateSwapStock, partlyMarkedStock, shortUnmarkedStock, withoutGmodg, vacantBeforeStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1198,6 +1198,58 @@ test('Nur eine Gutschrift gekennzeichnet: Ein falscher Vorschlag, eine falsche B
   }
 })
 
+test('Vorschlag nach einem Tausch und im Rumpf aus dem Tank: Ein anderer Betrag und ein fehlender Hinweis sind nicht gedeckt (#1478, #1485, #1500, #1571, #1572, #1575 bis #1577)', () => {
+  for (const [name, stock, at] of [['Kalenderjahr', calendarSwapStock('year'), /^abrechnung\/[^/]+\/2025-01$/], ['Rumpf', calendarSwapStock('short'), /^abrechnung\/.+\/anlage:hp2\/2025-01$/], ['Tank', shortTankStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Heizungen', twoLinesStock(true), /^abrechnung\/[^/]+\/2025-01$/], ['Halbes Vorjahr', halfLastYearStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Halbes Vorjahr, getrennt', halfLastYearApartStock(), /^abrechnung\/.+\/anlage:hp2\/2025-05$/], ['Tausch ohne Nachfolger', looseSwapStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Tausche, eigene Heizperiode', twoSwapsOwnStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Lieferung verknüpft', linkedShortStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Heizungen, eine gemessen', twoLinesTankStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei ohne Vorjahr', twoLinesStock(false), /^abrechnung\/[^/]+\/2025-01$/]] as const) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const key = Object.keys(now).find((k) => at.test(k)) ?? assert.fail(name)
+    const caught = (change: (x: Loose) => void): number => {
+      const broken = structuredClone(now)
+      change(broken[key] as Loose)
+      return judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length
+    }
+    const first = (x: Loose): Loose => (x.statements as Loose[])[0] ?? assert.fail()
+    assert.equal(caught(() => undefined), 0, name)
+    assert.ok(caught((x) => { first(x).suggestedMonthlyCents = Number(first(x).suggestedMonthlyCents) + 200 }) > 0, `${name}: Vorschlag`)
+    assert.ok(caught((x) => { first(x).balanceCents = Number(first(x).balanceCents) + 1 }) > 0, `${name}: Saldo`)
+    if (!['Tank', 'Zwei Heizungen', 'Zwei Heizungen, eine gemessen', 'Tausch ohne Nachfolger', 'Zwei Tausche, eigene Heizperiode', 'Lieferung verknüpft'].includes(name)) assert.ok(caught((x) => { x.notices = (x.notices as Loose[]).filter((n) => n.code !== 'prepayment.no-suggestion') }) > 0, `${name}: Hinweis`)
+  }
+})
+test('Fehlt am Brennstoff der Leistungszeitraum und nennt ihn weder Vorrat noch Rechnung, ist ein verschwundener Hinweis „kein Vorschlag“ nicht gedeckt (#1478)', () => {
+  const stock = twoLinesStock(false)
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), structuredClone(currentOutputs(stock))]
+  const side = now['abrechnung/objekt-1/anlage:hp/2025-01'] as Loose
+  const notices = side.notices as Loose[]
+  side.notices = notices.filter((n) => n.code !== 'prepayment.no-suggestion')
+  assert.equal((side.notices as Loose[]).length, notices.length - 1)
+  assert.ok(judge('kern029', stock, old, now, COMPARE_TODAY).unexplained.some((d) => d.path.includes('-prepayment.no-suggestion@costItem:oel')))
+})
+test('Position ohne Angabe neben dem Vorrat: Gedeckt sind nur die Hinweise und der Entwurf, kein Betrag und kein falscher Hinweis (#1557)', () => {
+  for (const [kind, code] of [['open', 'fuel.stock-unmarked'], ['previous', 'fuel.stock-unlinked'], ['empty', 'fuel.stock-unlinked']] as const) {
+    const stock = unmarkedOilStock(kind)
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const key = Object.keys(now).find((k) => k.startsWith('abrechnung/') && JSON.stringify(now[k]).includes(code)) ?? assert.fail(kind)
+    const caught = (change: (x: Loose, notices: Loose[], sheet: Loose) => void): number => {
+      const broken = structuredClone(now)
+      const side = broken[key] as Loose
+      change(side, side.notices as Loose[], (broken[key.replace('abrechnung/', 'export/')] as Loose).json as Loose)
+      return judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length
+    }
+    const first = (x: Loose): Loose => (x.statements as Loose[])[0] ?? assert.fail()
+    const hint = (list: Loose[]): Loose => list.find((n) => n.code === code) ?? assert.fail()
+    assert.equal(caught(() => undefined), 0, kind)
+    assert.ok(caught((x) => { const row = (first(x).rows as Loose[])[0] ?? assert.fail(); row.shareCents = Number(row.shareCents) + 1 }) > 0, `${kind}: Anteil`)
+    assert.ok(caught((x) => { first(x).balanceCents = Number(first(x).balanceCents) + 1 }) > 0, `${kind}: Saldo`)
+    assert.ok(caught((x) => { first(x).suggestedMonthlyCents = Number(first(x).suggestedMonthlyCents) + 1 }) > 0, `${kind}: Vorschlag`)
+    assert.ok(caught((_, list) => { hint(list).text = String(hint(list).text).replace('Heizöl 15.03.2025', 'grundsteuer') }) > 0, `${kind}: andere Position`)
+    assert.ok(caught((_, list) => { hint(list).subject = { kind: 'heatingCosts', id: 'andere' } }) > 0, `${kind}: andere Anlage`)
+    assert.ok(caught((_, list) => { hint(list).level = 'hint' }) > 0, `${kind}: Stufe`)
+    if (kind === 'open') {
+      assert.ok(caught((_, list) => { list.splice(list.indexOf(hint(list)), 1) }) > 0, 'Warnung weg, kein Fehler dafür')
+      assert.ok(caught((_, __, sheet) => { sheet.draft = false; (sheet.errors as unknown[]).push({ code: 'x' }) }) > 0, 'Zahl der Fehler')
+    }
+  }
+})
+
 test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede Abweichung im Vorschlag ist erklärt (#1499)', () => {
   let changed = 0
   for (let seed = 1; seed <= 12; seed++) {
@@ -1259,10 +1311,14 @@ test('Teils gekennzeichnete Heizkosten und ein Tausch, nach dem nur eine Anlage 
   for (const [name, stock, ids] of [
     ['nur die neue getrennt', halfSeparateSwapStock('new'), ['vorschlag-tausch-neue-getrennt']], ['nur die alte getrennt', halfSeparateSwapStock('old'), ['vorschlag-tausch-alte-getrennt']],
     ['Trennung beendet', separateEndedStock(false), ['vorschlag-tausch-alte-getrennt']], ['Trennung beendet und getauscht', separateEndedStock(true), ['vorschlag-tausch-alte-getrennt']],
-    ['Rumpf', shortUnmarkedStock(), ['vorschlag-rumpf-ohne-kennzeichen']], ['nur die Gutschrift', creditOnlyStock(), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['Rumpf', shortUnmarkedStock(), ['vorschlag-rumpf-ohne-kennzeichen']], ['Rumpf, teils gekennzeichnet', partlyMarkedStock(), ['vorschlag-rumpf-teils-gekennzeichnet']], ['Rumpf, Position ohne Zeitraum', partlyMarkedStock('open'), ['vorschlag-rumpf-teils-gekennzeichnet']],
+    ['Rumpf, Wartung ohne Zeitraum', partlyMarkedStock('operating'), ['vorschlag-rumpf-teils-gekennzeichnet']], ['nur die Gutschrift', creditOnlyStock(), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['Vorrat, Rechnung ohne Angabe', unmarkedOilStock('open'), ['vorrat-position-ohne-angabe']], ['Vorrat, Schlüssel aus dem Vorjahr', unmarkedOilStock('previous'), ['vorrat-schluessel-aus-vorjahr']], ['Vorrat, nur Wartung', unmarkedOilStock('operating'), []], ['Vorrat leer', unmarkedOilStock('empty'), ['vorrat-schluessel-aus-vorjahr']],
     ['kleine Rechnung', smallMarkedStock(), ['co2-nur-gutschrift-gekennzeichnet']],
     ['nur die Gutschrift, ohne § 43', withoutGmodg(creditOnlyStock()), ['co2-nur-gutschrift-gekennzeichnet']],
     ['kleine Rechnung, ohne § 43', withoutGmodg(smallMarkedStock()), ['co2-nur-gutschrift-gekennzeichnet']],
+    ['Gutschrift mit der Lieferung verknüpft', linkedCreditStock(), ['co2-nur-gutschrift-gekennzeichnet']], ['Tausch im Kalenderjahr, die neue erst 2026', calendarSwapStock('year'), ['vorschlag-anlage-endet']],
+    ['zwei Tausche im Vorjahr, eigene Heizperiode', twoSwapsOwnStock(), ['vorschlag-rumpf-vorjahr-eigene-heizperiode']], ['Tausch im Rumpf', calendarSwapStock('short'), ['vorschlag-tausch-getrennt']], ['Rumpf, zwei Heizungen', twoLinesStock(true), ['vorschlag-rumpf-zwei-heizungen']], ['Rumpf, zwei Heizungen, eine gemessen', twoLinesTankStock(), ['vorschlag-rumpf-zwei-heizungen']], ['Rumpf, zwei Heizungen, Öl ohne Vorjahr', twoLinesStock(false), ['vorschlag-rumpf-zwei-heizungen']], ['Rumpf, halbes Vorjahr nach dem Tausch', halfLastYearStock(), ['vorschlag-rumpf-vorjahr-nach-tausch']], ['Rumpf, halbes Vorjahr, eigene Heizperiode', halfLastYearOwnStock(), ['vorschlag-rumpf-vorjahr-nach-tausch']], ['Rumpf, halbes Vorjahr, getrennt', halfLastYearApartStock(), ['vorschlag-rumpf-vorjahr-nach-tausch']], ['Rumpf, Tausch ohne Nachfolger', looseSwapStock(), ['vorschlag-rumpf-tausch-eigene-heizperiode']], ['Rumpf, Lieferung verknüpft', linkedShortStock(), ['vorschlag-rumpf-lieferung-verknuepft']], ['Rumpf, nur aus dem Tank', shortTankStock(), ['vorschlag-rumpf-vorrat', 'vorschlag-gradtage-grundlage']],
     ['kleine Rechnung verknüpft', smallLinkedStock(), []], ['kleine Rechnung verknüpft, ohne § 43', withoutGmodg(smallLinkedStock()), []],
     ['Etage ohne CO₂-Angaben 2', flatWithoutCo2Stock(2), ['co2-etage-ohne-angaben']], ['Etage ohne CO₂-Angaben 3', flatWithoutCo2Stock(3), ['co2-etage-ohne-angaben']],
   ] as const) {

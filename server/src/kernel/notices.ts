@@ -292,6 +292,9 @@ const noticeKinds = {
   'fuel.before-2023': { level: 'hint', title: 'Altbestand mit Rechnung vor 2023', rule: 'co2-split', terms: ['fuelStock', 'co2Split'] },
   'fuel.stock-date-differs': { level: 'hint', title: 'Tank nicht am Ende der Heizperiode gepeilt', rule: 'heating-consumed-fuel', terms: ['fuelStock'] },
   'fuel.manual-by-delivery': { level: 'warning', title: 'Heizkosten nach Lieferung statt nach Verbrauch', rule: 'heating-consumed-fuel', terms: ['fuelStock', 'co2Stage'] },
+  // #1557: Der Vorrat ist eingetragen, aber an einer Rechnung der Anlage fehlt die Angabe, ob sie Brennstoff ist. Ein Fehler, weil ein
+  // Kennzeichen ihn löst und die Abrechnung bis dahin nach Lieferung statt nach Verbrauch verteilt.
+  'fuel.stock-unmarked': { level: 'error', title: 'Rechnung neben dem Vorrat ohne Angabe', rule: 'heating-consumed-fuel', terms: ['fuelStock', 'fuelDelivery'] },
   // Durchsicht von #237: Bestand, den keine Abrechnung übernimmt (I2), schon umgelegter Anfangsbestand
   // (C1), Brennstoffposition ohne Lieferung neben dem Vorrat (I2a).
   // Kesseltausch (Heizung PR 9): Der Restbestand einer stillgelegten Anlage bleibt beim Vermieter.
@@ -461,6 +464,7 @@ const noticeKinds = {
   'period.split-by-days-meter': { level: 'hint', title: 'Verbrauch nach Tagen aufgeteilt', terms: ['accrualPrinciple', 'meterReading'] },
   'prepayment.no-suggestion': { level: 'hint', title: 'Kein Vorschlag für die Vorauszahlung', terms: ['prepayment', 'degreeDays'] },
   'prepayment.without-heating': { level: 'hint', title: 'Vorschlag ohne Heizkosten', terms: ['prepayment'] },
+  'prepayment.heating-part-assumed': { level: 'hint', title: 'Heizposition ohne Angabe im Rumpf', terms: ['prepayment', 'shortPeriod', 'degreeDays'] },
   'prepayment.annual-assumed': { level: 'hint', title: 'Rechnung ohne Leistungszeitraum im Rumpf', terms: ['prepayment', 'shortPeriod', 'accrualPrinciple'] },
   'period.heating-differs': { level: 'hint', title: 'Eigene Heizperiode', terms: ['heatingPeriod', 'billingPeriod'] },
   'period.heating-only-statement': { level: 'warning', title: 'Abrechnung nur mit Heizkosten', terms: ['heatingPeriod', 'settlementDeadline'] },

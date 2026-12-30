@@ -81,7 +81,7 @@ test('S-K1: der Anfangsbestand zeigt den eingetragenen Betrag; berücksichtigt i
 test('W-N4 und Klein: Vermerke in der dritten Person, mit Heizperiode und Zahl der fehlenden Angaben; Gründe für den Vermieter nur ungedruckt', () => {
   const ungueltig = both(oelSource({}, false)).sheet
   assert.match(ungueltig.opening?.note ?? '', /Bestandsrechnung des Vorrats \(Heizperiode 2025\) geht nicht auf\./)
-  assert.match(ungueltig.opening?.adminNote ?? '', /verknüpfen Sie/)
+  assert.match(ungueltig.opening?.adminNote ?? '', /hat keinen Betrag\. Verknüpfen Sie die Kostenposition der Rechnung mit der Lieferung „Heizöl März“\.$/)
   const zwei = both(oelSource({ openingInvoicedBefore2023: null, openingEmissionsKg: null })).sheet
   assert.match(zwei.opening?.note ?? '', /Heizperiode 2025\) fehlen zwei Angaben \(/)
   const eine = both(oelSource({ openingInvoicedBefore2023: null })).sheet

@@ -267,12 +267,16 @@ function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, 
     const name = `„${d.label}“`
     if (d.quantityUnit !== unit) reasons.push(`die Lieferung ${name} ist in ${unitWord(d.quantityUnit)} erfasst, der Vorrat in ${STOCK_UNIT_TEXT[unit]}`)
     if (d.quantity === null || !(d.quantity > 0)) reasons.push(`die Lieferung ${name} hat keine Menge`)
-    if (opts.needCost && d.costCents === null) reasons.push(`die Lieferung ${name} hat keinen Betrag; verknüpfen Sie die Kostenposition ihrer Rechnung mit der Lieferung`)
+    if (opts.needCost && d.costCents === null) {
+      reasons.push(`die Lieferung ${name} hat keinen Betrag`)
+      todos.push(`Verknüpfen Sie die Kostenposition der Rechnung mit der Lieferung ${name}.`)
+    }
     // Gutschrift ohne Rechnung (#251): Eine Schicht mit negativem Preis verfälschte die Reihenfolge und bewertete den
     // Endbestand mit einem negativen Wert. Sie gehört zu der Lieferung, die sie berichtigt.
     if (d.costCents !== null && d.costCents < 0) {
-      reasons.push(`die Lieferung ${name} ergibt zusammen ${(d.costCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt`)
-      todos.push(`Ordnen Sie die Gutschrift ${name} auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge.`)
+      reasons.push(`die Lieferung ${name} ergibt zusammen ${(d.costCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt, und ist nicht höher als deren Rechnung`)
+      // Auch eine echte Lieferung wird negativ, wenn ihr eine zu hohe Gutschrift zugeordnet ist; die Menge sagt nicht, was vorliegt.
+      todos.push(`Ist ${name} selbst die Gutschrift, ordnen Sie sie auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge. Ist ${name} eine Lieferung, prüfen Sie den Betrag der Gutschrift, die ihr zugeordnet ist.`)
     }
     if (opts.needCo2 && (d.emissionsKg === null || d.co2Cents === null)) reasons.push(`bei der Lieferung ${name} fehlen der CO₂-Ausstoß in kg oder die CO₂-Kosten laut Rechnung`)
   }
