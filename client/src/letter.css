@@ -178,6 +178,8 @@
      nicht mehr auf die Seite, wechselt er als Ganzes, und nie steht der Name allein auf der letzten Seite. */
   .letter-close { break-inside: avoid; page-break-inside: avoid; }
   .letter-draft { position: absolute; top: 0; left: calc(25mm - var(--page)); margin: 0; }
+  /* Nur unter dem Vermerk rückt der Kopf nach unten (#1599): Er lag sonst auf dem Namen; ab 45 mm beginnt das Anschriftenfeld. */
+  .letter-draft ~ .letter-head { top: calc(24mm - var(--page)); }
   /* Die Marken stehen am Rand des Satzspiegels, 12 bis 17 mm von der Blattkante: Was in den Seitenrand ragt,
      schneidet Chromium ab (nachgemessen), und vor dem Text bei 25 mm bleibt Abstand. */
   .letter-mark { display: block; position: absolute; left: 0; width: 5mm; border-top: 0.3mm solid var(--text); }

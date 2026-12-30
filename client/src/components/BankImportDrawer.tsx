@@ -139,7 +139,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   }
 
   return (
-    <Drawer open title="Kontoauszug einlesen" subtitle={file.name} onClose={onClose} width={csv ? 960 : undefined} value={{ answers, table }} busy={busy} onSubmit={() => void submit()}
+    <Drawer open title="Kontoauszug einlesen" subtitle={file.name} onClose={onClose} width={csv ? 960 : undefined} value={{ answers, table }} busy={busy} onSubmit={() => void submit()} hint="Strg+S liest ein · Esc schließt"
       actions={<button type="button" className="btn" disabled={!ready || busy} aria-describedby={!ready && !planning && preview ? 'bank-import-why' : undefined} onClick={() => void submit()}>Einlesen</button>}>
       {error && <NoticeBox level="error" action={error} />}
       {stale && <NoticeBox level="warning" action={stale} />}

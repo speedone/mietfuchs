@@ -52,6 +52,10 @@ test('Mietrückstand in Raten: angelegt, im Mietkonto gestundet, Stand je Rate, 
 
   // Gestundet: kein Rückstand mehr, und die Monate sind nicht mehr wählbar.
   assert.equal(await arrearsOf(s, t.id), 0)
+  // #1599: Das Mietkonto des Folgejahrs nennt, was aus dem Vorjahr gestundet ist; im Jahr selbst steht es an den Monaten.
+  const deferredEarlier = async (year: number) => (await s.api<RentLedger>(`/api/rentledger/${year}`)).rows.find((r) => r.tenancyId === t.id)?.deferredEarlierCents
+  assert.equal(await deferredEarlier(2026), 190000)
+  assert.equal(await deferredEarlier(2025), undefined)
   assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).months, [])
   const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
   assert.ok(view)

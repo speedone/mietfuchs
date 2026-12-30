@@ -1726,3 +1726,18 @@ test('S50: Sortierung von Tabellen nur über den Baustein', () => {
   expect(offenders(/aria-sort/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
   expect(offenders(/className="th-sort"/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
 })
+
+// #1599: Der Hinweis im Fuß nennt, was der Knopf tut; ohne eigenen Hinweis steht dort „Strg+S speichert“.
+test('Fenster mit dem Knopf „Einlesen“ sagen „Strg+S liest ein“', () => {
+  const windows = Object.entries(sources).filter(([, text]) => /<Drawer\b/.test(text) && />Einlesen<\/button>/.test(text) && /onSubmit=/.test(text))
+  expect(windows.length).toBeGreaterThanOrEqual(5)
+  expect(windows.filter(([, text]) => !text.includes('hint="Strg+S liest ein · Esc schließt"')).map(([file]) => file)).toEqual([])
+})
+// #1599: Eine Zahlenspalte bricht nicht um (`td.num`); ein Satz unter dem Betrag lag deshalb über der nächsten Spalte.
+test('Sätze unter einem Betrag stehen in einer Zelle, die umbricht', () => {
+  for (const [file, note] of [['./pages/Abrechnung.tsx', 'totalNote(r)'], ['./pages/Mietkonto.tsx', 'OFFSET_PAYMENT_NOTE}'], ['./components/AssessmentReview.tsx', 'lineVatNote(target'], ['./components/ServiceImportReview.tsx', 'readChangeFee(l) > 0']] as const) {
+    const text = sources[file] ?? ''
+    const cell = text.slice(text.lastIndexOf('<td', text.indexOf(note)), text.indexOf(note))
+    expect(cell, file).toMatch(/className="num wraps"/)
+  }
+})

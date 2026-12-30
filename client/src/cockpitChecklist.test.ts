@@ -1,7 +1,7 @@
 // Die Bereitschafts-Checkliste des Cockpits (cockpitChecklist.ts), ohne DOM.
 import { assert, expect, test } from 'vitest'
 import type { CostItem, HeatingPlant, Notice, PeriodKey, PrepaymentStepItem, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit, UpcomingDeadline } from './types'
-import { cockpitChecklist, type ChecklistInput } from './cockpitChecklist'
+import { cockpitChecklist, deadlineBadge, type ChecklistInput } from './cockpitChecklist'
 import { periodView } from './periodForm'
 import { STAFFEL_CONVERT_CHECK } from './vatConvert'
 import { periodKey, rulesOf, settlementDeadline, settlementPeriod, type PeriodContext } from '../../shared/period.ts'
@@ -226,4 +226,28 @@ test('Zählerfragen, die schon eine Zeile nennt, stehen nicht noch einmal unter 
   expect(calc([partial], {})).toEqual(['gruen', ['meter.unit-partial']])
   // Die Lücke einer anderen Wohnung bleibt stehen.
   expect(calc([notice('meter.unit-partial', 'warning', { kind: 'unit', id: 'u2' })], gap)).toEqual(['rot', ['meter.unit-partial']])
+})
+
+// #1599: „noch 1 Tage“
+test('am vorletzten Tag der Frist steht „1 Tag“', () => {
+  const texts = checklist([], [shop], false, undefined, undefined, undefined, { today: '2026-12-30' }).map((c) => c.detail).join(' ')
+  expect(texts).toMatch(/[Nn]och 1 Tag\b/)
+  expect(texts).not.toMatch(/1 Tage/)
+})
+
+test('am letzten Tag der Frist steht „heute“ statt „0 Tage“, im Entwurf, abgeschlossen und bei Teilversand', () => {
+  const over = { today: '2026-12-31' }
+  const texts = (list: ReturnType<typeof checklist>) => list.map((c) => c.detail).join(' ')
+  const draft = texts(checklist([], [shop], false, undefined, undefined, undefined, over))
+  expect(draft).toContain('Heute ist der letzte Tag der Frist (31.12.2026).')
+  const closed = texts(checklist([], [shop], true, undefined, undefined, undefined, over))
+  expect(closed).toContain('Frist am 31.12.2026 (heute ist der letzte Tag).')
+  const partly = texts(checklist([], [shop], true, undefined, { names: ['Adler', 'Berger'], today: '2026-12-31',
+    closed: { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10', dispatches: [{ tenancyId: 'Berger', ownDate: true, sentAt: null, delivery: null }] } }))
+  expect(partly).toContain('läuft je Mieter. Frist am 31.12.2026 (heute ist der letzte Tag).')
+  for (const t of [draft, closed, partly]) expect(t).not.toMatch(/0 Tage/)
+})
+
+test('die Plakette zur Frist nennt Mehrzahl, Einzahl, den letzten Tag und den Ablauf', () => {
+  expect([2, 1, 0, -1].map(deadlineBadge)).toEqual(['Frist in 2 Tagen', 'Frist in 1 Tag', 'Frist endet heute', 'Frist abgelaufen'])
 })

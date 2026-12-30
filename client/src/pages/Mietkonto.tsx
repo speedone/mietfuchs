@@ -1058,6 +1058,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge green">{fmtEuro(standing.cents)} vorausbezahlt</span>
             ) : standing.kind === 'dueAwaiting' && standing.since ? (
               <span className="badge">fällig seit {`${standing.since.slice(8, 10)}.${standing.since.slice(5, 7)}.`}</span>
+            ) : standing.kind === 'deferred' ? (
+              <span className="badge">{fmtEuro(standing.cents)} gestundet</span>
             ) : standing.kind === 'nothingDue' ? (
               <span className="badge">noch nichts fällig</span>
             ) : standing.kind === 'paidSoFar' ? (
@@ -1653,7 +1655,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
         <DraftActions draft={draft} onSave={save} what={what} />
       </td>
       <td className="muted" data-label="Notiz">{p.note ?? ''}</td>
-      <td className="num" data-label="Betrag">
+      <td className="num wraps" data-label="Betrag">
         {fmtEuro(p.amountCents)}
         {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie {DEPOSIT_WAY}</small></div>}
         {p.fromBank && <div><small className="muted">aus dem Kontoauszug</small></div>}

@@ -35,18 +35,24 @@ import { fmtDate, fmtEuro } from './api'
 // Stichtag des Servers (`RentLedger.asOf`).
 // `elsewhere` (#1119): nichts offen, aber Monate des Jahres führt ein anderes Programm; „vollständig bezahlt“ wäre geraten.
 // `transferred` (#1161): Das Objekt ist verkauft oder übertragen, und im ganzen Jahr steht hier keine Miete mehr.
+// `deferred` (#1599): Ein fälliger Monat ist, soweit er offen ist, ganz gestundet (Ratenvereinbarung). Fällig ist dann erst die
+// Rate, nicht seit dem ursprünglichen Tag; „bisher bezahlt“ wäre ebenso falsch. Ein Monat aus einem Vorjahr zählt mit.
 // `rentUnknown` (#1288, #1295): Für Monate fehlt die Miete; was darüber gezahlt ist, ist kein Guthaben.
-export type RowStanding = { kind: 'elsewhere' | 'rentUnknown' | 'transferred' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
+export type RowStanding = { kind: 'elsewhere' | 'rentUnknown' | 'transferred' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'deferred' | 'nothingDue', cents: number, since?: string }
 
 // Ob ein Monat zum Stichtag fällig war: mit Auskunft des Servers ab dem Fälligkeitstag, sonst nach dem Status.
 const wasDue = (mo: RentMonth, asOf: string | undefined): boolean =>
   mo.sollCents > 0 && mo.status !== 'notRecorded' && (mo.dueOn !== undefined && asOf !== undefined ? mo.dueOn <= asOf : mo.status !== 'notDue')
 
+const deferredWholly = (mo: RentMonth): boolean => (mo.deferredCents ?? 0) > 0 && (mo.deferredCents ?? 0) >= mo.sollCents - mo.paidCents
+
 export function rowStanding(row: RentLedgerRow, asOf?: string): RowStanding {
   if (row.arrearsCents > 0) return { kind: 'arrears', cents: row.arrearsCents }
   if (row.notDemandableCents > 0) return { kind: 'viaSettlement', cents: row.notDemandableCents }
-  const awaiting = asOf === undefined ? undefined : row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined && mo.dueOn <= asOf)
-  if (awaiting?.dueOn) return { kind: 'dueAwaiting', cents: awaiting.sollCents - awaiting.paidCents, since: awaiting.dueOn }
+  const awaiting = asOf === undefined ? undefined : row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined && mo.dueOn <= asOf && !deferredWholly(mo))
+  if (awaiting?.dueOn) return { kind: 'dueAwaiting', cents: awaiting.sollCents - awaiting.paidCents - (awaiting.deferredCents ?? 0), since: awaiting.dueOn }
+  const deferred = row.months.filter((mo) => mo.status === 'notDue' && deferredWholly(mo) && wasDue(mo, asOf)).reduce((a, mo) => a + (mo.deferredCents ?? 0), row.deferredEarlierCents ?? 0)
+  if (deferred > 0) return { kind: 'deferred', cents: deferred }
   if (row.rentElsewhere && row.closingBalanceCents === 0) return { kind: 'elsewhere', cents: 0 }
   if (withoutRentAfterTransfer(row) && row.closingBalanceCents === 0) return { kind: 'transferred', cents: 0 }
   if (row.rentUnknown) return { kind: 'rentUnknown', cents: 0 }
@@ -343,7 +349,7 @@ export function dueLine(row: Pick<RentLedgerRow, 'months'>, asOf: string | undef
   // offen ist (S2).
   const open = row.months.find((mo) => (mo.status === 'open' || mo.status === 'partial') && mo.dueOn !== undefined && !mo.paidLaterOn && (mo.notDemandableCents ?? 0) < mo.sollCents - mo.paidCents)
   if (open?.dueOn) return { text: `Miete ${name(open)} offen seit ${fullDate(open.dueOn)}`, tone: 'red' }
-  const next = row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined)
+  const next = row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined && !deferredWholly(mo))
   if (!next?.dueOn) return null
   if (asOf < next.dueOn) return { text: `Miete ${name(next)} fällig am ${WEEKDAYS[weekdayOf(next.dueOn)]}, ${fullDate(next.dueOn)}`, tone: 'muted' }
   // Ohne geprüfte Feiertage zählt der Rückstand erst ab der sicheren Grenze; dann sagt die Zeile diesen Tag.

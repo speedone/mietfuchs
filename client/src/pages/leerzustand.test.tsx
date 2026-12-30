@@ -53,7 +53,7 @@ for (const [lage, units, tenancies, button, what] of [
     expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what })
     expect(document.querySelector('[data-empty-state]')).toBeTruthy()
     expect(screen.queryByText('Entwurf')).toBeNull()
-    expect(screen.queryByText(/Frist in \d+ Tagen/)).toBeNull()
+    expect(screen.queryByText(/Frist (?:in (?:1 Tag|\d+ Tagen)|endet heute)/)).toBeNull()
     // Kein Knopf zum Erfassen der Belege, solange die Voraussetzung fehlt (N12).
     expect(screen.queryByRole('button', { name: /Belege erfassen/ })).toBeNull()
   })
@@ -87,7 +87,7 @@ test('Cockpit abgeschlossen ohne Versand: Frist als Plakette und in der Unterzei
   })
   wrap(<Cockpit units={[UNIT]} tenancies={[]} settings={null} updateStatus={null} reload={async () => {}} onNavigate={() => {}} />)
   expect(await screen.findByText(/^Abgeschlossen, Versanddatum fehlt \(Frist am 31\.12\./, {}, SLOW)).toBeTruthy()
-  expect(screen.getByText(/Frist in \d+ Tagen|Frist abgelaufen/)).toBeTruthy()
+  expect(screen.getByText(/Frist (?:in (?:1 Tag|\d+ Tagen)|endet heute)|Frist abgelaufen/)).toBeTruthy()
   expect(screen.queryByText(/noch offen: .*Abgeschlossen & versendet/)).toBeNull()
   expect(screen.getByText(/Abgeschlossen, aber Versanddatum fehlt .*Frist am 31\.12\./)).toBeTruthy()
 })

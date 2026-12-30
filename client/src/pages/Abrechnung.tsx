@@ -103,6 +103,7 @@ import { effectiveLetterDates } from '../../../shared/letterDates.ts'
 import { adjustFromSource } from '../letterDatesForm'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines } from '../prepaymentSteps'
+import { daysText } from '../monthText'
 import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aKindMissing, labor35aNotApplicable, letterOf, letterParagraphs, resultRows, statementParagraphs, returnLineTooLong, ibanMissing, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
 
 type Props = {
@@ -1405,7 +1406,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                       <td data-label="Wohnung">{r.unitName}</td>
                       {r.settled ? (
                         <>
-                          <td data-label="Zeitraum">{r.period}<div className="muted">{`${r.days} Tage`}</div></td>
+                          <td data-label="Zeitraum">{r.period}<div className="muted">{daysText(r.days)}</div></td>
                           <td data-label="Kosten" className="num">{fmtEuro(r.costsCents)}</td>
                           <td data-label="Vorauszahlungen" className="num">{fmtEuro(r.prepaymentCents)}</td>
                           <td data-label="Ergebnis">
@@ -1642,7 +1643,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                   {softBreak(categoryLabelOf(r))}
                                   {r.description !== r.category && <div className="muted">{softBreak(r.description)}</div>}
                                 </td>
-                                <td className="num">
+                                <td className="num wraps">
                                   {fmtEuro(r.totalCents)}
                                   {totalNote(r) && <div className="muted">{totalNote(r)}</div>}
                                 </td>

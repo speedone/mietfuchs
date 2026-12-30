@@ -157,6 +157,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mietkonto mit Ratenvereinbarung: Ist der offene Teil eines Monats ganz gestundet, steht an der Karte „gestundet“ mit dem Betrag
+  statt „fällig seit“ mit dem alten Tag, ebenso in Druck und CSV; das gilt auch für einen Monat aus dem Vorjahr, der bisher als
+  „bisher bezahlt“ erschien. Beträge und Fristen ändern sich nicht
+  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
+- Darstellung: In der Abrechnung lag der Zusatz zum Vorwegabzug über der Spalte „Verteilung“, und der Kasten „Entwurf, nicht
+  versenden“ verdeckte im Druck den Namen im Briefkopf. Am Handy sind die Knöpfe im „Kopf der Anlage V“ wieder ganz zu sehen. Die
+  Knöpfe bei „Offene Umsätze“ haben Abstand, die Fristwarnung schreibt „noch 1 Tag“ und am letzten Tag
+  „heute ist der letzte Tag“, und beim Einlesen heißt es „Strg+S liest ein“
+  ([#1599](https://github.com/speedone/mietfuchs/issues/1599)).
 - Ratenvereinbarung über einen Mietrückstand: Kam nach dem Anlegen eine frühere Teilzahlung zurück, etwa als Rücklastschrift, zählten
   pünktlich gezahlte Raten nicht mehr. Das Fenster nannte sie überfällig, und mit Verfallklausel hieß es, der ganze Rest könne verlangt
   werden. Dasselbe geschah, wenn Sie danach eine ältere Zahlung löschten oder die Miete für den Monat erhöhten. Jetzt bleiben

@@ -187,7 +187,7 @@ export default function ReadingImportDrawer({ propertyId, twoTariffs = false, on
   const numberQuestion = preview?.numberQuestion
 
   return (
-    <Drawer open title="Zählerstände einlesen" onClose={onClose} value={{ file: file?.name ?? '', answers, confirmed, numbers }} busy={busy} width={720} onSubmit={() => void submit()}
+    <Drawer open title="Zählerstände einlesen" onClose={onClose} value={{ file: file?.name ?? '', answers, confirmed, numbers }} busy={busy} width={720} onSubmit={() => void submit()} hint="Strg+S liest ein · Esc schließt"
       actions={<button type="button" className="btn" disabled={!ready || busy} aria-describedby={!ready && preview ? 'reading-import-why' : undefined} onClick={() => void submit()}>Einlesen</button>}>
       <p>
         Lesen Sie Zählerstände aus einer CSV-Datei ein, etwa aus Ihrer bisherigen Tabelle. Jede Zeile nennt den Zähler

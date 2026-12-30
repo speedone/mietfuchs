@@ -17,7 +17,7 @@ test.each([
   const now = new Date(iso)
   expect(daysUntil('2026-12-31', localDay(now))).toBe(days)
   const text = deadlineView('2025', '2026-12-31', null, [], now, '2025-12-31').text
-  expect(text).toMatch(days < 0 ? /ist am 31\.12\.2026 abgelaufen/ : new RegExp(`noch ${days} Tage`))
+  expect(text).toMatch(days < 0 ? /ist am 31\.12\.2026 abgelaufen/ : days === 0 ? /heute ist der letzte Tag\./ : /noch 1 Tag\./)
 })
 
 test('Abgeschlossen, hochgeladen: der örtliche Tag des Zeitpunkts', () => {

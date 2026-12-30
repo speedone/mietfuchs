@@ -162,3 +162,11 @@ test('Gruß und Unterschrift jedes Briefs stehen im Schlussblock, den der Druck 
   const own = Object.entries(sources).filter(([path, text]) => !path.includes('.test.') && /className="letter-(greeting|signature)"/.test(text)).map(([path]) => path)
   expect(own).toEqual(['./components/Letter.tsx'])
 })
+
+// #1599: Der Kasten „Entwurf, nicht versenden“ lag auf dem Namen im Briefkopf. Nur mit ihm rückt der Kopf nach unten, und
+// er bleibt über dem Anschriftenfeld (45 mm); Anschrift, Informationsblock und Marken stehen fest.
+test('mit dem Vermerk „Entwurf“ beginnt der Briefkopf darunter, ohne ihn bei 15 mm', () => {
+  const tops = rules(print).filter((r) => /\.letter-head$/.test(r.selector.trim())).map((r) => [r.selector.trim(), Number(/top:\s*calc\((\d+)mm/.exec(r.body)?.[1])])
+  expect(tops).toEqual([['.letter-head', 15], ['.letter-draft ~ .letter-head', 24]])
+  expect(rules(print).filter((r) => /letter-draft/.test(r.selector)).map((r) => r.selector.trim())).toEqual(['.letter-draft', '.letter-draft ~ .letter-head'])
+})

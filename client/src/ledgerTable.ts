@@ -51,6 +51,7 @@ function statusOf(row: RentLedgerRow, asOf: string | undefined): { standing: Led
     case 'rentUnknown': return { standing: 'unknown', status: RENT_UNKNOWN_STATUS }
     case 'credit': return { standing: 'credit', status: 'vorausbezahlt' }
     case 'dueAwaiting': return { standing: 'even', status: s.since ? `fällig seit ${fmtDate(s.since)}` : 'fällig' }
+    case 'deferred': return { standing: 'even', status: 'gestundet (Ratenvereinbarung)' }
     case 'nothingDue': return { standing: 'even', status: 'noch nichts fällig' }
     case 'paidSoFar': return { standing: 'even', status: 'bisher bezahlt' }
     case 'paid': return { standing: 'even', status: 'vollständig bezahlt' }

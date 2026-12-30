@@ -408,7 +408,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     {/* Eigener Leistungszeitraum laut E-Rechnung (#1033): Die Gründe unter der Tabelle nennen ihn, hier steht, welche Zeile gemeint ist */}
                     {lineServiceText(line) !== null && <div className="muted">{lineServiceText(line)}</div>}
                   </td>
-                  <td className="num" data-label="Betrag €">
+                  <td className="num wraps" data-label="Betrag €">
                     <input aria-label="Betrag €" value={row.amount} onChange={(e) => patch(line.idx, { amount: e.target.value })} className="input-num" />
                     {lineVatNote(target, line, row) !== null && <small className="muted">{lineVatNote(target, line, row)}</small>}
                   </td>
