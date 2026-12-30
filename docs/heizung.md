@@ -1169,9 +1169,11 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Ausnahme des § 5d Abs. 3 (selbst bewohnt, höchstens zwei Wohnungen) nur bei festgestellten
   Voraussetzungen. Contracting eingeschlossen; ob Gas, entscheidet `generatorEnergy`.
   Den Härtefall des § 5d Abs. 1 rechnet Mietfuchs nicht; der Hinweis `co2.half-split` und das Lexikon sagen es.
-- **Teils gekennzeichnete Positionen** (#1505, #1540, #1550): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
-  als die CO₂-Kosten, während eine Lieferung an keiner Position hängt und eine Position ohne Angabe danebensteht, zählt
-  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
+- **Teils gekennzeichnete Positionen** (#1505, #1540, #1550, #1622): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
+  als die CO₂-Kosten, während eine Lieferung an keiner Position hängt, und steht eine Position ohne Angabe daneben, zählt
+  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung.
+  Voraussetzung: Gekennzeichnete und Positionen ohne Angabe tragen zusammen die CO₂-Kosten. Sonst bleibt `co2.exceeds-heating`; Betriebskosten und Messung zählen
+  dafür nicht, denn darin steckt kein Brennstoff. Ist gar nichts gekennzeichnet, gilt der ganze Topf ohne diese Voraussetzung. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
 - Zeilen `gmodgRelief` unter `gmodg:<Anlage>:<Heizperiode>` (Grund `gmodgShare`); **jede Stelle, die
   die CO₂-Abzugszeile an `reliefKey` erkennt, fragt `reliefKeysOf`**. Fehlende Netzentgelte oder
   Biobrennstoff: `co2.half-split-missing` mit 3 %; Biobrennstoff aus dem Vorrat rechnet Mietfuchs nicht.

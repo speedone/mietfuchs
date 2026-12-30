@@ -11751,8 +11751,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const marked = afterService ? pot.serviceItems : pot.items.filter((c) => c.fuelDeliveryId != null || c.heatingPart === 'fuel')
       // Eine Rechnung ohne Angabe daneben fehlt darin. Ergeben die gekennzeichneten zusammen keine Kosten (nur eine Gutschrift, #1505) oder
       // weniger als die CO₂-Kosten, die in ihnen stecken müssten (#1540), messen sie keinen Anteil am Brennstoff: Dann gilt wie ohne jede
-      // Angabe der ganze Topf. Reicht auch er nicht, passen die Angaben nicht zusammen (`co2.exceeds-heating`). Ebenso, wenn jede Lieferung schon an
-      // einer Position hängt: Dann fehlt keine Rechnung, und was ohne Angabe danebensteht, ist kein Brennstoff.
+      // Angabe der ganze Topf. Das setzt voraus, dass die Rechnung unter den Positionen ohne Angabe stecken kann: Trügen auch sie, alle als Brennstoff
+      // gelesen, die CO₂-Kosten nicht, passen die Angaben nicht zusammen (`co2.exceeds-heating`); Betriebskosten und Messung zählen dafür nicht (#1622).
+      // Ebenso, wenn jede Lieferung schon an einer Position hängt: Dann fehlt keine Rechnung, und was ohne Angabe danebensteht, ist kein Brennstoff.
       const linked = new Set([...pot.items, ...snapshot.costItems].map((c) => c.fuelDeliveryId))
       // Öl und andere Brennstoffe mit Vorrat haben keine Zeilen der Abgrenzung: Dort zählen die Lieferungen der Heizperiode, auch mit Bestandsrechnung (#1550).
       const deliveredIds = isStockEnergy(pot.energy)
@@ -11761,8 +11762,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const unlinked = deliveredIds.some((id) => !linked.has(id))
       const loose = afterService ? [] : pot.items.filter((c) => c.fuelDeliveryId == null && c.heatingPart == null && c.amountCents > 0)
       const looseText = `an ${andList(loose.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist`
-      const [markedCents, potCents] = [marked, pot.items].map((list) => list.reduce((a, c) => a + c.amountCents, 0)) as [number, number]
-      const unmarked = marked.length === 0 || (!afterService && potCents > 0 && (markedCents <= 0 || (unlinked && loose.length > 0 && C > markedCents && C <= potCents)))
+      const [markedCents, possibleCents] = [marked, pot.items.filter((c) => c.fuelDeliveryId != null || c.heatingPart == null || c.heatingPart === 'fuel')].map((list) => list.reduce((a, c) => a + c.amountCents, 0)) as [number, number]
+      const unmarked = marked.length === 0 || (loose.length > 0 && possibleCents > 0 && C <= possibleCents && (markedCents <= 0 || (unlinked && C > markedCents)))
       const approx = afterService || unmarked
       const base = unmarked ? pot.items : marked
       const F = base.reduce((a, c) => a + c.amountCents, 0)

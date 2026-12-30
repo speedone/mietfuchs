@@ -523,11 +523,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wenn an der neuen Heizung nicht eingetragen ist, welche sie ersetzt, oder nur eine der beiden eine eigene Heizperiode hat. Beispiel: Januar bis Juni, 800 € Brennstoff
   bis 15.03. und 600 € danach, Wohnungen mit 60 und 40 m²: vorgeschlagen waren 254 und 170 € im Monat, richtig sind 120 und 80 €. Die Abrechnung selbst ändert sich
   nicht; haben Sie einen solchen Vorschlag übernommen, prüfen Sie die Vorauszahlung ([#1577](https://github.com/speedone/mietfuchs/issues/1577)).
-- **CO₂-Kosten und Netzentgelte: Der Abzug für Ihren Anteil fehlte, wenn nur eine Gutschrift als Brennstoff gekennzeichnet war.** Bei einer Heizung
-  für das ganze Haus fehlte der Abzug für die CO₂-Kosten und, ab 2028 bei einer neuen Gasheizung (§ 5a CO2KostAufG), auch der für die Netzentgelte; bei Etagenheizungen nur
-  der für die Netzentgelte, dort auch, wenn an einer Rechnung die CO₂-Angaben fehlen. Beispiel: 2.000 € Gas mit 400 € Netzentgelten und
-  eine Gutschrift von 50 €: abgezogen wurden 0 €, jetzt 200 €. Was zu tun ist: Haben Sie so abgerechnet, prüfen Sie die
-  Kennzeichnung der Rechnungen und rechnen Sie neu ab ([#1505](https://github.com/speedone/mietfuchs/issues/1505)).
+- **CO₂-Kosten und Netzentgelte: Der Abzug für Ihren Anteil fehlte, wenn nur eine Gutschrift als Brennstoff gekennzeichnet war.** Bei einer Heizung für das
+  ganze Haus, an deren eigentlicher Rechnung die Angabe „Brennstoff/Energie“ fehlt, fehlte der Abzug für die CO₂-Kosten und, ab 2028 bei einer neuen
+  Gasheizung (§ 5a CO2KostAufG), auch der für die Netzentgelte; bei Etagenheizungen nur der für die Netzentgelte, dort auch, wenn an einer Rechnung die
+  CO₂-Angaben fehlen. Beispiel: 2.000 € Gas ohne Kennzeichen mit 400 € Netzentgelten und eine Gutschrift von 50 €: abgezogen wurden 0 €, jetzt 200 €. Was
+  zu tun ist: Haben Sie so abgerechnet, prüfen Sie die Kennzeichnung der Rechnungen und rechnen Sie neu ab
+  ([#1505](https://github.com/speedone/mietfuchs/issues/1505)).
 - **CO₂-Kosten: Der Abzug für Ihren Anteil fehlte, wenn nur eine kleine Rechnung als Brennstoff gekennzeichnet war.** Betroffen ist eine
   Heizung für das ganze Haus, auch mit Heizöl und Bestandsrechnung, bei der die CO₂-Kosten höher sind als die gekennzeichneten Rechnungen zusammen. Beispiel: 6.000 € Gas ohne
   Kennzeichen, gekennzeichnet 100 € und eine Gutschrift von 50 €, CO₂-Kosten 600 €, davon 80 % für Sie: abgezogen wurden 0 €, jetzt 480 €. Ein Hinweis nennt die
@@ -1434,6 +1435,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1614](https://github.com/speedone/mietfuchs/issues/1614)).
 - Vorwegabzug für Gewerbe nach Anzahl der Geräte: Wird eine Wohnung im Jahr zum Laden und verlässt die Abrechnung, kann ein Tag Unterschied beim
   Umbau den Betrag spürbar zwischen den Mietern verschieben, im Beispiel rund 60 € von 1.200 € ([#1596](https://github.com/speedone/mietfuchs/issues/1596)).
+- CO₂-Kosten: Ist bei einer Heizung keine Position als Brennstoff gekennzeichnet und sind alle ausdrücklich Betrieb oder Messung, zieht
+  Mietfuchs den Anteil des Vermieters trotzdem ab, und die Mieter zahlen zu wenig. Kennzeichnen Sie die Brennstoffrechnung als Brennstoff
+  ([#1623](https://github.com/speedone/mietfuchs/issues/1623)).
 - Anlage V, Kosten nach Personen: In seltenen Lagen kann der private Teil falsch sein, die Abrechnungen der Mieter sind davon nicht betroffen:
   - Sie nutzen eine vermietete Wohnung zwischendurch selbst, und derselbe Mieter wohnt danach weiter dort ([#1588](https://github.com/speedone/mietfuchs/issues/1588)).
   - Die Personenzahl Ihrer eigenen Wohnung fehlt, alle Mieter haben 0 Personen, und es kommt ein Umbau, ein Kauf oder eine fehlende Fläche

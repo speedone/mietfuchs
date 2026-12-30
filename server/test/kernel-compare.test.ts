@@ -1575,6 +1575,25 @@ test('Nur eine Gutschrift gekennzeichnet: Ein falscher Vorschlag, eine falsche B
   }
 })
 
+test('Nur eine Gutschrift gekennzeichnet und keine Rechnung, die Brennstoff sein kann: Ein Abzug nach allen Heizkosten ist nicht gedeckt (#1622)', () => {
+  // Der Stand vor #1622: derselbe Abzug wie ganz ohne Kennzeichen, mit dem Hinweis auf die Gutschrift.
+  for (const [name, change] of [
+    ['alles Betrieb', (c: Loose) => ({ ...c, heatingPart: 'operating' })], ['nur 10 € ohne Angabe', (c: Loose) => [{ ...c, heatingPart: 'operating' }, { ...c, id: 'klein', description: 'Klein', amountCents: 1000 }]],
+  ] as const) {
+    const credit = creditOnlyStock()
+    const items = (credit.costItems as unknown as Loose[]).flatMap((c) => (c.heatingPlantId != null && c.heatingPart == null ? change(c) : [c]))
+    const stock = { ...credit, costItems: items } as unknown as CompareStock
+    const open = { ...credit, costItems: items.map((c) => (c.description === 'Gutschrift' ? { ...c, heatingPart: undefined } : c)) } as unknown as CompareStock
+    const old = outputsOf(KERNELS.kern029, stock, COMPARE_TODAY)
+    assert.deepEqual(judge('kern029', stock, old, currentOutputs(stock), COMPARE_TODAY).unexplained.map((d) => d.path), [], name)
+    const wrong = JSON.parse(JSON.stringify(currentOutputs(open)).replaceAll('Keine Position der Heizanlage ist als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft.',
+      `Die Positionen der Heizanlage, die als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft sind, ergeben zusammen keine Kosten${name === 'alles Betrieb' ? '' : '; an „Klein“ fehlt die Angabe, ob es Brennstoff ist'}.`)) as ReturnType<typeof currentOutputs>
+    assert.ok(JSON.stringify(wrong).includes('ergeben zusammen keine Kosten'), name)
+    const missed = judge('kern029', stock, old, wrong, COMPARE_TODAY)
+    assert.ok(missed.unexplained.some((d) => /shareCents|totalCents/.test(d.path)) && !missed.used.has('co2-nur-gutschrift-gekennzeichnet'), `${name}: Abzug gedeckt`)
+  }
+})
+
 test('Vorschlag nach einem Tausch und im Rumpf aus dem Tank: Ein anderer Betrag und ein fehlender Hinweis sind nicht gedeckt (#1478, #1485, #1500, #1571, #1572, #1575 bis #1577)', () => {
   for (const [name, stock, at] of [['Kalenderjahr', calendarSwapStock('year'), /^abrechnung\/[^/]+\/2025-01$/], ['Rumpf', calendarSwapStock('short'), /^abrechnung\/.+\/anlage:hp2\/2025-01$/], ['Tank', shortTankStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Heizungen', twoLinesStock(true), /^abrechnung\/[^/]+\/2025-01$/], ['Halbes Vorjahr', halfLastYearStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Halbes Vorjahr, getrennt', halfLastYearApartStock(), /^abrechnung\/.+\/anlage:hp2\/2025-05$/], ['Tausch ohne Nachfolger', looseSwapStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Tausche, eigene Heizperiode', twoSwapsOwnStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Lieferung verknüpft', linkedShortStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei Heizungen, eine gemessen', twoLinesTankStock(), /^abrechnung\/[^/]+\/2025-01$/], ['Zwei ohne Vorjahr', twoLinesStock(false), /^abrechnung\/[^/]+\/2025-01$/]] as const) {
     const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
