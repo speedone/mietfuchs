@@ -164,6 +164,19 @@ try {
   // Wo 0.29.0 bekanntlich nicht fertig wird (`hangs029`), läuft es gar nicht erst; sonst mit Frist.
   const oldOutputs = name === 'kern029' && hangs029(stock) ? null : outputsInChild(name, stock, today, {}, 60_000)
   const c = compareStock(bundle, name, stock, { ...options, nowOutputs, oldOutputs: oldOutputs ?? unfinished(nowOutputs) })
+  // Bei krumm geschriebenen Tagen ist oben jede Abweichung erklärt, wenn heute dasselbe herauskommt wie am richtig gelesenen
+  // Bestand. Ob dessen Beträge stimmen, zeigt erst Version 0.29.0 an ihm; was dort abweicht, zählt mit.
+  if (name === 'kern029' && readable.notes.length > 0) {
+    const straight = outputsInChild(name, readable.source, today, {}, 60_000)
+    const straightNow = PROBE ? shifted(currentOutputs(readable.source, options)) : currentOutputs(readable.source, options)
+    const s = compareStock(bundle, name, readable.source, { ...options, nowOutputs: straightNow, oldOutputs: straight ?? unfinished(straightNow) })
+    const known = new Set(c.unexplained.map((d) => d.path))
+    const more = s.unexplained.filter((d) => !known.has(d.path))
+    const paths = new Set(more.map((d) => d.path))
+    c.differences = [...c.differences.filter((d) => !paths.has(d.path)), ...more]
+    c.unexplained.push(...more)
+  }
+  const unexplained = new Set(c.unexplained)
 
   const count = (/** @type {string} */ key) => (Array.isArray(stock[key]) ? stock[key].length : 0)
   // Gezählt wird in Ergebnissen, und jedes steht in genau einer Zeile des Berichts: nicht vergleichbar, ohne bekannten
@@ -171,7 +184,7 @@ try {
   const apart = new Set([...c.notComparable, ...c.refused])
   const compared = c.outputs.filter((key) => !apart.has(key))
   const withoutReason = new Set(c.unexplained.map((d) => d.at ?? d.path))
-  const withReason = new Set(c.differences.filter((d) => !c.unexplained.includes(d)).map((d) => d.at ?? d.path).filter((key) => !withoutReason.has(key)))
+  const withReason = new Set(c.differences.filter((d) => !unexplained.has(d)).map((d) => d.at ?? d.path).filter((key) => !withoutReason.has(key)))
   const same = compared.filter((key) => !withoutReason.has(key) && !withReason.has(key)).length
   const kinds = new Map()
   for (const key of compared) kinds.set(kindOf(key), (kinds.get(kindOf(key)) ?? 0) + 1)
@@ -184,7 +197,7 @@ try {
   console.log(`  Daraus hat Mietfuchs ${compared.length} Ergebnisse zweimal gerechnet, einmal wie ${oldName} und einmal wie heute, und jede Zahl darin verglichen:`)
   console.log(`  ${[...kinds].map(([k, n]) => `${n} × ${KIND_NAMES[k] ?? 'Sonstiges'}`).join(', ')}.`)
   console.log('  Abgeschlossene Abrechnungen selbst werden nicht neu gerechnet; sie bleiben, wie sie zugestellt wurden. Verglichen wird nur, was Mietfuchs für spätere Jahre, die Steuer und das Mietkonto aus ihnen liest.')
-  if (oldOutputs === null) console.log(`  Achtung: ${oldName} ist an diesem Bestand nicht fertig geworden (hängen geblieben oder abgebrochen). Verglichen ist deshalb nur, ob die Rechnung von heute zum richtig gelesenen Bestand passt.`)
+  if (oldOutputs === null) console.log(`  Achtung: ${oldName} ist an diesem Bestand nicht fertig geworden (hängen geblieben oder abgebrochen). ${readable.notes.length > 0 ? 'Verglichen ist deshalb, ob die Rechnung von heute zum richtig gelesenen Bestand passt und ob sie dort zu dieser Version passt.' : 'Verglichen ist deshalb nichts von ihr.'}`)
   if (readable.notes.length > 0) console.log(`  In Ihrem Bestand stehen ${readable.notes.length} Tage oder Monate in einer Schreibweise, die ${oldName} nicht las (etwa 2025-7 statt 2025-07). Die Abrechnung nennt die Stellen.`)
   console.log('')
   console.log(`1. Gleich geblieben: ${same} von ${compared.length} Ergebnissen. Dort stimmt jede Zahl überein.`)
@@ -192,7 +205,7 @@ try {
   const explained = ALLOWED_DIFFERENCES.filter((a) => a.kernel === name && (c.used.get(a.id) ?? 0) > 0)
   console.log(`2. Geändert, mit bekanntem Grund: ${c.differences.length - c.unexplained.length} Stellen in ${withReason.size} Ergebnissen${explained.length === 0 ? '. Nichts.' : ':'}`)
   for (const a of explained) {
-    const places = c.differences.filter((d) => !c.unexplained.includes(d) && a.path.test(d.path) && a.kinds.includes(/** @type {any} */ (kindOf(d.path)))).map((d) => placeOf(d.at ?? d.path))
+    const places = c.differences.filter((d) => !unexplained.has(d) && a.path.test(d.path) && a.kinds.includes(/** @type {any} */ (kindOf(d.path)))).map((d) => placeOf(d.at ?? d.path))
     console.log(`  - ${a.sentence}`)
     console.log(`    Betrifft ${c.used.get(a.id)} Stellen: ${list(places)}.`)
   }
@@ -215,7 +228,8 @@ try {
   if (technical && c.differences.length > 0) {
     console.log('')
     console.log('Technisch: jede Abweichung mit Stelle, altem und neuem Wert (Kennungen als *)')
-    for (const d of c.differences.slice(0, 200)) console.log(`  ${c.unexplained.includes(d) ? 'ohne Grund' : 'erklärt   '} ${masked(d.path)}: ${shown(d.old)} -> ${shown(d.now)}`)
+    // Gekürzt wird nur die Anzeige, und was ohne Grund ist, steht vorn.
+    for (const d of [...c.unexplained, ...c.differences.filter((x) => !unexplained.has(x))].slice(0, 200)) console.log(`  ${unexplained.has(d) ? 'ohne Grund' : 'erklärt   '} ${masked(d.path)}: ${shown(d.old)} -> ${shown(d.now)}`)
     if (c.differences.length > 200) console.log(`  … und ${c.differences.length - 200} weitere`)
   }
   failed = c.unexplained.length > 0

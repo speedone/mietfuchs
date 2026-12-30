@@ -100,7 +100,9 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
     // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
     // Die krumm geschriebenen Bestände haben keine festen Zahlen (kernel-compare-krumm.test.ts); dass der Eintrag greift, steht unten am Beispiel.
-    if (a.id !== 'krumme-daten') assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
+    // Eine eigene Einheit ohne Fläche und ohne Verteilung und ein eigenes Zimmer, das an einer Position nicht teilnimmt, kommen erst im langen Lauf vor,
+    // ebenso eine Vermieterzeile über 0 €, die kein genauerer Eintrag erklärt; ihre Beispiele stehen in kernel-compare-funde.test.ts.
+    if (!['krumme-daten', 'eigene-einheit-ohne-flaeche', 'einheit-nimmt-nicht-teil', 'vermieterzeile-ueber-null'].includes(a.id)) assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
     // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
     if (a.exampleCall !== undefined) continue
     const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})
@@ -868,6 +870,13 @@ test('Einträge zu #1428, #1422, #1447, #1424, #1429, #1448 und #1450: falsche C
     st.rows = []
     return `${key}: Dem ersten Mieter fehlen seine Zeilen`
   }) ?? null)
+  // Eine ganze neue Zeile: weder ein anderer Gesamtbetrag noch eine Menge, die nicht zum Anteil passt.
+  for (const [field, value] of [['totalCents', 36501], ['basisText', '1 von 2 Flächentagen']] as const) mustNotCover(outside.id, outside.example(), (now) => firstOf(now, 'abrechnung', (sheet, key) => {
+    const row = records(records(sheet.statements)[0]?.rows)[0]
+    if (!row) return undefined
+    row[field] = value
+    return `${key}: ${field} der neuen Zeile verfälscht`
+  }) ?? null)
   // Bei fehlender Personenzahl wandert genau der Leerstand der eigenen Tage, kein Euro mehr oder weniger, und kein Mieterbetrag.
   mustNotCover(own.id, own.example(), moveReason(100, 'selfUse', 'vacancy'))
   mustNotCover(own.id, own.example(), moreForTenant(1, persons))
@@ -995,21 +1004,22 @@ test('Überschneidung in der eigenen Heizkostenabrechnung (#1426) und Zeile übe
     tenant.balanceCents = numberOf(tenant, 'balanceCents') + 1
     return `${key}: ein Cent im Probelauf`
   }) ?? null)
-  const zero = allowed('vermieterzeile-ueber-null')
+  // Zwei gleichzeitige Mietverhältnisse, die sich mit dem Eigenanteil genau aufheben
+  const zero = { id: 'vermieterzeile-ueber-null', example: () => branchCase('eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung', 40).stock, options: branchCase('eigene Heizkostenabrechnung mit Mietverhältnissen neben der Nutzung', 40).options }
   // Anlage V: 100 Cent mehr privat, 100 weniger abziehbar an einer Position, die Summe stimmt.
-  for (const entry of [overlap, zero]) mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'steuer', (value, key) => {
+  for (const entry of [{ id: overlap.id, example: overlap.example, options: overlap.exampleOptions?.() ?? {} }, zero]) mustNotCover(entry.id, entry.example(), (now) => firstOf(now, 'steuer', (value, key) => {
     const row = records(isRecord(value.expenses) ? value.expenses.items : []).find((x) => x.allocation === 'settlement' && numberOf(x, 'deductibleCents') >= 100)
     if (!row || !isRecord(value.expenses)) return undefined
     for (const o of [row, value.expenses]) { o.privateCents = numberOf(o, 'privateCents') + 100; o.deductibleCents = numberOf(o, 'deductibleCents') - 100 }
     return `${key}: 100 Cent von abziehbar nach privat an ${String(row.costItemId)}`
-  }) ?? null)
+  }) ?? null, entry.options)
   // Die Zeile über 0 € mit einem Cent darin.
   mustNotCover(zero.id, zero.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
     const row = records(isRecord(value.landlord) ? value.landlord.rows : []).find((r) => r.shareCents === 0 && records(r.landlordParts).length > 1)
     if (!row) return undefined
     row.shareCents = 1
     return `${key}: ein Cent in der Zeile über 0 €`
-  }) ?? null)
+  }) ?? null, zero.options)
 })
 
 test('Ferne Ablesung in einer geschätzten Wohnung (#1444): entsperrt und neu gefragt ist gedeckt, ein Cent daneben nicht', () => {
@@ -1125,7 +1135,7 @@ test('Rohwerte zählen bitgleich: Eine Abweichung in der letzten Stelle, ein and
   assert.deepEqual(differencesOf({ exact: 0 }, { exact: -0 }).map((d) => d.path), ['.exact'])
   assert.deepEqual(differencesOf({ exact: Number.NaN }, { exact: Number.NaN }), [])
   assert.deepEqual(differencesOf({ a: 1 }, { a: 1, b: 2 }), [{ path: '.b', old: undefined, now: 2 }])
-  assert.deepEqual(differencesOf([1, 2], [1, 2, 3]).map((d) => d.path), ['.length'])
+  assert.deepEqual(differencesOf([1, 2], [1, 2, 3]).map((d) => d.path), ['.length', '[2]'])
   assert.deepEqual(differencesOf(new Map([['a', 1]]), new Map([['a', 2]])).map((d) => d.path), ['[0][1]'])
   // Gegen kern029 keine Sätze, aber jede Zahl, auch unter einem Feld, das sonst Sätze trägt (Durchsicht: `lines` stand
   // unter den Satzfeldern, und damit fielen die Rohwerte und die Zeilen der Rechnung ganz aus dem Vergleich).
@@ -1140,16 +1150,30 @@ test('Rohwerte zählen bitgleich: Eine Abweichung in der letzten Stelle, ein and
   // Hinweise und Rechtswerte zählen nach ihrer Kennung, nicht nach ihrer Stelle: Ein neuer Hinweis vor den übrigen ist
   // eine Abweichung, nicht so viele, wie Hinweise folgen.
   assert.deepEqual(differencesOf({ notices: [{ code: 'b', cents: 1 }, { code: 'c', cents: 2 }] }, { notices: [{ code: 'a', cents: 9 }, { code: 'b', cents: 1 }, { code: 'c', cents: 3 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices{+a}', '.notices{c}.cents'])
-  assert.deepEqual(differencesOf({ notices: [{ code: 'b' }, { code: 'c' }] }, { notices: [{ code: 'a' }, { code: 'b' }, { code: 'c' }] }).map((d) => d.path), ['.notices.length', '.notices[0].code', '.notices[1].code'])
-  assert.deepEqual(differencesOf({ info: { missing: ['1b', '4'] } }, { info: { missing: ['1b'] } }, { numbersOnly: true }).map((d) => d.path), ['.info.missing.length'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'b' }, { code: 'c' }] }, { notices: [{ code: 'a' }, { code: 'b' }, { code: 'c' }] }).map((d) => d.path), ['.notices.length', '.notices[0].code', '.notices[1].code', '.notices[2]'])
+  assert.deepEqual(differencesOf({ info: { missing: ['1b', '4'] } }, { info: { missing: ['1b'] } }, { numbersOnly: true }).map((d) => d.path), ['.info.missing.length', '.info.missing[1]'])
   assert.deepEqual(differencesOf({ reason: 'vacancy' }, { reason: 'Ein Satz als Grund' }, { numbersOnly: true }).map((d) => d.path), ['.reason'])
   assert.deepEqual(differencesOf({ reason: 'Wegen des Auszugs' }, { reason: 'Wegen des Auszugs im Mai' }, { numbersOnly: true }), [])
   // Eine Liste von Sätzen darf gegen kern029 länger oder kürzer sein (neuere Hinweise); eine Liste mit Zahlen nicht.
   assert.deepEqual(differencesOf({ warnings: ['Ein Hinweis.'] }, { warnings: ['Ein Hinweis.', 'Noch ein Hinweis.'] }, { numbersOnly: true }), [])
-  assert.deepEqual(differencesOf({ lines: [{ cents: 1 }] }, { lines: [{ cents: 1 }, { cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines.length'])
+  assert.deepEqual(differencesOf({ lines: [{ cents: 1 }] }, { lines: [{ cents: 1 }, { cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines.length', '.lines[1]'])
   assert.deepEqual(differencesOf({ id: 'a' }, { id: 'b' }, { numbersOnly: true }).map((d) => d.path), ['.id'])
   // Eine Ausgabe, die nur eine Seite hat, ist eine Abweichung und keine Lücke.
   assert.equal(compareOutputs({ 'steuer/x/2025': 1 }, {}).differences.length, 1)
+})
+
+test('Tausend Abweichungen in einer Ausgabe: jede wird gegen die Liste geprüft, auch die letzte', () => {
+  const many = (last: number): Outputs => ({ 'verbrauch/x/2025': { ...Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`a${String(i).padStart(4, '0')}`, last === 0 ? 0 : 1])), statements: [{ suggestedMonthlyCents: last }] } })
+  const { differences } = compareOutputs(many(0), many(100000))
+  assert.equal(differences.length, 1001)
+  assert.equal(differences.at(-1)?.path, 'verbrauch/x/2025.statements[0].suggestedMonthlyCents')
+})
+
+test('Zwei verschiedene Meldungen sind eine Abweichung, dieselbe Meldung zählt als abgelehnt', () => {
+  const failed = (text: string): Outputs => ({ 'steuer/x/2025': { $fehler: text } })
+  assert.deepEqual(compareOutputs(failed('Zeitraum ungültig'), failed('Zeitraum ungültig'), { numbersOnly: true }), { differences: [], notComparable: [], refused: ['steuer/x/2025'] })
+  const c = compareOutputs(failed('Zeitraum ungültig'), failed("Cannot read properties of undefined (reading 'id')"), { numbersOnly: true })
+  assert.deepEqual([c.refused, c.differences.map((d) => d.path)], [[], ['steuer/x/2025.$fehler']])
 })
 
 test('Ein Rohwert, der sich nur vor der Rundung ändert, fällt auf, auch wenn jeder Cent gleich bleibt', () => {

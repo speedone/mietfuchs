@@ -23,6 +23,7 @@ import * as caretaker from '../src/caretaker.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
 import { BRANCH_STOCKS, BRANCH_STOCK_TODAY, ownershipDistributionStock, settleAll, type BranchStock } from './branchStocks.ts'
+import { SUGGESTION_STOCKS } from './kernelStocks.ts'
 import { TAX_STOCK_PROPERTY } from './taxStock.ts'
 
 const asOf = BRANCH_STOCK_TODAY
@@ -47,6 +48,11 @@ function taxes(source: BranchStock, years: readonly number[]): void {
 
 export function runAllStocks(seeds: number): { stocks: number, settlements: number } {
   let [stocks, settlements] = [0, 0]
+  // Lagen des Vorschlags nach § 560, die nur der Vergleich mit 0.29.0 trägt; an ihnen zählt allein die Abrechnung.
+  for (const make of SUGGESTION_STOCKS) {
+    settlements += settleAll(make(), { from: 2025, to: 2025 }).length
+    stocks++
+  }
   for (let seed = 1; seed <= seeds; seed++) {
     for (const make of [distributionStock, roomStock]) {
       const stock = make(seed)
