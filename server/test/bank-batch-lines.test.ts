@@ -555,3 +555,85 @@ test('#1570 ein schon gemerktes „Nein“ zu einer Sammelbuchung gilt weiter un
     assert.deepEqual([asked(readMixed(after, 'zwei', file)), after.openLines?.map((o) => o.lineKey)], [[], [`0:${DAY}:1`]])
   }
 })
+
+test('#1578 ein mit „Nein“ beantworteter Umsatz wird beim erneuten Einlesen derselben Datei nicht ohne Frage gebucht', () => {
+  const on = (day: number, cents: number, who: 'E' | 'O' | 'L'): BankEntry => {
+    const [iban, name, purpose] = { E: [ERIKA, 'Erika Beispiel', 'Miete Juni'], O: [OTTO, 'Otto Muster', 'Miete Juni'], L: [SHOP, 'Laden', 'Einkauf'] }[who] as [string, string, string]
+    return entry(cents, iban, name, { bookingDate: `2025-06-0${day}`, purpose, reversal: cents < 0 && who !== 'L' })
+  }
+  const third = [on(3, 85300, 'L'), on(3, 85300, 'L')]
+  const eighth = [on(8, 85000, 'O'), on(8, 85300, 'E'), on(8, 300, 'E'), on(8, 300, 'E'), on(8, 85000, 'O'), on(8, -85000, 'O'), on(8, -85000, 'L'), on(8, -85300, 'L')]
+  const fifth = [on(5, 85300, 'L'), on(5, 170300, 'O')]
+  const late = [on(5, 170300, 'O'), on(5, 85000, 'L'), on(5, 85300, 'L'), on(5, 85000, 'O'), on(5, 170300, 'E')]
+  const s = apply(empty('mixed'), readMixed(empty('mixed'), 'eins', [statement('mt940', [...third, ...fifth, ...eighth])]))
+  const file = [statement('mt940', [...third, ...fifth, ...late], { toDate: '2025-06-06' })]
+  // Widersprüchlich: 853 € zählt der Vermieter einmal zu viel, zur Miete von Erika sagt er dafür „Nein“
+  const answers: ImportDecision[] = asked(readMixed(s, 'zwei', file)).map((q) => {
+    const extra = q.counterpartyName === 'Erika Beispiel' ? 0 : q.count
+    return { type: 'line', key: q.key, separate: extra > 0, extra }
+  })
+  assert.equal(answers.length, 5)
+  const shop = (p: ImportPlan): ImportDecision[] => p.questions.filter((q) => q.type === 'entry').map((q) => ({ type: 'entry', key: q.key, as: 'private' }))
+  const after = apply(s, plan(s, 'zwei', file, [...answers, ...shop(plan(s, 'zwei', file, answers))]))
+  assert.equal(after.transactions.filter((t) => t.counterpartyName === 'Erika Beispiel' && t.amountCents === 170300).length, 0)
+  const again = readMixed(after, 'zwei', file)
+  assert.deepEqual([again.writes.days, again.writes.transactions], [[], []])
+  assert.deepEqual(asked(again).map((q) => [q.amountCents, q.counterpartyName]), [[170300, 'Erika Beispiel']])
+})
+
+test('#1578 Invariante: wie auch immer geantwortet wird, dieselbe Datei bucht danach nichts ohne Frage, und jede Frage hat ihren Namen', () => {
+  const rnd = makeDice(Number(process.env.INV_SEED ?? 1578))
+  const pick = <T>(list: readonly T[]): T => list[rnd(list.length)] ?? assert.fail()
+  const DAYS = ['2025-06-03', '2025-06-05', '2025-06-08']
+  let denied = 0
+  for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 800); round++) {
+    const batches = rnd(2) === 0
+    const kind = pick(KINDS)
+    const account = DAYS.slice(0, 1 + rnd(3)).flatMap((bookingDate) => Array.from({ length: 1 + rnd(3) }, (_, n) => {
+      const sign = pick([1, 1, 1, -1])
+      const list = Array.from({ length: 1 + rnd(3) }, () => {
+        const [iban, name] = pick([[ERIKA, 'Erika Beispiel'], [OTTO, 'Otto Muster'], [SHOP, 'Laden']] as const)
+        return entry(sign * pick([85300, 85000, 85000, 170300, 300]), iban, name, { bookingDate, reversal: sign < 0 && iban !== SHOP })
+      })
+      // Manches bucht die Bank erst nach, es steht nur in der letzten Datei
+      return { late: rnd(4) === 0, list: batches && list.length > 1 ? batchOf(list, `S${bookingDate}${n}`) : list }
+    }))
+    let s = empty(kind)
+    const steps = 2 + rnd(3)
+    for (let k = 1; k <= steps; k++) {
+      const format = pick(['camt.053', 'camt.053', 'camt.052', 'mt940', 'csv'] as const)
+      const [fromDate, toDate] = pick([['2025-06-01', '2025-06-15'], ['2025-06-01', '2025-06-06'], ['2025-06-04', '2025-06-15']] as const)
+      const flat = account.flatMap((x) => (x.late && k < steps ? [] : x.list))
+      const list = flat.filter((e) => e.bookingDate >= fromDate && e.bookingDate <= toDate).map((e) => (format.startsWith('camt') ? e : { ...e, batch: null }))
+      if (list.length === 0) continue
+      const opening = 100000 + net(flat.filter((e) => e.bookingDate < fromDate))
+      const file = [format === 'csv' ? statement(format, list) : format === 'camt.052' ? { ...report(list), fromDate, toDate }
+        : statement(format, list, { fromDate, toDate, openingBalanceCents: opening, closingBalanceCents: opening + net(list) })]
+      const questions = asked(readMixed(s, `datei${k}`, file))
+      assert.equal(new Set(questions.map((q) => q.key)).size, questions.length, `${round}: zwei Fragen mit einem Namen`)
+      const answers = questions.map((q): ImportDecision => {
+        const extra = rnd(q.count + 1)
+        if (extra < q.count) denied++
+        return { type: 'line', key: q.key, separate: extra > 0, extra }
+      })
+      const entries = plan(s, `datei${k}`, file, answers).questions.flatMap((q): ImportDecision[] => (q.type === 'entry' ? [{ type: 'entry', key: q.key, as: 'private' }] : []))
+      s = apply(s, plan(s, `datei${k}`, file, [...answers, ...entries]))
+      const again = readMixed(s, `datei${k}`, file)
+      assert.deepEqual([again.writes.days, again.writes.transactions], [[], []], `${round} Schritt ${k}: gebucht ohne Frage`)
+    }
+  }
+  assert.ok(denied > 200, String(denied))
+})
+
+test('#1578 ist die zweite von zwei gleichen Sammelbuchungen übernommen, ist dieselbe Datei danach ganz bekannt', () => {
+  for (const kind of KINDS) for (const reference of [null, 'SEPA']) for (const singles of ['mt940', 'camt.052', 'csv'] as const) for (const list of [credits, returns, [a, entry(85300, OTTO, 'Otto Muster')]]) {
+    const s = apply(empty(kind), plan(empty(kind), 'eins', [singles === 'camt.052' ? report([...list]) : statement(singles, [...list])]))
+    const file = [statement('camt.053', [...batchOf(list, reference), ...batchOf(list, reference)])]
+    const total = net(list)
+    const after = apply(s, plan(s, 'zwei', file, asked(plan(s, 'zwei', file)).map((q) => ({ type: 'line', key: q.key, separate: q.amountCents === total }))))
+    const label = `${kind} ${reference} ${singles} ${total}`
+    assert.equal(amounts(after).reduce((x, y) => x + y, 0), 2 * total, label)
+    const again = plan(after, 'zwei', file)
+    assert.deepEqual([again.questions, again.writes.days], [[], []], label)
+  }
+})

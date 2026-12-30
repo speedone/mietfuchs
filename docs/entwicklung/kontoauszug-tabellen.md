@@ -38,6 +38,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   er schon einzeln dasteht: Sonst brächte dieselbe ehrliche Antwort „zwei“ eine Miete zu viel. `bank_open_lines` hält je Datei und Tag, was
   offen blieb (Karte „Konten“ nennt es statt „lückenlos“) und was als „eine Zahlung“ beantwortet ist; gemerkt gilt das nur für
   dieselbe Datei (Prüfsumme) und den Import des Gegenstücks, möglichst eines, das wirklich gespeichert ist. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
+  Hält der Abgleich an einem Tag mit einem gemerkten „Nein“ beim nächsten Einlesen dieser Datei eine Zeile für neu, fragt er, statt sie zu buchen (#1578).
   Privates auf dem Mischkonto steht dort ohne Betrag. Vorher stand hier ein Erkennen von Reihen, das für jede neue Aufteilung eine Ausnahme brauchte und still
   Umsätze verlor. Ein Saldo gilt nur als Beweis, wenn er zu dieser Seite gehört: Manche Bank wiederholt den Anfangssaldo des
   ganzen Auszugs auf jeder Seite. Nennt die Bank Kennungen, entscheiden sie in jedem Durchgang vor den Salden, auch bei
