@@ -1,7 +1,7 @@
 // Ratenvereinbarung (#988): Vorgaben, Vorschlag gleicher Raten, Prüfung wie der Server und Texte des Fensters.
 import { expect, test } from 'vitest'
 import {
-  ACCELERATION_HINT, differenceText, installmentBody, installmentFormOf, lapsedText, newInstallmentForm, planSummary, removeQuestion,
+  ACCELERATION_HINT, differenceText, installmentBody, installmentFormOf, lapsedText, newInstallmentForm, outsideText, planSummary, removeQuestion,
   subjectLabel, suggestRates, targetCents, withDesignation, withSubject,
 } from './installmentForm'
 import type { InstallmentOptions, InstallmentPlan } from './types'
@@ -219,4 +219,9 @@ test('Gezahlt nennt nur, was Zahlungen belegen; anders Erledigtes steht getrennt
   expect(nb(otherwiseText({ ...v, viaStatementCents: 10000 }))).toMatch(/^100,00 € .* 50,00 € sind erledigt/)
   expect(otherwiseText({ subject: 'arrears', paidCents: 100 })).toBeNull()
   expect([rateStateLabel('paid', { paid: 100, otherwise: 0 }), rateStateLabel('paid', { paid: 0, otherwise: 100 }), rateStateLabel('partial', { paid: 10, otherwise: 5 }), rateStateLabel('overdue', { paid: 0, otherwise: 5 })]).toEqual(['bezahlt', 'erledigt', 'teilweise erledigt', 'überfällig'])
+})
+
+test('#1552: nennt, was in den Monaten neben den Raten offen ist, sonst nichts', () => {
+  expect(outsideText({})).toBeNull()
+  expect(outsideText({ outsideCents: 50000 })).toBe('Für diese Monate sind außerdem 500,00\u00a0€ offen, etwa nach einer Rücklastschrift. Dieser Betrag gehört nicht zur Ratenvereinbarung und steht im Mietkonto als Rückstand.')
 })

@@ -4529,6 +4529,26 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     exampleCall: 'computeSettlement mit Auszug vor dem Einzug',
   },
   {
+    id: 'rueckgabe-nennt-zahlung',
+    issue: 1552,
+    kernel: 'kern029',
+    kinds: ['aufruf'],
+    path: /^aufruf\/[^/]+\/rentAllocation\.allocateRentPayments\[\d+\]\.returns$/,
+    // Nur das neue Feld, kein Betrag: an einem Teil einer Rückgabe, mit Zahlungen, die davor etwas getilgt hatten und heute wie in 0.29.0
+    // dieselben Teile haben.
+    when: (d, _stock, c) => {
+      const [now, old] = [records(c.now), records(c.old)]
+      const back = now[Number(/^\[(\d+)\]/.exec(c.inner)?.[1])]
+      const partsOf = (list: readonly Loose[], id: unknown): string => JSON.stringify(list.filter((x) => x.paymentId === id))
+      return wasMissing(d) && back !== undefined && Array.isArray(d.now) && d.now.length > 0 && new Set(d.now).size === d.now.length
+        && now.filter((x) => x.paymentId === back.paymentId).reduce((a, x) => a + num(x, 'cents'), 0) < 0
+        && d.now.every((id) => now.some((x) => x.paymentId === id && num(x, 'cents') > 0 && String(x.paidOn) <= String(back.paidOn)) && partsOf(now, id) === partsOf(old, id))
+    },
+    sentence: 'Mietkonto: Geht eine Miete zurück und steht an der Rückgabe ein Monat, merkt sich Mietfuchs beim Rechnen, welche Zahlung zurückging. Daran erkennt es, ob eine Rate zurückkam; kein Betrag im Mietkonto ändert sich (#1552).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'allocateRentPayments mit einer Rückgabe, an der ein Monat steht',
+  },
+  {
     id: 'heizung-ueberschneidung',
     issue: 1426,
     kernel: 'kern029',

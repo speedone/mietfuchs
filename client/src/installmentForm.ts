@@ -287,6 +287,9 @@ export function otherwiseText(v: Pick<InstallmentPlanView, 'subject' | 'paidCent
     otherwise > via ? `${fmtEuro(otherwise - via)} sind erledigt, ohne dass eine Zahlung seit der Vereinbarung sie belegt.${toTenant ? '' : ` Das kommt vor, wenn Sie eine ältere Zahlung nachgetragen oder ${change} haben.`}` : '',
   ].filter((t) => t !== '').join(' ')
 }
+// #1552: Was in den Monaten der Vereinbarung sonst noch offen ist, stundet sie nicht
+export const outsideText = (v: Pick<InstallmentPlanView, 'outsideCents'>): string | null => (!v.outsideCents ? null
+  : `Für diese Monate sind außerdem ${fmtEuro(v.outsideCents)} offen, etwa nach einer Rücklastschrift. Dieser Betrag gehört nicht zur Ratenvereinbarung und steht im Mietkonto als Rückstand.`)
 // #1185: der Teil auf Monaten, die das Mietkonto nicht mehr führt; weder gezahlt noch offen.
 const untrackedCents = (v: Pick<InstallmentPlanView, 'untracked'>): number => (v.untracked ?? []).reduce((a, u) => a + u.cents, 0)
 const untrackedPart = (v: Pick<InstallmentPlanView, 'untracked'>): string => (v.untracked ? `, nicht mehr im Mietkonto ${fmtEuro(untrackedCents(v))}` : '')

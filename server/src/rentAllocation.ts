@@ -78,6 +78,9 @@ export type AllocationSlice = {
   // Steuer behandelt die Rücknahme wie diese Zahlung (Zehn-Tage-Regel, #312 PR 2, Nachdurchsicht S1); das Mietkonto liest
   // es nicht.
   reversesPaidOn?: string
+  // Nur an einer Rückgabe mit Monat (#1532): die Kennungen der Zahlungen, die sie zurückgibt (`returnedPart`). Ihre Teile sind der
+  // Unterschied vorher und nachher und nennen auch Zahlungen, die nur verschoben wurden (#1552).
+  returns?: readonly string[]
 }
 
 // Eingabe: Zahlungen nur dieses Mietverhältnisses; die Art filtert die Funktion selbst (fehlend heißt Miete, wie
@@ -558,14 +561,16 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const before = settle()
     let after = before
     let rest = -p.amountCents
+    const returns: string[] = []
     while (rest > 0) {
       const found = returnedPart(current, after, p.designatedMonth, rest, given)
       const take = Math.min(rest, found?.cents ?? rest)
       current = found === null ? [...current, { ...p, amountCents: -rest }] : current.map((x) => (x.id === found.id ? { ...x, amountCents: x.amountCents - take } : x))
+      if (found !== null) returns.push(found.id)
       rest -= take
       after = allocateInOrder(t, current, knownFrom)
     }
-    out.push(...changeBy(p, before.slices, after.slices))
+    out.push(...changeBy(p, before.slices, after.slices).map((s) => (returns.length > 0 ? { ...s, returns } : s)))
   }
   settle()
   return out

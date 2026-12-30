@@ -520,8 +520,12 @@ test('#913: genannter Folgemonat an der ersten Zahlung: derselbe Beginn wie ohne
       if (m.sollCents > 0) assert.equal(m.status, 'notRecorded', `Startwert ${seed}: ${month} nicht erfasst`)
     } else {
       kept++
-      // Genannt sein kann M trotzdem, durch eine andere Zahlung, die M nennt (#911); die erste ändert daran nichts
-      assert.equal(named.named, payments.some((p) => p.id !== first.id && p.designatedMonth === month) ? true : undefined, `Startwert ${seed}: nicht genannt`)
+      // Genannt ist der Beginn nur, wenn eine andere Zahlung seinen Monat nennt (#911) und er ohne diese Nennung später läge
+      const from = named.start.slice(0, 7)
+      const names = (p: (typeof payments)[number]): boolean => p.id !== first.id && p.designatedMonth === from
+      const unnamed = payments.map((p) => { const { designatedMonth, ...rest } = p; return names(p) ? rest : p })
+      const byName = payments.some(names) && ledgerStartOf(tenancy, unnamed, year, [tenancy]).start > named.start
+      assert.equal(named.named, byName ? true : undefined, `Startwert ${seed}: genannt nur durch eine andere Zahlung`)
       if (m.sollCents > 0) assert.notEqual(m.status, 'notRecorded', `Startwert ${seed}: ${month} geführt`)
     }
   }

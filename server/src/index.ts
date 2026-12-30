@@ -6227,15 +6227,18 @@ app.get('/api/installment-plans/:id/rates/:index/proposal', async (req, res) => 
       slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
       trackedOf: (id) => trackedTenancyOf(ctx.snapshot, id),
       openOf: (id) => rentOpenByMonth(own, id, ledger.options),
-    }, rate, (extra) => rentOpenByMonth({
-      ...own,
-      // Die Tilgung ordnet nach Datum, dann Gutschriften zuerst, Verrechnungen zuletzt, dann Kennung. Alle Vorschläge
-      // tragen denselben Tag, sind positiv und keine Verrechnung; untereinander entscheidet also die Kennung, und die
-      // Nummer mit führenden Nullen hält ihre Folge auch ab zehn Zahlungen (`vorschlag-0010` nach `vorschlag-0009`).
-      // Gegenüber echten Zahlungen desselben Tages stehen sie wie eine neue Zahlung mit zufälliger Kennung: Der
-      // Vorschlag wird danach ohnehin nachgerechnet (`fits`), eine Abweichung ergäbe keinen falschen, nur keinen.
-      payments: [...own.payments, ...extra.map((p, i) => ({ id: `vorschlag-${String(i).padStart(4, '0')}`, tenancyId: plan.tenancyId, kind: 'rent' as const, date: p.date, amountCents: p.amountCents, ...(p.designatedMonth ? { designatedMonth: p.designatedMonth } : {}) }))],
-    }, plan.tenancyId, ledger.options))
+    }, rate, (extra) => {
+      const trial: Snapshot = {
+        ...own,
+        // Die Tilgung ordnet nach Datum, dann Gutschriften zuerst, Verrechnungen zuletzt, dann Kennung. Alle Vorschläge
+        // tragen denselben Tag, sind positiv und keine Verrechnung; untereinander entscheidet also die Kennung, und die
+        // Nummer mit führenden Nullen hält ihre Folge auch ab zehn Zahlungen (`vorschlag-0010` nach `vorschlag-0009`).
+        // Gegenüber echten Zahlungen desselben Tages stehen sie wie eine neue Zahlung mit zufälliger Kennung: Der
+        // Vorschlag wird danach ohnehin nachgerechnet (`fits`), eine Abweichung ergäbe keinen falschen, nur keinen.
+        payments: [...own.payments, ...extra.map((p, i) => ({ id: `vorschlag-${String(i).padStart(4, '0')}`, tenancyId: plan.tenancyId, kind: 'rent' as const, date: p.date, amountCents: p.amountCents, ...(p.designatedMonth ? { designatedMonth: p.designatedMonth } : {}) }))],
+      }
+      return { open: rentOpenByMonth(trial, plan.tenancyId, ledger.options), slices: rentSlicesOf(trial, plan.tenancyId) }
+    })
     if (!proposal) throw new RouteProblem(409, 'Für diese Rate ist heute nichts zu zahlen.')
     return proposal
   }))

@@ -97,17 +97,192 @@ export function deferredRentOf(plans: readonly InstallmentPlan[], tenancyId: str
     .map((p) => ({ from: p.createdOn, agreedOn: p.agreedOn, parts: deferralParts(p) }))
 }
 
+// #1552: Wie viel vom Offenen eines Monats zur Vereinbarung gehört. Nimmt eine Rückgabe nach dem Anlegen eine frühere Zahlung zurück, oder
+// war im Monat mehr offen als vereinbart, ist das eine Forderung **neben** der Vereinbarung. Ohne die Trennung verlangte der Monat
+// wieder den ganzen vereinbarten Betrag, und pünktlich gezahlte Raten standen als überfällig da.
+//
+// Gerechnet aus den Teilen der Tilgung nach dem Tag des Anlegens (`from`), der Reihe nach, ab dem Offenen dieses Tages (heute offen plus
+// was seither getilgt ist). Eine Zahlung zählt
+// 1. als Rate, wenn ihr Betrag genau einer noch offenen Rate gleicht, und als Zahlung daneben, wenn er genau diesem Offenen oder einem
+//    zurückgegebenen Betrag gleicht (der Mieter überweist den zurückgegebenen Betrag noch einmal);
+// 2. sonst zuerst auf die bis zu ihrem Tag fälligen Raten, dann auf das daneben Offene, dann auf spätere Raten.
+// Der Rückstand im Mietkonto hängt von dieser Wahl nicht ab, nur welcher Teil davon Rate heißt.
+//
+// Eine Rückgabe öffnet, was die zurückgenommene Zahlung getilgt hatte (`reversesPaidOn`): eine Zahlung bis zum Anlegen neben der
+// Vereinbarung, eine Rate wieder als Rate. Welche Zahlung sie zurücknimmt, sagt die Tilgung: mit genanntem Monat eine für ihn (#1532),
+// sonst die zuletzt vorgenommenen Zuordnungen. Gleicht der Betrag der Rückgabe genau einer gezahlten Rate, ist es diese, von
+// mehreren gleichen die, die die Tilgung traf; gleicht er genau einer Zahlung, die keine Rate war, und keiner Rate, bleiben die Raten gezahlt. Danach
+// gilt die Zahlung als nie gekommen: Spätere decken zuerst die Rate, die wieder fehlt.
+// `until`: bis zu welchem Tag die Zahlungen in `openOfMonth` stecken. Das Mietkonto rechnet bis zum Ende des Jahres (`countedUntil`).
+export const countedUntil = (today: string): string => `${today.slice(0, 4)}-12-31`
+export type AgreedOpen = {
+  open: number // gehört zur Vereinbarung
+  outside: number // daneben offen
+  outsidePaid: number // seit dem Anlegen auf das daneben Offene gezahlt, Wiedergeöffnetes negativ
+}
+export function agreedOpenOf(plan: { from: string; parts: DeferredRent['parts'] }, slices: readonly AllocationSlice[], openOfMonth: (month: string) => number, until: string): Map<string, AgreedOpen> {
+  const agreed = new Map<string, number>()
+  const rates = new Map<string, number>()
+  for (const x of plan.parts) {
+    agreed.set(x.month, (agreed.get(x.month) ?? 0) + x.cents)
+    rates.set(x.dueOn, (rates.get(x.dueOn) ?? 0) + x.cents)
+  }
+  const amounts = new Map<string, { cents: number; paidOn: string }>()
+  for (const s of slices) amounts.set(s.paymentId, { cents: (amounts.get(s.paymentId)?.cents ?? 0) + s.cents, paidOn: s.paidOn })
+  const since = slices.filter((s) => s.month !== null && agreed.has(s.month) && s.component !== 'unallocated' && compareText(s.paidOn, plan.from) > 0 && compareText(s.paidOn, until) <= 0)
+  const state = new Map([...agreed].map(([month, cents]) => {
+    const atStart = Math.max(0, openOfMonth(month) + since.reduce((a, s) => (s.month === month ? a + s.cents : a), 0))
+    return [month, { cents, open: Math.min(cents, atStart), paid: 0, outside: Math.max(0, atStart - cents), outsidePaid: 0 }] as [string, { cents: number; open: number; paid: number; outside: number; outsidePaid: number }]
+  }))
+  const total = (of: 'paid' | 'outside'): number => [...state.values()].reduce((a, m) => a + m[of], 0)
+  // Die Raten der Reihe nach: bis zu einem Tag fällig, und ob ein Betrag genau einer noch nicht gezahlten gleicht
+  const ordered = [...rates].sort(([a], [b]) => compareText(a, b))
+  const dueUntil = (day: string): number => ordered.reduce((a, [dueOn, cents]) => (compareText(dueOn, day) <= 0 ? a + cents : a), 0)
+  const isRateAmount = (amount: number): boolean => {
+    let left = total('paid')
+    return ordered.some(([, cents]) => {
+      const missing = cents - Math.min(left, cents)
+      left -= cents - missing
+      return missing > 0 && missing === amount
+    })
+  }
+  type Entry = { paymentId: string; month: string; paidOn: string; toPlan: number; toOutside: number }
+  const entries: Entry[] = []
+  const returned = new Set<number>() // zurückgegebene Beträge, die keine Rate waren
+  const kinds = new Map<string, 'rate' | 'outside' | null>()
+  const rateOf = new Map<string, string | undefined>() // je Rückgabe die Rate, der ihr Betrag gleicht
+  const besideBy = new Map<string, number>() // je Rückgabe, was sie neben der Vereinbarung öffnete, ohne eine Zahlung zu treffen
+  for (const [at, s] of since.entries()) {
+    const m = s.month === null ? undefined : state.get(s.month)
+    if (!m || s.month === null) continue
+    if (s.cents > 0) {
+      const cents = amounts.get(s.paymentId)?.cents ?? s.cents
+      if (!kinds.has(s.paymentId)) kinds.set(s.paymentId, isRateAmount(cents) ? 'rate' : cents === total('outside') || returned.has(cents) ? 'outside' : null)
+      const kind = kinds.get(s.paymentId)
+      let left = s.cents
+      const entry: Entry = { paymentId: s.paymentId, month: s.month, paidOn: s.paidOn, toPlan: 0, toOutside: 0 }
+      const pay = (what: 'toPlan' | 'toOutside', most: number): void => {
+        const cents = Math.max(0, Math.min(left, what === 'toPlan' ? m.open : m.outside, most))
+        entry[what] += cents
+        left -= cents
+        if (what === 'toPlan') { m.open -= cents; m.paid += cents } else { m.outside -= cents; m.outsidePaid += cents }
+      }
+      if (kind === 'rate') pay('toPlan', Infinity)
+      if (kind === null) pay('toPlan', dueUntil(s.paidOn) - total('paid'))
+      pay('toOutside', Infinity)
+      pay('toPlan', Infinity)
+      entries.push(entry)
+      continue
+    }
+    let back = -s.cents
+    // Neben der Vereinbarung wieder offen; war beim Anlegen weniger offen als vereinbart, zuerst dieser Teil
+    const reopen = (cents: number): void => {
+      const own = Math.min(cents, m.cents - m.open - m.paid)
+      m.open += own
+      m.outside += cents - own
+      besideBy.set(s.paymentId, (besideBy.get(s.paymentId) ?? 0) + cents - own)
+      m.outsidePaid -= cents - own
+    }
+    const amount = -(amounts.get(s.paymentId)?.cents ?? s.cents)
+    const equal = new Set([...amounts].filter(([, a]) => a.cents === amount && compareText(a.paidOn, s.paidOn) <= 0).map(([id]) => id))
+    // Mit Monat sagt die Tilgung selbst, welche Zahlung sie zurücknahm (`returns`); es zählt, wenn deren ganzer Betrag zurückkam und sie
+    // einen vereinbarten Monat getilgt hatte. Sonst: Nennt ein Teil eine der gleich hohen, ist es diese, von mehreren die früheste. Fällt
+    // eine Zahlung weg, rücken nur spätere nach, und deren Teile stehen als Verschiebung in derselben Rückgabe.
+    const origins = new Set(slices.flatMap((x) => (x.paymentId === s.paymentId && x.cents < 0 && x.reversesPaidOn !== undefined ? [x.reversesPaidOn] : [])))
+    const paidDayOf = (id: string): string => amounts.get(id)?.paidOn ?? ''
+    const first = [...equal].map(paidDayOf).filter((day) => origins.has(day)).sort(compareText)[0]
+    const taken = s.returns?.length === 1 ? s.returns.find((id) => equal.has(id) && slices.some((x) => x.paymentId === id && x.month !== null && agreed.has(x.month))) : undefined
+    const hit = taken !== undefined ? [taken] : [...equal].filter((id) => paidDayOf(id) === first)
+    if (!rateOf.has(s.paymentId)) rateOf.set(s.paymentId, entries.findLast((e) => equal.has(e.paymentId) && (hit.length === 0 || hit.includes(e.paymentId)) && e.toPlan > 0)?.paymentId)
+    const rate = rateOf.get(s.paymentId)
+    const takeBack = (matches: (e: Entry) => boolean): void => {
+      for (let k = entries.length - 1; k >= 0 && back > 0; k--) {
+        const e = entries[k]
+        if (!e || e.month !== s.month || !matches(e)) continue
+        const plan = Math.min(back, e.toPlan)
+        const beside = Math.min(back - plan, e.toOutside)
+        e.toPlan -= plan
+        e.toOutside -= beside
+        m.open += plan
+        m.paid -= plan
+        m.outside += beside
+        m.outsidePaid -= beside
+        back -= plan + beside
+      }
+    }
+    if (rate !== undefined) takeBack((e) => e.paymentId === rate)
+    if (taken !== undefined) takeBack((e) => e.paymentId === taken)
+    // Kam die zurückgegebene Zahlung erst nach dem Anlegen, öffnet jeder Teil, was er getilgt hatte, auch eine Rate. War sie von davor,
+    // verschiebt die Tilgung in den vereinbarten Monaten nur zwischen Kaltmiete und Vorauszahlung: Die Raten bleiben gezahlt. Nennt kein
+    // Teil sie, gilt es für einen Betrag in der Höhe einer Rate.
+    const candidates = hit.length > 0 ? hit : [...rates.values()].includes(amount) ? [...equal] : []
+    const paidSince = candidates.some((id) => compareText(paidDayOf(id), plan.from) > 0)
+    if ((rate !== undefined || equal.size === 0 || paidSince) && s.reversesPaidOn !== undefined && compareText(s.reversesPaidOn, plan.from) > 0) takeBack((e) => e.paidOn === s.reversesPaidOn)
+    if (back > 0) {
+      reopen(back)
+      if (rate === undefined) returned.add(amount) // eine Rate bleibt eine, auch wenn sie noch einmal kommt
+    }
+    // Die Rückgabe öffnete einen anderen Monat als den, den die Rate deckte: Mit dem letzten Teil ist die ganze Rate zurück. Offen ist dann
+    // der andere Monat, und die Zahlung, die ihn deckte, deckt den der Rate.
+    if (rate !== undefined && !since.some((x, k) => k > at && x.paymentId === s.paymentId)) {
+      let moved = besideBy.get(s.paymentId) ?? 0
+      for (const e of entries.filter((x) => x.paymentId === rate)) {
+        for (const f of [e, ...entries.filter((x) => x.paymentId !== rate).reverse()]) {
+          const x = state.get(f.month)
+          const cents = x ? Math.min(e.toPlan, f.toPlan, x.outside, moved) : 0
+          if (!x || cents <= 0) continue
+          moved -= cents
+          e.toPlan -= cents
+          if (f !== e) {
+            f.toPlan -= cents
+            entries.push({ ...f, month: e.month, toPlan: cents, toOutside: 0 })
+          }
+          x.paid -= cents
+          x.open += cents
+          x.outside -= cents
+          x.outsidePaid += cents
+        }
+      }
+    }
+    // Was eine andere Zahlung nur deshalb daneben tilgte, weil die fällige Rate schon gezahlt schien, deckt jetzt zuerst diese
+    let paidBefore = 0
+    for (const e of entries) {
+      const x = state.get(e.month)
+      const kind = kinds.get(e.paymentId)
+      const most = kind === 'rate' ? Infinity : dueUntil(e.paidOn) - paidBefore - e.toPlan
+      const cents = !x || kind === 'outside' ? 0 : Math.max(0, Math.min(e.toOutside, x.open, most))
+      if (x && cents > 0) {
+        e.toOutside -= cents
+        e.toPlan += cents
+        x.open -= cents
+        x.paid += cents
+        x.outside += cents
+        x.outsidePaid -= cents
+      }
+      paidBefore += e.toPlan
+    }
+  }
+  // Was sich ohne Zahlung erledigt hat (Vorauszahlung im Saldo einer Abrechnung), fehlt im Offenen von heute
+  return new Map([...state].map(([month, m]) => {
+    const now = Math.max(0, openOfMonth(month))
+    const open = Math.min(m.open, now)
+    return [month, { open, outside: now - open, outsidePaid: m.outsidePaid }]
+  }))
+}
+
 // Nur für `capped`: was Zahlungen seit der Vereinbarung erklären, also mit Tag ab dem gedruckten (`agreedOn`) oder nach
 // dem Anlegen (`createdOn`). Eine Zahlung vom Tag des Anlegens steckt im Betrag; eine Rate, die zwischen dem gedruckten
 // Tag und dem Anlegen gezahlt und erst danach eingetragen wurde, ist eine Rate und kein Anlass zur Prüfung.
 const sinceAgreement = (plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn'>, date: string, today: string): boolean =>
   (compareText(date, plan.agreedOn) >= 0 || compareText(date, plan.createdOn) > 0) && compareText(date, today) <= 0
 
-// Mietrückstand: was die Tilgung seit der Vereinbarung auf ihre Monate gebucht hat, je Monat höchstens der vereinbarte Betrag.
-export function explainedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, slices: readonly AllocationSlice[], today: string): number {
+// Mietrückstand: was die Tilgung seit der Vereinbarung auf ihre Monate gebucht hat, je Monat höchstens der vereinbarte Betrag, ohne
+// was neben ihr offen war oder wieder offen ist (`beside`, #1552). Die Rückgabe einer Zahlung von davor nimmt keine Rate zurück.
+export function explainedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, slices: readonly AllocationSlice[], today: string, beside?: ReadonlyMap<string, AgreedOpen>): number {
   return (plan.months ?? []).reduce((sum, m) => {
-    const got = slices.filter((s) => s.month === m.month && s.component !== 'unallocated' && sinceAgreement(plan, s.paidOn, today))
-      .reduce((a, s) => a + s.cents, 0)
+    const got = slices.filter((s) => s.month === m.month && s.component !== 'unallocated' && sinceAgreement(plan, s.paidOn, today)
+      && !(s.cents < 0 && s.reversesPaidOn !== undefined && compareText(s.paidOn, plan.createdOn) <= 0 && !sinceAgreement(plan, s.reversesPaidOn, today)))
+      .reduce((a, s) => a + s.cents, 0) - (beside?.get(m.month)?.outsidePaid ?? 0)
     return sum + Math.max(0, Math.min(m.cents, got))
   }, 0)
 }
@@ -149,11 +324,11 @@ export function explainedSettlement(plan: Pick<InstallmentPlan, 'agreedOn' | 'cr
 
 // Durchsicht S1: was vom Gegenstand tatsächlich offen ist. Nachzahlung: der offene Posten (fehlt er, etwa nach dem
 // Wiederöffnen der Abrechnung, ist nichts offen). Forderung (#1036): ihr offener Rest aus tenantClaims.ts (gelöscht:
-// nichts offen; abgelöst: `statusOf`). Mietrückstand: je Monat der offene und gestundete Betrag, höchstens der vereinbarte
-// (`rentOpenByMonth` in calc.ts).
-export function openLimitOf(plan: Pick<InstallmentPlan, 'subject' | 'months'>, claim: Pick<SettlementClaim, 'openCents'> | undefined, openOfMonth: (month: string) => number): number {
+// nichts offen; abgelöst: `statusOf`). Mietrückstand: je Monat, was vom Offenen (`rentOpenByMonth` in calc.ts) zur Vereinbarung gehört
+// (`agreedOpenOf`).
+export function openLimitOf(plan: Pick<InstallmentPlan, 'subject' | 'months'>, claim: Pick<SettlementClaim, 'openCents'> | undefined, agreed: ReadonlyMap<string, AgreedOpen>): number {
   if (plan.subject === 'settlement' || plan.subject === 'claim') return Math.max(0, claim?.openCents ?? 0)
-  return (plan.months ?? []).reduce((a, m) => a + Math.max(0, Math.min(m.cents, openOfMonth(m.month))), 0)
+  return (plan.months ?? []).reduce((a, m) => a + (agreed.get(m.month)?.open ?? 0), 0)
 }
 
 const monthWord = (month: string): string => `${month.slice(5, 7)}/${month.slice(0, 4)}`
@@ -187,45 +362,46 @@ export type PlanViewContext = {
   names: (tenancyId: string) => { tenantName: string; unitName: string }
 }
 type Subject = Pick<SettlementClaim, 'label' | 'openCents'> & PaidPart & { uncounted?: true; superseded?: true }
-function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): { status: PlanStatus; claim: Subject | undefined; openOfMonth: (m: string) => number; untracked: InstallmentUntracked[] } {
+function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): { status: PlanStatus; claim: Subject | undefined; agreed: ReadonlyMap<string, AgreedOpen>; untracked: InstallmentUntracked[] } {
   const same = (c: { tenancyId: string; designation: string }): boolean => c.tenancyId === plan.tenancyId && c.designation === plan.designation
   const claim: Subject | undefined = plan.subject === 'settlement' ? ctx.claims.find(same)
     : plan.subject === 'claim' ? (ctx.tenantClaims ?? []).find(same) : undefined
-  const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
-  const open = openLimitOf(plan, claim, openOfMonth)
   const slices = plan.subject === 'arrears' ? ctx.slicesOf(plan.tenancyId) : []
-  const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today) : explainedSettlement(plan, claim ?? { payments: (ctx.assignedOf?.(plan.tenancyId) ?? []).filter((p) => p.designation === plan.designation) }, ctx.today)
+  const agreed = plan.subject === 'arrears' ? agreedOpenOf({ from: plan.createdOn, parts: deferralParts(plan) }, slices, (m) => ctx.openOf(plan.tenancyId).get(m) ?? 0, countedUntil(ctx.today)) : new Map<string, AgreedOpen>()
+  const open = openLimitOf(plan, claim, agreed)
+  const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today, agreed) : explainedSettlement(plan, claim ?? { payments: (ctx.assignedOf?.(plan.tenancyId) ?? []).filter((p) => p.designation === plan.designation) }, ctx.today)
   const tracked = plan.subject === 'arrears' ? ctx.trackedOf?.(plan.tenancyId) : undefined
   // #1395: Zählt der Rückstand ohne lesbaren Tag nicht, ist er nicht erledigt, sein Stand steht nur nicht fest. #1400: Hat ihn das
   // Mietkonto abgelöst, steht er dort und nicht mehr hier. Beides ist weder bezahlt noch offen.
   const outOfUse = claim?.superseded ? 'superseded' as const : claim?.uncounted ? 'undetermined' as const : null
   if (outOfUse !== null) {
     const rates = plan.rates.map((r): InstallmentRateView => ({ dueOn: r.dueOn, cents: r.cents, paidCents: 0, state: outOfUse }))
-    return { status: { rates, paidCents: Math.min(plan.totalCents, explained), openCents: 0, overdueCents: 0, [outOfUse]: true }, claim, openOfMonth, untracked: [] }
+    return { status: { rates, paidCents: Math.min(plan.totalCents, explained), openCents: 0, overdueCents: 0, [outOfUse]: true }, claim, agreed, untracked: [] }
   }
   const untracked = tracked === undefined ? [] : untrackedArrears(plan, tracked, slices, ctx.today)
   const gone = untrackedSum(untracked)
   const outside = claim ? outsideCents(plan, claim, ctx.today) : 0
-  return { status: planStatus(plan, paidOf(plan, Math.max(0, open - outside) + gone), ctx.today, explained, gone), claim, openOfMonth, untracked }
+  return { status: planStatus(plan, paidOf(plan, Math.max(0, open - outside) + gone), ctx.today, explained, gone), claim, agreed, untracked }
 }
 export function planViews(plans: readonly InstallmentPlan[], ctx: PlanViewContext): InstallmentPlanView[] {
   return plans.map((plan) => {
-    const { status, claim, openOfMonth, untracked } = statusOf(plan, ctx)
+    const { status, claim, agreed, untracked } = statusOf(plan, ctx)
     // #1094 (Durchsicht M1): offen je Monat, wie `openLimitOf` es summiert; ändert keine Summe.
     const openMonths = plan.subject === 'arrears'
-      ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: Math.max(0, Math.min(m.cents, openOfMonth(m.month))) }))
+      ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: agreed.get(m.month)?.open ?? 0 }))
       : undefined
+    const outsideCents = [...agreed.values()].reduce((a, m) => a + m.outside, 0)
     const { otherwise } = paidParts(status)
     const via = plan.subject === 'arrears' && otherwise > 0 ? ctx.viaStatementOf?.(plan.tenancyId) : undefined
     const viaStatementCents = Math.min(otherwise, (plan.months ?? []).reduce((a, m) => a + Math.min(m.cents, via?.get(m.month) ?? 0), 0))
-    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(untracked.length > 0 ? { untracked } : {}), ...(openMonths ? { openMonths } : {}), ...(viaStatementCents > 0 ? { viaStatementCents } : {}) }
+    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(untracked.length > 0 ? { untracked } : {}), ...(openMonths ? { openMonths } : {}), ...(outsideCents > 0 ? { outsideCents } : {}), ...(viaStatementCents > 0 ? { viaStatementCents } : {}) }
   })
 }
 
 // #1094 (Durchsicht Leistung): der Vorschlag für eine Rate, auf Anfrage und nicht in der Liste, denn jede Probe rechnet
 // das Mietkonto neu. `null`, wenn es die Rate nicht gibt, sie bezahlt oder noch nicht fällig ist, oder die Vereinbarung
 // keinen Mietrückstand betrifft.
-export function rateProposalOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>, rate: number, simulate: (extra: readonly ProposedPayment[]) => ReadonlyMap<string, number>): RatePaymentProposal | null {
+export function rateProposalOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>, rate: number, simulate: (extra: readonly ProposedPayment[]) => SimulatedRent): RatePaymentProposal | null {
   if (plan.subject !== 'arrears') return null
   return rateProposals(plan, statusOf(plan, ctx).status, ctx.today, simulate, rate)[0] ?? null
 }
@@ -237,15 +413,17 @@ export function rateProposalOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext,
 // zu seinem Offenen (eine Zahlung auf einen Monat tilgt dort auch eine Vorauszahlung im Saldo einer Abrechnung, dann geht
 // die Probe nicht auf und der Monat entfällt), danach für den Rest eine Zahlung ohne Monat. Geht der Rest so nicht auf,
 // bleibt der Vorschlag leer: lieber von Hand als auf eine andere Forderung.
+export type SimulatedRent = { open: ReadonlyMap<string, number>; slices: readonly AllocationSlice[] }
 export type ProposedPayment = { date: string; amountCents: number; designatedMonth?: string }
-export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents'>, status: PlanStatus, today: string, simulate: (extra: readonly ProposedPayment[]) => ReadonlyMap<string, number>, only?: number): RatePaymentProposal[] {
+export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents' | 'rates' | 'createdOn'>, status: PlanStatus, today: string, simulate: (extra: readonly ProposedPayment[]) => SimulatedRent, only?: number): RatePaymentProposal[] {
   const months = [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month))
   const inPlan = new Set(months.map((m) => m.month))
-  const planPaid = (open: ReadonlyMap<string, number>): number =>
-    paidOf(plan, openLimitOf({ subject: 'arrears', months }, undefined, (m) => open.get(m) ?? 0))
-  const outside = (open: ReadonlyMap<string, number>): string =>
+  const parts = deferralParts(plan)
+  const agreedIn = (x: SimulatedRent) => agreedOpenOf({ from: plan.createdOn, parts }, x.slices, (m) => x.open.get(m) ?? 0, countedUntil(today))
+  const planPaid = (x: SimulatedRent): number => paidOf(plan, openLimitOf({ subject: 'arrears', months }, undefined, agreedIn(x)))
+  const outside = ({ open }: SimulatedRent): string =>
     [...open].filter(([m, c]) => !inPlan.has(m) && c !== 0).sort(([a], [b]) => compareText(a, b)).map(([m, c]) => `${m}:${c}`).join(',')
-  let baseline: ReadonlyMap<string, number> | null = null
+  let baseline: SimulatedRent | null = null
   const out: RatePaymentProposal[] = []
   status.rates.forEach((r, k) => {
     if ((only !== undefined && k !== only) || r.state === 'paid' || compareText(r.dueOn, today) > 0) return
@@ -255,14 +433,14 @@ export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents
     const base = baseline
     const basePaid = planPaid(base)
     const baseOutside = outside(base)
-    const fits = (trial: readonly ProposedPayment[], open: ReadonlyMap<string, number>): boolean =>
+    const fits = (trial: readonly ProposedPayment[], open: SimulatedRent): boolean =>
       planPaid(open) - basePaid === trial.reduce((a, p) => a + p.amountCents, 0) && outside(open) === baseOutside
     let accepted: ProposedPayment[] = []
     let current = base
     let left = due
     for (const m of months) {
       if (left <= 0) break
-      const open = Math.max(0, Math.min(m.cents, current.get(m.month) ?? 0))
+      const open = agreedIn(current).get(m.month)?.open ?? 0
       if (open <= 0) continue
       const trial = [...accepted, { date: today, amountCents: Math.min(left, open), designatedMonth: m.month }]
       const result = simulate(trial)

@@ -942,6 +942,8 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens
   // der vereinbarte Betrag); Summe = `openCents`. „Zahlung erfassen“ bestimmt die Zahlung auf den ältesten offenen Monat.
   openMonths?: InstallmentMonth[]
+  // Nur bei `arrears` (#1552): was in diesen Monaten neben der Vereinbarung offen ist, etwa nach einer Rücklastschrift. Fehlt bei 0.
+  outsideCents?: number
 }
 // Vorschlag für eine fällige, nicht gedeckte Rate eines Mietrückstands (#1094, Durchsicht M1, auf Anfrage über
 // GET /api/installment-plans/:id/rates/:index/proposal): die Zahlungen, die sie ganz auf die Monate der Vereinbarung

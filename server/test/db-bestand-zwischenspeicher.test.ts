@@ -350,9 +350,10 @@ test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zuf�
         list.push(id)
       } else if (kind === 3) {
         const id = list[rand(list.length)] as string
+        // Die Forderung gehört zur Einheit der Zahlung, nicht zu einer gewürfelten
         const claim = rand(3) === 0
         await opened.write((db) => (table === 'readings' ? db.run(sql`UPDATE readings SET value = ${rand(1000)} WHERE id = ${id}`)
-          : db.run(sql`UPDATE payments SET amount_cents = ${rand(50000)}, kind = ${claim ? 'tenantClaim' : 'rent'}, designated_claim = ${claim ? `forderung:f-${unit}` : null} WHERE id = ${id}`)))
+          : db.run(sql`UPDATE payments SET amount_cents = ${rand(50000)}, kind = ${claim ? 'tenantClaim' : 'rent'}, designated_claim = ${claim ? sql`'forderung:f-' || substr(tenancy_id, 3)` : null} WHERE id = ${id}`)))
       } else if (kind === 4) {
         const id = list.splice(rand(list.length), 1)[0] as string
         await opened.write((db) => (table === 'readings' ? db.run(sql`DELETE FROM readings WHERE id = ${id}`) : db.run(sql`DELETE FROM payments WHERE id = ${id}`)))
