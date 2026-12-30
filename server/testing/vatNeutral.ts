@@ -349,3 +349,6 @@ export function writeNeutralFixtures(): string[] {
   }
   return written
 }
+
+// Der Zufallsbestand hinter `tax/seed-<n>`, aus derselben Folge wie beim Festhalten
+export const taxStockOfSeed = (seed: number): ReturnType<typeof randomTaxStock> => randomTaxStock(makeRng(seed))

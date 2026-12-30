@@ -762,13 +762,12 @@ test('Wohnung mit Zimmern zeitweise außerhalb: In der Zeit ohne Zimmer in der B
 
 test('Vorwegabzug mit Umbau: Jeder Teil zählt in der Besitzzeit mit den Tagen seiner Gruppe (#1418)', () => {
   // 1.000 € nach Fläche, je 50 m², 30 % vorweg. G ist Gewerbe, U erst ab 01.07., A Wohnung. Gewerbe 300 €: G 365, U 184 von 549
-  // Tagen; Rest 700 €: U 181, A 365 von 546. In der Besitzzeit (184 Tage): G und U je 300 × 184/549 = 100,55 €, A 700 × 184/546 =
-  // 235,90 €, zusammen 437,00 €. Anteil A = 1.000 € × 235,90 / 437,00 = 539,82 €; aus den ganzen Cent der Abrechnung (467,95 €,
-  // 199,45 €, 332,60 €) sind es 539,83 €.
+  // Tagen; Rest 700 €: U 181, A 365 von 546. In der Besitzzeit (184 Tage) ist U Gewerbe und A allein auf der Wohnungsseite. Jede Seite
+  // behält dort ihren Betrag (#1528), A trägt also die ganzen 700 €, und verglichen wird je Seite (#1601).
   const units = [unit('uA', CHEAP), unit('uG', { kind: 'gewerbe' }), unit('uU', { kind: 'wohnung', kindChanges: [{ from: BOUGHT, kind: 'gewerbe' }] })]
   const s = stock(units, [tenancy('A'), tenancy('G'), tenancy('U')], [item('k', { amountCents: 100000, commercialShare: { mode: 'percent', basisPoints: 3000 } })])
   assert.deepEqual(settled(s, 'k'), { A: 46795, G: 19945, U: 33260 })
-  assert.equal(shareOf(report(s), 'k'), 53983)
+  assert.equal(shareOf(report(s), 'k'), 70000)
   // Wechselt niemand die Nutzung, kürzt sich die Zeit heraus: A trägt die ganzen 700 €.
   const steady = stock(units.slice(0, 2), [tenancy('A'), tenancy('G')], [item('k', { amountCents: 100000, commercialShare: { mode: 'percent', basisPoints: 3000 } })])
   assert.equal(shareOf(report(steady), 'k'), 70000)

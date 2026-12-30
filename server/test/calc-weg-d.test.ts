@@ -226,3 +226,34 @@ test('#1287: Weg d, eine auf 0 € berichtigte Heizvorauszahlung bleibt ein Fehl
   }), '2025-05')
   assert.deepEqual(s.notices.map((n) => n.code).filter((c) => c.startsWith('usage.')), ['usage.tenancy-conflict'])
 })
+
+test('Nach Anzahl der Geräte: getrennt abgerechnet dieselben Anteile wie in der Abrechnung des Hauses, auch mit Ausbau und Umbau (#1607)', () => {
+  const device = (id: string, unitId: string, over: Record<string, unknown> = {}) => ({ id, propertyId: 'objekt-1', unitId, kind: 'gasBoiler', label: 'Therme', quantity: 1, installedOn: null, removedOn: null, ...over })
+  // 1.200 € für Mai 2025 bis April 2026, EG und OG mit je einer Therme. `eg`, `og`: was sich an Gerät oder Wohnung ändert.
+  const shares = (way: 'getrennt' | 'im Haus ab Januar' | 'Haus ab Mai', devices: ReturnType<typeof device>[], og: Record<string, unknown> = {}): [number, number] => {
+    const src = haus({
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: way === 'Haus ab Mai' ? MAI : CALENDAR_RULES }],
+      units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true }, { id: 'u2', propertyId: 'objekt-1', name: 'OG', areaM2: 90, participates: true, ...og }],
+      tenancies: [mieter('A', 'u1', []), mieter('B', 'u2', [])], costItems: [heizung('gas', '2025-05', 120000, { key: 'devices', deviceKind: 'gasBoiler', taxYear: 2026 })], equipment: devices,
+      heatingPlants: [{ ...anlage(way === 'getrennt' ? offen : []), method: 'manual', separateSettlement: way === 'getrennt' }],
+    } as unknown as Partial<Source>)
+    const s = way === 'getrennt' ? heizkosten(src, '2025-05') : computeSettlement(snapshotFor(src, 'objekt-1', way === 'Haus ab Mai' ? of(MAI, '2025-05') : of(CALENDAR_RULES, '2026-01')))
+    const share = (id: string): number => s.statements.find((x) => x.tenancyId === id)?.rows.find((r) => r.costItemId === 'gas')?.shareCents ?? 0
+    return [share('A'), share('B')]
+  }
+  const both = [device('d1', 'u1'), device('d2', 'u2')]
+  for (const way of ['getrennt', 'im Haus ab Januar', 'Haus ab Mai'] as const) {
+    assert.deepEqual(shares(way, both), [60000, 60000], way)
+    assert.deepEqual(shares(way, [device('d1', 'u1', { quantity: 2 }), device('d2', 'u2')]), [80000, 40000], `${way}, zwei Geräte`)
+  }
+  // Ein Gerät, das im Zeitraum aus- oder eingebaut wird, und eine Wohnung, die ab November selbst genutzt ist: auf allen Wegen gleich.
+  for (const [what, devices, og] of [
+    ['Ausbau', [device('d1', 'u1'), device('d2', 'u2', { removedOn: '2025-10-31' })], {}],
+    ['Einbau', [device('d1', 'u1'), device('d2', 'u2', { installedOn: '2025-11-01' })], {}],
+    ['Eigennutzung', both, { selfPersons: 1, usageChanges: [{ from: '2000-01-01', usage: 'vermietet' }, { from: '2025-11-01', usage: 'eigen' }] }],
+  ] as const) {
+    const house = shares('Haus ab Mai', [...devices], og)
+    assert.ok(house[0] > 0 && house[1] > 0 && house[0] !== house[1], `${what}: ${house}`)
+    for (const way of ['getrennt', 'im Haus ab Januar'] as const) assert.deepEqual(shares(way, [...devices], og), house, `${what}, ${way}`)
+  }
+})

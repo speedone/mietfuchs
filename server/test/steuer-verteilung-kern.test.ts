@@ -4,10 +4,11 @@
 // Entgelt 0 €, dass die Quote praktisch 0 ist. Januar bis Juni sind 181 Tage, Juli bis Dezember 184.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, taxReport } from '../src/calc.ts'
+import { computeSettlement, taxReport, taxReportFor } from '../src/calc.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { paysNothing } from '../testing/taxShares.ts'
+import { branchCase } from '../testing/kernelStocks.ts'
 import { makeRng } from '../../shared/testing/random.ts'
 
 const YEAR = 2025
@@ -172,8 +173,9 @@ test('Nach Geräten mit Vorwegabzug und Umbau: Der Teil einer Seite ohne Gerät 
 })
 
 test('Vorwegabzug und Umbau, die einzige Wohnung ohne Personen oder ohne Fläche: Dieselbe Regel (#1494)', () => {
+  // S ist verbilligt und ohne Personenzahl: 658,85 € wie oben, im Dezember neben L mit einer Person nach Fläche die Hälfte von 61,15 € (#1617).
   const people = rebuilt('2025-12-01', {}, { key: 'persons' })
-  near(split({ ...people, tenancies: people.tenancies.map((t) => (t.unitId === 'S' ? { ...t, persons: 0 } : t)) }, ['S']), [0, 65885, 54115], 'Personen')
+  near(split({ ...people, tenancies: people.tenancies.map((t) => (t.unitId === 'S' ? { ...t, persons: 0 } : t)) }, ['S']), [0, 68942, 51058], 'Personen')
   near(split(rebuilt('2025-12-01', { ...OWN, areaM2: 0 }, { key: 'area' }), []), [65885, 0, 54115], 'Fläche')
 })
 
@@ -320,6 +322,8 @@ test('Nach Personen: Tage, an denen niemand Personen hat, gehen nach Fläche an 
   // 181 Tage trägt A allein (595,07 €), 184 Tage teilen sich beide (je 302,47 €).
   near(of('2025-06-30', '2025-07-01', ['A', 'B']), [0, 120000, 0], 'alles unentgeltlich')
   near(of('2025-06-30', '2025-07-01', ['A']), [0, 89753, 30247], 'A unentgeltlich')
+  // Nur B unentgeltlich, ihr fehlt die Zahl: bis 30.06. nach Fläche 297,53 € (#1617), danach 302,47 €.
+  near(of('2025-06-30', '2025-07-01', ['B']), [0, 60000, 60000], 'B unentgeltlich')
   // Ist B selbst genutzt und ohne Personen eingetragen, trägt sie in der Abrechnung diese Tage allein (#1421). Für die Steuer teilen sie sich beide (#1508).
   near(of('2025-06-30', '2025-07-01', ['A'], { ...OWN, selfPersons: 0 }), [30247, 89753, 0], 'B selbst genutzt')
   // Ein einzelner Tag mit einer Person ändert den Betrag um den halben Tag, 1,64 €.
@@ -328,8 +332,8 @@ test('Nach Personen: Tage, an denen niemand Personen hat, gehen nach Fläche an 
   near(split(house([unit('A'), unit('B')], ['A', 'B'].map((id) => ({ ...tenancy(id), persons: 0 })), cost({ key: 'persons' })), ['A']), [0, 60000, 60000], 'das ganze Jahr niemand')
   // Kauf am 01.07.: In der Besitzzeit hat niemand Personen.
   near(of('2025-06-30', '2025-07-01', ['A'], {}, BOUGHT), [0, 60000, 60000], 'Kauf 01.07.')
-  // Eine leere Wohnung zählt mit einer Person und bleibt abziehbar: A 181 von 181 + 365 Personentagen.
-  near(of('2025-06-30', '2025-07-01', ['A', 'B'], {}, {}, false), [0, 39780, 80220], 'B leer')
+  // Eine leere Wohnung zählt mit einer Person und bleibt abziehbar: Ab 01.07. fehlt dem zweiten Mietverhältnis in A die Zahl, nach Fläche 302,47 € (#1617). 897,53 € teilen A und der Leerstand, 181 und 365 Tage: 297,53 €.
+  near(of('2025-06-30', '2025-07-01', ['A', 'B'], {}, {}, false), [0, 60000, 60000], 'B leer')
   // Ein leerer Stellplatz ohne Fläche hat keine Personen und keinen Teil.
   near(of('2025-06-30', '2025-07-01', ['A', 'B'], { kind: 'stellplatz', areaM2: 0 }, {}, false), [0, 120000, 0], 'leerer Stellplatz')
 })
@@ -570,6 +574,78 @@ test('Ein Zimmer, das an der Position nicht teilnimmt, zählt in der Steuer wie 
     near(split(rented, ['A', 'Z1', 'Z2']), [0, 120000, 0], `${item.key}, alles unentgeltlich`)
     assert.deepEqual(computeSettlement(snapshotOf(rented, YEAR)).statements.map((x) => x.totalShareCents), [60000, 30000, 0])
   }
+})
+
+test('Hinweis zum eigenen Zimmer, das nicht teilnimmt: Er steht nur da, wo sein Teil wirklich als privat zählt (#1600)', () => {
+  // F mit Z1 (vermietet) und Z2 (selbst genutzt), S eine eigene Wohnung. Weder Z2 noch S nehmen teil.
+  const units = [unit('A'), unit('S', OWN), unit('F'), unit('Z1', { areaM2: 25, parentUnitId: 'F' }), unit('Z2', { ...OWN, areaM2: 25, parentUnitId: 'F' })]
+  const year = (id: string, unitId: string | null, to = 50): Stands => [id, unitId, ['2024-12-31', 0], ['2025-12-31', to]]
+  const flats = [year('mA', 'A'), year('mF', 'F')]
+  const behind: Partial<SnapshotCostItem> = { ...WATER, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [] } }
+  const cases: [string, Partial<SnapshotCostItem>, string[], Stands[], number, boolean, boolean][] = [
+    ['Verbrauch, Wohnung nimmt teil', WATER, ['A', 'Z1'], flats, 30000, true, false],
+    ['Verbrauch, Wohnung nimmt nicht teil', WATER, ['A'], flats, 0, false, false],
+    ['Verbrauch hinter dem Hauptzähler', behind, ['A'], [year('H', null, 200), ...flats], 15000, true, false],
+    // 40 von 200 m³ misst der Zähler von S, die Wohnung F hat keinen: Privat ist der Verbrauch von S, vom Zimmer weiß niemand etwas.
+    ['Verbrauch hinter dem Hauptzähler, nur die eigene Wohnung hat einen Zähler', behind, ['A'], [year('H', null, 200), year('mA', 'A'), year('mS', 'S', 40)], 24000, false, true],
+    ['Einheiten, Wohnung nimmt teil', { key: 'units' }, ['A', 'Z1'], [], 30000, true, false],
+    ['Einheiten, Wohnung nimmt nicht teil', { key: 'units' }, ['A'], [], 0, false, false],
+    ['Fläche', { key: 'area' }, ['A', 'Z1'], [], 0, false, false],
+    ['Personen', { key: 'persons' }, ['A', 'Z1'], [], 0, false, false],
+  ]
+  for (const more of [{}, BOUGHT]) for (const [what, key, participantUnitIds, meters, cents, room, flat] of cases) {
+    const s = house(units, [tenancy('A'), tenancy('Z1')], cost({ ...key, participantUnitIds }), meters)
+    const item = taxReport({ ...snapshotOf(s, YEAR), ...more }).expenses.items.find((x) => x.costItemId === 'p') ?? assert.fail('Position fehlt')
+    const says = (text: string): boolean => item.steps.some((x) => String(x.value).includes(text))
+    near([item.privateCents], [cents], what)
+    assert.deepEqual([says('Ihr eigenes Zimmer nimmt an dieser Position nicht teil'), says('Ihre eigene Wohnung nimmt an dieser Position nicht teil')], [room, flat], what)
+  }
+})
+
+test('Vorwegabzug und Kauf im Jahr: Der Hinweis auf eine Wohnung außerhalb steht nur da, wo eine den Anteil ändert (#1601)', () => {
+  // L ein leerer Laden mit 48,02 € vorweg, A vier Personen, B zwei bis 20.05., Kauf am 20.03.: Der Laden behält auch in der Besitzzeit seine 48,02 €.
+  const more: Partial<Snapshot> = { ownership: { from: '2025-03-20' } }
+  const lines = (units: SnapshotUnit[], others: SnapshotTenancy[] = [], end: string | null = '2025-05-20'): string[] => {
+    const cheap = [unit('L', { ...SHOP, areaM2: 155 }), unit('A'), unit('B'), ...units].map((u) => ({ ...u, localRents: [{ from: '2010-01', monthlyCents: 1e12, source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+    const s = house(cheap, [tenancy('A', { persons: 4 }), tenancy('B', { persons: 2, end }), ...others], cost({ key: 'persons', amountCents: 161440, commercialShare: { mode: 'amount', amountCents: 4802 } }))
+    const item = taxReport({ ...snapshotOf(s, YEAR), ...more }).expenses.items.find((x) => x.costItemId === 'p') ?? assert.fail('Position fehlt')
+    return item.steps.map((x) => String(x.value))
+  }
+  const moved = (list: string[]): boolean[] => ['A', 'B'].map((u) => list.some((x) => x.includes('legt auch Kosten einer Wohnung um') && x.includes(`für ${u} zählt`)))
+  const none = lines([])
+  assert.deepEqual(moved(none), [false, false], 'niemand außerhalb')
+  assert.ok(!none.some((x) => x.includes(' € statt ')), none.join('\n'))
+  // Ein zweiter Laden ab 01.07. außerhalb nimmt nur dem leeren Laden etwas, nicht den Wohnungen.
+  assert.deepEqual(moved(lines([unit('L2', { ...SHOP, ...from('2025-07-01', 'ausgenommen') })], [], null)), [false, false], 'Laden außerhalb')
+  // Eine Wohnung ab 01.07. außerhalb trägt ihren Teil nach Fläche, den die Abrechnung A gibt.
+  const away = lines([unit('C', from('2025-07-01', 'ausgenommen'))], [tenancy('C')])
+  assert.equal(moved(away)[0], true, 'Wohnung außerhalb')
+  assert.ok(away.some((x) => x.includes(' € statt ') && x.includes('Anteil a laut Abrechnung')), away.join('\n'))
+})
+
+test('Hinweis zum eigenen Zimmer entfällt, wenn die Wohnung an der Position nicht teilnimmt (#1600)', () => {
+  // Wasser 1.200 € hinter dem Hauptzähler. Dem Zähler der Wohnung F fehlen die Messwerte ab 01.07.
+  // Z2 ist eigen und nimmt nicht teil. Nimmt die Wohnung F gar nicht teil, bleibt privat 0 €, und der Satz
+  // zum eigenen Zimmer wäre falsch. Nimmt Zimmer Z1 teil, bleibt der Teil von Z2 privat und der Satz gilt.
+  const units = (roomsTakePart: boolean): SnapshotUnit[] => [
+    unit('A'),
+    unit('F', { participates: false }),
+    unit('Z1', { areaM2: 25, parentUnitId: 'F', ...(roomsTakePart ? {} : { participates: false }) }),
+    unit('Z2', { areaM2: 25, parentUnitId: 'F', ...OWN }),
+  ]
+  const gap: Stands = ['mF', 'F', ['2024-12-31', 0], ['2025-06-30', 20]]
+  const run = (roomsTakePart: boolean) => house(
+    units(roomsTakePart),
+    roomsTakePart ? [tenancy('A'), tenancy('Z1')] : [tenancy('A')],
+    cost({ ...WATER, participantUnitIds: roomsTakePart ? ['A', 'Z1'] : ['A'] }),
+    [yearly('H', null, 100), yearly('mA', 'A', 40), gap],
+  )
+  const outside = run(false)
+  near(split(outside, []), [0, 0, 120000], 'Wohnung nimmt nicht teil')
+  assert.doesNotMatch(stepsOf(outside), /Ihr eigenes Zimmer nimmt an dieser Position nicht teil/)
+  const beside = run(true)
+  near(split(beside, []), [20000, 0, 100000], 'Zimmer Z1 nimmt teil')
+  assert.match(stepsOf(beside), /Ihr eigenes Zimmer nimmt an dieser Position nicht teil\. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt\./)
 })
 
 test('Nach Einheiten, ein Zimmer außerhalb: Es zählt nach Fläche und nicht zusätzlich mit seinem Teil der Wohnung (#1489)', () => {
@@ -1174,10 +1250,10 @@ test('Der ganze Rest geht nach Fläche und bewohnten Tagen an die Wohnungen ohne
   // S selbst genutzt ohne Zähler, B und C gemessen, L leer ohne Zähler: Der Rest, 30 m³ (360 €), ist ganz der von S.
   const alone = house([unit('S', OWN), unit('B'), unit('C'), unit('L', { areaM2: 30 })], [tenancy('B'), tenancy('C')], cost(WATER), [yearly('H', null, 100), yearly('mB', 'B', 30), yearly('mC', 'C', 40)])
   for (const more of [{}, BOUGHT, SOLD]) near(split(alone, [], more), [36000, 0, 84000], `L leer, ${JSON.stringify(more)}`)
-  // Fehlt der eigenen Wohnung die Fläche, bekommt sie nichts, und der Rechenweg sagt es.
+  // Fehlt der eigenen Wohnung die Fläche, zählt sie mit der von C, also je die Hälfte, und der Rechenweg fragt danach (#1613).
   const bare = { ...s(WATER), units: units.map((u) => (u.id === 'A' ? { ...u, areaM2: 0 } : u)) }
-  near(split(bare, []), [0, 0, 120000], 'A ohne Fläche')
-  assert.match(stepsOf(bare), /nicht aufteilbar: Für A /)
+  near(split(bare, []), [36000, 0, 84000], 'A ohne Fläche')
+  assert.match(stepsOf(bare), /Für A fehlt die Fläche, .* Bitte tragen Sie die Fläche/)
 })
 
 test('Hat keine Wohnung ohne Messwert bewohnte Tage, geht der Rest nach Fläche und Tagen an alle (#1509)', () => {
@@ -1304,21 +1380,21 @@ test('Rest und Zwischenzähler mit Schlüssel: Randlagen, je von Hand gerechnet 
   // Hauptzähler 80 m³ (15 € je m³), Garten 20 m³ an A: 300 €. Den Rest, 900 €, sollen Personen teilen, es gibt aber keine: nach Fläche und Tagen A 450 €, auch neben Leerstand in B.
   const nobody = house([unit('A'), unit('B')], [tenancy('A', { persons: 0 }), tenancy('B', { persons: 0, end: HALF })], cost(restOf('persons', [], { key: 'direct', unitIds: ['A'] })), [yearly('H', null, 80), yearly('S', null, 20)])
   near(split(nobody, ['A']), [0, 75000, 45000], 'niemand mit Personen')
-  // Rest 60 von 80 m³, 900 €, nach Fläche: A (50 m²) 300 €, B (100 m²) 600 €. Garten 300 € nach Personen, B hat keine: bis 30.06. ganz A. Danach ist A außerhalb und nimmt ein
+  // Rest 60 von 80 m³, 900 €, nach Fläche: A (50 m²) 300 €, B (100 m²) 600 €. Garten 300 € nach Personen, der verbilligten B fehlt die Zahl: bis 30.06. nach Fläche zwei Drittel, 99,18 € (#1617). Danach ist A außerhalb und nimmt ein
   // Drittel vorweg; den Rest trägt nach Fläche B: 200 € × 184/365 = 100,82 €.
   const units = [unit('A', from('2025-07-01', 'ausgenommen')), unit('B', { areaM2: 100 })]
   const later = house(units, [tenancy('A', { persons: 2 }), tenancy('B', { persons: 0 })], cost(restOf('landlord', [], { key: 'persons', unitIds: ['A', 'B'] })), [yearly('H', null, 80), yearly('S', null, 20)])
-  near(split(later, ['B']), [0, 70082, 49918], 'Garten nach Personen, B ohne')
+  near(split(later, ['B']), [0, 80000, 40000], 'Garten nach Personen, B ohne')
   // Kauf 01.07., danach misst nur noch der Garten: 10 von 40 m³, 300 € an L ohne Fläche. Die übrigen 900 € gehören nach Fläche B und C, je 450 €, nicht die ganze Position.
   const still = (id: string, unitId: string, v: number): Stands => stands(id, unitId, [START, 0], [HALF, v], [END, v])
   const quiet = house([unit('L', { ...from('2025-07-01', 'ausgenommen'), areaM2: 0 }), unit('B'), unit('C')], ['L', 'B', 'C'].map((id) => tenancy(id)), cost(restOf('meter', ['mL', 'mB', 'mC'], { key: 'units', unitIds: ['L'] })),
     [stands('H', null, [START, 0], [HALF, 90], [END, 130]), still('mL', 'L', 40), still('mB', 'B', 20), still('mC', 'C', 20), yearly('S', null, 20)])
   near(split(quiet, ['B'], BOUGHT), [0, 45000, 75000], 'ohne Verbrauch in der Besitzzeit')
-  // S und D ohne Zähler, für S fehlt die Fläche: Der ganze Rest geht nach Fläche an D. Der Rechenweg erklärt die Abweichung vom Eigenanteil laut Abrechnung, auch im Kaufjahr.
+  // S und D ohne Zähler, für S fehlt die Fläche: S zählt mit der von D, also je die Hälfte (#1613). Der Rechenweg nennt die Schätzung, auch im Kaufjahr.
   const why = house([unit('S', { ...OWN, areaM2: 0 }), unit('D')], [tenancy('D')], cost(restOf('selfUse', [])), [yearly('H', null, 100)])
   for (const more of [{}, BOUGHT]) {
-    near(split(why, [], more), [0, 0, 120000], 'S ohne Fläche')
-    assert.match(stepsOf(why, more), /nach Wohnfläche und bewohnten Tagen auf sie auf/)
+    near(split(why, [], more), [60000, 0, 60000], 'S ohne Fläche')
+    assert.match(stepsOf(why, more), /Für S fehlt die Fläche/)
   }
 })
 
@@ -1429,4 +1505,97 @@ test('Invariante: Rest und Zwischenzähler gehören jeden Tag den Einheiten nach
     }
   }
   assert.ok(Object.values(seen).every((x) => x > 10), JSON.stringify(seen))
+})
+
+test('Rest des Hauptzählers, einer Einheit fehlen Messwert und Fläche: Sie zählt mit der durchschnittlichen Fläche der übrigen (#1605, #1613)', () => {
+  // Hauptzähler 120 m³ (10 € je m³), A 40 m³. S (selbst genutzt, 50 m²) und U haben keinen Zähler: Der Rest, 800 €, gehört je zur Hälfte S und U.
+  const s = (u: Partial<SnapshotUnit>, own: Partial<SnapshotUnit> = {}, others: SnapshotUnit[] = [], start = '2020-01-01') => house([unit('A'), unit('U', { areaM2: 0, ...u }), unit('S', { ...OWN, ...own }), ...others],
+    [tenancy('A'), tenancy('U', { start }), ...others.map((x) => tenancy(x.id))], cost(WATER), [yearly('H', null, 120), yearly('mA', 'A', 40)])
+  const hint = /Für U fehlt die Fläche/
+  for (const more of [{}, BOUGHT]) for (const [what, u] of Object.entries({ vermietet: {}, außerhalb: { participates: false } })) {
+    near(split(s(u), [], more), [40000, 0, 80000], what)
+    near(split(s(u), ['U'], more), [40000, 40000, 40000], `${what}, unentgeltlich`)
+    assert.match(stepsOf(s(u), more), hint, what)
+    // Mit eingetragener Fläche fällt nur der Hinweis weg.
+    near(split(s({ ...u, areaM2: 50 }), [], more), [40000, 0, 80000], `${what}, mit Fläche`)
+    assert.doesNotMatch(stepsOf(s({ ...u, areaM2: 50 }), more), hint, `${what}, mit Fläche`)
+  }
+  // S 30 m², C 60 m²: U zählt mit 45 m². S 800 € × 30/135 = 177,78 €.
+  near(split(s({}, { areaM2: 30 }, [unit('C', { areaM2: 60 })]), []), [17778, 0, 102222], 'Durchschnitt aus zweien')
+  // Allen vermieteten fehlt die Fläche: je ein Drittel. Fehlt sie jedem, ebenso.
+  near(split(s({}, {}, [unit('C', { areaM2: 0 })]), []), [26667, 0, 93333], 'alle vermieteten ohne Fläche')
+  near(split(s({}, { areaM2: 0 }, [unit('C', { areaM2: 0 })]), []), [26667, 0, 93333], 'niemand mit Fläche')
+  // U bis 30.06. selbst genutzt: 365 Tage von S und 181 von U sind privat, 184 nicht: 800 € × 546/730 = 598,36 €.
+  near(split(s(from('2025-07-01', 'vermietet', 'eigen'), {}, [], '2025-07-01'), []), [59836, 0, 60164], 'zeitweise selbst genutzt')
+  // Fehlt die Fläche nur der eigenen Wohnung, gilt dasselbe für sie, auch im Kaufjahr und bei Verkauf.
+  const bare = s({ areaM2: 50 }, { areaM2: 0 })
+  for (const more of [{}, BOUGHT, SOLD]) {
+    near(split(bare, [], more), [40000, 0, 80000], 'eigene Wohnung ohne Fläche')
+    assert.match(stepsOf(bare, more), /Für S fehlt die Fläche, .* nach den fehlenden Tagen gewichtet wie in der Abrechnung\./)
+    assert.doesNotMatch(stepsOf(bare, more), /nicht aufteilbar/)
+  }
+  // Der Durchschnitt zählt je fehlendem Tag: C (60 m²) erst ab 01.07. bewohnt, also 184 Tage, U (30 m²) 365: (60 × 184 + 30 × 365) / 549 = 40,05 m².
+  // S 800 € × 40,05 × 365 / (40,05 × 365 + 21.990) = 319,47 €.
+  const weighted = house([unit('A'), unit('U', { areaM2: 30 }), unit('S', { ...OWN, areaM2: 0 }), unit('C', { areaM2: 60 })], [tenancy('A'), tenancy('U'), tenancy('C', { start: '2025-07-01' })], cost(WATER), [yearly('H', null, 120), yearly('mA', 'A', 40)])
+  near(split(weighted, []), [31947, 0, 88053], 'nach fehlenden Tagen gewichtet')
+})
+
+test('Kauf im Jahr mit verteiltem Rest des Hauptzählers, niemand außerhalb: Ein Cent aus dem Runden ist kein Hinweis auf eine Wohnung außerhalb (#1601)', () => {
+  let cheap = 0
+  for (const seed of [1, 2, 4, 7, 10, 183]) {
+    const { stock, options } = branchCase('Kauf und Verkauf mit verteiltem Rest des Hauptzählers', seed)
+    assert.ok(stock.units.every((u) => (u.participates || u.selfUsed) && !(u.usageChanges ?? []).some((x) => x.usage === 'ausgenommen')), `Startwert ${seed}: niemand außerhalb`)
+    for (const year of [2024, 2025, 2026, 2027, 2028]) for (const item of taxReportFor(stock, 'objekt-1', year, undefined, { asOf: options.asOf }).expenses.items) {
+      const lines = item.steps.map((x) => String(x.value))
+      if (lines.some((x) => x.includes('Anteil') && x.includes('laut Abrechnung ×'))) cheap++
+      assert.deepEqual(lines.filter((x) => x.includes(' € statt ') || x.includes('legt auch Kosten einer Wohnung um')), [], `Startwert ${seed}, ${year}, ${item.costItemId}`)
+    }
+  }
+  assert.ok(cheap > 5, `nur ${cheap} Positionen mit Kürzung`)
+})
+
+test('Nach Personen ohne Personenzahl: Die Fläche gilt nur für gekürzte Mietverhältnisse und senkt die Kürzung nie (#1617)', () => {
+  // 1.200 €, A und B je 50 m², A zwei Personen, B 0.
+  const s = (b: Partial<SnapshotTenancy> = {}): SnapshotSource => house([unit('A'), unit('B')], [tenancy('A', { persons: 2 }), tenancy('B', { persons: 0, ...b })], cost({ key: 'persons' }))
+  near(split(s(), ['A']), [0, 120000, 0], 'B gewöhnlich vermietet: A behält den Teil laut Abrechnung')
+  near(split(s(), ['B']), [0, 60000, 60000], 'B unentgeltlich: nach Fläche')
+  near(split(s(), ['A', 'B']), [0, 120000, 0], 'beide: zusammen die ganze Position')
+  // Bis 30.06. eine Person, danach 0: Das ist eine Angabe. B 181 von 730 + 181 Personentagen, 238,42 €.
+  near(split(s({ personHistory: [{ from: '2010-01-01', persons: 1 }, { from: '2025-07-01', persons: 0 }] }), ['B']), [0, 23842, 96158], 'im Jahr auf 0 geändert')
+  // Mieterwechsel in B am 01.07.: Dem ersten fehlt die Zahl, nach Fläche 1.200 € × 1/2 × 181/365 = 297,53 €. Die übrigen 902,47 € teilen A (730 Personentage)
+  // und der zweite (184): 181,68 €, zusammen 479,21 €. Laut Abrechnung wären es 1.200 € × 184/914 = 241,58 €.
+  const change = house([unit('A'), unit('B')], [tenancy('A', { persons: 2 }), tenancy('B', { persons: 0, end: '2025-06-30' }), tenancy('B', { id: 'b2', tenantName: 'b2', start: '2025-07-01' })], cost({ key: 'persons' }))
+  near(split(change, ['B']), [0, 47921, 72079], 'Mieterwechsel')
+  // C (200 m², eine Person) zahlt nichts, B (100 m², 0 Personen) 40 %. Nach Fläche wären es 400 € × 60 % + 800 € = 1.040 €, laut Abrechnung 1.200 €: Dabei bleibt es.
+  const paid = house([unit('B', { areaM2: 100 }), unit('C', { areaM2: 200 })], [tenancy('B', { persons: 0, baseRents: [{ from: '2010-01', monthlyCents: 4e11 }] }), tenancy('C')], cost({ key: 'persons' }))
+  near(split(paid, ['B', 'C']), [0, 120000, 0], 'B zahlt 40 %')
+  // Umgekehrt, C zahlt 40 %, B nichts: 400 € + 800 € × 60 % = 880 € statt 720 €.
+  const other = house([unit('B', { areaM2: 100 }), unit('C', { areaM2: 200 })], [tenancy('B', { persons: 0 }), tenancy('C', { baseRents: [{ from: '2010-01', monthlyCents: 4e11 }] })], cost({ key: 'persons' }))
+  near(split(other, ['B', 'C']), [0, 88000, 32000], 'C zahlt 40 %')
+})
+
+test('Invariante: Fehlt eine Personenzahl, ist die Kürzung nie kleiner als nach den Anteilen der Abrechnung, und ohne eine solche verbilligte Wohnung genau so groß (#1617)', () => {
+  const seen = { more: 0, same: 0, kept: 0 }
+  for (let seed = 1; seed <= 300; seed++) {
+    const rnd = makeRng(seed * 104729 + 1617)
+    const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+    const homes = Array.from({ length: int(2, 5) }, (_, i) => ({ id: `W${i}`, areaM2: int(20, 150), persons: rnd() < 0.4 ? 0 : int(1, 4), cheap: rnd() < 0.6, paid: int(0, 49), start: rnd() < 0.3 ? `2025-0${int(2, 9)}-01` : '2010-01-01' }))
+    const local = [{ from: '2010-01', monthlyCents: 1e12, source: 'Mietspiegel', sourceDate: '2024-01-01' }]
+    // Eine gewöhnlich vermietete Wohnung mit Person das ganze Jahr: So misst der Schlüssel an jedem Tag etwas.
+    const s = house([unit('N'), ...homes.map((x) => unit(x.id, { areaM2: x.areaM2, ...(x.cheap ? { localRents: local } : {}) }))],
+      [tenancy('N'), ...homes.map((x) => tenancy(x.id, { persons: x.persons, start: x.start, baseRents: [{ from: '2010-01', monthlyCents: x.paid * 1e10 }] }))], cost({ key: 'persons', amountCents: int(10000, 900000) }))
+    const report = taxReport(snapshotOf(s, YEAR))
+    const item = report.expenses.items.find((x) => x.costItemId === 'p') ?? assert.fail('Position fehlt')
+    const statements = computeSettlement(snapshotOf(s, YEAR)).statements
+    // Ohne die Regel: Anteil laut Abrechnung × (1 − Quote), je Mietverhältnis
+    const billed = (report.cheapRent?.units ?? []).flatMap((u) => u.tenancies).filter((t) => t.verdict === 'split')
+      .reduce((a, t) => a + (statements.find((x) => x.tenancyId === t.tenancyId)?.rows.find((r) => r.costItemId === 'p')?.shareCents ?? 0) * (1 - (t.quotePercent ?? 100) / 100), 0)
+    const got = item.gratuitousCents ?? 0
+    const slack = 5 + item.amountCents * 0.0002
+    const lacking = homes.some((x) => x.cheap && x.persons === 0)
+    assert.ok(got >= billed - slack, `Startwert ${seed}: ${got} unter ${billed}, ${JSON.stringify(homes)}`)
+    if (!lacking) { assert.ok(Math.abs(got - billed) <= slack, `Startwert ${seed}: ${got} statt ${billed}, ${JSON.stringify(homes)}`); seen.same++ } else if (got > billed + slack) seen.more++
+    else seen.kept++
+  }
+  assert.ok(seen.more > 80 && seen.same > 80 && seen.kept > 0, JSON.stringify(seen))
 })

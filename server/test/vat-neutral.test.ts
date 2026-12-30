@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { SUGGESTION_BASIS_MIXED } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
-import { neutralProjection, neutralStocks, OVERVIEW_VAT_COLUMNS, readNeutralFixture, stripVatPaths, withoutVatColumns } from '../testing/vatNeutral.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { neutralProjection, neutralStocks, OVERVIEW_VAT_COLUMNS, readNeutralFixture, stripVatPaths, withoutVatColumns, taxStockOfSeed } from '../testing/vatNeutral.ts'
 
 const stocks = neutralStocks()
 
@@ -85,7 +86,24 @@ function correct1529(stock: string, fixture: unknown): unknown {
   }
   return fixture
 }
-const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => correct1529(stock, correct1456(stock, rename1097(renameInLetters(readNeutralFixture(stock))))) as ReturnType<typeof readNeutralFixture>
+// #1603: Bei Heizkosten mit eigener Heizperiode in der Abrechnung des Objekts nennt die Zuordnung auch diese („…2024, Heizperiode 2023/2024, …“).
+// Ergänzt wird nur der Zusatz, nur bei Positionen einer solchen Heizperiode; jeder Betrag und jeder andere Wortlaut wird weiter verglichen.
+let named1603 = 0
+type TaxYear = { expenses: { items: { costItemId: string; steps: Step[] }[] } }
+function correct1603(stock: string, fixture: unknown): unknown {
+  const seed = /^tax\/seed-(\d+)$/.exec(stock)?.[1]
+  const drawn = seed === undefined ? null : taxStockOfSeed(Number(seed))
+  // `own`: eigene Heizperiode, abgerechnet mit dem Objekt
+  if (drawn?.plantMode !== 'own') return fixture
+  const periodOf = new Map(drawn.source.costItems.flatMap((c) => (c.category === HEATING_CATEGORY ? [[c.id, String(c.period)] as const] : [])))
+  for (const { expenses } of Object.values((fixture as { tax: Record<string, TaxYear> }).tax)) for (const item of expenses.items) {
+    const start = Number(periodOf.get(item.costItemId)?.slice(0, 4))
+    if (!start) continue
+    for (const x of item.steps) if (x.label === 'Zuordnung') x.value = x.value.replace(/laut Betriebskostenabrechnung \S+, /, (was) => { named1603++; return `${was}Heizperiode ${start}/${start + 1}, ` })
+  }
+  return fixture
+}
+const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => correct1603(stock, correct1529(stock, correct1456(stock, rename1097(renameInLetters(readNeutralFixture(stock)))))) as ReturnType<typeof readNeutralFixture>
 
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
 
@@ -95,6 +113,7 @@ for (const stock of stocks) {
     assert.deepStrictEqual(stripVatPaths(neutralProjection(stock), fixture), fixture)
   })
 }
+test('vat-neutral: Bestände mit eigener Heizperiode in der Abrechnung des Objekts kommen vor (#1603)', () => assert.ok(named1603 > 10, `nur ${named1603} Positionen`))
 
 // Ab S1-6a (`Statement.charge`): costsCents === totalShareCents, balance.grossCents === balanceCents, alle Steuerfelder 0,
 // prepayment.invoiced === false. Ohne Steuerstaffel fehlt `charge`, gelesen wird über `chargeOf`.

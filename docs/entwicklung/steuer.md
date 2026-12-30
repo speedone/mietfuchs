@@ -137,7 +137,10 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Tage des Jahres. Ebenso nach Fläche und Tagen, wenn die Abrechnung die Position nicht verteilt hat (`noBasis`, wie beim privaten Teil) oder
   ihr Schlüssel in der Besitzzeit nichts misst; ein Einzelbetrag bleibt bei seinem Mieter (#1441, Auslegung, `notes` an der Wohnung).
   Fehlt nur für die verbilligte Wohnung die Menge (kein Stand, kein Miteigentumsanteil, kein Einzelbetrag), ebenso; eine abgelesene 0 bleibt 0
-  (`KeyUsage.missing`, #1451). **Was die Abrechnung für eine Wohnung beim Vermieter führt, zählt mit dem Anteil der Abrechnung** (`HeldShare.aside`, #1458, Auslegung): nicht
+  (`KeyUsage.missing`, #1451). Ebenso beim Schlüssel nach Personen die Tage eines gekürzten Mietverhältnisses, das im ganzen
+  Zeitraum keine Person hat (`KeyUsage.unasked`, `OwnedShareInput.reduced`, #1617; die Frage von `basis.tenancy-no-persons`), nicht bei Gewerbe, Stellplatz,
+  Lager und ohne Fläche. Die fehlende Zahl eines gewöhnlich vermieteten Nachbarn ändert nichts, und sänke die Summe der Kürzungen, bleibt es bei der Abrechnung.
+  **Was die Abrechnung für eine Wohnung beim Vermieter führt, zählt mit dem Anteil der Abrechnung** (`HeldShare.aside`, #1458, Auslegung): nicht
   vereinbarte Kosten, vom Mieter selbst erledigte Arbeiten, Pauschale und Inklusivmiete, Tage nach dem abgerechneten Abschnitt. Der Schlüssel misst dort
   dasselbe wie beim Nachbarn mit Abrechnung, die Fläche nähme es den übrigen weg. Verbrauch außerhalb der Abrechnung zählt nach dem Zähler (#1454).
   **Eine Verteilung für alle:** `partsWithin` (ownedWindow.ts) legt jede Zeile der Abrechnung in Stücke je Wohnung, Mietverhältnis und Grund (`Piece`), und

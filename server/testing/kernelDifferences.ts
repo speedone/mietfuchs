@@ -3110,6 +3110,31 @@ function rebuiltShares(snapshot: Snapshot, item: SnapshotCostItem, splits: reado
   }
   return { privateShare: own, shares }
 }
+// Nach Personen, und einem gekürzten Mietverhältnis in einer Wohnung mit Fläche fehlt im ganzen Jahr die Personenzahl (#1617): Sein Teil geht nach Fläche und
+// Tagen, höchstens was neben dem privaten Teil übrig ist, und das Übrige teilen die anderen wie bisher. Ist die Kürzung zusammen so kleiner, gelten die Anteile
+// der Abrechnung. `undefined` ohne ein solches Mietverhältnis, `null`, wo er es nicht rechnet: Vorwegabzug, Rest nach Personen, eine Einheit außerhalb, Zimmer
+// und Tage, an denen niemand eine Person hat.
+function withoutPersons(snapshot: Snapshot, item: SnapshotCostItem, splits: readonly Loose[], owned: { from: string; to: string }, own: { privateShare: number; shares: Map<string, number> }): Map<string, number> | null | undefined {
+  if (item.key !== 'persons' && restKey(item) !== 'persons' && !(item.meterRest?.subMeters ?? []).some((x) => typeof x.target !== 'string' && x.target.key === 'persons')) return undefined
+  const year = eachDay(snapshot.period.from, snapshot.period.to)
+  const lacking = splits.flatMap((x) => {
+    const t = snapshot.tenancies.find((y) => y.id === x.tenancyId)
+    const u = snapshot.units.find((y) => y.id === t?.unitId)
+    return t && u && u.areaM2 > 0 && !['gewerbe', 'stellplatz', 'lager'].includes(u.kind ?? 'wohnung') && !year.some((d) => tenanciesOn(snapshot, u.id, d).includes(t) && personsOn(t, d) > 0) ? [{ t, u }] : []
+  })
+  if (lacking.length === 0) return undefined
+  const units = snapshot.units.filter((u) => !item.participantUnitIds || item.participantUnitIds.includes(u.id))
+  const days = eachDay(owned.from, owned.to)
+  const personsAt = (u: SnapshotUnit, d: string): number => { const list = tenanciesOn(snapshot, u.id, d); return usageOn(u, d) === 'eigen' ? u.selfPersons ?? 0 : list.length === 0 ? 1 : sum(list.map((t) => personsOn(t, d))) }
+  if (item.key !== 'persons' || item.commercialShare || snapshot.rooms || days.some((d) => units.some((u) => usageOn(u, d) === 'ausgenommen' || tenanciesOn(snapshot, u.id, d).length > 1) || !units.some((u) => personsAt(u, d) > 0))) return null
+  const nominal = new Map(lacking.filter(({ u }) => units.includes(u)).map(({ t, u }) => [t.id, (u.areaM2 / sum(units.map((x) => x.areaM2 || 0))) * (days.filter((d) => usageOn(u, d) === 'vermietet' && tenanciesOn(snapshot, u.id, d).includes(t)).length / days.length)]))
+  const [wanted, room] = [sum([...nominal.values()]), 1 - own.privateShare]
+  if (wanted === 0 || room <= 0) return own.shares
+  const placed = Math.min(wanted, room)
+  const shares = new Map(splits.map((x) => { const id = String(x.tenancyId); return [id, nominal.has(id) ? ((nominal.get(id) ?? 0) * placed) / wanted : ((own.shares.get(id) ?? 0) * (room - placed)) / room] }))
+  const cut = (of: ReadonlyMap<string, number>): number => sum(splits.map((x) => (of.get(String(x.tenancyId)) ?? 0) * rateOf(x)))
+  return cut(shares) >= cut(own.shares) ? shares : own.shares
+}
 type ByDay = Map<string, { cut: number | null; privateCents: number; slack: number }>
 const byDayCache = new WeakMap<object, ByDay>()
 const splitsOf = (sheet: unknown): Loose[] => records(at(sheet, '.cheapRent.units')).flatMap((u) => records(u.tenancies)).filter((t) => t.verdict === 'split' && num(t, 'comparisonCents') > 0)
@@ -3128,7 +3153,8 @@ function sheetByDay(stock: CompareStock, c: DifferenceContext): ByDay {
   const { from, transferMonth } = snapshot.ownership ?? {}
   const owned = { from: from !== undefined && from > period.from ? from : period.from, to: transferMonth !== undefined && `${transferMonth}-01` <= period.to ? eachDay(period.from, `${transferMonth}-01`).at(-2) ?? '' : period.to }
   if (owned.to < owned.from) return result
-  // Mit eigener Abrechnung der Heizkosten gilt für die Kürzung die Fläche; dann bindet nur der private Teil.
+  // Mit eigener Abrechnung der Heizkosten gilt für die Kürzung die Fläche; dann bindet nur der private Teil. Fehlt eine Personenzahl (#1617),
+  // bindet die Kürzung auch dort.
   const separate = Object.keys(c.all.now).some((k) => k.startsWith(`abrechnung/${propertyOf(c)}/anlage:`))
   const splits = splitsOf(c.now)
   const doubled = snapshot.meters.some((m) => { const dates = snapshot.readings.filter((r) => r.meterId === m.id).map((r) => r.date); return new Set(dates).size < dates.length })
@@ -3142,8 +3168,9 @@ function sheetByDay(stock: CompareStock, c: DifferenceContext): ByDay {
     const own = rebuilt !== undefined && rebuilt !== null ? rebuilt : taxByDay(snapshot, item, new Set(splits.map((t) => String(t.tenancyId))), owned) ?? sidedShares(snapshot, item, splits, owned) ?? (rebuilt === null ? null : settledShares(stock, snapshot, item, splits, owned))
     if (own === null) continue
     const rest = item.amountCents * (1 - own.privateShare)
-    const raw = sum(splits.map((t) => (own.shares.get(String(t.tenancyId)) ?? 0) * item.amountCents * rateOf(t)))
-    result.set(item.id, { privateCents: item.amountCents * own.privateShare, cut: separate ? null : rest >= 0 ? Math.min(Math.max(raw, 0), rest) : Math.max(Math.min(raw, 0), rest),
+    const filled = withoutPersons(snapshot, item, splits, owned, own)
+    const raw = sum(splits.map((t) => ((filled ?? own.shares).get(String(t.tenancyId)) ?? 0) * item.amountCents * rateOf(t)))
+    result.set(item.id, { privateCents: item.amountCents * own.privateShare, cut: filled === null || (separate && filled === undefined) ? null : rest >= 0 ? Math.min(Math.max(raw, 0), rest) : Math.max(Math.min(raw, 0), rest),
       slack: 2 + splits.length * (days < 365 ? 1 + 365 / days : 1) + sum(splits.map((t) => (3 * Math.abs(item.amountCents)) / num(t, 'comparisonCents'))) })
   }
   return result
@@ -4047,7 +4074,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
       const list = verifiedSettlements(stock, c)
       return list !== null && hasNotes(c.now) && notesHold(stock, c) && (!hasUnbilled(c.now) || unbilledHolds(stock, c)) && taxFollows(d, stock, c, list)
     },
-    sentence: 'Anlage V bei verbilligter Vermietung: Hatte die Abrechnung eine Position nicht verteilt, etwa ohne Zählerstände, blieb sie in Version 0.29.0 ungekürzt. Jetzt kürzt Mietfuchs sie nach Wohnfläche und Tagen (#1441). Gehört eine Wohnung nicht zur Abrechnung, zählt zuerst ihr Teil nach Fläche und Tagen, oder nach ihrem Zähler, wenn er abgelesen ist (#1454); den Rest teilen sich die übrigen wie in der Abrechnung. In Version 0.29.0 konnten alle Anteile zusammen mehr als der abziehbare Betrag sein (#1442). Dasselbe gilt, wenn nur für eine verbilligte Wohnung die Ablesung fehlt; sie blieb bisher ungekürzt (#1451).',
+    sentence: 'Anlage V bei verbilligter Vermietung: Hatte die Abrechnung eine Position nicht verteilt, etwa ohne Zählerstände, blieb sie in Version 0.29.0 ungekürzt. Jetzt kürzt Mietfuchs sie nach Wohnfläche und Tagen (#1441). Gehört eine Wohnung nicht zur Abrechnung, zählt zuerst ihr Teil nach Fläche und Tagen, oder nach ihrem Zähler, wenn er abgelesen ist (#1454); den Rest teilen sich die übrigen wie in der Abrechnung. In Version 0.29.0 konnten alle Anteile zusammen mehr als der abziehbare Betrag sein (#1442). Dasselbe gilt, wenn nur für eine verbilligte Wohnung die Ablesung oder die Personenzahl fehlt; sie blieb bisher ungekürzt (#1451, #1617).',
     example: () => withCheapRent(baseCompareStock(69)),
   },
   {

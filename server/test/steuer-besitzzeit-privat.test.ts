@@ -135,8 +135,11 @@ test('Invariante: Der private Teil ist die Summe der Tage der Eigennutzung in de
         return [read && g ? { size: u.areaM2, mine: g.ownerInWindow, others: g.tenantInWindow } : { size: u.areaM2, mine, others: days.filter((d) => usageOn(u, d) !== 'eigen' && snapshot.tenancies.some((t) => t.unitId === u.id && t.start <= d && (!t.end || t.end >= d))).length }]
       })
       const measured = lacking.length > 0
-      const sized = lacking.some((x) => x.size > 0 && x.mine + x.others > 0)
-      const weigh = (of: (x: (typeof lacking)[number]) => number): number => lacking.reduce((a, x) => a + (sized ? x.size : 1) * of(x), 0)
+      // Ohne eingetragene Fläche zählt eine Einheit mit der durchschnittlichen der übrigen, je Tag ohne Messwert (#1605, #1613).
+      const sum = (of: (x: (typeof lacking)[number]) => number): number => lacking.reduce((a, x) => a + of(x), 0)
+      const sizedDays = sum((x) => (x.size > 0 ? x.mine + x.others : 0))
+      const average = sizedDays > 0 ? sum((x) => x.size * (x.mine + x.others)) / sizedDays : 1
+      const weigh = (of: (x: (typeof lacking)[number]) => number): number => sum((x) => (sizedDays > 0 && x.size > 0 ? x.size : average) * of(x))
       const all = weigh((x) => x.mine + x.others)
       const [kept, ownPart] = [(own.exact.get('mainMeterRest') ?? 0) + own.selfRest, measured && all > 0 ? weigh((x) => x.mine) / all : areaPart]
       const expected = (own.exact.get('selfUse') ?? 0) - own.selfRest + (own.exact.get('customRest') ?? 0) * areaPart + kept * ownPart
