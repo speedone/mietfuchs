@@ -855,6 +855,33 @@ test('Zwei eigene Wohnungen, ab 01.07. hat niemand Personen: Mit einer 0 bei bei
   near(of(), [60493, 59507, 0], 'S2 ohne Angabe')
 })
 
+test('Vorwegabzug und Umbau, zeitweise trägt auf einer Seite niemand etwas: Privat ist, was die Abrechnung als Eigenanteil zeigt, auch im Kaufjahr (#1591)', () => {
+  // E selbst genutzt, bis 30.11. Laden, dann Wohnung; B bis 30.06. Laden, dann Wohnung mit einem Mieter ohne Personen. Nach Personen, 40 % vorweg.
+  // Vorweg 480 € × 334/515 = 311,30 €; vom Rest liegen die 720 € auf den 184 Tagen ab 01.07., E 31: 121,30 €. Bisher 729,49 €.
+  const change = (day: string) => ({ kind: 'gewerbe' as const, kindChanges: [{ from: day, kind: 'wohnung' as const }] })
+  const s = house([unit('E', { ...OWN, ...change('2025-12-01') }), unit('B', change('2025-07-01'))],
+    [tenancy('B', { personHistory: [{ from: '2010-01-01', persons: 1 }, { from: '2025-07-01', persons: 0 }] })], cost({ key: 'persons', commercialShare: { mode: 'percent', basisPoints: 4000 } }))
+  near(split(s, []), [43260, 0, 76740], 'ohne Kauf')
+  near(split(s, [], { ownership: { from: '2025-01-01' } }), [43260, 0, 76740], 'Kauf am 01.01.')
+  // Kauf am 02.01.: vorweg 480 € × 333/334 = 478,56 €, E 333 von 513, 310,64 €; Rest 720 €, E 121,30 €; auf 1.200 € gerechnet 432,46 €.
+  near(split(s, [], { ownership: { from: '2025-01-02' } }), [43246, 0, 76754], 'Kauf am 02.01.')
+  // E mit 0 Personen, Umbau am 01.07., L mit einer Person, Umbau am 01.12.: Vom 01.07. bis 30.11. trägt auf der Seite der Wohnungen niemand Personen, und E ist dort
+  // allein, 720 € × 153/184 = 598,70 € privat, dazu vorweg 480 € × 181/515 = 168,70 €. Kauf am 01.07.: vorweg nur 480 € × 153/184 = 399,13 €
+  // von L, zusammen 1.119,13 €, auf 1.200 € gerechnet 641,96 €. Bisher dort 323,62 €. Kauf am 02.01.: 767,53 €.
+  const zero = house([unit('E', { ...OWN, selfPersons: 0, ...change('2025-07-01') }), unit('L', change('2025-12-01'))], [tenancy('L')], cost({ key: 'persons', commercialShare: { mode: 'percent', basisPoints: 4000 } }))
+  near(split(zero, []), [76739, 0, 43261], 'E mit 0 Personen, ohne Kauf')
+  near(split(zero, [], { ownership: { from: '2025-01-02' } }), [76753, 0, 43247], 'E mit 0 Personen, Kauf am 02.01.')
+  near(split(zero, [], BOUGHT), [64196, 0, 55804], 'E mit 0 Personen, Kauf am 01.07.')
+  // Kauf am 16.12., 16 Tage. E ab 19.08. Wohnung, ohne Angabe oder mit 0; V leer, erst am 30.12. Wohnung; B Laden. Rest 720 €: 14 Tage E allein, 630 €
+  // privat, 2 Tage zählt die leere Wohnung V, 90 € Leerstand. Bisher 40,98 €.
+  for (const selfPersons of [0, undefined]) {
+    const late = house([unit('E', { participates: false, selfUsed: true, ...(selfPersons === undefined ? {} : { selfPersons }), ...change('2025-08-19') }), unit('B', SHOP), unit('V', change('2025-12-30'))],
+      [tenancy('B', { persons: 0, personHistory: [{ from: '2010-01-01', persons: 0 }] })], cost({ key: 'persons', commercialShare: { mode: 'percent', basisPoints: 4000 } }))
+    const got = split(late, [], { ownership: { from: '2025-12-16' } })
+    near([got[0] ?? 0], [63000], `Kauf am 16.12., Personenzahl ${selfPersons}`)
+  }
+})
+
 test('Vorwegabzug, der Laden wird am 01.02. zur Wohnung: Auch im Kaufjahr liegt der Vorwegabzug auf den Tagen als Laden, wie in der Abrechnung (#1528)', () => {
   const rebuilt = { kind: 'gewerbe' as const, kindChanges: [{ from: '2025-02-01', kind: 'wohnung' as const }] }
   const percent = { commercialShare: { mode: 'percent' as const, basisPoints: 4000 } }

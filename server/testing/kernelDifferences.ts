@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, judge } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, outsideSideStock, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit, type SnapshotTenancy } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { stockKeysOf } from '../src/fuelStock.ts'
@@ -798,7 +798,9 @@ function ownVacancy(v: Verified, item: SnapshotCostItem, basis: boolean): number
   const side = v.snapshot.units.filter((u) => !only || only.includes(u.id))
   const days = eachDay(v.snapshot.period.from, v.snapshot.period.to)
   const dwelling = new Map(side.map((u) => [u.id, isDwellingIn(v.snapshot, u, days)]))
-  const basisUnits = v.snapshot.units.filter((u) => days.some((d) => usageOn(u, d) !== 'ausgenommen'))
+  const basisUnits = side.filter((u) => days.some((d) => usageOn(u, d) !== 'ausgenommen'))
+  const emptyOn = (day: string): boolean => basisUnits.every((u) => usageOn(u, day) === 'ausgenommen')
+  const onSide = (day: string): boolean => basisUnits.some((u) => kindOn(u, day) !== 'gewerbe')
   let [own, all, idle, missing] = [0, 0, 0, 0]
   for (const day of days) {
     const members = side.filter((u) => !share || kindOn(u, day) !== 'gewerbe')
@@ -813,8 +815,9 @@ function ownVacancy(v: Verified, item: SnapshotCostItem, basis: boolean): number
       if (asked) own += vacant
     }
     all += load
-    // Beim Vorwegabzug tragen die übrigen Tage einen Tag, an dem es wegen eines Umbaus keine Wohnung gibt (#1447).
-    if (!(load > 0) && (!share || basisUnits.some((u) => members.includes(u)) || basisUnits.every((u) => usageOn(u, day) === 'ausgenommen'))) idle++
+    // Beim Vorwegabzug trägt ein Tag, an dem es wegen eines Umbaus keine Wohnung gibt, nichts (#1447); jeder andere wiegt mehr (#1591).
+    if (!(load > 0) && (!share || emptyOn(day))) idle++
+    else if (!(load > 0) && onSide(day)) idle += (days.length - days.filter(emptyOn).length) / days.filter((d) => !emptyOn(d) && onSide(d)).length
     if (asked) missing++
   }
   if (!basis) return (amount * missing) / days.length
@@ -2779,6 +2782,32 @@ function personsChange(issue: number, d: Difference, stock: CompareStock, c: Dif
       && distributionChange(sumIssue([...v.changed.values()].flatMap((x) => issuesOf(x, v))), stock, { ...c, inner: `${c.at.startsWith('export/') ? '.json' : ''}.landlord.totalCents` })
   }
   return distributionChange(issue, stock, c)
+}
+
+// Eine Seite des Vorwegabzugs liegt an jedem ihrer Tage außerhalb der Abrechnung (#1591): 0.29.0 verteilte die Position nicht, heute bleibt nur der Betrag
+// dieser Seite beim Vermieter. Hier steht, was sich an der Form ändert: der Hinweis fällt weg, und Zeilen kommen dazu. Die Beträge decken #1422 und #1447.
+function outsideSideChange(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const v = verifiedAt(stock, c)
+  if (v === null || !v.right || [...v.changed.values()].some((x) => issuesOf(x, v).length === 0)) return false
+  const tenants = new Set(v.snapshot.tenancies.map((t) => t.id))
+  const paid = (t: Trace | undefined): boolean => t !== undefined && t.lines.some((l) => tenants.has(l.recipient) && l.cents !== 0)
+  // Nicht verteilt war sie in 0.29.0 und ist es heute nicht mehr, und jeder Mieter trägt erst heute etwas.
+  const turned = new Set([...v.changed].filter(([, x]) => deductsWithConversion(x.item, v) && someUnitLeaves(v) && at(x.old, '.forced') === true && at(x.now, '.forced') === false && !paid(x.old)).map(([id]) => id))
+  const notice = /\.notices\{-item\.no-basis@costItem:([^}]+)\}$/.exec(c.inner)
+  if (notice) return d.now === undefined && turned.has(notice[1] ?? '')
+  const raw = /^(\[\d+\])\.forced$/.exec(c.inner)
+  if (raw) return d.old === true && d.now === false && turned.has(String(at(c.now, `${raw[1]}.costItemId`)))
+  const statement = /^(.*\.statements\[\d+\])\.(?:rows\.length|suggestionScaling)$/.exec(c.inner)?.[1]
+  if (statement === undefined) return false
+  const [before, after] = [records(at(c.old, `${statement}.rows`)), records(at(c.now, `${statement}.rows`))]
+  const had = new Set(before.map((r) => r.costItemId))
+  const added = after.filter((r) => !had.has(r.costItemId))
+  const id = String(at(c.now, `${statement}.tenancyId`))
+  // Jede neue Zeile gehört zu einer solchen Position und nennt die Cent der Rohwerte, keine frühere fehlt.
+  if (added.length === 0 || added.length !== after.length - before.length || !before.every((r) => after.some((x) => x.costItemId === r.costItemId))) return false
+  if (!added.every((r) => turned.has(String(r.costItemId)) && num(r, 'shareCents') === (v.changed.get(String(r.costItemId))?.now.lines.find((l) => l.recipient === id)?.cents ?? 0))) return false
+  // Ohne eine einzige Zeile gab es nichts, wonach der Vorschlag der Vorauszahlung hochzurechnen war.
+  return !c.inner.endsWith('.suggestionScaling') || (d.old === 'none' && before.length === 0)
 }
 
 // Zwischenzähler ohne Lücke getauscht (#1554): Heute kommt überall heraus, was 0.29.0 am Bestand mit durchgehenden Zählern ausgibt, jede Zahl, jede Zeile
@@ -5051,6 +5080,17 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     when: (d, stock, c) => personsChange(1447, d, stock, c),
     sentence: 'Vorwegabzug für Gewerbe: Wurde im Zeitraum eine Wohnung zu Gewerbe oder umgekehrt, trugen die Mieter in Version 0.29.0 auch die Tage mit, an denen auf ihrer Seite niemand etwas trug, zum Beispiel weil die Personenzahl Ihrer eigenen Wohnung, eine Fläche oder ein Gerät fehlt. Jetzt bleibt deren Teil bei Ihnen, wie ohne Umbau (#1447). Beim Schlüssel nach Anzahl der Geräte trug außerdem ein einziger Tag nach dem Umbau zu viel; der Betrag einer Wohnung kann dadurch auch steigen (#1468). Bitte tragen Sie fehlende Angaben ein und sehen Sie Abrechnungen mit einem solchen Umbau neu an.',
     example: () => emptySideStock(),
+  },
+  // ---------- Vorwegabzug mit Umbau: eine Seite liegt ganz außerhalb der Abrechnung (#1591) ----------
+  {
+    id: 'vorwegabzug-seite-ganz-ausserhalb',
+    issue: 1591,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'rohwerte'],
+    path: /^(abrechnung|export|rohwerte)\/[^/]+\/(anlage:[^/]+\/)?[^/.[]+(\.notices\{-item\.no-basis@costItem:[^}]+\}|(\.json)?\.statements\[\d+\]\.(rows\.length|suggestionScaling)|\[\d+\]\.forced)$/,
+    when: (d, stock, c) => outsideSideChange(d, stock, c),
+    sentence: 'Vorwegabzug für Gewerbe: Wurde im Zeitraum eine Wohnung zu Gewerbe oder umgekehrt und lagen alle Gewerbeeinheiten oder alle Wohnungen nur außerhalb der Abrechnung, verteilte Version 0.29.0 die ganze Position nicht und nannte eine fehlende Angabe als Grund. Jetzt bleibt nur der Betrag dieser Seite bei Ihnen, den übrigen tragen die anderen Mieter (#1591).',
+    example: () => outsideSideStock(),
   },
   // ---------- Fehlende Personenzahl der eigenen Wohnung (#1424) ----------
   {

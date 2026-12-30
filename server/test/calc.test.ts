@@ -2351,14 +2351,16 @@ function commercialDayOracle(db: Db, s: ComputedSettlement, item: CostItem, dedu
   const restWeight = (u: Unit) => (item.key === 'units' ? 1 : u.areaM2)
   const wShop = basis.reduce((a, u) => a + shopWeight(u) * gewerbeDaysOf(u, year), 0)
   const wRest = basis.reduce((a, u) => a + restWeight(u) * (365 - gewerbeDaysOf(u, year)), 0)
-  // Tage, an denen es auf einer Seite nur Einheiten ohne Fläche gibt, bleiben mit ihrem Teil beim Vermieter (#1447).
+  // Tage, an denen es auf einer Seite nur Einheiten ohne Fläche gibt, bleiben mit ihrem Teil beim Vermieter (#1447),
+  // gemessen an den Tagen, an denen es eine Einheit dieser Seite gibt (#1591).
   const carriedPart = (commercial: boolean, weight: (u: Unit) => number): number => {
-    let idle = 0
+    let [idle, days] = [0, 0]
     for (let d = dayNo(year[0]); d <= dayNo(year[1]); d++) {
       const here = basis.filter((u) => (kindOnDay(u, isoOf(d)) === 'gewerbe') === commercial)
+      if (here.length > 0) days++
       if (here.length > 0 && here.every((u) => weight(u) === 0)) idle++
     }
-    return 1 - idle / 365
+    return days === 0 ? 1 : 1 - idle / days
   }
   const [shopPart, restPart] = [carriedPart(true, shopWeight), carriedPart(false, restWeight)]
   for (const st of s.statements) {

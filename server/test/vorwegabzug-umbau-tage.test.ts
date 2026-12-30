@@ -3,7 +3,7 @@
 // Zufallsbestände mit zwei bis vier Einheiten: Wechsel zwischen Wohnen und Gewerbe an beliebigen Tagen, Nutzungswechsel in jede
 // Richtung, Einheiten ohne Fläche, Eigennutzung mit und ohne Personenzahl, Mieter mit 0 Personen, Überschneidungen,
 // abweichende Zeiträume und Schaltjahre. Mehr Startwerte mit INV_TO.
-// Der zweite Test kennt keine Regel: Liegt ein Umbau einen Tag später, darf sich kein Betrag sprunghaft ändern (#1468). Er fände auch
+// Der zweite Test kennt keine Regel: Liegt ein Umbau einen Tag später oder erst am letzten Tag, darf sich kein Betrag sprunghaft ändern (#1468, #1591). Er fände auch
 // eine Topfregel, die Kern und Rechner gleich falsch hätten.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -66,10 +66,49 @@ function fewestCarryingDays(snapshot: ReturnType<typeof snapshotFor>, item: Retu
   return Math.min(...counts.filter((n) => n > 0))
 }
 
-test('Umbau einen Tag später: Kein Betrag ändert sich um mehr als die Größe eines Tages, bei jedem Schlüssel (#1468)', () => {
+// An wie vielen Tagen es jede Seite mindestens gibt, drinnen oder außerhalb: Darauf verteilt sich ihr Betrag (#1591). Haben alle Einheiten eine
+// Fläche, ist ein Tag höchstens so ein Teil, auch wenn auf der Seite nur an einem einzigen Tag jemand etwas trägt. Nach Geräten gilt das,
+// wenn jedes Gerät den ganzen Zeitraum eingebaut ist. Die Grenze oben bleibt für eines, das nur wenige Tage da ist: In seiner Zeit zählen nur diese Gerätetage.
+function fewestSideDays(snapshot: ReturnType<typeof snapshotFor>, days: readonly string[]): number {
+  const units = snapshot.units.filter((u) => days.some((d) => usageOn(u, d) !== 'ausgenommen'))
+  const open = days.filter((d) => units.some((u) => usageOn(u, d) !== 'ausgenommen'))
+  return Math.min(...[true, false].map((shops) => open.filter((d) => units.some((u) => (kindOn(u, d) === 'gewerbe') === shops)).length).filter((n) => n > 0))
+}
+
+// Wie viel mehr ein Tag einer Seite wiegt als ihr mittlerer, aus Fläche, Personen, Geräten oder Zahl der Einheiten dieses Bestands: Die Seite teilt
+// nach Gewicht mal Tagen, also verschiebt ein schwerer Tag entsprechend mehr. Ein Tag, den niemand trägt, zählt nicht. Nach Geräten gilt das Mittel
+// jeder Zeit zwischen zwei Wechseln der Einheiten, denn jede teilt für sich.
+function heaviestDay(snapshot: ReturnType<typeof snapshotFor>, item: ReturnType<typeof snapshotFor>['costItems'][number], days: readonly string[]): number {
+  const units = snapshot.units.filter((u) => days.some((d) => usageOn(u, d) !== 'ausgenommen'))
+  type U = (typeof units)[number]
+  let most = 1
+  for (const shops of [true, false]) {
+    const weight = (u: U, d: string): number => {
+      if (item.key === 'units') return 1
+      if (shops || item.key === 'area') return u.areaM2
+      if (item.key === 'devices') return (snapshot.equipment ?? []).filter((e) => e.unitId === u.id && (e.installedOn ?? '') <= d && (!e.removedOn || d <= e.removedOn)).reduce((a, e) => a + e.quantity, 0)
+      return usageOn(u, d) === 'ausgenommen' ? 1 : holdersOn(snapshot, item, u, d).reduce((a, h) => a + (h.tenancy ? personsOn(h.tenancy, d) : h.recipient === 'selfUse' ? u.selfPersons ?? 0 : 1), 0)
+    }
+    let run: number[] = []
+    let last = ''
+    const close = (): void => { if (run.length > 0) most = Math.max(most, Math.max(...run) / (run.reduce((a, n) => a + n, 0) / run.length)); run = [] }
+    for (const d of days) {
+      const here = units.filter((u) => (kindOn(u, d) === 'gewerbe') === shops)
+      const inside = here.filter((u) => usageOn(u, d) !== 'ausgenommen')
+      const now = !shops && item.key === 'devices' ? units.filter((u) => usageOn(u, d) !== 'ausgenommen').map((u) => u.id).join() : ''
+      if (now !== last) { close(); last = now }
+      if (inside.some((u) => weight(u, d) > 0)) run.push((!shops && item.key === 'devices' ? inside : here).reduce((a, u) => a + weight(u, d), 0))
+    }
+    close()
+  }
+  return most
+}
+
+for (const [what, withArea] of [['einen Tag später', false], ['einen Tag später oder erst am letzten Tag, jede Einheit mit Fläche, jedes Gerät das ganze Jahr (#1591)', true]] as const) test(`Umbau ${what}: Kein Betrag ändert sich um mehr als die Größe eines Tages, bei jedem Schlüssel (#1468)`, () => {
   const seen: Record<string, number> = { area: 0, units: 0, persons: 0, devices: 0 }
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const { source, period } = conversionStock(seed)
+    const { source: drawn, period } = conversionStock(seed)
+    const source = withArea ? { ...drawn, units: drawn.units.map((u) => ({ ...u, areaM2: u.areaM2 || 40 })), equipment: (drawn.equipment ?? []).map((e) => ({ ...e, installedOn: '2015-01-01', removedOn: null })) } : drawn
     const run = (src: typeof source) => {
       const snapshot = snapshotFor(src, CONVERSION_PROPERTY, period)
       const traces: AllocationTrace[] = []
@@ -81,18 +120,21 @@ test('Umbau einen Tag später: Kein Betrag ändert sich um mehr als die Größe 
     for (const unit of source.units) {
       const change = unit.kindChanges?.[0]
       if (!change) continue
-      const after = run({ ...source, units: source.units.map((u) => (u.id === unit.id ? { ...u, kindChanges: [{ ...change, from: addDays(change.from, 1) }] } : u)) })
-      for (const item of before.snapshot.costItems) {
-        const [a, b] = [before, after].map((x) => x.traces.find((t) => t.costItemId === item.id) ?? assert.fail('keine Verteilung'))
-        if (!a || !b || a.forced || b.forced) continue
-        const few = Math.min(fewestCarryingDays(before.snapshot, item, days), fewestCarryingDays(after.snapshot, item, days))
-        for (const recipient of new Set([...a.lines, ...b.lines].map((l) => l.recipient))) {
-          const [x, y] = [a, b].map((t) => t.lines.find((l) => l.recipient === recipient)?.exact ?? 0) as [number, number]
-          // Höchstens vier Tagesteile: Ein Tag wiegt mehr als ein anderer, wo jemand mehr Personen oder Geräte hat.
-          assert.ok(Math.abs(x - y) <= (4 * Math.abs(item.amountCents)) / few,
-            `Startwert ${seed}, ${item.id}, ${unit.id} ab ${change.from} oder einen Tag später: ${recipient} ${x} oder ${y} ct, bei mindestens ${few} tragenden Tagen`)
+      const moved = (kindChanges: typeof unit.kindChanges) => run({ ...source, units: source.units.map((u) => (u.id === unit.id ? { ...u, kindChanges } : u)) })
+      for (const [first, after] of [[before, moved([{ ...change, from: addDays(change.from, 1) }])], ...(withArea ? [[moved([]), moved([{ ...change, from: period.to }])] as const] : [])] as const) {
+        for (const item of before.snapshot.costItems) {
+          const [a, b] = [first, after].map((x) => x.traces.find((t) => t.costItemId === item.id) ?? assert.fail('keine Verteilung'))
+          if (!a || !b || a.forced || b.forced) continue
+          const few = Math.min(...[first, after].map((x) => (withArea ? fewestSideDays(x.snapshot, days) : fewestCarryingDays(x.snapshot, item, days))))
+          const heavy = Math.max(...[first, after].map((x) => heaviestDay(x.snapshot, item, days)))
+          for (const recipient of new Set([...a.lines, ...b.lines].map((l) => l.recipient))) {
+            const [x, y] = [a, b].map((t) => t.lines.find((l) => l.recipient === recipient)?.exact ?? 0) as [number, number]
+            // Zwei Tagesteile, weil der Tag auf einer Seite wegfällt und auf der anderen dazukommt, und zwei so schwer wie der schwerste Tag.
+            assert.ok(Math.abs(x - y) <= ((2 + 2 * heavy) * Math.abs(item.amountCents)) / few,
+              `Startwert ${seed}, ${item.id}, ${unit.id} ab ${change.from} oder verschoben: ${recipient} ${x} oder ${y} ct, bei mindestens ${few} Tagen der Seite`)
+          }
+          seen[item.key] = (seen[item.key] ?? 0) + 1
         }
-        seen[item.key] = (seen[item.key] ?? 0) + 1
       }
     }
   }

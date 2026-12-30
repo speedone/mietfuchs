@@ -680,6 +680,15 @@ export function emptySideStock(): CompareStock {
     costItems: [{ id: 'persons', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 36500, key: 'persons', commercialShare: { mode: 'amount', amountCents: 14600 } }],
   })
 }
+// #1591: Der Laden liegt bis zu seinem Umbau zur Wohnung am 01.07. außerhalb der Abrechnung, eine andere Gewerbeeinheit gibt es nicht.
+export function outsideSideStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
+  return builtHouse({
+    units: [unit('a', { kind: 'wohnung' }), unit('g', { kind: 'gewerbe', participates: false, kindChanges: [{ from: '2025-07-01', kind: 'wohnung' }], usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })],
+    tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tg', 'g', 1)],
+    costItems: ['area', 'units'].map((key) => ({ id: key, propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: key, amountCents: 36500, key, commercialShare: { mode: 'amount', amountCents: 14600 } })),
+  })
+}
 // #1493: Einzelbeträge, für die eigene Wohnung ist keiner eingetragen. Offen sind 600 €, sie gehören ganz ihr.
 export function openAmountsStock(): CompareStock {
   const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })

@@ -79,7 +79,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Vermieter, **jede Gruppe für sich gerundet** (`commercialSplit`, kein Restcent wandert über die Grenze). Wechselt die
     Art im Zeitraum, gehört die Einheit **nach Tagen** zur Gruppe: Gewicht mal Tage als Gewerbe bzw. ohne Gewerbe, ein Topf
     je Gruppe über den Zeitraum (`kindSegs`, `dayKeyRaws`), ohne die Tage, an denen die Gruppe leer ist, weil Einheiten
-    außerhalb der Abrechnung liegen (ihr Teil bleibt beim Vermieter, #1422); bleibt derselbe Mieter über den Umbau, trägt seine eine Zeile
+    außerhalb der Abrechnung liegen (ihr Teil, gemessen an den Tagen der Gruppe, bleibt beim Vermieter, #1422, #1591); bleibt derselbe Mieter über den Umbau, trägt seine eine Zeile
     beide Teile (`side: 'both'`), `commercial-share.kind-changed` erklärt es (INFORMATIONAL). Ein Abzug des Betriebsstroms
     folgt dem Vorwegabzug seiner Stromrechnung im selben Verhältnis; `allocationOf` bleibt unberührt („Schlüssel merken“).
     Ohne Gewerbeeinheit bzw. ohne übrige Einheit bei Rest trägt der Vermieter (`commercial-share.no-unit`,

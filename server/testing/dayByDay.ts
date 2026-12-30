@@ -247,7 +247,7 @@ export function kindOn(unit: SnapshotUnit, day: string): string | null {
 // ihnen in die Abrechnung kommt oder sie verlässt; ein Laden, der kommt oder geht, und ein Umbau beginnen keine. In jeder Zeit zählen
 // die Gerätetage. Ein Tag, an dem keine der übrigen Einheiten in dieser Zeit je ein Gerät hat, bleibt beim Vermieter, ebenso
 // ein Tag, an dem alle Einheiten dieser Art außerhalb liegen oder gar keine Einheit zur Abrechnung gehört; ohne eine solche
-// Einheit (Umbau) tragen es die übrigen Tage. `inWindow`: die Tage, die zählen.
+// Einheit (Umbau) trägt er nichts, und die übrigen Tage der Seite tragen entsprechend mehr. `inWindow`: die Tage, die zählen.
 function restByDevices(snapshot: Snapshot, item: SnapshotCostItem, amount: number, basis: readonly SnapshotUnit[], days: readonly string[], inWindow: ReadonlySet<string>): { exact: Loads, overlap: boolean } | null {
   const counted = (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && e.ownership !== 'tenant' && e.responsible !== 'tenant' && e.quantity > 0)
   const devicesOn = (u: SnapshotUnit, day: string): number => counted.filter((e) => e.unitId === u.id
@@ -264,7 +264,17 @@ function restByDevices(snapshot: Snapshot, item: SnapshotCostItem, amount: numbe
     now.days.push(d)
     for (const u of basis) if (isIn(u, d) && isRest(u, d) && devicesOn(u, d) > 0) now.deviceDays.set(u.id, (now.deviceDays.get(u.id) ?? 0) + devicesOn(u, d))
   })
-  if (stretches.every((x) => x.deviceDays.size === 0)) return null
+  // Was ein Tag vom Betrag trägt, wie bei Fläche, Einheiten und Personen (#1591).
+  const emptyOn = (d: string): boolean => !basis.some((u) => isIn(u, d))
+  const emptyDays = days.filter(emptyOn).length
+  const sideDays = days.filter((d) => !emptyOn(d) && basis.some((u) => isRest(u, d))).length
+  const shareOn = (d: string): number => (emptyOn(d) || sideDays === 0 ? 1 / days.length : (1 - emptyDays / days.length) / sideDays)
+  if (stretches.every((x) => x.deviceDays.size === 0)) {
+    const idle = days.filter((d) => emptyOn(d) || basis.some((u) => isRest(u, d)))
+    if (idle.length === 0 || days.some((d) => basis.some((u) => isIn(u, d) && isRest(u, d)))) return null
+    const all = idle.reduce((a, d) => a + shareOn(d), 0)
+    return { exact: new Map([['vacancy', (amount * idle.reduce((a, d) => a + (inWindow.has(d) ? shareOn(d) : 0), 0)) / all]]), overlap: false }
+  }
   const exact: Loads = new Map()
   let kept = 0
   const pools = stretches.map((x) => {
@@ -273,16 +283,17 @@ function restByDevices(snapshot: Snapshot, item: SnapshotCostItem, amount: numbe
       const here = basis.filter((u) => isIn(u, d) && isRest(u, d))
       if (here.some((u) => x.deviceDays.has(u.id))) continue
       const landlords = here.length > 0 ? 'noDevices' : basis.some((u) => isRest(u, d)) || !basis.some((u) => isIn(u, d)) ? 'vacancy' : null
-      if (landlords === null) continue
-      if (inWindow.has(d)) add(exact, landlords, amount / days.length)
-      kept++
+      // Kein Tag dieser Seite: Der Umbau hat ihr die Einheit genommen, der Tag zählt in keiner Zeit (#1591).
+      if (landlords === null) { left--; continue }
+      if (inWindow.has(d)) add(exact, landlords, amount * shareOn(d))
+      kept += shareOn(d)
       left--
     }
     const deviceDays = [...x.deviceDays.values()].reduce((a, n) => a + n, 0)
     return { run: x.days.map((day) => ({ day, here: basis.filter((u) => isIn(u, day) && isRest(u, day)) })), left: deviceDays > 0 ? left : 0, deviceDays }
   }).filter((p) => p.deviceDays > 0)
   const left = pools.reduce((a, p) => a + p.left, 0)
-  const carried = amount * (1 - kept / days.length)
+  const carried = amount * (1 - kept)
   let overlap = false
   for (const p of pools) {
     for (const d of p.run) {
@@ -346,14 +357,20 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       const idle = new Map<string, number>()
       // Was die Seite im Ganzen wiegt; überschneiden sich zwei Mietverhältnisse, zählt die Fläche einmal, jedes trägt sie.
       let whole = 0
-      let idleDays = 0
+      // Der Betrag einer Seite liegt gleichmäßig auf den Tagen, an denen es eine Einheit ihrer Art gibt, drinnen oder außerhalb (#1591);
+      // ein Tag ganz ohne Einheit in der Abrechnung zählt mit seinem Teil am Zeitraum. `idleShare`: was davon niemand trägt.
+      const emptyOn = (day: string): boolean => basis.every((u) => usageOn(u, day) === 'ausgenommen')
+      const emptyDays = periodDays.filter(emptyOn).length
+      const sideDays = periodDays.filter((day) => !emptyOn(day) && basis.some((u) => isShop(u, day) === shops)).length
+      const shareOn = (day: string): number => (emptyOn(day) || sideDays === 0 ? 1 / periodDays.length : (1 - emptyDays / periodDays.length) / sideDays)
+      let idleShare = 0
       for (const day of periodDays) {
         const here = basis.filter((u) => usageOn(u, day) !== 'ausgenommen' && isShop(u, day) === shops)
         const inside = (u: SnapshotUnit): boolean => usageOn(u, day) !== 'ausgenommen'
         const beside = flatRooms.filter((list) => list.some(inside)).flat().filter((u) => !inside(u) && isShop(u, day) === shops)
         const never = flatRooms.filter((list) => !list.some(inside)).flat().filter((u) => !basis.includes(u))
         const out = [...basis, ...never].filter((u) => !inside(u) && !beside.includes(u) && isShop(u, day) === shops)
-        const nobody = basis.every((u) => usageOn(u, day) === 'ausgenommen')
+        const nobody = emptyOn(day)
         const today: [string, number][] = []
         for (const unit of here) {
           const holders = holdersOn(snapshot, item, unit, day)
@@ -372,17 +389,19 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
         }
         else if (nobody || here.length > 0 || out.length > 0) {
           if (here.length > 0) sideWithoutCarrier = true
-          idleDays++
-          if (inWindow.has(day)) add(idle, persons && here.some((u) => usageOn(u, day) === 'eigen') ? 'selfUse' : 'vacancy', 1)
+          idleShare += shareOn(day)
+          if (inWindow.has(day)) add(idle, persons && here.some((u) => usageOn(u, day) === 'eigen') ? 'selfUse' : 'vacancy', shareOn(day))
         }
       }
       // Trägt auf der Seite nach Personen niemand Personen und wohnt dort auch kein Mieter, bleibt der ganze Betrag beim
       // Vermieter (#1421), nach den Tagen, an denen es die Seite gibt. Mit Mietern ohne Personenzahl fehlt die Verteilbasis.
       const letOnSide = basis.some((u) => periodDays.some((d) => usageOn(u, d) === 'vermietet' && isShop(u, d) === shops && tenanciesOn(snapshot, u.id, d).length > 0))
-      if (amount !== 0 && whole === 0 && (!persons || letOnSide || idleDays === 0)) return { kind: 'noBasis' }
+      // Liegt die Seite an jedem ihrer Tage außerhalb, fehlt keine Angabe, und der Vermieter trägt sie ganz (#1591).
+      const allOutside = !basis.some((u) => periodDays.some((d) => usageOn(u, d) !== 'ausgenommen' && isShop(u, d) === shops))
+      if (amount !== 0 && whole === 0 && (idleShare === 0 || !(allOutside || (persons && !letOnSide)))) return { kind: 'noBasis' }
       if (persons && amount !== 0 && !letOnSide) sideWithoutCarrier = true
-      const of = whole === 0 ? idleDays : periodDays.length
-      const carried = amount * (1 - idleDays / of)
+      const of = whole === 0 ? idleShare : 1
+      const carried = amount * (1 - idleShare / of)
       for (const [recipient, load] of loads) add(exact, recipient, carried * (load / whole))
       for (const [recipient, n] of idle) add(exact, recipient, (amount * n) / of)
     }

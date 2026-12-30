@@ -428,10 +428,10 @@ test('Geräte mit Vorwegabzug: Kommt ein Laden in die Abrechnung und ist am letz
   // Rest 219 €, vorweg 146 €. Ohne Umbau: Nur Wohnung a zählt beim Rest, 181 Gerätetage, ta 219 €; der Laden ist 184 Tage dabei, tg
   // 146 × 184/365 = 73,60 €, der Rest davon bleibt beim Vermieter.
   assert.deepEqual(run({}), [[21900, 7360], { vacancy: 7240 }])
-  // g ist am 31.12. Wohnung: 181 Gerätetage von a und einer von g. ta 219 × 181/182 = 217,80 €. Vorweg fehlt der 31.12. durch den
-  // Umbau, tg weiter 73,60 €, dazu 219/182 = 1,20 €: 74,80 €. Bisher ta 108,60 €, tg 184,00 €.
+  // g ist am 31.12. Wohnung: 181 Gerätetage von a und einer von g. ta 219 × 181/182 = 217,80 €. Einen Laden gibt es an
+  // 364 Tagen, 181 davon außerhalb: 146 × 181/364 = 72,60 € (#1591); tg 73,40 €, dazu 219/182 = 1,20 €: 74,60 €. 0.29.0: ta 108,60 €, tg 256,40 €.
   const lastDay = { kindChanges: [{ from: '2025-12-31', kind: 'wohnung' as const }] }
-  assert.deepEqual(run(lastDay), [[21780, 7480], { vacancy: 7240 }])
+  assert.deepEqual(run(lastDay), [[21780, 7460], { vacancy: 7260 }])
   // Ab Oktober Wohnung und ohne Ausbau in a: 365 Gerätetage von a, 92 von g. ta 219 × 365/457 = 174,91 €.
   assert.deepEqual((run({ kindChanges: [{ from: '2025-10-01', kind: 'wohnung' }] }, null)[0] as number[])[0], 17491)
 })
