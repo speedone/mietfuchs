@@ -127,7 +127,7 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). S
 - **Stand** ([installments.ts](../../server/src/installments.ts), rein): `planStatus` verteilt das Gezahlte der Reihe nach auf die Raten;
   überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage, aber nach § 193 BGB verschoben (`lastPaymentDay`: der
   späteste Werktag aller Länder, damit nie zu früh; das Mietkonto fragt dieselbe Stelle). Gezahlt heißt vereinbart minus noch offen (`paidOf`,
-  `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
+  `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat der zur Vereinbarung gehörende Teil aus
   `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
   Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
   `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig. Die Ansicht trägt beim Rückstand `openMonths` (je Monat
@@ -144,6 +144,16 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). S
   kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
   Aufrechnung vorbehalten (calc.ts liest es als deren Kennzeichen), deshalb schlägt der Server nie „nur Kaltmiete“ vor.
   Tests mit den gebuchten Vorschlägen in api-ratenzahlung.test.ts.
+- **Neben der Vereinbarung offen** (#1552, `agreedOpenOf`): „Je Monat höchstens der vereinbarte Betrag“ reicht nicht. Kommt nach dem
+  Anlegen eine frühere Teilzahlung zurück, ist im Monat mehr offen als vereinbart, und jede gezahlte Rate verschwand hinter diesem
+  Mehr: gezahlt 0, überfällig, Verfallklausel, obwohl der Mieter pünktlich zahlt. Deshalb wird aus den Teilen der Tilgung nach
+  `createdOn` der Reihe nach bestimmt, was Rate ist und was daneben liegt. Eine Rückgabe öffnet, was die zurückgenommene Zahlung getilgt
+  hatte (`reversesPaidOn`): eine Zahlung bis zum Anlegen daneben, eine Rate wieder als Rate; gleicht ihr
+  Betrag genau einer gezahlten Rate, ist es diese, von mehreren gleichen die, die das Mietkonto zurücknahm (#1532). Eine Zahlung deckt zuerst fällige Raten, dann das
+  daneben Offene, dann spätere Raten; gleicht ihr Betrag genau einer offenen Rate oder genau dem daneben Offenen
+  oder einem zurückgegebenen Betrag, gilt sie dafür. Das ist
+  eine Auslegung (der Betrag als stillschweigende Bestimmung), sie ändert nie den Rückstand im Mietkonto, nur welcher Teil Rate
+  heißt. `outsideCents` steht nur im Fenster und in der Ansicht; Mietkonto und Zahlungserinnerung zeigen es ohnehin im Rückstand.
 - **Nicht mehr geführte Monate** (#1185, `untrackedArrears`): Gebührt die Miete dem Erwerber (#1161) oder läuft sie in einem
   anderen Programm (#1119, auch nach dem Verschieben der Wohnung), ist dort nie etwas offen, und „vereinbart minus offen“
   nannte sie gezahlt. Sie stehen als `untracked` neben gezahlt und offen, auf den spätesten Raten; der Rückstand in calc.ts

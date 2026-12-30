@@ -192,6 +192,15 @@ test('nicht Gezahltes, das sich anders erledigt hat, steht getrennt unter dem Ge
   expect(within(drawer).getByText(/nur noch über die Abrechnung verlangen/)).toBeTruthy()
 })
 
+test('daneben Offenes: das Fenster nennt den zurückgegebenen Betrag, die Raten bleiben bezahlt (#1552)', async () => {
+  plans = [{ ...PLAN, subject: 'arrears', designation: undefined, months: [{ month: '2025-11', cents: PLAN.totalCents }], paidCents: PLAN.totalCents, explainedCents: PLAN.totalCents, openCents: 0, overdueCents: 0, outsideCents: 50000,
+    rates: PLAN.rates.map((r) => ({ ...r, paidCents: r.cents, state: 'paid' as const })) }]
+  const { drawer } = await open()
+  expect(await within(drawer).findByText(/außerdem 500,00\s€ offen, etwa nach einer Rücklastschrift/)).toBeTruthy()
+  expect(within(drawer).getByText('Nicht in den Raten enthalten')).toBeTruthy()
+  expect(within(drawer).getByText(/Alles bezahlt/)).toBeTruthy()
+})
+
 test('nicht mehr geführte Monate: das Fenster sagt, was damit ist, ohne „bezahlt“ und ohne „Zahlung erfassen“ (#1185)', async () => {
   plans = [{
     ...PLAN, subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: PLAN.totalCents }], paidCents: 0, openCents: 0, overdueCents: 0, untracked: [{ reason: 'elsewhere', from: '2019-10', cents: PLAN.totalCents }],

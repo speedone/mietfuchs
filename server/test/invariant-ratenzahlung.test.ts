@@ -148,6 +148,7 @@ const unitOf = (t: SnapshotTenancy) => ({ id: t.unitId, name: 'EG', areaM2: 50, 
 test('Ratenvereinbarung: Fenster gleich Mietkonto für Zahlungen am, vor und nach dem Tag des Anlegens', () => {
   let compared = 0
   let withOverdue = 0
+  let reopened = 0
   for (const seed of seeds()) {
     const rnd = makeRng(seed)
     const { tenancy, payments: stockPayments } = randomRentStock(rnd)
@@ -171,33 +172,28 @@ test('Ratenvereinbarung: Fenster gleich Mietkonto für Zahlungen am, vor und nac
       payments.push({ id: 'nachgetragen', date: day, amountCents: int(1, totalCents) })
     }
     const t: SnapshotTenancy = { ...tenancy, deferredRent: deferredRentOf([plan], tenancy.id) }
-    const slices = allocateRentPayments(t, payments)
     const lastRate = plan.rates.at(-1)?.dueOn ?? createdOn
     for (const today of [createdOn, plan.rates[0]?.dueOn ?? createdOn, monthAfter(plan.rates[0]?.dueOn ?? createdOn, 0).slice(0, 8) + '28', monthAfter(lastRate, 1)]) {
       if (compareText(today, createdOn) < 0) continue
       const s = snap(t, payments, today)
       const open = rentOpenByMonth(s, t.id, { asOf: today })
-      const [view] = planViews([plan], { today, claims: [], slicesOf: () => slices, openOf: () => open, names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+      const [view] = planViews([plan], { today, claims: [], slicesOf: () => rentSlicesOf(s, t.id), openOf: () => open, names: () => ({ tenantName: 'M', unitName: 'EG' }) })
       if (!view) continue
       const statement = rentStatement(s, t.id, { asOf: today })
       const arrears = (statement?.open ?? []).filter((m) => months.some((x) => x.month === m.month)).reduce((a, m) => a + m.openCents, 0)
       const at = `Startwert ${seed}, angelegt ${createdOn}, heute ${today}`
-      // Bekannter Fehler (#1552): Nimmt eine Rückgabe nach dem Anlegen eine frühere Zahlung auf einen dieser Monate zurück, ist dort
-      // mehr offen als vereinbart. Das Mehr steht nur im Mietkonto, und gezahlte Raten zählen in der Vereinbarung wieder als offen
-      // (`openLimitOf`). Geprüft ist dann nur, dass sie nicht mehr überfällig nennt als das Mietkonto.
-      const reopened = months.some((m) => (open.get(m.month) ?? 0) > m.cents && slices.some((x) => x.month === m.month && x.cents < 0 && compareText(x.paidOn, createdOn) > 0))
-      if (reopened) {
-        assert.ok(view.overdueCents <= arrears, `${at}: Fenster ${view.overdueCents} überfällig, Mietkonto nur ${arrears} Rückstand`)
-        continue
-      }
+      // #1552: Was in den Monaten neben der Vereinbarung offen ist (eine Rückgabe nach dem Anlegen nimmt eine frühere Zahlung zurück),
+      // ist Rückstand, aber keine Rate. Das Fenster nennt es daneben.
+      const outside = view.outsideCents ?? 0
+      if (outside > 0) reopened++
       assert.equal(view.paidCents + view.openCents, totalCents, at)
-      assert.equal(view.overdueCents, arrears, `${at}: Fenster ${view.overdueCents} überfällig, Mietkonto ${arrears} Rückstand`)
+      assert.equal(view.overdueCents + outside, arrears, `${at}: Fenster ${view.overdueCents} überfällig und ${outside} daneben, Mietkonto ${arrears} Rückstand`)
       if (view.openCents === 0) assert.equal(view.lapsedOn, undefined, at)
       compared++
       if (arrears > 0) withOverdue++
     }
   }
-  assert.ok(compared > 100 && withOverdue > 10, `zu wenige Fälle: ${compared} verglichen, ${withOverdue} mit Rückstand`)
+  assert.ok(compared > 100 && withOverdue > 10 && reopened > 5, `zu wenige Fälle: ${compared} verglichen, ${withOverdue} mit Rückstand, ${reopened} mit Offenem neben der Vereinbarung`)
 })
 
 // #1185: dieselbe Gleichheit, wenn das Konto mit einem Übergang (#1161) endet: gezahlt + offen + nicht mehr geführt =
@@ -231,10 +227,155 @@ test('Ratenvereinbarung nach einem Übergang: nicht mehr geführte Monate sind w
       assert.equal(view.rates.reduce((a, r) => a + (r.untrackedCents ?? 0), 0), gone, at)
       const statement = rentStatement(s, t.id, { asOf: today })
       const arrears = (statement?.open ?? []).filter((m) => months.some((x) => x.month === m.month)).reduce((a, m) => a + m.openCents, 0)
-      assert.equal(view.overdueCents, arrears, `${at}: Fenster ${view.overdueCents} überfällig, Mietkonto ${arrears} Rückstand`)
+      const outside = view.outsideCents ?? 0
+      assert.equal(view.overdueCents + outside, arrears, `${at}: Fenster ${view.overdueCents} überfällig und ${outside} daneben, Mietkonto ${arrears} Rückstand`)
       if (gone > 0) cut++
       if (gone > 0 && arrears > 0) withOverdue++
     }
   }
   assert.ok(cut > 100 && withOverdue > 10, `zu wenige Fälle: ${cut} gekürzt, ${withOverdue} davon mit Rückstand`)
+})
+
+// #1552, #1532: Folgen von Raten, Mieten und Rückgaben mit genanntem Monat gegen eine eigene Rechnung, die keine Tilgung kennt. 800 €
+// Miete ab März 2026; für den April ist ein Teil gezahlt, über den Rest (oder die Hälfte davon) sind am 02.05. Raten vereinbart. Die
+// Teilzahlung kommt auch erst nach einer späteren Miete oder Rate zurück und manchmal noch einmal an, einzelne Raten kommen zurück.
+test('Ratenvereinbarung: Folgen mit Rückgaben, auch nach einer späteren Miete, wie von Hand gezählt', () => {
+  const DUE = ['2026-06-15', '2026-07-15', '2026-08-17', '2026-09-15']
+  const addDays = (d: string, n: number): string => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const seen = { later: 0, again: 0, rateBack: 0, overdue: 0 }
+  for (const seed of seeds()) {
+    const rnd = makeRng(seed)
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T
+    // Mitte des Monats oder später: Die Miete des Monats ist dann nach jeder Zählung Rückstand
+    const today = pick(['2026-07-14', '2026-08-14', '2026-08-20', '2026-10-20'])
+    const partial = pick([0, 20000, 30000, 45000, 50000])
+    const rest = 80000 - partial
+    const totalCents = rnd() < 0.8 ? rest : rest / 2
+    const weights = pick([[1, 1], [1, 2], [1, 1, 1], [1, 2, 3], [1, 2, 2, 1]])
+    const parts = weights.map((w) => Math.floor((totalCents * w) / weights.reduce((a, b) => a + b, 0)))
+    parts[0] = (parts[0] ?? 0) + totalCents - parts.reduce((a, b) => a + b, 0)
+    const rates = parts.map((cents, k) => ({ dueOn: DUE[k] as string, cents }))
+    const payments: { id: string; date: string; amountCents: number; designatedMonth: string }[] = []
+    const pay = (date: string, amountCents: number, designatedMonth: string): boolean => {
+      if (compareText(date, today) > 0) return false
+      payments.push({ id: `p${String(payments.length).padStart(3, '0')}`, date, amountCents, designatedMonth })
+      return true
+    }
+    pay('2026-03-03', 80000, '2026-03')
+    if (partial > 0) pay('2026-04-03', partial, '2026-04')
+    let [paid, beside, rentOpen] = [0, rest - totalCents, 0]
+    for (const m of ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']) {
+      if (compareText(`${m}-06`, today) > 0) continue
+      const cents = pick([80000, 80000, 80000, 50000, 0])
+      rentOpen += 80000 - cents
+      if (cents > 0) pay(`${m}-06`, cents, m)
+    }
+    for (const r of rates) {
+      const date = pick([r.dueOn, r.dueOn, addDays(r.dueOn, -5), addDays(r.dueOn, 9), null])
+      if (date === null || !pay(date, r.cents, '2026-04')) continue
+      paid += r.cents
+      // Gleicht eine Rate der Teilzahlung, sagt der Betrag nicht, welche von beiden zurückkommt
+      if (r.cents !== partial && rnd() < 0.2 && pay(addDays(date, 3), -r.cents, '2026-04')) { paid -= r.cents; seen.rateBack++ }
+    }
+    if (partial > 0 && rnd() < 0.7 && !rates.some((r) => r.cents === partial)) {
+      const date = pick(['2026-05-04', '2026-06-20', '2026-07-20', '2026-08-01'])
+      if (pay(date, -partial, '2026-04')) {
+        beside += partial
+        if (date > '2026-05-06') seen.later++
+        if (rnd() < 0.4 && pay(addDays(date, 12), partial, '2026-04')) { beside -= partial; seen.again++ }
+      }
+    }
+    const plan: InstallmentPlan = { id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2026-05-02', createdOn: '2026-05-02', totalCents, rates, months: [{ month: '2026-04', cents: totalCents }], acceleration: true }
+    const t: SnapshotTenancy = { id: 't', unitId: 'a', tenantName: 'M', persons: 1, personHistory: [], start: '2026-03-01', end: null, prepaymentOverrides: {}, ...rentOf(SPLITS[seed % SPLITS.length] ?? SPLITS[0]), deferredRent: deferredRentOf([plan], 't') }
+    const s = snapshotOf({ units: [unitOf(t)], tenancies: [t], costItems: [], meters: [], readings: [], payments: payments.map((p) => ({ ...p, tenancyId: 't' })), closedSettlements: [] }, 2026)
+    const [view] = planViews([plan], { today, claims: [], slicesOf: () => rentSlicesOf(s, 't'), openOf: () => rentOpenByMonth(s, 't', { asOf: today }), names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+    const overdue = Math.max(0, rates.filter((r) => compareText(r.dueOn, today) < 0).reduce((a, r) => a + r.cents, 0) - paid)
+    const at = `Startwert ${seed}, heute ${today}: ${payments.map((p) => `${p.date} ${p.amountCents / 100}`).join(', ')}`
+    assert.deepEqual({ paid: view?.paidCents, open: view?.openCents, overdue: view?.overdueCents, outside: view?.outsideCents ?? 0, lapsed: view?.lapsedOn !== undefined },
+      { paid, open: totalCents - paid, overdue, outside: beside, lapsed: overdue > 0 }, at)
+    assert.equal(rentStatement(s, 't', { asOf: today })?.openTotalCents, rentOpen + beside + overdue, `${at}: Mietkonto und Mahnung`)
+    if (overdue > 0) seen.overdue++
+  }
+  assert.ok(Object.values(seen).every((n) => n > 10), JSON.stringify(seen))
+})
+
+// #1552, #1532: Eine Zahlung und ihre Rückgabe mit genanntem Monat hinterlassen, was ohne beide dastünde: offene Raten, Verzug, Offenes
+// daneben und Rückstand. Und immer: offene Raten und daneben Offenes ergeben, was in den vereinbarten Monaten offen ist. Vereinbart
+// sind der April oder März und April; die Zahlungen nennen manchmal einen Monat, treffen eine Rate, einen Teil oder mehr als eine.
+// Manchmal kommt auch die frühere Teilzahlung zurück, und manchmal geht die zurückgegebene Zahlung noch einmal ein; dann gilt der
+// Vergleich mit nur dieser zweiten, wenn die erste eine Rate deckte (sonst gilt sie nach ihrem Betrag als daneben gezahlt).
+// Kaltmiete, Vorauszahlung, Heizkostenvorauszahlung und Pauschale, zusammen 800 €: Eine Rückgabe verschiebt zwischen ihnen, was andere Zahlungen tilgten
+const SPLITS = [{ base: 80000 }, { base: 65000, prepayment: 15000 }, { base: 60000, prepayment: 12000, heating: 8000 }, { base: 70000, flat: 10000 }, { base: 55000, prepayment: 9000, heating: 7000, flat: 9000 }] as const
+const rentOf = (split: { base: number; prepayment?: number; heating?: number; flat?: number }): Pick<SnapshotTenancy, 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents'> => {
+  const from = (monthlyCents: number | undefined) => (monthlyCents ? [{ from: '2026-03', monthlyCents }] : [])
+  return { baseRents: from(split.base), prepayments: from(split.prepayment), ...(split.heating ? { heatingPrepayments: from(split.heating) } : {}), ...(split.flat ? { flatRates: from(split.flat) } : {}) }
+}
+
+test('Ratenvereinbarung: Zahlung und Rückgabe mit Monat heben sich auf, die Summe ist das Offene im Mietkonto', () => {
+  const addDays = (d: string, n: number): string => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const today = '2026-10-04'
+  let ahead = 0
+  const seen = { compared: 0, same: 0, before: 0, rate: 0, twoMonths: 0, beside: 0, other: 0, again: 0, equal: 0 }
+  for (const seed of seeds()) {
+    const rnd = makeRng(seed)
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T
+    const partial = pick([0, 20000, 30000, 50000])
+    const march = pick([80000, 80000, 60000])
+    const aprilCents = (80000 - partial) / pick([1, 1, 1, 2])
+    const months = [...(march < 80000 ? [{ month: '2026-03', cents: 80000 - march }] : []), { month: '2026-04', cents: aprilCents }]
+    const totalCents = months.reduce((a, m) => a + m.cents, 0)
+    const rates = equalRates(totalCents, pick([1, 1, 2, 3, 4]), '2026-06-15')
+    const plan: InstallmentPlan = { id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2026-05-02', createdOn: '2026-05-02', totalCents, rates, months, acceleration: true }
+    const list: { date: string; amountCents: number; designatedMonth?: string }[] = [{ date: '2026-03-03', amountCents: march, designatedMonth: '2026-03' }]
+    if (partial > 0) list.push({ date: '2026-04-03', amountCents: partial, designatedMonth: '2026-04' })
+    for (const m of ['2026-05', '2026-06', '2026-07', '2026-08']) if (rnd() < 0.85) list.push({ date: `${m}-06`, amountCents: 80000, designatedMonth: m })
+    for (const r of rates) if (rnd() < 0.8) list.push({ date: addDays(r.dueOn, pick([-3, 0, 5])), amountCents: pick([r.cents, r.cents, 7000, r.cents + 4100, r.cents + 9000, partial || r.cents]), ...(rnd() < 0.6 ? { designatedMonth: '2026-04' } : {}) })
+    if (partial > 0 && rnd() < 0.4) list.push({ date: pick(['2026-05-04', '2026-06-22', '2026-07-08']), amountCents: -partial, designatedMonth: '2026-04' })
+    const payments = list.sort((a, b) => compareText(a.date, b.date)).map((p, k) => ({ ...p, id: `p${String(k).padStart(3, '0')}` }))
+    const t: SnapshotTenancy = { id: 't', unitId: 'a', tenantName: 'M', persons: 1, personHistory: [], start: '2026-03-01', end: null, prepaymentOverrides: {}, ...rentOf(SPLITS[seed % SPLITS.length] ?? SPLITS[0]), deferredRent: deferredRentOf([plan], 't') }
+    const standOf = (own: typeof payments) => {
+      const s = snapshotOf({ units: [unitOf(t)], tenancies: [t], costItems: [], meters: [], readings: [], payments: own.map((p) => ({ ...p, tenancyId: 't' })), closedSettlements: [] }, 2026)
+      const open = rentOpenByMonth(s, 't', { asOf: today })
+      const slices = rentSlicesOf(s, 't')
+      const [view] = planViews([plan], { today, claims: [], slicesOf: () => slices, openOf: () => open, names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+      const inMonths = months.reduce((a, m) => a + (open.get(m.month) ?? 0), 0)
+      const arrears = (rentStatement(s, 't', { asOf: today })?.open ?? []).filter((m) => months.some((x) => x.month === m.month)).reduce((a, m) => a + m.openCents, 0)
+      const at = `Startwert ${seed}: ${own.map((p) => `${p.date} ${p.amountCents / 100}${p.designatedMonth ? ` für ${p.designatedMonth}` : ''}`).join(', ')}`
+      const outside = view?.outsideCents ?? 0
+      assert.equal((view?.openCents ?? 0) + outside, inMonths, `${at}: offene Raten und daneben Offenes gleich Offenes im Mietkonto`)
+      assert.equal((view?.overdueCents ?? 0) + outside, arrears, `${at}: überfällig und daneben gleich Rückstand`)
+      return { at, slices, stand: { paid: view?.paidCents, open: view?.openCents, overdue: view?.overdueCents, outside, lapsed: view?.lapsedOn !== undefined, arrears } }
+    }
+    const p = pick(payments.slice(1).filter((x) => x.amountCents > 0 && !payments.some((y) => y.amountCents === -x.amountCents)))
+    const back = { id: 'zz', date: addDays(p.date, pick([2, 10, 40])), amountCents: -p.amountCents, designatedMonth: p.designatedMonth ?? '2026-04' }
+    // Dieselbe Zahlung wie im Mietkonto (#1532): von mehreren gleichen eine, die den Monat nennt, sonst eine, die ihn tilgte, je die jüngste
+    const equal = payments.filter((x) => x.amountCents === p.amountCents && x.date <= back.date)
+    const covering = new Set(standOf(payments.filter((x) => x.date <= back.date)).slices.filter((x) => x.month === back.designatedMonth && x.cents > 0).map((x) => x.paymentId))
+    const taken = equal.findLast((x) => x.designatedMonth === back.designatedMonth) ?? equal.findLast((x) => covering.has(x.id))
+    if (!taken) { seen.other++; continue }
+    const without = payments.filter((x) => x !== taken)
+    const wasRate = taken.date > plan.createdOn && (taken.designatedMonth ?? '2026-04') === '2026-04' && standOf(payments).stand.paid !== standOf(without).stand.paid
+    // War sie keine, gilt eine spätere über denselben Betrag als dieselbe noch einmal, also als daneben gezahlt
+    if (!wasRate && payments.some((x) => x.amountCents === p.amountCents && x.date > back.date)) { seen.other++; continue }
+    const again = rnd() < 0.5 && wasRate ? [{ ...taken, id: 'zzz', date: addDays(back.date, 3) }] : []
+    const [a, b] = [standOf([...payments, back, ...again]), standOf([...without, ...again])]
+    // Grenze: Rückten andere Zahlungen ganz nach, nennt kein Teil der Tilgung mehr die zurückgegebene. Dann ist nur der Rückstand sicher gleich
+    const replaced = !a.slices.some((x) => x.paymentId === back.id && x.reversesPaidOn === taken.date)
+    assert.equal(a.stand.arrears, b.stand.arrears, a.at)
+    // War sie eine Rate, gilt danach dasselbe wie ohne sie. Nur was eine andere Zahlung schon im Voraus auf Raten deckte, bleibt gezahlt.
+    // War sie keine, hängt die Aufteilung davon ab, was der Mieter bis zur Rückgabe schuldete.
+    if (wasRate && !replaced) {
+      assert.ok((a.stand.paid ?? 0) >= (b.stand.paid ?? 0), `${a.at}: ${JSON.stringify([a.stand, b.stand])}`)
+      if (a.stand.paid === b.stand.paid) { assert.deepEqual(a.stand, b.stand, a.at); seen.same++ } else ahead++
+    }
+    seen.compared++
+    if (again.length > 0 && !rates.some((r) => r.cents === p.amountCents)) seen.again++
+    if (taken.date < plan.createdOn) seen.before++
+    if (equal.length > 1) seen.equal++
+    if (rates.some((r) => r.cents === p.amountCents)) seen.rate++
+    if (months.length > 1) seen.twoMonths++
+    if (a.stand.outside > 0) seen.beside++
+  }
+  assert.ok(Object.values(seen).every((n) => n > 10), JSON.stringify(seen))
+  assert.ok(ahead * 50 < seen.same, `${ahead} im Voraus gezahlt, ${seen.same} gleich`)
 })

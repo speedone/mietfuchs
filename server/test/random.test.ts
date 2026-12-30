@@ -64,10 +64,25 @@ function sources(dir: string): string[] {
   })
 }
 
+// Auch mit Trennstrichen in der Zahl geschrieben
+const hasOldFactor = (text: string): boolean => text.replace(/(\d)_(?=\d)/g, '$1').includes(OLD_FACTOR)
+// Namentlich eingeführt oder als Ganzes (`import * as`), womit `makeRng` ungenannt mitkäme
+const readsOldRng = (text: string): boolean =>
+  /import (?:\{[^}]*\bmakeRng\b[^}]*\}|\* as \w+) from ['"][^'"]*(?:taxStock|rentStock)\.ts['"]/.test(text)
+
+test('Wächter: erkennt den alten Generator auch mit Trennstrichen und den Import als Ganzes', () => {
+  const [a, b] = ['1_103', '515_245']
+  assert.ok(hasOldFactor(`seed * ${a}_${b} + 12345`) && hasOldFactor(`seed * ${OLD_FACTOR}`))
+  assert.ok(!hasOldFactor('1_103_515_246'))
+  assert.ok(readsOldRng(`import * as stock from '${'../testing/tax'}Stock.ts'`))
+  assert.ok(readsOldRng(`import { makeRng, x } from '${'../testing/rent'}Stock.ts'`))
+  assert.ok(!readsOldRng(`import { taxStock } from '${'../testing/tax'}Stock.ts'`))
+})
+
 test('Wächter: der Generator mit kurzer Periode steht nur in taxStock.ts und wird nur von Dateien mit gebundener Folge gelesen', () => {
-  const files = ['server/src', 'server/test', 'server/testing', 'server/scripts', 'client/src', 'shared', 'scripts'].flatMap(sources).map((f) => ({ f, text: fs.readFileSync(path.join(ROOT, f), 'utf8') }))
+  const files = ['server/src', 'server/test', 'server/testing', 'server/scripts', 'client/src', 'shared', 'scripts', 'desktop'].flatMap(sources).map((f) => ({ f, text: fs.readFileSync(path.join(ROOT, f), 'utf8') }))
   assert.ok(files.length > 500, `nur ${files.length} Dateien gelesen`)
-  assert.deepEqual(files.filter((x) => x.text.includes(OLD_FACTOR)).map((x) => x.f), KEEPS_OLD, 'statt des alten Generators `makeRng` oder `makeDice` aus shared/testing/random.ts nehmen')
-  const reads = files.filter((x) => /import \{[^}]*\bmakeRng\b[^}]*\} from '[^']*(?:taxStock|rentStock)\.ts'/.test(x.text)).map((x) => x.f)
+  assert.deepEqual(files.filter((x) => hasOldFactor(x.text)).map((x) => x.f), KEEPS_OLD, 'statt des alten Generators `makeRng` oder `makeDice` aus shared/testing/random.ts nehmen')
+  const reads = files.filter((x) => readsOldRng(x.text)).map((x) => x.f)
   assert.deepEqual(reads.sort(), READS_OLD, '`makeRng` aus shared/testing/random.ts importieren, nicht aus taxStock.ts oder rentStock.ts')
 })

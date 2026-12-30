@@ -157,6 +157,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Ratenvereinbarung über einen Mietrückstand: Kam nach dem Anlegen eine frühere Teilzahlung zurück, etwa als Rücklastschrift, zählten
+  pünktlich gezahlte Raten nicht mehr. Das Fenster nannte sie überfällig, und mit Verfallklausel hieß es, der ganze Rest könne verlangt
+  werden. Dasselbe geschah, wenn Sie danach eine ältere Zahlung löschten oder die Miete für den Monat erhöhten. Jetzt bleiben
+  gezahlte Raten gezahlt, und das Fenster nennt den Betrag, der daneben offen ist. Der Rückstand im Mietkonto stimmte. Der Fehler
+  steckt auch in 0.29.0: Haben Sie wegen einer angeblich überfälligen Rate gemahnt, sehen Sie die Vereinbarung noch einmal an
+  ([#1552](https://github.com/speedone/mietfuchs/issues/1552)).
 - **Anlage V: Nach dem Verkauf eines Hauses liefen die Raten von verteiltem Erhaltungsaufwand weiter, und im Jahr des
   Verkaufs fehlte der Rest.** Archivieren Sie ein Objekt mit dem Grund „verkauft“, zieht Mietfuchs den noch offenen Rest
   jetzt im Jahr des Übergangs auf einmal ab (§ 82b Abs. 2 Satz 1 EStDV). Beispiel: 1.200 € aus 2025 auf drei Jahre

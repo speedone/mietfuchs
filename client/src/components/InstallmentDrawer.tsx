@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, dayText, errorText, fmtDate, fmtEuro } from '../api'
 import {
   ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
-  installmentFormOf, lapsedText, newInstallmentForm, otherwiseText, planSummary, rateStateLabel, rateStateTone, removeQuestion, suggestRates, targetCents, unreadableDaysText, withDesignation, withSubject,
+  installmentFormOf, lapsedText, newInstallmentForm, otherwiseText, outsideText, planSummary, rateStateLabel, rateStateTone, removeQuestion, suggestRates, targetCents, unreadableDaysText, withDesignation, withSubject,
   untrackedText, type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
@@ -243,6 +243,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
       {plans.map((p) => {
         const lapsed = lapsedText(p)
         const untracked = untrackedText(p)
+        const outside = outsideText(p)
         const unreadable = unreadableDaysText(p)
         const parts = ratePaidParts(p)
         return (
@@ -250,6 +251,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
             <h4 className="m-0">{p.label}</h4>
             <p className="m-0">{planSummary(p)}</p>
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
+            {outside && <NoticeBox level="warning" title="Nicht in den Raten enthalten" action={outside} />}
             {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={[otherwiseText(p), CAPPED_TEXT].filter((t) => t !== null).join(' ')} />}
             {unreadable && <NoticeBox level="warning" title="Datum prüfen" action={unreadable} />}
             {untracked && <NoticeBox level="warning" title="Nicht mehr im Mietkonto geführt" action={untracked} />}

@@ -134,7 +134,7 @@ import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWA
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
-import { untrackedArrears, untrackedSum } from './installments.ts'
+import { agreedOpenOf, untrackedArrears, untrackedSum } from './installments.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
 import { reaches } from './settlementRecipients.ts'
 import { deductionPlan, outflowShares, paidWhollyIn, planRates, storedOutflowYear } from './outflow.ts'
@@ -1696,7 +1696,9 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     for (const d of deferrals) {
       const agreed = new Map<string, number>()
       for (const x of d.parts) agreed.set(x.month, (agreed.get(x.month) ?? 0) + x.cents)
-      const openOfPlan = (m: string): number => Math.min(agreed.get(m) ?? 0, left.get(m) ?? 0)
+      // #1552: ohne, was neben der Vereinbarung offen ist (eine Rückgabe nach dem Anlegen); es ist nicht gestundet
+      const own = agreedOpenOf(d, slices, (m) => left.get(m) ?? 0, coveredUntil)
+      const openOfPlan = (m: string): number => Math.min(own.get(m)?.open ?? 0, left.get(m) ?? 0)
       // #1185: Was das Konto nicht mehr führt, liegt auf den spätesten Raten und stundet nichts von dem, was es führt.
       const gone = untrackedSum(untrackedArrears({ agreedOn: d.agreedOn ?? d.from, createdOn: d.from, months: [...agreed].map(([month, cents]) => ({ month, cents })) }, t, slices, asOf))
       const notDue = Math.max(0, d.parts.filter((x) => compareText(asOf, lastPaymentDay(x.dueOn)) <= 0).reduce((a, x) => a + x.cents, 0) - gone)
