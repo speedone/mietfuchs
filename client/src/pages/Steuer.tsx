@@ -4,7 +4,7 @@ import { listPdfName, pdfBridge } from '../pdfExport'
 import type { PrintOutput } from '../printJob'
 import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
 import { useSectionJump, type JumpProps, type JumpTarget } from '../focus'
-import { TAX_HEADER_TARGET } from '../jumpTargets'
+import { TAX_HEADER_TARGET, SPREAD_REST_TARGET } from '../jumpTargets'
 import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, TaxReport, Tenancy, Unit } from '../types'
 import { costsStep, emptyTax, taxStep } from '../emptyStock'
 import EmptyState from '../components/EmptyState'
@@ -38,7 +38,7 @@ import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/operatingPower.ts'
 import { anlageVLines } from '../anlageV'
 import type { NoticeTab } from '../notices'
-import { DEFERRED_COLUMN_NOTE, deferredCellText, deferredParts, deferredSumText, isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText, spreadConditionsText, spreadIgnoredText, spreadItemText, spreadNothingDeductibleText, SPREAD_BLOCK_READING, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText, SPREAD_REST_MORE, spreadUsageChangedText } from '../taxSpread'
+import { DEFERRED_COLUMN_NOTE, deferredCellText, deferredParts, deferredSumText, isSpreadItem, paidAfterTransfer, spreadAfterEnd, spreadEndedText, showsDeferred, spreadBlock, spreadCarriedText, spreadConditionsText, spreadIgnoredText, spreadItemText, spreadNothingDeductibleText, SPREAD_BLOCK_READING, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText, SPREAD_REST_MORE, spreadUsageChangedText } from '../taxSpread'
 import { arrearsClaimsText, claimsNotTaxedText, formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
 import { softBreak } from '../softBreak'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -104,6 +104,11 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
     : null
   const ownedHint = ownedTaxHint(property, year)
   const hints = data ? taxHints(data, basis, property?.kind, property) : []
+  const afterEnd = data ? spreadAfterEnd(data, property ?? null) : null
+  // #1521: Nach dem Verkauf ist das Jahr meist leer; der Hinweis steht deshalb auch dort.
+  const endedBySale = data && hints.includes('spreadEndedBySale')
+    ? <NoticeBox level="hint" title={<>Die <Term id="spread82b">Verteilung</Term> endete mit dem Verkauf</>} action={spreadEndedText(data, property)} />
+    : null
   const vatText = data ? vatIncomeText(data, basis) : null
   const acquisition = data ? acquisitionRelated(data, property ?? null) : null
   const note = data ? prepaymentNote(data) : null
@@ -160,6 +165,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
         const step = taxStep(units ?? [], tenancies ?? null, year)
         return (
           <div className="card no-print">
+            {endedBySale}
             <EmptyState
               action={units && onNavigate ? { label: step.label, onClick: () => onNavigate(step.tab, step.focus ?? undefined) } : null}
               secondary={units && onNavigate && step.secondary ? { label: step.secondary.label, onClick: () => onNavigate(step.secondary?.tab ?? 'kosten', step.secondary?.focus) } : null}
@@ -482,10 +488,16 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             )}
             {/* #262 PR 4 (E-7): vorzeitiges Ende nach § 82b Abs. 2 EStDV am Objekt. */}
             {hints.includes('spreadRest') && (
-              <NoticeBox level="hint" title={<>Rest der <Term id="spread82b">Verteilung</Term> in diesem Jahr (§ 82b Abs. 2 EStDV)</>} action={spreadRestText(data)} more={SPREAD_REST_MORE} />
+              <NoticeBox level="hint" title={<>Rest der <Term id="spread82b">Verteilung</Term> in diesem Jahr (§ 82b Abs. 2 EStDV)</>} action={spreadRestText(data, property)} more={SPREAD_REST_MORE} />
             )}
             {hints.includes('spreadRestBeforeStart') && (
-              <NoticeBox level="hint" title="Verteilung endet im Jahr der Zahlung" action={spreadRestBeforeStartText(data)} />
+              <NoticeBox level={paidAfterTransfer(data, property) ? 'warning' : 'hint'} title={paidAfterTransfer(data, property) ? 'Nach dem Übergang bezahlt: nicht verteilt' : 'Verteilung endet im Jahr der Zahlung'} action={spreadRestBeforeStartText(data, property)} />
+            )}
+            {endedBySale}
+            {/* #1521: archiviert oder nicht mehr vermietet, und die Anteile laufen weiter. */}
+            {hints.includes('spreadAfterEnd') && afterEnd && (
+              <NoticeBox level="warning" title={<>Die <Term id="spread82b">Verteilung</Term> läuft nach dem Ende weiter: Jahr prüfen</>} action={afterEnd.text} more={SPREAD_REST_MORE}
+                fix={afterEnd.enter && onNavigate ? { label: 'Hier eintragen → Stammdaten', onClick: () => onNavigate('stammdaten', SPREAD_REST_TARGET) } : null} />
             )}
 
             {/* #96 PR 2 (A4.4, Durchsicht X6): anschaffungsnahe Herstellungskosten, auch im Druck. */}

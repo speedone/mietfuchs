@@ -85,7 +85,8 @@ export type Property = {
   periodRules?: PeriodRules
   // Vorzeitiges Ende der Verteilungen nach § 82b Abs. 2 EStDV (#262): das Jahr, in dem der noch nicht abgezogene Rest
   // aller verteilten Positionen des Objekts abgezogen wird (Verkauf, Schenkung, Erbfall, Ende der Vermietung). `null`
-  // oder fehlend heißt kein Ende. Die Abrechnung liest es nie.
+  // oder fehlend heißt nicht eingetragen; dann gilt beim Verkauf das Jahr des Übergangs (`spreadEndYears` in
+  // shared/archive.ts, #1521), sonst kein Ende. Die Abrechnung liest es nie.
   spreadRestYear?: number | null
   // Gilt in der Gemeinde eine Verordnung nach § 558 Abs. 3 Satz 2, 3 BGB (Kappungsgrenze 15 %, #191)? `true` ja, `false`
   // nein (20 %), `null` oder fehlend unbekannt; die Rechnung nimmt dann sicher 15 % (Entwurf R12). Getrennt von
@@ -3757,10 +3758,16 @@ export type TaxReport = {
   // Positionen mit einer Wahl nach § 82b EStDV, an denen nicht verteilt werden kann (`allowsSpread`, etwa aus einer
   // Ablage von Hand): nicht verteilt (#262, E-8 `spreadIgnored`). Fehlt ohne Treffer.
   spreadIgnored?: { costItemId: string; description: string }[]
+  // In diesem Jahr wird ein Anteil nach § 82b EStDV abgezogen, aber keine Wohnung ist auch nur einen Tag vermietet (Leerstand
+  // zählt als vermietet): Dann kann die Verteilung schon geendet haben (Abs. 2 Satz 2, #1521). Fehlt sonst.
+  spreadWithoutRental?: true
   // Positionen mit einer Wahl nach § 82b EStDV, die in diesem Jahr abgeflossen sind, während das Ende am Objekt
-  // (`Property.spreadRestYear`, § 82b Abs. 2) in diesem Jahr liegt: nicht verteilt, ganz in diesem Jahr
+  // (`spreadEndYears`, § 82b Abs. 2) in diesem Jahr liegt: nicht verteilt, ganz in diesem Jahr
   // (#262 PR 4, E-8 `spreadRestBeforeStart`). Fehlt ohne Treffer.
   spreadRestBeforeStart?: { costItemId: string; description: string; restYear: number }[]
+  // Verteilungen, die der Verkauf vor diesem Jahr beendet hat und die sonst in diesem Jahr noch einen Anteil hätten (#1521);
+  // `restYear` ist das Jahr des Übergangs, in dem der Rest abgezogen ist. Nur eine Auskunft. Fehlt ohne Treffer.
+  spreadEndedBySale?: { costItemId: string; description: string; outflowYear: number; restYear: number }[]
   // Gesamtfläche des Gebäudes und der selbstgenutzte Teil davon, in Quadratmetern. Genau die
   // beiden Zahlen fragt die Anlage V im Kopf ab. Gemessen wird das **Private** und nicht das
   // Vermietete: Nur das ist eindeutig, denn ob eine Wohnung außerhalb der Abrechnungseinheit

@@ -3,7 +3,8 @@
 // Auswahllisten; die Hinweise der Rückfrage nennen nur, was die Rechtsgrundlagen belegen.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { archiveOpenItems, archiveQuestion, endsWithTransfer, privateSaleHint } from '../../shared/archive.ts'
+import { archiveOpenItems, archiveQuestion, endsWithTransfer, privateSaleHint, spreadEndYears } from '../../shared/archive.ts'
+import { spreadEndFor } from '../../shared/spread.ts'
 import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
 import type { UpcomingInput } from '../src/upcomingDeadlines.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
@@ -74,9 +75,35 @@ test('archiveQuestion: kein Text nennt den Übergang als Wechsel des Vermieters;
   assert.match(all, /§ 566 Abs\. 1, § 873 Abs\. 1 BGB/)
   assert.match(q.settlement.join(' '), /VIII ZR 168\/03/)
   assert.match(q.settlement.join(' '), /Kaufvertrag/)
-  assert.match(q.tax.join(' '), /§ 82b Abs\. 2 EStDV/)
+  assert.match(q.tax.join(' '), /§ 82b Abs\. 2 Satz 1 EStDV/)
   assert.match(q.tax.join(' '), /2026/)
   assert.doesNotMatch(archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: false }).tax.join(' '), /§ 82b/)
+  // #1521: Beim Verkauf rechnet Mietfuchs den Rest von selbst, sonst nur ein Vorschlag; ein eingetragenes Jahr bleibt.
+  // Ein Jahr nach dem Verkauf wirkt nicht (#1521)
+  const later = archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: true, spreadRestYear: 2030 }).tax.join(' ')
+  assert.match(later, /setzt den noch nicht abgesetzten Rest 2026 auf einmal ab.*Beim Objekt ist 2030 eingetragen; nach dem Verkauf wirkt dieses Jahr nicht\./)
+  assert.doesNotMatch(later, /dabei bleibt es/)
+  const spread = (archiveReason: 'verkauft' | 'uebertragen' | 'selbstgenutzt', spreadRestYear: number | null = null) => archiveQuestion({ archivedOn: '2026-06-30', archiveReason, spreadOpen: true, spreadRestYear }).tax.join(' ')
+  assert.match(spread('verkauft'), /Mietfuchs setzt den noch nicht abgesetzten Rest 2026 auf einmal ab/)
+  assert.match(spread('uebertragen'), /Schenkung.*Auslegung.*Den Rest zieht Mietfuchs nicht von selbst ab\. Vorschlag: 2026/)
+  assert.match(spread('selbstgenutzt'), /in dem die Vermietung endet.*Vorschlag: 2026/)
+  assert.match(spread('uebertragen', 2028), /dafür 2028 eingetragen, und dabei bleibt es/)
+  assert.match(spread('verkauft', 2026), /dafür 2026 eingetragen, und dabei bleibt es/)
+  // Ein älteres Jahr verdeckt den Verkauf nicht und wird nicht zum Überschreiben empfohlen.
+  assert.match(spread('verkauft', 2024), /Rest 2026 auf einmal ab.*2024 eingetragen; das gilt weiter für alles, was bis dahin bezahlt war/)
+  assert.match(spread('uebertragen', 2024), /Ersetzen Sie es nur, wenn damit keine Verteilung geendet hat/)
+  assert.doesNotMatch(spread('uebertragen', 2024), /Vorschlag/)
+  // Erst nach dem Übergang Bezahltes verteilt Mietfuchs nicht mehr, bei „verkauft“ und „übertragen“ von selbst
+  const paid = (archiveReason: 'verkauft' | 'uebertragen' | 'selbstgenutzt', spreadOpen = false) => archiveQuestion({ archivedOn: '2025-06-30', archiveReason, spreadOpen, spreadPaidAfter: true }).tax.join(' ')
+  for (const reason of ['verkauft', 'uebertragen'] as const) {
+    assert.match(paid(reason), /Was erst nach 2025 bezahlt ist, verteilt Mietfuchs danach nicht mehr; es zählt ganz im Jahr der Zahlung\. Klären Sie mit Ihrem Steuerberater, ob es noch nachträgliche Werbungskosten sind/)
+    assert.doesNotMatch(paid(reason), /nicht von selbst|§ 82b Abs\. 2/)
+  }
+  assert.match(paid('uebertragen', true), /Den Rest zieht Mietfuchs nicht von selbst ab\. Vorschlag: 2025.*Was erst nach 2025 bezahlt ist/)
+  assert.doesNotMatch(paid('selbstgenutzt'), /Was erst nach/)
+  // Wer die Vermietung vor dem Verkauf aufgab (Satz 2); Erbfall und überholte Richtlinie bei „übertragen“.
+  assert.match(spread('verkauft'), /schon vor dem Verkauf nicht mehr vermieten, gilt das Jahr, in dem Sie die Vermietung aufgegeben haben/)
+  assert.match(spread('uebertragen'), /IX R 31\/19.*Schenkung.*R 21\.1 Abs\. 6.*überholt/)
 })
 
 // #1161: Die Rückfrage sagt, was sich im Mietkonto ändert, mit denselben Monaten wie die Rechnung.
@@ -184,4 +211,18 @@ test('Demnächst fällig: Prüfpflicht nach dem Übergang entfällt, überfälli
   assert.ok(!kinds.includes('duty:2026-09-01'), kinds.join(', '))
   assert.ok(!kinds.some((k) => k.startsWith('custom:')), kinds.join(', '))
   assert.deepEqual(archived.items.filter((i) => i.kind === 'settlement'), open.items.filter((i) => i.kind === 'settlement'))
+})
+
+test('spreadEndYears: eingetragenes Jahr und Verkauf, dazu das Jahr, ab dem das Objekt weg ist; je Position gilt das früheste ab ihrer Zahlung (#1521)', () => {
+  const sold = { archivedOn: '2026-06-30', archiveReason: 'verkauft' as const }
+  assert.deepEqual(spreadEndYears(sold), { years: [2026], gone: 2026 })
+  assert.deepEqual(spreadEndYears({ ...sold, spreadRestYear: 2028 }), { years: [2028, 2026], gone: 2026 })
+  assert.deepEqual([2024, 2026, 2027].map((y) => spreadEndFor(spreadEndYears({ ...sold, spreadRestYear: 2028 }), y)), [2026, 2026, 2027])
+  assert.deepEqual([2024, 2025, 2026].map((y) => spreadEndFor(spreadEndYears({ ...sold, spreadRestYear: 2024 }), y)), [2024, 2026, 2026])
+  assert.deepEqual(spreadEndYears({ ...sold, archiveReason: 'uebertragen' }), { years: [], gone: 2026 })
+  const none = { years: [], gone: null }
+  for (const archiveReason of ['selbstgenutzt', 'sonstiges', null] as const) assert.deepEqual(spreadEndYears({ archivedOn: '2026-06-30', archiveReason }), none)
+  assert.deepEqual(spreadEndYears({ archiveReason: 'verkauft' }), none)
+  assert.deepEqual(spreadEndYears({ archivedOn: 'gestern', archiveReason: 'verkauft' }), none)
+  assert.deepEqual(spreadEndYears({}), none)
 })

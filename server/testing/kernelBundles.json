@@ -86,13 +86,13 @@
   "kernBasis": {
     "file": "server/testing/kernBasis.mjs.gz",
     "rev": "HEAD",
-    "commit": "53fc80d98b77812809a34fe77f3181fe4b128d7c",
+    "commit": "6321e633a21b25504d27bac4e74b6559f0883dc9",
     "trees": {
-      "server/src": "9a1395f440ebb934d8aa882f03f6d95481ce4631",
-      "shared": "94e7a98831e5809bb82efbf3bc8e4b4dc9cad17f"
+      "server/src": "843ce162cbef6446da8a72db9e6464e4f4d4311c",
+      "shared": "a1dae522ff1441e3a5af16acf4c6307e681e5de6"
     },
-    "sha256": "93a0009d43af9c17f3fea6bce8288c2c69a47efdf121722428b4c39b2b53fc85",
-    "bytes": 1904238,
+    "sha256": "fe6ff87740183746d7505201e7b8d1d51144d6a1ef51a4f805c8ed6f8f698674",
+    "bytes": 1905868,
     "esbuild": "0.25.12",
     "modules": [
       "calc",

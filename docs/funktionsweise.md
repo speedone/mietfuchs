@@ -181,7 +181,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen; „Wiederherstellen“
    holt es zurück. Beim Grund „verkauft“ oder „übertragen“ stehen Mieten nach dem Übergang im Mietkonto nicht mehr offen, auch
    wenn der Mieter bleibt; Rückstände von davor bleiben offen, und Miete, die danach noch bei dir eingeht, erfasst du wie
-   bisher. Bei „selbst genutzt“ und „sonstiges“ ändert sich keine Zahl.
+   bisher. Beim Grund „verkauft“ zieht die Steuerübersicht außerdem den Rest von verteiltem Erhaltungsaufwand (§ 82b EStDV) im Jahr des
+   Übergangs ab, außer du hast beim Objekt ein früheres Jahr eingetragen, das nicht vor der Zahlung liegt ([#1521](https://github.com/speedone/mietfuchs/issues/1521)).
+   Bei „verkauft“ und „übertragen“ verteilt sie nicht mehr, was erst nach dem Jahr des Übergangs bezahlt ist: Es zählt ganz im Jahr der
+   Zahlung, mit einer Warnung. Bei „selbst genutzt“ und „sonstiges“ ändert sich keine Zahl.
 2. **Kosten** (Reiter Positionen und Überblick & Vorjahr; „Kosten je Wohnung“ steht auf der Seite „Berichte“): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).

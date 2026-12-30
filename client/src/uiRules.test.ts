@@ -767,7 +767,7 @@ const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/ReportBar.tsx', 'YEAR_LABEL[scope.counts]', 'Jahr eines Berichts (#1144), Vorgabe ist das der Seitenleiste; die Wahl gilt nur für die Berichte'],
   ['./components/ReportBar.tsx', "time.kind === 'last' ? 'last'", 'Jahre eines Berichts über mehrere (#1144, Teil 3); die Wahl gilt nur für die Berichte'],
   ['./components/ReportBar.tsx', 'time[side]', '„Von“ und „Bis“ daneben, dieselbe Wahl'],
-  ['./components/SpreadRestField.tsx', 'SPREAD_REST_NONE', 'Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV, eine Angabe am Objekt (#262 PR 4), kein Filter'],
+  ['./components/SpreadRestField.tsx', 'spreadRestNone(sold)', 'Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV, eine Angabe am Objekt (#262 PR 4), kein Filter'],
 ]
 const periodSelects = (src: string): string[] => [...src.matchAll(/<select\b[\s\S]*?<\/select>/g)].map((m) => m[0]).filter((s) => PERIOD_OR_PROPERTY.test(s))
 // Durchsicht zu Schritt 8, S2: Im Modus erzwungener Farben (Windows-Kontrast) entfernt der Browser `box-shadow` und

@@ -9,7 +9,7 @@ import type { CostItem, Property } from '../types'
 import { api, errorText, loadErrorText } from '../api'
 import { withProperty } from '../property'
 import { archiveQuestion, privateSaleHint, type ArchiveOpenItem } from '../../../shared/archive.ts'
-import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveCheckUrl, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
+import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveCheckUrl, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, spreadPaidAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
 import Drawer from './Drawer'
 import Field from './Field'
 import { NoticeBox } from './Notice'
@@ -32,14 +32,16 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
   const [failed, setFailed] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [items, setItems] = useState<CostItem[]>([])
+  // Ohne die Kosten bliebe der Satz zum verteilten Erhaltungsaufwand still weg.
+  const [costsFailed, setCostsFailed] = useState(false)
   const errors = useFormError<ArchiveField>()
   const saving = useSaving()
 
   useEffect(() => {
     let alive = true
-    api<CostItem[]>(withProperty('/api/costItems', property.id)).then((r) => { if (alive) setItems(r) }, () => {})
+    api<CostItem[]>(withProperty('/api/costItems', property.id)).then((r) => { if (alive) { setItems(r); setCostsFailed(false) } }, () => { if (alive) setCostsFailed(true) })
     return () => { alive = false }
-  }, [property.id])
+  }, [property.id, attempt])
   // Was offen bleibt, gemessen am eingegebenen Übergang (Durchsicht: nicht an heute)
   const checkUrl = archiveCheckUrl(property.id, form.archivedOn, form.reason)
   useEffect(() => {
@@ -54,7 +56,7 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
   const { archivedOn: day, reason } = form
   // Der Tag kommt aus dem Feld: Solange er keiner ist, gibt es keine Rückfrage (`readableOr`).
   const question = day && reason
-    ? readableOr(() => archiveQuestion({ archivedOn: day, archiveReason: reason, spreadOpen: spreadOpenAfter(items, day), state: property.state ?? null }), null)
+    ? readableOr(() => archiveQuestion({ archivedOn: day, archiveReason: reason, spreadOpen: spreadOpenAfter(items, day, property.spreadRestYear ?? null), spreadPaidAfter: spreadPaidAfter(items, day, property.spreadRestYear ?? null), spreadRestYear: property.spreadRestYear ?? null, saleContractOn: reason === 'verkauft' ? form.saleContractOn || null : null, state: property.state ?? null }), null)
     : null
   const saleHint = reason
     ? readableOr(() => privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null }), null)
@@ -111,6 +113,10 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
           {question.ledger.map((t) => <p key={t} className="m-0">{t}</p>)}
           <h3 className="m-0">Steuer</h3>
           {question.tax.map((t) => <p key={t} className="m-0">{t}</p>)}
+          {costsFailed && (
+            <NoticeBox level="warning" title="Die Kosten konnten nicht geladen werden." action="Ob verteilter Erhaltungsaufwand (§ 82b EStDV) betroffen ist, steht hier deshalb nicht."
+              fix={{ label: 'Kosten erneut laden', onClick: () => setAttempt((n) => n + 1) }} />
+          )}
           {saleHint && <p className="m-0">{saleHint.text} <small className="muted">({saleHint.norm})</small></p>}
           <h3 className="m-0">Abrechnung</h3>
           {question.settlement.map((t) => <p key={t} className="m-0">{t}</p>)}

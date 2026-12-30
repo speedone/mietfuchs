@@ -10,8 +10,11 @@
 // EStG auf zwei bis fünf Jahre gleichmäßig verteilen. Satz 2: überwiegend Wohnzwecken, wenn die Grundfläche der
 // Wohnzwecken dienenden Räume mehr als die Hälfte der gesamten Nutzfläche beträgt. Sätze 3 und 4: Garagen. Abs. 3:
 // Miteigentümer verteilen gleich.
-import type { PropertyKind, TaxExpenseItem, TaxReport, TaxSpread } from './types'
-import { fmtEuro } from './api'
+import type { Property, PropertyKind, TaxExpenseItem, TaxReport, TaxSpread } from './types'
+import { fmtDate, fmtEuro } from './api'
+import { ARCHIVE_REASON_LABELS, archivedYear, saleContractSentence, soldYear, SPREAD_PASSED_ON, spreadEndYears } from '../../shared/archive.ts'
+import { paidAfterGone } from '../../shared/spread.ts'
+import { andList } from '../../shared/wording.ts'
 import { anlageVLines } from './anlageV'
 
 export const isSpreadItem = (x: TaxExpenseItem): boolean => x.spread !== undefined || x.spreadFrom !== undefined
@@ -173,23 +176,101 @@ export function spreadIgnoredText(report: Pick<TaxReport, 'spreadIgnored'>): str
 // „Wird das Gebäude während des Verteilungszeitraums veräußert, ist der noch nicht berücksichtigte Teil des
 // Erhaltungsaufwands im Jahr der Veräußerung als Werbungskosten abzusetzen. Das Gleiche gilt, wenn ein Gebäude in ein
 // Betriebsvermögen eingebracht oder nicht mehr zur Einkunftserzielung genutzt wird.“ Das Jahr steht am Objekt
-// (`Property.spreadRestYear`, Stammdaten), gerechnet wird in `deductionPlan` (server/src/outflow.ts).
+// (`Property.spreadRestYear`, Stammdaten) oder folgt aus dem Verkauf (`spreadEndYears`, #1521), gerechnet wird in `deductionPlan` (server/src/outflow.ts).
 const REST_FIELD = '„Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“'
 
 // `spreadRest`: Im Jahr des Endes trägt der letzte Anteil den ganzen Rest.
-export function spreadRestText(report: Pick<TaxReport, 'year' | 'expenses'>): string {
+// Woher das Jahr kommt: eingetragen, oder aus dem Verkauf (`spreadEndYears`, #1521). In `year` endet eine Verteilung; steht dieses Jahr
+// nicht am Objekt, kommt es aus dem Verkauf, auch neben einem älteren eingetragenen.
+export type SpreadProperty = Partial<Pick<Property, 'spreadRestYear' | 'archivedOn' | 'archiveReason' | 'saleContractOn'>>
+const fromSale = (p: SpreadProperty | null | undefined, year: number): p is SpreadProperty & { archivedOn: string } => p != null && p.spreadRestYear !== year && soldYear(p) === year
+const GIVEN_UP = `Wollten Sie schon vor dem Verkauf nicht mehr vermieten, gilt das Jahr, in dem Sie die Vermietung aufgegeben haben (§ 82b Abs. 2 Satz 2 EStDV); tragen Sie es in den Stammdaten beim Objekt ein (${REST_FIELD}).`
+function saleSentence(p: SpreadProperty & { archivedOn: string }): string {
+  const other = saleContractSentence(p.saleContractOn, p.archivedOn.slice(0, 4))
+  const entered = p.spreadRestYear ?? null
+  const kept = entered === null ? GIVEN_UP
+    : entered > Number(p.archivedOn.slice(0, 4)) ? `Das beim Objekt eingetragene Jahr ${entered} liegt nach dem Verkauf und wirkt nicht. ${GIVEN_UP}`
+      : `Das beim Objekt eingetragene Jahr ${entered} gilt weiter für alles, was bis dahin bezahlt war.`
+  return `Das Jahr folgt aus dem Verkauf (Übergang am ${fmtDate(p.archivedOn)}).${other} ${kept}`
+}
+export function spreadRestText(report: Pick<TaxReport, 'year' | 'expenses'>, property?: SpreadProperty | null): string {
   const list = (report.expenses.spread?.carried ?? []).filter((x) => x.rest)
   const rests = list.map((x) => `${quoted(x.description)} aus ${x.outflowYear}: ${fmtEuro(x.rateCents)}`).join('; ')
-  return `In ${report.year} endet die Verteilung vorzeitig (Stammdaten, Objekt: ${REST_FIELD}). Abgezogen wird der ganze noch offene Rest: ${rests}. Er steht bei den Anteilen aus Vorjahren; danach folgt nichts mehr.`
+  const source = fromSale(property, report.year) ? `. ${saleSentence(property)}` : ` (Stammdaten, Objekt: ${REST_FIELD}).`
+  return `In ${report.year} endet die Verteilung vorzeitig${source} Abgezogen wird der ganze noch offene Rest: ${rests}. Er steht bei den Anteilen aus Vorjahren; danach folgt nichts mehr.`
 }
 // Die Fundstellen dazu, eingeklappt. Die Schenkung ist Auslegung (Lexikon `spread82b`, Hilfe am Feld).
-export const SPREAD_REST_MORE = 'Der noch nicht abgezogene Teil ist im Jahr des Verkaufs, der Einlage in ein Betriebsvermögen oder des Endes der Vermietung abzuziehen (§ 82b Abs. 2 EStDV). Im Erbfall zieht ihn der Verstorbene im Todesjahr ab, die Erben führen die Verteilung nicht fort (BFH, Urteil vom 10.11.2020, IX R 31/19, BStBl 2021 II S. 474). Bei einer Schenkung ist das eine Auslegung: Wer geschenkt bekommt, führt die Verteilung nicht fort (FG Münster, Urteil vom 15.04.2016, 4 K 422/15 E). R 21.1 Abs. 6 Sätze 2 und 3 EStR 2012, nach denen er fortführen durfte, sind durch das Urteil von 2020 überholt. Fragen Sie im Zweifel Ihren Steuerberater.'
+export const SPREAD_REST_MORE = 'Der noch nicht abgezogene Teil ist im Jahr des Verkaufs, der Einlage in ein Betriebsvermögen oder des Endes der Vermietung abzuziehen (§ 82b Abs. 2 EStDV). Jahr des Verkaufs ist das Jahr, in dem Nutzen und Lasten übergehen, nicht das des Kaufvertrags (Frotscher/Geurts, EStG, § 11a Rz 44, zur gleich lautenden Vorschrift § 11a Abs. 2 Satz 1 EStG; zu § 82b EStDV selbst liegt keine Fundstelle vor). Wer die Vermietung schon vorher aufgegeben hat, zieht den Rest in jenem Jahr ab (BFH, Urteil vom 25.01.1994, IX R 139/92, BFH/NV 1995 S. 11, zitiert nach BFH, Urteil vom 29.03.1995, X R 81/92). Im Erbfall zieht ihn der Verstorbene im Todesjahr ab, die Erben führen die Verteilung nicht fort (BFH, Urteil vom 10.11.2020, IX R 31/19, BStBl 2021 II S. 474). Bei einer Schenkung ist das eine Auslegung: Wer geschenkt bekommt, führt die Verteilung nicht fort (FG Münster, Urteil vom 15.04.2016, 4 K 422/15 E, und BFH, Urteil vom 13.03.2018, IX R 22/17, beide zu einem Vorbehaltsnießbrauch); zum Abzug beim Schenker sagen beide nichts. R 21.1 Abs. 6 Sätze 2 und 3 EStR 2012, nach denen er fortführen durfte, sind durch das Urteil von 2020 überholt. Fragen Sie im Zweifel Ihren Steuerberater.'
 
 // `spreadRestBeforeStart`: Das Ende liegt im Jahr der Zahlung; die Position wird nicht verteilt (E-7). Ein Ende davor
 // wirkt auf die Position nicht (Durchsicht S2) und kommt hier nicht vor.
-export function spreadRestBeforeStartText(report: Pick<TaxReport, 'year' | 'spreadRestBeforeStart'>): string {
+// Erst nach dem Jahr des Verkaufs oder der Übertragung bezahlt (`gone` in shared/spread.ts): alles in dieser Liste ist es dann.
+export const paidAfterTransfer = (report: Pick<TaxReport, 'year'>, property?: SpreadProperty | null): property is SpreadProperty & { archivedOn: string } =>
+  property != null && paidAfterGone(spreadEndYears(property), report.year)
+export function spreadRestBeforeStartText(report: Pick<TaxReport, 'year' | 'spreadRestBeforeStart'>, property?: SpreadProperty | null): string {
   const names = (report.spreadRestBeforeStart ?? []).map((x) => quoted(x.description)).join(', ')
-  return `${names}: Die Verteilung endet im Jahr der Zahlung (${report.year}); die Position wird nicht verteilt und zählt ganz in ${report.year}. Stimmt das Jahr nicht, berichtigen Sie es in den Stammdaten beim Objekt (${REST_FIELD}).`
+  if (paidAfterTransfer(report, property)) {
+    const sale = property.archiveReason === 'verkauft'
+    return `${names}: Erst nach ${sale ? 'dem Verkauf' : 'der Übertragung'} bezahlt (Übergang am ${fmtDate(property.archivedOn)}). Mietfuchs verteilt nicht und setzt den Betrag ganz ${report.year} an, denn § 82b Abs. 1 EStDV stellt auf die Nutzung bei der Zahlung ab (BFH, Urteil vom 29.03.1995, X R 81/92). Das ist ein Schluss daraus; zu genau dieser Lage liegt uns kein Urteil vor. Klären Sie mit Ihrem Steuerberater, ob der Betrag noch als nachträgliche Werbungskosten zählt.`
+  }
+  return `${names}: Die Verteilung endet im Jahr der Zahlung (${report.year}); die Position wird nicht verteilt und zählt ganz in ${report.year}. ${fromSale(property, report.year) ? saleSentence(property) : `Stimmt das Jahr nicht, berichtigen Sie es in den Stammdaten beim Objekt (${REST_FIELD}).`}`
+}
+
+// `spreadEndedBySale` (#1521): Der Verkauf liegt in einem früheren Jahr, und ohne ihn stünde hier noch ein Anteil. Ein ruhiger
+// Satz, damit die fehlende Rate auffällt; der Tag des Übergangs trägt die Rechnung.
+export function spreadEndedText(report: Pick<TaxReport, 'spreadEndedBySale'>, property?: SpreadProperty | null): string {
+  const list = report.spreadEndedBySale ?? []
+  const year = list[0]?.restYear
+  const names = andList(list.map((x) => `${quoted(x.description)} aus ${x.outflowYear}`))
+  const day = property?.archivedOn ? ` (Übergang am ${fmtDate(property.archivedOn)})` : ''
+  return `${names}: Der Rest wurde ${year} abgezogen, im Jahr des Verkaufs${day}. Danach folgt kein Anteil mehr. Stimmt der Tag des Übergangs nicht, stellen Sie das Objekt in den Stammdaten wieder her und archivieren Sie es mit dem richtigen Tag.`
+}
+
+// `spreadAfterEnd` (#1521): Das Objekt ist archiviert, oder in diesem Jahr ist keine Wohnung mehr vermietet, und verteilter
+// Erhaltungsaufwand läuft trotzdem weiter. Beim Verkauf kommt das nur mit einer erst danach bezahlten
+// Rechnung vor, denn sonst rechnet Mietfuchs den Rest selbst ab. Ein Ende vor der Zahlung wirkt auf eine
+// Position nicht (S2); dort hilft nur die Wahl an der Position. `null`, wenn nichts zu prüfen ist.
+// `enter`: Es ist ein Jahr am Objekt einzutragen oder zu prüfen (Knopf „Hier eintragen“).
+export const spreadAfterEndText = (...a: Parameters<typeof spreadAfterEnd>): string | null => spreadAfterEnd(...a)?.text ?? null
+export function spreadAfterEnd(report: Pick<TaxReport, 'year' | 'expenses' | 'spreadWithoutRental'>, property: SpreadProperty | null): { text: string; enter: boolean } | null {
+  const end = property ? archivedYear(property) : null
+  const spread = report.expenses.spread
+  const rows = [...(spread?.started ?? []).map((x) => ({ ...x, from: report.year })), ...(spread?.carried ?? []).filter((x) => !x.rest).map((x) => ({ ...x, from: x.outflowYear }))]
+  const after = (x: { remainingCents: number }): boolean => end !== null && (report.year > end || (report.year === end && x.remainingCents > 0))
+  const open = rows.filter((x) => x.baseCents > 0 && (after(x) || report.spreadWithoutRental === true))
+  if (open.length === 0) return null
+  const list = (xs: typeof open): string => andList(xs.map((x) => `${quoted(x.description)} aus ${x.from}`))
+  // Erst nach dem Ende bezahlt: Das Jahr am Objekt wirkt darauf nicht.
+  const late = open.filter((x) => end !== null && x.from > end)
+  const before = open.filter((x) => !late.includes(x))
+  const out: string[] = []
+  const reason = property?.archiveReason ?? null
+  if (end !== null && property?.archivedOn) out.push(`Das Objekt ist zum ${fmtDate(property.archivedOn)} archiviert${reason ? ` (${ARCHIVE_REASON_LABELS[reason]})` : ''}.`)
+  if (report.spreadWithoutRental) out.push(`${report.year} ist keine Wohnung vermietet.`)
+  const entered = property?.spreadRestYear ?? null
+  // Ein eingetragenes Jahr vor der Zahlung wirkt auf eine Position nicht, kann aber eine ältere richtig beenden: Es gibt nur
+  // ein Feld, und wer es überschriebe, zöge dort wieder Raten ab. Nach einem Verkauf kommt das nicht vor.
+  const stuck = before.filter((x) => entered !== null && entered < x.from)
+  const enter = stuck.length < before.length
+  // Der ganze Rest steht nur im Jahr des Endes fest: der Anteil dieses Jahres und alles danach. Später ist er schon abgezogen.
+  const selfText = (xs: typeof open): string => {
+    const cut = report.expenses.gratuitousCents ? ', vor der Kürzung wegen verbilligter Vermietung' : ''
+    if (end !== null && report.year > end) return `Er gehört in die Erklärung für ${end}. Haben Sie ihn dort abgezogen, setzen Sie die hier und in späteren Jahren angezeigten Anteile nicht mehr an.`
+    const sums = andList(xs.map((x) => `${quoted(x.description)} ${fmtEuro(x.rateCents + x.remainingCents)}`))
+    return `${end === report.year ? `für ${report.year}` : `endete die Vermietung ${report.year}, sind das`} ${sums} statt des Anteils${cut}. Die Anteile, die Mietfuchs in späteren Jahren noch zeigt, setzen Sie dann nicht mehr an.`
+  }
+  if (before.length > 0) {
+    out.push(`Die Anteile laufen weiter: ${list(before)}.`)
+    if (entered !== null) out.push(`Beim Objekt ist als Jahr des Endes ${entered} eingetragen.`)
+    const ended = end !== null && report.year >= end
+    out.push(ended && reason === 'uebertragen' ? SPREAD_PASSED_ON
+      : `Vermieten Sie das Gebäude nicht mehr, ${enter && entered === null ? `tragen Sie das Jahr, in dem die Vermietung endete, in den Stammdaten beim Objekt ein (${REST_FIELD}); dort zieht Mietfuchs dann den Rest ab` : 'ist der Rest in dem Jahr abzuziehen, in dem die Vermietung endete'} (§ 82b Abs. 2 Satz 2 EStDV). Vermieten Sie weiter, ist nichts zu tun.`)
+    const passed = ended && reason === 'uebertragen'
+    if (stuck.length > 0) out.push(`Auf ${list(stuck)} wirkt ${entered} nicht, weil erst danach bezahlt wurde. Hat mit ${entered} eine ältere Verteilung geendet, lassen Sie das Jahr stehen und ziehen den Rest in Ihrer Erklärung selbst ab: ${selfText(stuck)} Sonst berichtigen Sie das Jahr in den Stammdaten beim Objekt (${REST_FIELD}).`)
+    if (enter && (passed || entered !== null)) out.push(`${entered !== null ? 'Prüfen Sie das Jahr' : 'Tragen Sie das Jahr ein'}, in den Stammdaten beim Objekt (${REST_FIELD}).`)
+  }
+  if (late.length > 0) out.push(`Erst danach bezahlt: ${list(late)}. Darauf wirkt das Jahr am Objekt nicht. Ob Sie hier noch verteilen dürfen, klären Sie mit Ihrem Steuerberater; sonst wählen Sie unter Kosten bei der Position „nicht verteilen“.`)
+  return { text: out.join(' '), enter }
 }
 
 // Im Hinweis `usageChangedInYear` (Durchsicht K2: kein eigener Hinweis): Die Vermietung einer Einheit endet, während eine
@@ -200,5 +281,5 @@ export function spreadUsageChangedText(report: Pick<TaxReport, 'usageLeftRentalU
   const spread = report.expenses.spread
   const runs = (spread?.started.length ?? 0) + (spread?.carried.length ?? 0) > 0
   if (units.length === 0 || !runs || (spread?.carried ?? []).some((x) => x.rest)) return null
-  return `Die Vermietung von ${units.join(', ')} endet in diesem Jahr, und Erhaltungsaufwand ist nach § 82b EStDV verteilt. Mietfuchs rechnet die Anteile weiter wie gewählt. Vermieten Sie das Gebäude nicht mehr, ist der Rest in diesem Jahr abzuziehen (§ 82b Abs. 2 EStDV): Tragen Sie das Jahr in den Stammdaten beim Objekt ein (${REST_FIELD}).`
+  return `Die Vermietung von ${units.join(', ')} endet in diesem Jahr, und Erhaltungsaufwand ist nach § 82b EStDV verteilt. Mietfuchs rechnet die Anteile weiter wie gewählt. Vermieten Sie das Gebäude nicht mehr, ist der Rest in diesem Jahr abzuziehen (§ 82b Abs. 2 EStDV): Tragen Sie das Jahr in den Stammdaten beim Objekt ein (${REST_FIELD}). Vermieten Sie den übrigen Teil weiter, ist womöglich der Anteil dieser Wohnung in diesem Jahr ganz abzuziehen: Zur gleich lautenden Vorschrift § 11a EStG wird das vertreten (Frotscher/Geurts, EStG, § 11a Rz 44, 45), zu § 82b EStDV ist es nicht geklärt. Mietfuchs rechnet das nicht; fragen Sie Ihren Steuerberater.`
 }

@@ -4,13 +4,13 @@ import { describe, expect, test } from 'vitest'
 import type { TaxExpenseItem, TaxReport, TaxSpread } from './types'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { acquisitionRelated, acquisitionRelatedText, maintenanceLineText, showsSplit, TAX_HINTS, taxHints } from './taxView'
-import { isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText as carriedRaw, spreadConditionsText, spreadIgnoredText, spreadItemText as itemRaw, spreadNothingDeductibleText, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText as restRaw, SPREAD_REST_MORE, spreadUsageChangedText } from './taxSpread'
+import { isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText as carriedRaw, spreadConditionsText, spreadAfterEnd, spreadAfterEndText, spreadEndedText, spreadIgnoredText, spreadItemText as itemRaw, spreadNothingDeductibleText, SPREAD_CARRIED_MORE, paidAfterTransfer, spreadRestBeforeStartText, spreadRestText as restRaw, SPREAD_REST_MORE, spreadUsageChangedText } from './taxSpread'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das €.
 const plain = (s: string | null): string | null => (s === null ? null : s.replace(/\u00a0/g, ' '))
 const spreadItemText = (x: TaxExpenseItem) => plain(itemRaw(x))
 const spreadCarriedText = (r: TaxReport) => plain(carriedRaw(r)) ?? ''
-const spreadRestText = (r: TaxReport) => plain(restRaw(r)) ?? ''
+const spreadRestText = (r: TaxReport, p?: Parameters<typeof restRaw>[1]) => plain(restRaw(r, p)) ?? ''
 
 const pos = (over: Partial<TaxExpenseItem> = {}): TaxExpenseItem => ({
   costItemId: 'dach', category: 'Nicht umlagefähig', group: 'Verwaltung & Instandhaltung', description: 'Dachsanierung',
@@ -223,6 +223,8 @@ describe('Hinweise zum vorzeitigen Ende (§ 82b Abs. 2 EStDV)', () => {
     for (const t of [SPREAD_REST_MORE, GLOSSARY.spread82b.needed]) {
       expect(t).toMatch(/R 21\.1 Abs\. 6 Sätze 2 und 3 EStR 2012/)
       expect(t).toMatch(/überholt/)
+      expect(t).toMatch(/Vorbehaltsnießbrauch/)
+      expect(t).toMatch(/BFH, Urteil vom 13\.03\.2018, IX R 22\/17, beide zu einem Vorbehaltsnießbrauch/)
       expect(t).toMatch(/FG Münster, Urteil vom 15\.04\.2016, 4 K 422\/15 E/)
       expect(t).not.toMatch(/führt (dagegen )?der Beschenkte die Verteilung fort|Feld leer|kein Urteil/)
     }
@@ -251,5 +253,84 @@ describe('Hinweise zum vorzeitigen Ende (§ 82b Abs. 2 EStDV)', () => {
     expect(spreadUsageChangedText(report([Y0], { usageChangedUnits: ['OG'] }))).toBeNull()
     expect(spreadUsageChangedText(report([Y0], { usageChangedUnits: ['EG'], usageLeftRentalUnits: ['EG'] }, null))).toBeNull()
     expect(spreadUsageChangedText(report([FOLGE], { usageChangedUnits: ['EG'], usageLeftRentalUnits: ['EG'] }, REST))).toBeNull()
+  })
+})
+
+// #1521: Das Jahr folgt beim Verkauf aus dem Übergang; sonst warnt die Seite, wenn Anteile nach dem Ende weiterlaufen.
+describe('Ende aus dem Verkauf und Anteile nach dem Ende (#1521)', () => {
+  const REST: TaxSpread = { started: [], carried: [{ ...BLOCK.carried[0]!, index: 2, rateCents: 400_000, rest: true }], thisYearCents: 400_000 }
+  const LAUFEND: TaxSpread = { started: [], carried: [{ ...BLOCK.carried[0]!, index: 2, remainingCents: 200_000 }], thisYearCents: 200_000 }
+  const sold = { archivedOn: '2025-06-30', archiveReason: 'verkauft' as const }
+
+  test('spreadRest nennt den Verkauf als Grund, ein eingetragenes Jahr die Stammdaten, ein Kaufvertrag aus einem anderen Jahr steht dabei', () => {
+    const r = report([FOLGE], {}, REST)
+    expect(spreadRestText(r, sold)).toMatch(/^In 2025 endet die Verteilung vorzeitig\. Das Jahr folgt aus dem Verkauf \(Übergang am 30\.06\.2025\)\. Wollten Sie schon vor dem Verkauf nicht mehr vermieten, .*aufgegeben haben .*„Verkauft[^“]*“\)\. Abgezogen wird/)
+    expect(spreadRestText(r, { ...sold, spreadRestYear: 2025 })).toMatch(/vorzeitig \(Stammdaten, Objekt: „Verkauft[^“]*“\)\. Abgezogen wird/)
+    expect(spreadRestText(r, { ...sold, saleContractOn: '2024-12-10' })).toMatch(/Der Kaufvertrag ist von 2024; maßgeblich ist der Übergang/)
+    // Ein älteres eingetragenes Jahr: Das Ende kommt aus dem Verkauf, und niemand wird zum Überschreiben geraten.
+    const older = spreadRestText(r, { ...sold, spreadRestYear: 2022 })
+    expect(older).toMatch(/folgt aus dem Verkauf.*eingetragene Jahr 2022 gilt weiter/)
+    expect(older).not.toMatch(/tragen Sie/)
+    expect(spreadRestText(r, { ...sold, spreadRestYear: 2030 })).toMatch(/folgt aus dem Verkauf.*eingetragene Jahr 2030 liegt nach dem Verkauf und wirkt nicht\./)
+    expect(spreadRestText(r, { ...sold, saleContractOn: '2025-02-10' })).not.toMatch(/Kaufvertrag/)
+    const y0 = report([pos()], { spreadRestBeforeStart: [{ costItemId: 'dach', description: 'Dachsanierung', restYear: 2025 }] }, null)
+    expect(spreadRestBeforeStartText(y0, sold)).toMatch(/zählt ganz in 2025\. Das Jahr folgt aus dem Verkauf/)
+    // Erst nach dem Jahr des Übergangs bezahlt
+    expect(spreadRestBeforeStartText(y0, { ...sold, archivedOn: '2024-06-30' })).toMatch(/^„Dachsanierung“: Erst nach dem Verkauf bezahlt \(Übergang am 30\.06\.2024\)\. Mietfuchs verteilt nicht und setzt den Betrag ganz 2025 an.*kein Urteil.*nachträgliche Werbungskosten/)
+    expect(spreadRestBeforeStartText(y0, { archivedOn: '2024-06-30', archiveReason: 'uebertragen' })).toMatch(/Erst nach der Übertragung bezahlt/)
+    expect(paidAfterTransfer({ year: 2025 }, { ...sold, archivedOn: '2024-06-30' })).toBe(true)
+    expect(paidAfterTransfer({ year: 2025 }, sold)).toBe(false)
+  })
+
+  test('spreadAfterEnd: Übergang in diesem Jahr mit offenem Rest oder davor; nicht vorher, nicht mit Rest, nicht am letzten Anteil', () => {
+    const given = { archivedOn: '2025-06-30', archiveReason: 'uebertragen' as const }
+    const r = report([FOLGE], {}, LAUFEND)
+    expect(taxHints(r, 'ist', 'mfh', given)).toContain('spreadAfterEnd')
+    expect(spreadAfterEndText(r, given)).toMatch(/zum 30\.06\.2025 archiviert \(übertragen.*„Fassade“ aus 2023.*Schenkung.*Auslegung.*Tragen Sie das Jahr ein/)
+    expect(spreadAfterEndText(r, { ...given, archivedOn: '2026-01-01' })).toBeNull()
+    expect(spreadAfterEndText(r, null)).toBeNull()
+    expect(spreadAfterEndText(r, {})).toBeNull()
+    expect(taxHints(report([FOLGE], {}, REST), 'ist', 'mfh', sold)).not.toContain('spreadAfterEnd')
+    const last: TaxSpread = { ...LAUFEND, carried: [{ ...LAUFEND.carried[0]!, remainingCents: 0 }] }
+    expect(spreadAfterEndText(report([FOLGE], {}, last), given)).toBeNull()
+    expect(spreadAfterEndText(report([FOLGE], {}, last), { ...given, archivedOn: '2024-06-30' })).not.toBeNull()
+  })
+
+  test('spreadAfterEnd: ein älteres eingetragenes Jahr, das eine andere Verteilung beendet hat, soll niemand überschreiben', () => {
+    const given = { archivedOn: '2025-06-30', archiveReason: 'uebertragen' as const, spreadRestYear: 2022 }
+    const t = spreadAfterEndText(report([FOLGE], {}, LAUFEND), given)
+    expect(t).toMatch(/Erbfall.*IX R 31\/19.*Schenkung.*überholt/)
+    expect(t).toMatch(/Auf „Fassade“ aus 2023 wirkt 2022 nicht.*lassen Sie das Jahr stehen/)
+    expect(t).not.toMatch(/Prüfen Sie das Jahr|Tragen Sie das Jahr ein/)
+    // Der Rest von Hand: Anteil dieses Jahres und alles danach, 2.000 € und 6.000 €
+    const r = report([FOLGE], {}, { ...LAUFEND, carried: [{ ...LAUFEND.carried[0]!, rateCents: 200_000, remainingCents: 600_000 }] })
+    expect(plain(spreadAfterEndText(r, given))).toMatch(/selbst ab: für 2025 „Fassade“ 8\.000,00 € statt des Anteils\. Die Anteile, die Mietfuchs in späteren Jahren noch zeigt, setzen Sie dann nicht mehr an\./)
+    // Ein Jahr nach dem Ende ist es nicht mehr der ganze Rest: kein Betrag, sondern das Jahr
+    const after = plain(spreadAfterEndText(r, { ...given, archivedOn: '2024-06-30' }))
+    expect(after).toMatch(/gehört in die Erklärung für 2024\. Haben Sie ihn dort abgezogen, setzen Sie die hier .* nicht mehr an/)
+    expect(after).not.toMatch(/8\.000/)
+  })
+
+  test('spreadAfterEnd: nur wo noch etwas läuft: nicht ohne abziehbaren Teil, nicht beim Rest; ohne Archivieren ist bei weiterer Vermietung nichts zu tun', () => {
+    const leer = { spreadWithoutRental: true as const }
+    expect(spreadAfterEndText(report([FOLGE], leer, { ...LAUFEND, carried: [{ ...LAUFEND.carried[0]!, baseCents: 0 }] }), {})).toBeNull()
+    expect(spreadAfterEndText(report([FOLGE], leer, REST), {})).toBeNull()
+    const t = spreadAfterEnd(report([FOLGE], leer, LAUFEND), {})
+    expect(t?.text).toMatch(/Vermieten Sie das Gebäude nicht mehr, tragen Sie das Jahr, .* Vermieten Sie weiter, ist nichts zu tun\.$/)
+    expect(t?.enter).toBe(true)
+    expect(spreadAfterEnd(report([FOLGE], {}, LAUFEND), { archivedOn: '2025-06-30', archiveReason: 'uebertragen', spreadRestYear: 2022 })?.enter).toBe(false)
+  })
+
+  test('spreadEndedBySale: ein ruhiger Satz nennt das Jahr des Abzugs und den Tag des Übergangs', () => {
+    const r = report([], { spreadEndedBySale: [{ costItemId: 'dach', description: 'Dach', outflowYear: 2025, restYear: 2026 }] }, null)
+    expect(taxHints(r, 'ist', 'mfh', null)).toContain('spreadEndedBySale')
+    expect(spreadEndedText(r, { archivedOn: '2026-06-30', archiveReason: 'verkauft' })).toMatch(/^„Dach“ aus 2025: Der Rest wurde 2026 abgezogen, im Jahr des Verkaufs \(Übergang am 30\.06\.2026\)\./)
+  })
+
+  test('spreadAfterEnd: erst danach Bezahltes, und keine Wohnung mehr vermietet', () => {
+    const late = spreadAfterEndText(report([Y0], {}, { ...BLOCK, carried: [], started: [BLOCK.started[0]!] }), { archivedOn: '2024-06-30', archiveReason: 'selbstgenutzt' })
+    expect(late).toMatch(/Erst danach bezahlt: „Dachsanierung“ aus 2025\. Darauf wirkt das Jahr am Objekt nicht/)
+    expect(late).not.toMatch(/laufen weiter/)
+    expect(spreadAfterEndText(report([FOLGE], { spreadWithoutRental: true }, LAUFEND), {})).toMatch(/^2025 ist keine Wohnung vermietet\. Die Anteile laufen weiter: .*§ 82b Abs\. 2 Satz 2 EStDV/)
   })
 })

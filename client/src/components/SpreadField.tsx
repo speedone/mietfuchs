@@ -4,17 +4,18 @@ import DisclosureButton from './DisclosureButton'
 import { FieldMessage } from './Field'
 import { spreadOptions, spreadPreview, type ItemForm } from '../costForm'
 import type { BillingPeriod } from '../types'
+import type { SpreadEnds } from '../../../shared/spread.ts'
 
 // Die Wahl der Verteilung nach § 82b EStDV im Kostenformular (#262 PR 3, Entwurf E-9). Sichtbar bleibt nur, was die Wahl
 // bewirkt (die Vorschau der Jahre und Raten); Voraussetzungen und Grenzen stehen eingeklappt unter „Mehr dazu“ (S33) und
 // im Begriff. Der Knopf steht außerhalb des `<label>`, sonst nähme er dem Auswahlfeld die Beschriftung.
 // `problem`: ein Satz, den der Server beim Speichern ablehnen würde (eine aufgeteilte Rechnung ohne gemeinsames Jahr der
 // Zahlung, Integrationsdurchsicht 0.14, S1); er steht unter dem Feld, schon vor dem Speichern.
-export default function SpreadField({ form, period, restYear = null, problem = null, onChange }: { form: ItemForm; period: Pick<BillingPeriod, 'from'>; restYear?: number | null; problem?: string | null; onChange: (next: ItemForm) => void }) {
+export default function SpreadField({ form, period, ends = null, problem = null, onChange }: { form: ItemForm; period: Pick<BillingPeriod, 'from'>; ends?: SpreadEnds; problem?: string | null; onChange: (next: ItemForm) => void }) {
   const [open, setOpen] = useState(false)
   const moreId = useId()
   // Mit dem Ende am Objekt (§ 82b Abs. 2, Durchsicht S3).
-  const preview = spreadPreview(form, period, restYear)
+  const preview = spreadPreview(form, period, ends)
   return (
     <div>
       <label className="field">

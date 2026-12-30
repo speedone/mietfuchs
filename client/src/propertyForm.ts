@@ -15,6 +15,7 @@ import { IBAN_LABELS } from '../../shared/iban.ts'
 import type { Problem } from './formProblems'
 import { propertyVatBody, propertyVatFormOf, type PropertyVatBody, type PropertyVatForm, type VatSettingsField } from './vatSettingsForm'
 import { isFederalState, localHolidaysOf, STATES, stateName } from '../../shared/holidays.ts'
+import { soldYear, spreadEndYears, type SpreadEnd } from '../../shared/archive.ts'
 import { allowsSpread, spreadRestQuestions, spreadSpan } from '../../shared/spread.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { bgbRentCap } from '../../shared/law/bgb-betrkv.ts'
@@ -275,6 +276,8 @@ export const hasSelfUse = (units: readonly Pick<Unit, 'participates' | 'selfUsed
 export const SPREAD_REST_LABEL = 'Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr'
 // Der Eintrag ohne Jahr, kurz, damit die Auswahl am Handy nichts abschneidet.
 export const SPREAD_REST_NONE = 'nichts davon'
+// Ist das Objekt als verkauft archiviert, gilt ohne Eintrag das Jahr des Übergangs (#1521), und die Auswahl sagt es.
+export const spreadRestNone = (sold: number | null): string => (sold === null ? SPREAD_REST_NONE : `${sold}, aus dem Verkauf`)
 // Eine Position, wie die Liste der Kosten sie liefert, so weit die Verteilung sie braucht.
 export type SpreadRestItem = Pick<CostItem, 'description' | 'period' | 'category' | 'amountCents'> & Partial<Pick<CostItem, 'paidOn' | 'taxYear' | 'spreadYears' | 'operatingPower'>>
 const spreadOnly = (items: readonly SpreadRestItem[]) =>
@@ -296,9 +299,11 @@ export function spreadRestOptions(items: readonly SpreadRestItem[], saved: strin
 }
 // Die Rückfrage beim Speichern, dieselbe wie am Server (409 `question: 'spread'`, bestätigt mit `confirmSpread`); leer,
 // wenn das Jahr nicht mitgeht oder keine Position betroffen ist.
-export function spreadRestChange(saved: string, body: Pick<PropertyBody, 'spreadRestYear'>, items: readonly SpreadRestItem[]): string[] {
+// `archived`: Übergang und Grund; das Jahr des Verkaufs gilt, wo kein früheres eingetragen ist (#1521, `spreadEndFor`).
+export function spreadRestChange(saved: string, body: Pick<PropertyBody, 'spreadRestYear'>, items: readonly SpreadRestItem[], archived: Omit<SpreadEnd, 'spreadRestYear'> = {}): string[] {
   if (!('spreadRestYear' in body)) return []
-  return spreadRestQuestions(saved === '' ? null : Number(saved), body.spreadRestYear ?? null, items)
+  const ends = (spreadRestYear: number | null) => spreadEndYears({ ...archived, spreadRestYear })
+  return spreadRestQuestions(ends(saved === '' ? null : Number(saved)), ends(body.spreadRestYear ?? null), items)
 }
 
 // Die Vorbelegung der Bezeichnung, wenn das Objekt noch keine hat (Durchsicht zu #346, Schritt 3). Eine frische
@@ -489,7 +494,11 @@ export function propertySummary(p: Property, settings?: LandlordSettings | null)
   if (p.lockKeys !== undefined) rows.push({ label: 'Schlüssel', value: lockKeysText(p.lockKeys) })
   if (p.combineSameCategory === true) rows.push({ label: 'Abrechnung', value: 'Positionen gleicher Kostenart zusammengefasst' })
   if (p.rentElsewhereFrom !== undefined) rows.push({ label: 'Mieteinzug', value: `in einem anderen Programm, ab ${monthSpanText([p.rentElsewhereFrom])}` })
-  if (p.spreadRestYear != null) rows.push({ label: SPREAD_REST_LABEL, value: String(p.spreadRestYear) })
+  // Eingetragen, oder aus dem Verkauf (#1521); ein älteres eingetragenes steht neben dem des Verkaufs, ein späteres wirkt nicht.
+  const sold = soldYear(p)
+  const entered = p.spreadRestYear ?? null
+  const ends = [sold !== null && entered !== null && entered > sold ? null : entered, sold !== null && entered !== sold ? spreadRestNone(sold) : null].filter((x) => x !== null)
+  if (ends.length > 0) rows.push({ label: SPREAD_REST_LABEL, value: ends.join('; ') })
   if (!ownLandlord(p)) {
     return [...rows, { label: 'Vermieter und Bankverbindung', value: 'wie in den Einstellungen' }]
   }

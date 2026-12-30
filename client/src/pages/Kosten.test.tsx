@@ -1279,6 +1279,23 @@ test('Verteilung leeren: Rückfrage mit den entfallenden Anteilen, bestätigt mi
   expect(sent[0]?.body).toMatchObject({ spreadYears: null, confirmSpread: true })
 })
 
+// #1521: Vorschau und Rückfrage rechnen mit dem Ende aus dem Verkauf, ohne dass am Objekt ein Jahr eingetragen ist.
+test('Verteilung am verkauften Objekt: Vorschau und Rückfrage enden im Jahr des Übergangs', async () => {
+  const year = new Date().getFullYear() - 1
+  costItems = [verteilteDach(year)]
+  const answer = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' && url.split('?')[0] === '/api/properties'
+    ? new Response(JSON.stringify([{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '', archivedOn: `${year + 1}-06-30`, archiveReason: 'verkauft' }]), { status: 200, headers: { 'content-type': 'application/json' } })
+    : answer(url, init)))
+  await renderStored()
+  const field = await waitFor(() => select(SPREAD_LABEL))
+  expect(screen.getByText(new RegExp(`Abzug ${year} bis ${year + 1} \\(Rest ${year + 1}\\):`))).toBeTruthy()
+  fireEvent.change(field, { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Verteilung für die Steuer ändert sich' })
+  expect(dialog.textContent).toContain(`der Anteil ${year + 1} entfällt`)
+})
+
 test('Kostenart auf umlagefähig: Feld weg, der Satz sagt es, gespeichert wird `null` mit Rückfrage statt einer Ablehnung', async () => {
   const year = new Date().getFullYear() - 1
   costItems = [verteilteDach(year)]

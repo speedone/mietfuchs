@@ -63,6 +63,6 @@ Hintergrund: `docs/entwicklung/ausstattung-dokumente.md` (vor größeren Änderu
 
 ## Archivierte Objekte
 
-- **Harte Regel**: Abrechnung, Mietkonto, Steuer und Steuer-ZIP lesen die Archivspalten nie (`archive-invariant.test.ts`). Nur der Schnappschuss fragt `rentTransferMonth`: Bei „verkauft“ und „übertragen“ endet das Mietkonto mit dem Übergang (#1161).
+- **Harte Regel**: Abrechnung, Mietkonto, Steuer und Steuer-ZIP lesen die Archivspalten nie (`archive-invariant.test.ts`). Nur der Schnappschuss fragt `rentTransferMonth`: Bei „verkauft“ und „übertragen“ endet das Mietkonto mit dem Übergang (#1161). Und `taxReportFor` fragt `spreadEndYears`: Bei „verkauft“ endet die Verteilung nach § 82b (#1521).
 - **`archivedOn` ist der Übergang von Nutzen und Lasten**, nie der Wechsel des Vermieters (Grundbuch, § 566 BGB). Kein Text darf beides gleichsetzen, und Mietfuchs setzt kein Mietende von selbst.
 - **„Kann weg“** (`mayBeDiscardedFrom`) löscht nichts und nennt im Zweifel nichts: nie bei offenem Posten, Kaution, Sperre oder laufendem Zeitraum.

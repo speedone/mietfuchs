@@ -92,7 +92,8 @@ import { recordMark } from '../../../shared/recordMark.ts'
 import { costItemMark, deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
 import { balancesIn, SETTLEMENT_DESIGNATION, supplementNumberOf } from '../settlementClaims.ts'
 import { readSupplements } from './supplements.ts'
-import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
+import { spreadEndYears } from '../../../shared/archive.ts'
+import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions, type SpreadEnds } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
@@ -2391,10 +2392,10 @@ async function requireSpread(db: Executor, before: CostItem | null, after: CostI
   return spreadQuestions(before, after, await otherPartLabels(db, before), await spreadRestYearOf(db, after.propertyId))
 }
 
-// Das Ende am Objekt (§ 82b Abs. 2 EStDV): Die Rückfrage an der Position rechnet damit (Durchsicht S3).
-async function spreadRestYearOf(db: Executor, propertyId: string): Promise<number | null> {
-  const [row] = await db.select({ year: properties.spreadRestYear }).from(properties).where(eq(properties.id, propertyId))
-  return row?.year ?? null
+// Das Ende am Objekt (§ 82b Abs. 2 EStDV), eingetragen oder aus dem Verkauf (#1521): Die Rückfrage an der Position rechnet damit (Durchsicht S3).
+async function spreadRestYearOf(db: Executor, propertyId: string): Promise<SpreadEnds> {
+  const [row] = await db.select({ spreadRestYear: properties.spreadRestYear, archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(properties).where(eq(properties.id, propertyId))
+  return row ? spreadEndYears(row) : null
 }
 
 async function requireSourceOneYear(db: Executor, c: CostItem): Promise<void> {
@@ -3948,7 +3949,7 @@ export async function updateProperty(db: Database, id: string, body: unknown, in
   const merged = mergeProperty(current, body)
   requireUnchanged(`Das Objekt „${current.name}“`, current, merged, body)
   const { id: _id, ...rest } = propertyRow(merged)
-  await requireSpreadRest(db, id, current.spreadRestYear ?? null, rest.spreadRestYear ?? null, body)
+  await requireSpreadRest(db, id, spreadEndYears(current), spreadEndYears({ ...current, spreadRestYear: rest.spreadRestYear ?? null }), body)
   // Umsatzsteuer (#316): Ein Wechsel des Status, der Mietverhältnisse mit Umsatzsteuer berührt, fragt nach.
   if (has(body, 'vatStatus') || has(body, 'ownVatEntity')) await requirePropertyStatusConfirmed(db, current, merged, raw(body, 'confirmVatStatus') === true)
   await db.update(properties).set({ ...rest, ...internal }).where(eq(properties.id, id))
@@ -3961,8 +3962,8 @@ export async function updateProperty(db: Database, id: string, body: unknown, in
 // einer verteilten Position des Objekts, wird erst mit `confirmSpread: true` gespeichert (409 `question: 'spread'` wie an
 // der Position). Die Sätze kommen aus shared/spread.ts, dieselben wie im Formular. Eine ungültige Jahreszahl hat
 // `mergeProperty` schon vorher abgelehnt (400).
-async function requireSpreadRest(db: Executor, propertyId: string, before: number | null, after: number | null, body: unknown): Promise<void> {
-  if (before === after || raw(body, 'confirmSpread') === true) return
+async function requireSpreadRest(db: Executor, propertyId: string, before: SpreadEnds, after: SpreadEnds, body: unknown): Promise<void> {
+  if (JSON.stringify(before) === JSON.stringify(after) || raw(body, 'confirmSpread') === true) return
   const spread = await db.select({
     description: costItems.description, period: costItems.period, paidOn: costItems.paidOn, taxYear: costItems.taxYear, spreadYears: costItems.spreadYears,
     category: costItems.category, amountCents: costItems.amountCents, operatingPower: costItems.operatingPower,

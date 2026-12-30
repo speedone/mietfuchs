@@ -307,6 +307,13 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   den Cent verteilt, die Raten eines Jahres können deshalb um bis zu (Zahl der Teile − 1) Cent von denen der ganzen
   Rechnung abweichen; Summe und Jahre stimmen.
   Die Übernahme aus dem Vorjahr leert sie (carryOver.ts). Die Abrechnung liest beide Felder nie.
+  **Ende aus dem Verkauf** (#1521): Bei „verkauft“ gilt das Jahr des Übergangs (`spreadEndYears` in
+  shared/archive.ts), wenn kein früheres eingetragen ist, das nicht vor der Zahlung liegt (`spreadEndFor` entscheidet je Position), abgeleitet und nicht gespeichert, damit es auch für schon archivierte Objekte und nach
+  „Wiederherstellen“ stimmt. Übertragen, selbst genutzt, sonstiges und das Ende der Vermietung ohne Archivieren ändern keine Zahl;
+  laufen dort Anteile weiter, warnt `spreadAfterEnd` (`spreadWithoutRental`, wenn im Jahr keine Wohnung vermietet ist).
+  In den Jahren nach dem Verkauf sagt `spreadEndedBySale`, wohin die Rate ging. Ein eingetragenes Jahr nach dem Verkauf wirkt nicht:
+  Satz 1 lässt keine Wahl (auch H 21.1 EStH, kein Übertrag in ein anderes Jahr). Erst nach dem Jahr des Verkaufs oder der Übertragung
+  Bezahltes wird nicht verteilt (`gone` in `SpreadEnds`), ein Schluss aus Abs. 1 (BFH X R 81/92, Rn. 16), mit Warnung.
   **Ende am Objekt** (#262 PR 4): `spreadRestYear` (1900 bis 2200, sonst 400) fragt beim Setzen, Ändern und Entfernen
   nach, wenn sich der Abzug einer verteilten Position dadurch ändert (`spreadRestQuestions` in shared/spread.ts,
   `requireSpreadRest` in repository.ts, 409 `question: 'spread'`, bestätigt mit `confirmSpread`); das Formular
@@ -316,7 +323,7 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   bei einem Wechsel weg von der Vermietung (`usageLeftRentalUnits`) während einer Verteilung ohne Ende in diesem Jahr ein
   Satz im Hinweis `usageChangedInYear` (`spreadUsageChangedText`, Durchsicht K2). Erbfall nach BFH IX R 31/19
   (Rest beim Erblasser); R 21.1 Abs. 6 Sätze 2 und 3 EStR 2012 gelten danach als überholt. Schenkung als Auslegung
-  gekennzeichnet (wie Abs. 2; FG Münster 4 K 422/15 E lehnt die Übertragung auf einen Einzelrechtsnachfolger ab).
+  gekennzeichnet (wie Abs. 2; FG Münster 4 K 422/15 E, ein Vorbehaltsnießbrauch, lehnt die Übertragung auf einen Einzelrechtsnachfolger ab).
 - **Gesamtsicht über alle Objekte** (#96 PR 3, Entwurf Teil C, [taxOverview.ts](../../server/src/taxOverview.ts)): `GET
   /api/tax/overview?year=`, installationsweit wie Belege und Backup. Je Objekt **ein** `taxReportFor` (derselbe Bericht
   wie `/api/taxreport`, die Rückgriffe der Verteilung mit `received: false`) und daraus dieselben Felder: Einnahmen =

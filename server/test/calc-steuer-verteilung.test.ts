@@ -377,3 +377,130 @@ test('Nutzungswechsel weg von der Vermietung: usageLeftRentalUnits nennt nur die
   assert.deepEqual(r.usageLeftRentalUnits, ['eg'])
   assert.equal('usageLeftRentalUnits' in report(src, 2026), false)
 })
+
+// #1521: Verkauft (archiviert mit diesem Grund), aber kein Jahr am Objekt eingetragen. § 82b Abs. 2 Satz 1 EStDV: Der Rest
+// ist im Jahr der Veräußerung abzusetzen. Von Hand: 1.200 € aus 2025 auf 3 Jahre, je 400 €; Übergang 30.06.2026, also 2025
+// 400 €, 2026 der Rest von 800 €, 2027 nichts.
+const sold = (src: TaxSource, archivedOn: string, archiveReason: string | null = 'verkauft'): TaxSource =>
+  ({ ...src, properties: (src.properties ?? []).map((p) => ({ ...p, archivedOn, archiveReason })) }) as TaxSource
+const y2025 = (over: Partial<Item> & Pick<Item, 'id'>): Item => item({ period: periodKey('2025-01'), amountCents: 120_000, spreadYears: 3, ...over })
+const deducted = (src: TaxSource): number[] => [2025, 2026, 2027, 2028, 2029, 2030].map((y) => { const r = report(src, y); balanced(r); return r.expenses.deductibleCents })
+
+test('#1521 verkauft ohne eingetragenes Jahr: der Rest im Jahr des Übergangs, danach keine Rate', () => {
+  const src = house([y2025({ id: 'dach' })])
+  assert.deepEqual(deducted(sold(src, '2026-06-30')), [40_000, 80_000, 0, 0, 0, 0])
+  assert.equal(row(report(sold(src, '2026-06-30'), 2026), 'spread:dach:2025').spreadFrom?.rest, true)
+  assert.equal(report(sold(src, '2026-06-30'), 2027).expenses.items.length, 0)
+  // Silvester und Neujahr: das Jahr des eingetragenen Übergangs.
+  assert.deepEqual(deducted(sold(src, '2025-12-31')), [120_000, 0, 0, 0, 0, 0])
+  assert.deepEqual(deducted(sold(src, '2026-01-01')), [40_000, 80_000, 0, 0, 0, 0])
+  // Im letzten Jahr der Verteilung oder danach: nichts ändert sich.
+  for (const day of ['2027-03-31', '2029-03-31']) assert.deepEqual(deducted(sold(src, day)), [40_000, 40_000, 40_000, 0, 0, 0], day)
+})
+
+// Dach: 1.000 € aus 2025 auf 5 Jahre, je 200 €, Übergang 30.06.2026: 2026 der Rest von 800 €. Ein eingetragenes Jahr nach dem
+// Verkauf ändert daran nichts, ob es die Verteilung kürzte (2027, 2028) oder nicht (2029, 2030).
+test('#1521 von eingetragenem Jahr und Verkauf gilt das frühere', () => {
+  const dach = (restYear: number) => house([y2025({ id: 'dach', spreadYears: 5, amountCents: 100_000 })], { restYear })
+  for (const year of [2026, 2027, 2028, 2029, 2030, 2035]) assert.deepEqual(deducted(sold(dach(year), '2026-06-30')), [20_000, 80_000, 0, 0, 0, 0], String(year))
+  // Vermietung 2026 aufgegeben, 2027 verkauft (Satz 2): das Jahr der Aufgabe.
+  assert.deepEqual(deducted(sold(dach(2026), '2027-06-30')), [20_000, 80_000, 0, 0, 0, 0])
+  // Ohne Verkauf gilt das eingetragene wie bisher.
+  assert.deepEqual(deducted(dach(2027)), [20_000, 20_000, 60_000, 0, 0, 0])
+  // Und nach dem Verkauf steht, wohin die Rate ging.
+  assert.deepEqual(report(sold(dach(2030), '2026-06-30'), 2027).spreadEndedBySale?.map((x) => [x.costItemId, x.restYear]), [['dach', 2026]])
+})
+
+// Am Objekt steht noch 2025, das Ende einer früheren Vermietung. Fassade von Hand: 1.000 € aus 2026 auf 5 Jahre, je 200 €;
+// Übergang 30.06.2027, also 2026 200 €, 2027 der Rest von 800 €. Dach: 500 € aus 2023 auf 5 Jahre, je 100 €, mit dem
+// eingetragenen Jahr 2025 der Rest von 300 €; der Verkauf ändert daran nichts.
+test('#1521 ein älteres eingetragenes Jahr verdeckt den Verkauf nicht, je Position entschieden', () => {
+  const fassade = y2025({ id: 'fassade', period: periodKey('2026-01'), spreadYears: 5, amountCents: 100_000 })
+  const dach = y2025({ id: 'dach', period: periodKey('2023-01'), spreadYears: 5, amountCents: 50_000 })
+  assert.deepEqual(deducted(sold(house([fassade], { restYear: 2025 }), '2027-06-30')), [0, 20_000, 80_000, 0, 0, 0])
+  assert.deepEqual(deducted(sold(house([dach, fassade], { restYear: 2025 }), '2027-06-30')), [30_000, 20_000, 80_000, 0, 0, 0])
+  // Nicht verkauft: Das ältere Jahr wirkt auf die Fassade wie bisher nicht.
+  assert.deepEqual(deducted(sold(house([dach, fassade], { restYear: 2025 }), '2027-06-30', 'uebertragen')), [30_000, 20_000, 20_000, 20_000, 20_000, 20_000])
+})
+
+test('#1521 spreadEndedBySale: nach dem Verkauf steht, wohin die Rate ging, solange sie sonst noch liefe', () => {
+  const src = house([y2025({ id: 'dach', spreadYears: 4 }), y2025({ id: 'spaet', period: periodKey('2027-01') })])
+  const ended = (s: TaxSource) => [2025, 2026, 2027, 2028, 2029].map((y) => report(s, y).spreadEndedBySale?.map((x) => `${x.costItemId} ${x.outflowYear} ${x.restYear}`) ?? [])
+  assert.deepEqual(ended(sold(src, '2026-06-30')), [[], [], ['dach 2025 2026'], ['dach 2025 2026'], []])
+  assert.deepEqual(ended(sold(src, '2026-06-30', 'uebertragen')), [[], [], [], [], []])
+  assert.deepEqual(ended(src), [[], [], [], [], []])
+})
+
+test('#1521 nur beim Verkauf: übertragen, selbst genutzt, sonstiges und ohne Grund ändern keine Zahl', () => {
+  const src = house([y2025({ id: 'dach' })])
+  for (const reason of ['uebertragen', 'selbstgenutzt', 'sonstiges', null]) assert.deepEqual(deducted(sold(src, '2026-06-30', reason)), [40_000, 40_000, 40_000, 0, 0, 0], String(reason))
+})
+
+// Dach 2025: 1.200 € auf 3 Jahre (400/800 Rest). Fenster 2026, im Jahr des Verkaufs bezahlt: 600 € ganz 2026. Fassade 2025:
+// 1.000 € auf 5 Jahre, 200 € und 800 € Rest. Zusammen 2025 600 €, 2026 800 + 600 + 800 = 2.200 €.
+test('#1521 mehrere Positionen, eine davon im Jahr des Verkaufs bezahlt', () => {
+  const src = sold(house([y2025({ id: 'dach' }), y2025({ id: 'fassade', spreadYears: 5, amountCents: 100_000 }), y2025({ id: 'fenster', description: 'Fenster', period: periodKey('2026-01'), amountCents: 60_000 })]), '2026-06-30')
+  assert.deepEqual(deducted(src), [60_000, 220_000, 0, 0, 0, 0])
+  assert.deepEqual(report(src, 2026).spreadRestBeforeStart?.map((x) => x.costItemId), ['fenster'])
+})
+
+// 40 von 100 m² selbst genutzt: 480 € privat im Jahr der Zahlung, verteilt werden 720 € zu je 240 €; Rest 2026 480 €.
+test('#1521 erst nach dem Jahr des Verkaufs oder der Übertragung bezahlt: nicht verteilt, ganz im Jahr der Zahlung', () => {
+  // 1.200 € aus 2027 auf 3 Jahre, Übergang 30.06.2026: ganz 2027. Im Jahr des Übergangs bezahlt gilt das bei „verkauft“ ebenso.
+  const src = house([y2025({ id: 'spaet', period: periodKey('2027-01') })])
+  for (const reason of ['verkauft', 'uebertragen']) {
+    assert.deepEqual(deducted(sold(src, '2026-06-30', reason)), [0, 0, 120_000, 0, 0, 0], reason)
+    assert.deepEqual(report(sold(src, '2026-06-30', reason), 2027).spreadRestBeforeStart?.map((x) => x.costItemId), ['spaet'], reason)
+  }
+  // Auch neben einem eingetragenen Jahr; bei den anderen Gründen kann noch vermietet sein.
+  assert.deepEqual(deducted(sold(house([y2025({ id: 'spaet', period: periodKey('2027-01') })], { restYear: 2028 }), '2026-06-30')), [0, 0, 120_000, 0, 0, 0])
+  for (const reason of ['selbstgenutzt', 'sonstiges']) assert.deepEqual(deducted(sold(src, '2026-06-30', reason)), [0, 0, 40_000, 40_000, 40_000, 0], reason)
+})
+
+test('#1521 mit privatem Teil: der Rest ohne den privaten Anteil', () => {
+  const src = house([y2025({ id: 'dach' })], { units: [unit('eg', 40, { participates: false, selfUsed: true, selfPersons: 2 }), unit('og', 60)], tenancies: [tenancy('b', 'og')] })
+  assert.deepEqual(deducted(sold(src, '2026-06-30')), [24_000, 48_000, 0, 0, 0, 0])
+})
+
+// Beide Wohnungen zur Hälfte der ortsüblichen Miete, unter 50 % der Warmmiete nach § 21 Abs. 2 EStG: Der Rest wird wie jede
+// Rate mit der Quote des Jahres seines Abzugs gekürzt; abziehbar und unentgeltlich zusammen sind der ganze Rest.
+test('#1521 verbilligt vermietet: der Rest wird gekürzt, abziehbar und unentgeltlich zusammen 800 €', () => {
+  const src = sold({ ...house([y2025({ id: 'dach' })], { units: [unit('eg', 40, { localRents: [{ from: '2020-01', monthlyCents: 200_000, source: 'Mietspiegel', sourceDate: '2024-01-01' }] } as Partial<Unit>), unit('og', 60)] }) }, '2026-06-30')
+  const d = row(report(src, 2026), 'spread:dach:2025')
+  assert.ok((d.gratuitousCents ?? 0) > 0, 'gekürzt')
+  assert.equal(d.deductibleCents + (d.gratuitousCents ?? 0), 80_000)
+  assert.equal(report(src, 2027).expenses.items.length, 0)
+})
+
+// Verkauf, Eigennutzung und verbilligte Vermietung zusammen: EG 40 m² selbst genutzt, OG 60 m² an die Tochter für 200 € kalt, ortsüblich
+// 900 € (22,22 %). 10.000 € aus 2025 auf 5 Jahre: privat 4.000 €, verteilt 6.000 €, je Jahr 1.200 € (Bruttoanteil 2.000 €). 2025: 2.000 €
+// × 60/100 × (1 − 2.400/10.800) = 933,33 € unentgeltlich, 266,67 € abziehbar. Übergang 30.06.2026: der Rest von 4.800 € (Bruttoanteil
+// 8.000 €), davon 3.733,33 € unentgeltlich, 1.066,67 € abziehbar. Zusammen 4.000 + 4.666,66 + 1.333,34 = 10.000 €.
+test('#1521 Verkauf mit Eigennutzung und verbilligter Vermietung: privat, unentgeltlich und abziehbar ergeben über alle Jahre den Aufwand', () => {
+  const src = sold(house([y2025({ id: 'dach', amountCents: 1_000_000, spreadYears: 5 })], {
+    units: [unit('eg', 40, { participates: false, selfUsed: true, selfPersons: 2 }), unit('og', 60, { localRents: [local(90_000)] })],
+    tenancies: [tenancy('tochter', 'og', { baseRents: [{ from: '2020-01', monthlyCents: 20_000 }] })],
+  }), '2026-06-30')
+  assert.deepEqual(deducted(src), [26_667, 106_667, 0, 0, 0, 0])
+  const all = [2025, 2026, 2027, 2028, 2029, 2030].map((y) => report(src, y).expenses)
+  const sumOf = (key: 'privateCents' | 'gratuitousCents' | 'deductibleCents' | 'deferredCents'): number => all.reduce((a, e) => a + (e[key] ?? 0), 0)
+  assert.deepEqual([sumOf('privateCents'), sumOf('gratuitousCents'), sumOf('deductibleCents'), sumOf('deferredCents')], [400_000, 466_666, 133_334, 0])
+})
+
+// #1521: Ende der Vermietung ohne Verkauf. Die Raten bleiben, wie sie sind; der Bericht sagt, dass keine Wohnung mehr
+// vermietet ist, auch bei einem Wechsel zum 01.01. und in jedem späteren Jahr.
+test('#1521 spreadWithoutRental: Raten in einem Jahr ohne vermietete Wohnung', () => {
+  const at = (from: string) => house([y2025({ id: 'dach' })], {
+    units: [unit('eg', 40, { usageChanges: [{ from, usage: 'eigen' }] }), unit('og', 60, { usageChanges: [{ from: '2026-01-01', usage: 'eigen' }] })],
+    tenancies: [tenancy('a', 'eg', { end: '2025-12-31' }), tenancy('b', 'og', { end: '2025-12-31' })],
+  })
+  const marks = (src: TaxSource) => [2025, 2026, 2027, 2028].map((y) => report(src, y).spreadWithoutRental ?? false)
+  assert.deepEqual(marks(at('2026-01-01')), [false, true, true, false])
+  assert.deepEqual(marks(at('2026-07-01')), [false, false, true, false])
+  assert.deepEqual(marks(house([y2025({ id: 'dach' })])), [false, false, false, false])
+  assert.deepEqual(deducted(at('2026-01-01')), [40_000, 40_000, 40_000, 0, 0, 0])
+  // Im ersten Jahr der Verteilung steht nur die begonnene, kein Anteil aus einem Vorjahr. Und ohne Wohnungen ist nichts zu sagen.
+  const none = [unit('eg', 40, { participates: false }), unit('og', 60, { participates: false })]
+  assert.deepEqual(marks(house([y2025({ id: 'dach' })], { units: none, tenancies: [] })), [true, true, true, false])
+  assert.deepEqual(marks(house([y2025({ id: 'dach' })], { units: [], tenancies: [] })), [false, false, false, false])
+})

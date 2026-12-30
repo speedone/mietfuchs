@@ -312,6 +312,9 @@ const LAGEN: Record<TaxHint, Lage> = {
     text: /endet die Verteilung vorzeitig/,
   },
   spreadRestBeforeStart: { report: REPORT({ spreadRestBeforeStart: [{ costItemId: 'dach', description: 'Dachsanierung', restYear: JAHR }] }), text: /die Position wird nicht verteilt und zählt ganz in/ },
+  spreadEndedBySale: { report: REPORT({ spreadEndedBySale: [{ costItemId: 'dach', description: 'Dach', outflowYear: JAHR - 2, restYear: JAHR - 1 }] }), text: /Danach folgt kein Anteil mehr/ },
+  // #1521: archiviert, und die Anteile laufen weiter.
+  spreadAfterEnd: { report: VERTEILT([DACH]), text: /Die Anteile laufen weiter: „/, property: { archivedOn: `${JAHR}-06-30`, archiveReason: 'uebertragen' } },
   // #163: teilweise Eigennutzung.
   mixedUseSplit: { report: MIXED(), text: /durch direkte Zuordnung ermittelt/ },
   mixedUseKeyNotArea: {
@@ -829,6 +832,24 @@ test('Kopf der Anlage V: „Hier eintragen“ führt zu den Steuerangaben des Ob
   await zeige(REPORT(), 'ist', 'mfh', {}, undefined, navigate)
   fireEvent.click((await screen.findAllByRole('button', { name: 'Hier eintragen → Stammdaten' }))[0] ?? assert.fail('Knopf fehlt'))
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'property', part: 'tax' })
+})
+
+// #1521: Die Warnung führt zum Feld für das Jahr des Endes.
+test('Verteilung läuft nach dem Ende weiter: „Hier eintragen“ führt zu den Steuerangaben des Objekts', async () => {
+  const navigate = vi.fn()
+  await zeige(VERTEILT([DACH]), 'ist', 'mfh', { archivedOn: `${JAHR}-06-30`, archiveReason: 'uebertragen' }, undefined, navigate)
+  const box = (await screen.findByText(/Die Anteile laufen weiter: „/)).closest<HTMLElement>('.notice-item') ?? assert.fail('Hinweis fehlt')
+  fireEvent.click(within(box).getByRole('button', { name: /Hier eintragen → Stammdaten/ }))
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'property', part: 'spreadRest' })
+})
+
+// Der Regelfall nach dem Verkauf: keine Einnahmen, keine Kosten, und trotzdem steht da, wohin die Rate ging.
+test('Leeres Jahr nach dem Verkauf: der Hinweis zum Ende der Verteilung steht beim Leerzustand', async () => {
+  const leer = REPORT({ spreadEndedBySale: [{ costItemId: 'dach', description: 'Dach', outflowYear: JAHR - 2, restYear: JAHR - 1 }] }, { baseRentSollCents: 0, prepaymentSollCents: 0, prepaymentSettlementCents: null, sollCents: 0, paidCents: 0, tenanciesWithSoll: 0 })
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [] : leer), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<PeriodProvider><PropertyProvider><Steuer settings={null} /></PropertyProvider></PeriodProvider>)
+  expect(await screen.findByText(/sind weder Einnahmen noch Kosten erfasst|Geben Sie zuerst|Legen Sie/)).toBeTruthy()
+  expect(screen.getByText(new RegExp(`„Dach“ aus ${JAHR - 2}: Der Rest wurde ${JAHR - 1} abgezogen`))).toBeTruthy()
 })
 
 // ---------- #262 PR 3: Verteilung nach § 82b EStDV ----------
