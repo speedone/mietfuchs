@@ -80,23 +80,23 @@ const neverCounted = (c: Spreadable): boolean =>
 // und wenn sich an einer verteilten Position das Jahr der Zahlung ändert. `otherParts`: die Zeiträume der übrigen
 // Teile derselben Rechnung, an die der Server die Wahl mit schreibt (E-11). Server (409 `question: 'spread'`, bestätigt
 // mit `confirmSpread`) und Formular fragen beide hier.
-export function spreadQuestions(before: Spreadable | null, after: Spreadable | null, otherParts: readonly string[] = [], restYear: number | null = null): string[] {
+export function spreadQuestions(before: Spreadable | null, after: Spreadable | null, otherParts: readonly string[] = [], ends: SpreadEnds = null): string[] {
   if (before === null) return []
   const was = before.spreadYears ?? null
   if (neverCounted(before) && (after === null || (after.spreadYears ?? null) !== was)) return [NEVER]
   // Mit dem Ende am Objekt (§ 82b Abs. 2, Durchsicht S3) zählt, was tatsächlich abgezogen wird: Endet die Verteilung im
   // Jahr der Zahlung, wird ohnehin nicht verteilt; endet sie davor, wirkt das Ende nicht (S2).
-  const effective = (c: Spreadable): SpreadYears | null => (c.spreadYears != null && restYear !== startYear(c) ? c.spreadYears : null)
+  const effective = (c: Spreadable): SpreadYears | null => (c.spreadYears != null && spreadEndFor(ends, startYear(c)) !== startYear(c) ? c.spreadYears : null)
   const spanOf = (c: Spreadable): string => {
     const n = effective(c)
-    return n === null ? `ganz ${startYear(c)}` : restSpanText({ ...c, spreadYears: n }, restYear)
+    return n === null ? `ganz ${startYear(c)}` : restSpanText({ ...c, spreadYears: n }, ends)
   }
   // Das letzte Jahr eines Abzugs (mit Ende am Objekt das Jahr des Endes).
   const lastOf = (c: Spreadable): number => {
     const n = effective(c)
     if (n === null) return startYear(c)
     const { from, to } = spreadSpan({ ...c, spreadYears: n })
-    return restYear !== null && restYear >= from && restYear < to ? restYear : to
+    return Math.min(spreadEndFor(ends, from) ?? to, to)
   }
   const out: string[] = []
   if (after === null) {
@@ -133,10 +133,24 @@ export function spreadQuestions(before: Spreadable | null, after: Spreadable | n
 // Erhaltungsaufwands im Jahr der Veräußerung als Werbungskosten abzusetzen. Das Gleiche gilt, wenn ein Gebäude in ein
 // Betriebsvermögen eingebracht oder nicht mehr zur Einkunftserzielung genutzt wird.“ Den Tod stellt BFH, Urteil vom
 // 10.11.2020, IX R 31/19, BStBl 2021 II S. 474, gleich (Rest beim Erblasser im Todesjahr); R 21.1 Abs. 6 Sätze 2 und 3
-// EStR 2012 gelten danach als überholt. Die Schenkung ist Auslegung (Lexikon `spread82b`; FG Münster 4 K 422/15 E lehnt
+// EStR 2012 gelten danach als überholt. Die Schenkung ist Auslegung (Lexikon `spread82b`; FG Münster 4 K 422/15 E, ein Fall des Vorbehaltsnießbrauchs, lehnt
 // die Übertragung auf einen Einzelrechtsnachfolger ab). Gerechnet wird in outflow.ts (`deductionPlan`); hier steht nur, was die
 // Rückfrage beim Setzen, Ändern und Entfernen des Jahres sagt, an Server (409 `question: 'spread'`, bestätigt mit
 // `confirmSpread`) und Formular gleich.
+
+// Das Ende am Objekt: ein Jahr, oder mehrere (eingetragen und aus dem Verkauf, `spreadEndYears` in archive.ts).
+// **Entschieden wird je Position** (#1521): Es gilt das früheste, das nicht vor ihrem Jahr der Zahlung liegt, denn ein älteres
+// betrifft sie nicht (S2). Ein eingetragenes Jahr nach dem Verkauf verdeckt ihn nicht: Der Rest ist „im Jahr der Veräußerung“
+// abzusetzen (Satz 1), ohne Wahl. Eines davor gilt (Vermietung schon aufgegeben, Satz 2).
+//
+// `gone`: das Jahr, in dem das Objekt verkauft oder übertragen wurde. Was erst danach bezahlt ist, wird nicht verteilt und zählt
+// ganz im Jahr der Zahlung, denn Abs. 1 stellt auf die Nutzung bei der Zahlung ab (BFH, 29.03.1995, X R 81/92, Rn. 16). Das ist ein
+// Schluss, kein Urteil zu genau dieser Lage; die Steuerseite sagt es (`spreadRestBeforeStartText`).
+export type SpreadEnds = number | null | { years: readonly number[]; gone: number | null }
+export const paidAfterGone = (ends: SpreadEnds, startYear: number): boolean => ends !== null && typeof ends === 'object' && ends.gone !== null && startYear > ends.gone
+const yearsOf = (ends: SpreadEnds): readonly number[] => (ends === null ? [] : typeof ends === 'number' ? [ends] : ends.years)
+export const spreadEndFor = (ends: SpreadEnds, startYear: number): number | null =>
+  paidAfterGone(ends, startYear) ? startYear : yearsOf(ends).filter((y) => y >= startYear).reduce<number | null>((a, y) => (a === null || y < a ? y : a), null)
 
 // Die Jahre einer gewählten Verteilung ohne Ende: Beginn wie `startYear`, Ende nach N Jahren.
 export const spreadSpan = (c: Spreadable & { spreadYears: SpreadYears }): { from: number; to: number } => {
@@ -147,10 +161,11 @@ export const spreadSpan = (c: Spreadable & { spreadYears: SpreadYears }): { from
 type RestItem = Spreadable & { description: string }
 // Der Abzug einer Position bei einem Ende `rest` in Worten, wie `deductionPlan` ihn rechnet: Ende im letzten Jahr oder
 // danach oder vor dem ersten wirkt nicht, Ende im ersten Jahr heißt nicht verteilt.
-const restSpanText = (c: Spreadable & { spreadYears: SpreadYears }, rest: number | null): string => {
+const restSpanText = (c: Spreadable & { spreadYears: SpreadYears }, ends: SpreadEnds): string => {
   const { from, to } = spreadSpan(c)
+  const rest = spreadEndFor(ends, from)
   // Ein Ende vor dem Beginn betrifft die Position nicht (Durchsicht S2), eines im ersten Jahr heißt nicht verteilt.
-  if (rest === null || rest >= to || rest < from) return range(from, to)
+  if (rest === null || rest >= to) return range(from, to)
   if (rest === from) return `ganz ${from}`
   return `${range(from, rest)} (Rest ${rest})`
 }
@@ -158,20 +173,25 @@ const counted = (c: RestItem): c is RestItem & { spreadYears: SpreadYears } => c
 
 // Was ein anderes Jahr des Endes für die verteilten Positionen des Objekts bedeutet, als Sätze für die Rückfrage; leer
 // heißt: keine Position betroffen, nichts zu bestätigen. `items` sind die Positionen des Objekts mit Wahl.
-export function spreadRestQuestions(before: number | null, after: number | null, items: readonly RestItem[]): string[] {
-  if (before === after) return []
+export function spreadRestQuestions(before: SpreadEnds, after: SpreadEnds, items: readonly RestItem[]): string[] {
   const changed = items.filter(counted).flatMap((c) => {
     const was = restSpanText(c, before)
     const now = restSpanText(c, after)
     return was === now ? [] : [`${quoted(c.description)}: Abzug ${now} statt ${was}.`]
   })
   if (changed.length === 0) return []
-  const ends = after !== null && items.filter(counted).some((c) => after < spreadSpan(c).to && after >= spreadSpan(c).from)
-  const lead = after === null
+  const years = [...new Set(items.filter(counted).flatMap((c) => {
+    const { from, to } = spreadSpan(c)
+    const end = spreadEndFor(after, from)
+    // Was erst nach dem Verkauf bezahlt ist, war nie verteilt: Sein Jahr ist kein Rest
+    return end !== null && end < to && !paidAfterGone(after, from) ? [end] : []
+  }))].sort((a, b) => a - b)
+  const [entered] = yearsOf(after)
+  const lead = entered === undefined
     ? 'Ohne dieses Jahr laufen die Verteilungen wie gewählt.'
-    : ends
-      ? `Im Jahr ${after} wird der noch nicht abgezogene Teil des verteilten Erhaltungsaufwands auf einmal abgezogen (§ 82b Abs. 2 EStDV).`
-      : `Im Jahr ${after} endet keine Verteilung vorzeitig; sie laufen wie gewählt.`
+    : years.length > 0
+      ? `${years.length === 1 ? `Im Jahr ${years[0]}` : `In den Jahren ${years.join(' und ')}`} wird der noch nicht abgezogene Teil des verteilten Erhaltungsaufwands auf einmal abgezogen (§ 82b Abs. 2 EStDV).`
+      : `Im Jahr ${entered} endet keine Verteilung vorzeitig; sie laufen wie gewählt.`
   return [lead, ...changed, ADVICE]
 }
 const quoted = (d: string): string => `„${d || 'ohne Beschreibung'}“`

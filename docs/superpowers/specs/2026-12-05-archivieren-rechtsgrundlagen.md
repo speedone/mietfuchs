@@ -146,9 +146,26 @@ verteilen auf den gleichen Zeitraum.
 
 Im Bestand: Lexikon `spread82b` (shared/glossary.ts, mit BFH IX R 31/19 zum Tod, FG Münster 4 K 422/15 E zur
 Schenkung), `Property.spreadRestYear`, calc.ts. **Kein** LawParam in estg.ts; braucht es auch nicht (keine Zahl).
-**Offen, nicht belegt**: Ob „Jahr der Veräußerung“ das Jahr des Kaufvertrags, des Übergangs von Nutzen und Lasten oder
-der Eintragung ist. Keine Quelle gelesen. Die Rückfrage soll das Jahr deshalb **vorschlagen** (Jahr von `archivedOn`),
-nicht setzen, mit „im Zweifel mit dem Steuerberater klären“. Bei „selbst genutzt“ greift Satz 2 („nicht mehr zur
+**Jahr der Veräußerung** (nachgetragen 29.12. zu #1521): der Übergang von Nutzen und Lasten, nicht der Kaufvertrag.
+Fundstelle ist ein Kommentar zu einer **Parallelnorm**, nicht zu § 82b EStDV selbst: Frotscher/Geurts, EStG, § 11a Rz 44
+(Haufe, frei lesbarer Auszug, gelesen): „Maßgeblicher Zeitpunkt ist der Übergang des wirtschaftlichen Eigentums, regelmäßig
+also von Besitz, Gefahr, Nutzungen und Lasten, nicht bereits der Abschluss des schuldrechtlichen Vertrags.“ § 11a Abs. 2
+Satz 1 EStG hat denselben Wortlaut (dort zusätzlich „als Betriebsausgaben oder“). Deshalb setzt Mietfuchs beim Verkauf das
+Jahr von `archivedOn` selbst an; von eingetragenem Jahr und Verkauf gilt je Position das frühere, das nicht vor der
+Zahlung liegt. Ein eingetragenes Jahr nach dem Verkauf wirkt nicht: Satz 1 lässt keine Wahl (BFH, IX R 31/19, Rn. 20; H 21.1 EStH
+„Keine Übertragung des Anteils eines Jahres auf ein anderes Jahr“, BFH vom 26.10.1977, BStBl II 1978, 367).
+**Erst nach dem Jahr des Verkaufs oder der Übertragung bezahlt**: nicht verteilen, ganz im Jahr der Zahlung. Abs. 1 stellt auf die
+Nutzung im Zeitpunkt der Leistung ab (BFH, 29.03.1995, X R 81/92, Rn. 16). Ein Schluss, kein Urteil zu genau dieser Lage; ob es
+nachträgliche Werbungskosten sind, bleibt offen und steht als Warnung da.
+**Schenkung**: FG Münster 4 K 422/15 E betrifft einen Vorbehaltsnießbrauch und trägt nur „der Nachfolger führt nicht fort“, nicht
+den Abzug beim Schenker. BFH, 13.03.2018, IX R 22/17 (gelesen bei gesetze.co am 29.12.2026, in
+Auszügen mit Randnummern) ist derselbe Fall: Vorbehaltsnießbrauch, Tod der Nießbraucherin. Kein Übergang auf den Eigentümer (Rn. 26, 34 bis 36), der
+Rest gehört in ihre letzten Einkünfte. Zur Schenkung ohne Nießbrauch und zum Abzug beim Schenker sagt es nichts. Der Abzug im Jahr der Übertragung ist Auslegung.
+**Nur eine Wohnung nicht mehr vermietet**: Zur Parallelnorm § 11a EStG wird vertreten, ihr Anteil sei im Jahr des Wechsels ganz
+abzusetzen (Frotscher/Geurts, § 11a Rz 44, 45); zu § 82b nichts Eindeutiges. Mietfuchs rechnet es nicht und weist darauf hin.
+**Aufgabe der Vermietung vor dem Verkauf**: Gibt der Eigentümer die Absicht auf, ist Abs. 2 entsprechend anzuwenden (BFH,
+Urteil vom 25.01.1994, IX R 139/92, BFH/NV 1995, 11, nur als Zitat gelesen in BFH, Urteil vom 29.03.1995, X R 81/92).
+**R 21.1 Abs. 6 EStR**: Fußnote im EStH 2023 (gelesen): „Absatz 6 Satz 2 und 3 überholt durch BFH vom 10.11.2020“. Bei „selbst genutzt“ greift Satz 2 („nicht mehr zur
 Einkunftserzielung genutzt“), Wortlaut deckt das.
 
 ## 5. Fristen für „Kann weg“ (beendete Mietverhältnisse)
@@ -257,7 +274,7 @@ Lexikon/Hinweise (norm-Zeichenketten):
 1. Abrechnung der beim Wechsel laufenden Periode durch den Erwerber (BGH nicht gelesen; nur h. M., Berliner Mieterverein).
 2. BGH III ZR 211/99 und XII ZR 148/02 im Volltext; „BGH WM 00, 609“.
 3. BFH IX R 18/13 und IX R 23/13 im Volltext mit Randnummern (nur rechtslupe.de); BMF-Schreiben zu § 23 nicht gelesen.
-4. „Jahr der Veräußerung“ in § 82b Abs. 2 EStDV: Vertrag, Nutzen/Lasten oder Eintragung.
+4. „Jahr der Veräußerung“ in § 82b Abs. 2 EStDV: nur über die Parallelnorm § 11a EStG belegt (Abschnitt 4).
 5. Wen § 147 AO verpflichtet (AEAO nicht gelesen); § 171 AO (Ablaufhemmung) nicht gelesen.
 6. Verjährung der Haftung aus § 566a Satz 2 BGB; Haushaltsausnahme der DSGVO für private Vermieter.
 7. Beginn der ersten Fassung von § 147a AO und der Zehnjahresfrist in § 23 EStG.

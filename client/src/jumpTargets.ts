@@ -31,6 +31,8 @@ export const TENANT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'ten
 export const drawerTarget = (drawer: DrawerId): JumpTarget => ({ kind: 'drawer', drawer })
 // Die Kopfangaben der Anlage V stehen am Objekt, unter „Für die Steuer (Anlage V)“
 export const TAX_HEADER_TARGET: JumpTarget = { kind: 'property', part: 'tax' }
+// Das Jahr des Endes einer Verteilung nach § 82b EStDV, im selben Teil (#1521)
+export const SPREAD_REST_TARGET: JumpTarget = { kind: 'property', part: 'spreadRest' }
 export const LANDLORD_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'landlord' }
 // „Vorlagen verwalten“ im Fenster „Brief schreiben“ (#1309)
 export const LETTER_TEMPLATES_TARGET: JumpTarget = { kind: 'section', section: 'letterTemplates' }

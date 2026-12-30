@@ -23,7 +23,7 @@ import type { PropertyPart } from '../focus'
 // Die Felder eines Objekts, dieselben im Seitenfenster „Objekt anlegen“ (NewPropertyDrawer) und „Objekt bearbeiten“
 // (PropertyCard), wie bei Wohnungen und Mietverhältnissen ein Formular für beides. Vorher legte ein schmales
 // Fenster nur Name, Art und Adresse an, in anderer Reihenfolge und mit „Name“ statt „Bezeichnung“.
-export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null, rentElsewhereFrom, selfUse = false }: {
+export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], sold = null, part = null, settings = null, rentElsewhereFrom, selfUse = false }: {
   form: PropertyForm
   setForm: (form: PropertyForm) => void
   errors: FormErrors<PropertyField>
@@ -35,6 +35,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
   selfUse?: boolean
   // Die Kosten des Objekts, für das Ende der Verteilung (#262 PR 4); ein neues Objekt hat keine.
   spreadItems?: readonly SpreadRestItem[]
+  // Das Jahr des Verkaufs, das ohne Eintrag für dieses Ende gilt (#1521).
+  sold?: number | null
   // Der Teil, zu dem ein Sprung führt (#554): aufgeklappt, und das Fenster setzt den Fokus in sein erstes Feld
   // (`data-autofocus`, Drawer.tsx).
   part?: PropertyPart | null
@@ -118,7 +120,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         <div role="status">{purchaseHints(form).map((t) => <div key={t} className="warn">{t}</div>)}</div>
       </details>
       {/* #96 PR 2 (Entwurf B3): Kopf der Anlage V, zugeklappt, solange nichts eingetragen ist. */}
-      <details className="extra-details" open={part === 'tax' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== '' || form.acquisitionCostSaved !== ''} data-autofocus={part === 'tax' || undefined}>
+      <details className="extra-details" open={part === 'tax' || part === 'spreadRest' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== '' || form.acquisitionCostSaved !== ''} data-autofocus={part === 'tax' || undefined}>
         <summary>Für die Steuer (Anlage V)</summary>
         <p className="muted">
           Alles freiwillig; die Steuerübersicht zeigt es im Kopf der Anlage V. Liegen die Gebäude dieses Objekts auf
@@ -147,7 +149,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
           </Field>
         </div>
         {/* #262 PR 4 (E-7): nur mit einer verteilten Position oder einem gespeicherten Jahr. */}
-        {showsRest && <SpreadRestField value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}
+        {showsRest && <SpreadRestField jumped={part === 'spreadRest'} value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} sold={sold} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}
       </details>
       <LockKeyFields rows={form.lockKeys} kinds={PROPERTY_LOCK_KEY_KINDS} errorOf={errors.field} onRemoved={errors.clear} onChange={(lockKeys) => setForm({ ...form, lockKeys })}
         hint="Was es für das ganze Haus gibt, etwa Generalschlüssel oder Heizungsraum. Die Schlüssel einer Wohnung tragen Sie an der Wohnung ein." />

@@ -186,6 +186,13 @@ test('spreadRestQuestions: Setzen, Ändern und Entfernen des Endes nennen je Pos
   ])
   // Durchsicht S2: Ein Ende vor dem Beginn betrifft die Position nicht; das Fenster ab 2027 läuft bei Ende 2026 weiter.
   assert.deepEqual(spreadRestQuestions(null, 2026, [fenster]), [])
+  // #1521: Erst nach dem Verkauf 2026 bezahlt, also nie verteilt: Ihr Jahr ist kein Rest und steht nicht im Satz davor
+  const sold = (entered: number | null) => ({ years: [...(entered === null ? [] : [entered]), 2026], gone: 2026 })
+  const alt = { ...dach, description: 'Alt', period: '2024-01', paidOn: null, taxYear: null, spreadYears: 4 as const }
+  assert.deepEqual(spreadRestQuestions(sold(null), sold(2025), [alt, fenster]).slice(0, 2), [
+    'Im Jahr 2025 wird der noch nicht abgezogene Teil des verteilten Erhaltungsaufwands auf einmal abgezogen (§ 82b Abs. 2 EStDV).',
+    '„Alt“: Abzug 2024 bis 2025 (Rest 2025) statt 2024 bis 2026 (Rest 2026).',
+  ])
   assert.deepEqual(spreadRestQuestions(null, 2026, [dach, fenster]).slice(1, -1), ['„Dach“: Abzug ganz 2026 statt 2026 bis 2030.'])
   // Nichts betroffen: keine Rückfrage.
   assert.deepEqual(spreadRestQuestions(null, 2030, [dach]), [])

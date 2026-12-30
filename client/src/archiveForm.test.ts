@@ -1,7 +1,7 @@
 // Objekte archivieren (#802, Entwurf 15): Formular, Rumpf, Auswahllisten und Banner ohne Oberfläche.
 import { describe, expect, it } from 'vitest'
 import type { CostItem, Property } from './types'
-import { archiveBody, archiveCheckUrl, archiveCockpitLine, archiveFormProblems, archivedBanner, emptyArchiveForm, propertyGroups, spreadOpenAfter } from './archiveForm'
+import { archiveBody, archiveCheckUrl, archiveCockpitLine, archiveFormProblems, archivedBanner, emptyArchiveForm, propertyGroups, spreadOpenAfter, spreadPaidAfter } from './archiveForm'
 
 const p = (id: string, name: string, archivedOn?: string): Property => ({ id, name, kind: 'mfh', address: '', ...(archivedOn ? { archivedOn, archiveReason: 'verkauft' as const } : {}) }) as Property
 
@@ -42,6 +42,20 @@ describe('archiveForm', () => {
     expect(spreadOpenAfter([item({ spreadYears: 3 })], '2026-06-30')).toBe(false)
     expect(spreadOpenAfter([item({ spreadYears: 4 })], '2026-06-30')).toBe(true)
     expect(spreadOpenAfter([item({})], '2026-06-30')).toBe(false)
+    // #1521: Ein älteres eingetragenes Jahr hat die Verteilung schon beendet; für später Bezahltes gilt es nicht.
+    expect(spreadOpenAfter([item({ spreadYears: 5, paidOn: '2024-02-01' })], '2026-06-30', 2025)).toBe(false)
+    expect(spreadOpenAfter([item({ spreadYears: 5, paidOn: '2026-02-01' })], '2026-06-30', 2025)).toBe(true)
+    // #1521: erst nach dem Übergang bezahlt, und eine Wahl, die die Steuer nicht rechnet
+    expect(spreadOpenAfter([item({ spreadYears: 4, paidOn: '2027-02-01' })], '2026-06-30')).toBe(false)
+    expect(spreadOpenAfter([item({ spreadYears: 4, category: 'Grundsteuer' })], '2026-06-30')).toBe(false)
+  })
+  it('#1521: erst nach dem Jahr des Übergangs bezahlt, dann wird nicht mehr verteilt', () => {
+    const item = (over: Partial<CostItem>) => ({ id: 'c', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Dach', amountCents: 120000, key: 'area', spreadYears: 3, ...over }) as CostItem
+    expect(spreadPaidAfter([item({})], '2025-06-30')).toBe(true)
+    expect(spreadPaidAfter([item({ paidOn: '2025-12-01' })], '2025-06-30')).toBe(false)
+    expect(spreadPaidAfter([item({ spreadYears: undefined }), item({ category: 'Grundsteuer' })], '2025-06-30')).toBe(false)
+    // Schon mit dem eingetragenen Jahr nicht verteilt: Es ändert sich nichts
+    expect(spreadPaidAfter([item({})], '2025-06-30', 2026)).toBe(false)
   })
   it('Cockpit über alle Objekte: eine Zeile je archiviertem Objekt', () => {
     expect(archiveCockpitLine('Ahornweg', 3)).toBe('Ahornweg (archiviert): 3 Dinge offen')

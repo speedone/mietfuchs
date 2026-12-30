@@ -132,6 +132,22 @@ test('Stammdaten: „Hier eintragen“ der Steuer öffnet das Objekt mit „Für
   expect(done).toHaveBeenCalled()
 })
 
+// #1521: Das Feld erscheint erst mit den geladenen Kosten und bekommt dann den Fokus.
+test('Stammdaten: „Hier eintragen“ der Warnung zur Verteilung setzt den Fokus auf das Jahr des Endes', async () => {
+  const answer = globalThis.fetch
+  const dach: CostItem = { id: 'dach', propertyId: 'objekt-1', period: calendarPeriod(YEAR), category: 'Nicht umlagefähig', description: 'Dach', amountCents: 120_000, key: 'area', spreadYears: 3 }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.split('?')[0] !== '/api/costItems') return answer(url, init)
+    await new Promise((r) => setTimeout(r, 150)) // nach dem zweiten Fokus des Fensters (60 ms)
+    return new Response(JSON.stringify([dach]), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  stammdaten({ kind: 'property', part: 'spreadRest' })
+  const dialog = (await screen.findByText('Objekt bearbeiten', {}, SLOW)).closest('dialog') ?? assert.fail('Fenster fehlt')
+  const field = await within(dialog).findByLabelText(/Verkauft, verschenkt, vererbt/, undefined, SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  expect(field.closest('details')?.open).toBe(true)
+})
+
 test('Stammdaten: „Hier beheben“ am Vermieter öffnet das Objekt mit „Abweichender Vermieter“ und dem Fokus darin', async () => {
   stammdaten({ kind: 'property', part: 'landlord' })
   const dialog = (await screen.findByText('Objekt bearbeiten', {}, SLOW)).closest('dialog') ?? assert.fail('Fenster fehlt')

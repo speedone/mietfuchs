@@ -9,7 +9,7 @@ import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import { besideServer, restore, startServer, startServerIn, type Server } from '../testing/api.ts'
-import type { CostItem, Property } from '../../shared/types.ts'
+import type { CostItem, Property, TaxReport } from '../../shared/types.ts'
 import { spreadQuestions, spreadRestQuestions } from '../../shared/spread.ts'
 import { CALENDAR_RULES, periodLabel, periodOfKey } from '../../shared/period.ts'
 import type { JournalGroupView } from '../src/db/journal.ts'
@@ -411,6 +411,41 @@ test('Route: Aufteilen mit Jahr der Zahlung und Verteilung: alle Teile tragen da
     const r = await send('/api/costItems/split', 'POST', { ...split, taxYear: 2026, confirmTaxYear: true, confirmPaidOn: true })
     assert.equal(r.status, 201, await r.clone().text())
     assert.deepEqual((await r.json() as CostItem[]).map((p) => [p.period, p.taxYear, p.spreadYears]), [['2025-01', 2026, 2], ['2026-01', 2026, 2]])
+  } finally {
+    s.stop()
+  }
+})
+
+// #1521 über die Schnittstelle: Archivieren als „verkauft“ zieht den Rest im Jahr des Übergangs ab, ohne das Feld zu setzen;
+// Rückfragen rechnen damit, ein anderer Eintrag geht vor, Wiederherstellen stellt die Raten wieder her.
+test('Route: verkauft ohne Eintrag, der Rest im Jahr des Übergangs; Wiederherstellen nimmt es zurück (#1521)', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await send('/api/units', 'POST', { name: 'EG', areaM2: 80, participates: true })
+    const item = await (await send('/api/costItems', 'POST', { ...dach, spreadYears: 4 })).json() as CostItem
+    const deducted = async () => Promise.all([2025, 2026, 2027, 2028].map(async (y) => (await (await send(`/api/taxreport/${y}?property=objekt-1`, 'GET')).json() as TaxReport).expenses.deductibleCents))
+    const rates = await deducted()
+    assert.equal(rates.reduce((a, x) => a + x, 0), item.amountCents)
+    assert.ok(rates.every((x) => x > 0))
+    const archive = (body: unknown) => send('/api/properties/objekt-1/archive', 'PUT', body)
+    assert.equal((await archive({ archivedOn: '2026-06-30', reason: 'verkauft' })).status, 200)
+    assert.deepEqual(await deducted(), [rates[0], item.amountCents - (rates[0] ?? 0), 0, 0])
+    assert.equal((await (await send('/api/properties', 'GET')).json() as Property[])[0]?.spreadRestYear, null, 'das Feld bleibt leer')
+    // Dasselbe oder ein späteres Jahr einzutragen ändert nichts und fragt nicht; ein früheres fragt, mit dem Abzug aus dem Verkauf.
+    assert.equal((await send('/api/properties/objekt-1', 'PUT', { spreadRestYear: 2026 })).status, 200)
+    assert.equal((await send('/api/properties/objekt-1', 'PUT', { spreadRestYear: null })).status, 200)
+    assert.equal((await send('/api/properties/objekt-1', 'PUT', { spreadRestYear: 2027 })).status, 200)
+    assert.deepEqual(await deducted(), [rates[0], item.amountCents - (rates[0] ?? 0), 0, 0])
+    const asked = await send('/api/properties/objekt-1', 'PUT', { spreadRestYear: 2025 })
+    assert.equal(asked.status, 409)
+    assert.match((await asked.json() as { error: string }).error, /ganz 2025 statt 2025 bis 2026 \(Rest 2026\)/)
+    const atItem = await send(`/api/costItems/${item.id}`, 'PUT', { spreadYears: null })
+    assert.match((await atItem.json() as { error: string }).error, /der Anteil 2026 entfällt/)
+    // Ohne Eintrag, damit nach dem Wiederherstellen kein Ende mehr gilt
+    assert.equal((await send('/api/properties/objekt-1', 'PUT', { spreadRestYear: null })).status, 200)
+    assert.equal((await archive({ archivedOn: null })).status, 200)
+    assert.deepEqual(await deducted(), rates)
   } finally {
     s.stop()
   }

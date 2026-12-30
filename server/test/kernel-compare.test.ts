@@ -1584,6 +1584,48 @@ test('Etagenheizungen, von denen nur die erste Rechnung gekennzeichnet ist: Jede
   assert.ok(changed > 0)
 })
 
+test('Verkauf mit verteiltem Erhaltungsaufwand (#1521): ein Cent mehr abziehbar und ein Hinweis trotz Vermietung sind nicht gedeckt', () => {
+  const sold = 'verkauf-verteilter-erhaltungsaufwand'
+  mustNotCover(sold, allowed(sold).example(), (now, old) => {
+    for (const key of Object.keys(now).filter((k) => k.startsWith('steuer/'))) {
+      const [n, o] = [now[key] as { expenses: { deductibleCents: number } }, old[key] as { expenses: { deductibleCents: number } }]
+      if (n.expenses.deductibleCents === o.expenses.deductibleCents) continue
+      n.expenses.deductibleCents++
+      return `${key}: ein Cent mehr`
+    }
+    return null
+  })
+  mustNotCover(sold, allowed(sold).example(), (now) => {
+    const key = Object.keys(now).find((k) => k.startsWith('steuer/'))
+    if (key === undefined) return null
+    Object.assign(now[key] as object, { spreadWithoutRental: true })
+    return `${key}: Hinweis trotz vermieteter Wohnung`
+  })
+})
+
+test('Verkauf, Verteilung, verbilligte Vermietung und Grundsteuer zusammen: Jede Abweichung ist erklärt, ein Cent daneben nicht (#1521)', () => {
+  const name = 'Verkauf mit verteiltem Erhaltungsaufwand'
+  let combined = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    const made = branchCase(name, seed)
+    const { stock } = made
+    const options: CompareOptions = made.options ?? {}
+    const tax = { ...stock.costItems[0], id: 'grundsteuer', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000 + seed * 137, key: 'area', directUnitId: undefined, spreadYears: undefined, period: `${options.year}-01` }
+    const both = withCheapRent({ ...stock, costItems: [...stock.costItems, tax] } as unknown as CompareStock)
+    const [old, now] = [outputsOf(KERNELS.kern029, both, options.asOf ?? COMPARE_TODAY, options), currentOutputs(both, options)]
+    const right = judge('kern029', both, old, now, options.asOf ?? COMPARE_TODAY)
+    assert.deepEqual(right.unexplained.map((d) => d.path), [], `Startwert ${seed}`)
+    const key = Object.keys(now).find((k) => k.startsWith('steuer/') && right.differences.some((d) => d.path === `${k}.expenses.deductibleCents`))
+    if (key === undefined || !right.used.has('verkauf-verteilter-erhaltungsaufwand')) continue
+    combined++
+    const wrong = structuredClone(now)
+    const expenses = (wrong[key] as { expenses: { deductibleCents: number } }).expenses
+    expenses.deductibleCents++
+    assert.ok(judge('kern029', both, old, wrong, options.asOf ?? COMPARE_TODAY).unexplained.length > 0, `Startwert ${seed}: ein Cent mehr gedeckt`)
+  }
+  assert.ok(combined > 20, `nur ${combined} mit anderem Abzug`)
+})
+
 test('Leerstand, Vormieter und geänderte Personenzahl beim Personenschlüssel: Nur der nachgerechnete Vorschlag ist gedeckt, auch im Rumpf (#1511)', () => {
   const plain = vacantBeforeStock()
   const short = { ...plain, properties: plain.properties?.map((p) => ({ ...p, periodRules: { startMonth: 1, changes: ['2025-10'] } })) } as unknown as CompareStock

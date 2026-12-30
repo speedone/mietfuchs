@@ -5,8 +5,9 @@
 // **Harte Regel**: Alles mit Jahr oder Frist (Steuer, Steuer-ZIP, Abrechnung, Mietkonto, Fristen abgelaufener Zeiträume)
 // richtet sich nach den Daten, nie nach dem Schalter. `archivedOn` wirkt auf Auswahllisten und auf Erinnerungen, die
 // nach dem Übergang fällig sind (`endsWithTransfer`). **Eine Ausnahme** (#1161): Bei „verkauft“ und „übertragen“ endet das
-// Mietkonto mit dem Übergang, an genau einer Stelle (`rentTransferMonth`, gelesen von `snapshotFor`). Abrechnung und
-// Steuer lesen die Felder nie selbst (Wächter archive-invariant.test.ts).
+// Mietkonto mit dem Übergang, an genau einer Stelle (`rentTransferMonth`, gelesen von `snapshotFor`). **Eine zweite**
+// (#1521): Bei „verkauft“ endet die Verteilung von Erhaltungsaufwand im Jahr des Übergangs (`spreadEndYears`, gelesen von
+// `taxReportFor`). Abrechnung und Steuer lesen die Felder nie selbst (Wächter archive-invariant.test.ts).
 //
 // **`archivedOn` ist der Übergang von Nutzen und Lasten, nicht der Wechsel des Vermieters**: Der Erwerber tritt erst mit
 // dem Eigentum ein, also mit der Eintragung im Grundbuch (§ 566 Abs. 1 mit § 873 Abs. 1 BGB, Rechtsgrundlagen 1). Kein
@@ -51,6 +52,20 @@ export function rentTransferMonth(p: Partial<Pick<Property, 'archivedOn' | 'arch
   if (day < dueOn) return month
   return addMonths(month, 1)
 }
+
+// In welchem Jahr der Rest verteilten Erhaltungsaufwands auf einmal abgezogen wird (§ 82b Abs. 2 EStDV, #1521); leer ohne
+// Ende. Es gilt das frühere von eingetragenem Jahr (`spreadRestYear`) und Verkauf, das nicht vor der Zahlung liegt
+// (`spreadEndFor`, je Position). Von selbst folgt es allein aus dem Verkauf (Satz 1), denn nur dort steht das Ende fest: „übertragen“ ist bei der
+// Schenkung eine Auslegung, und nach „selbst genutzt“ und „sonstiges“ kann noch vermietet sein (Satz 2). Dort fragt die Steuerseite nach (`spreadAfterEndText`). Das Jahr ist das des Übergangs von
+// Nutzen und Lasten, nicht das des Kaufvertrags: so Frotscher/Geurts, EStG, § 11a Rz 44, ein Kommentar zur Parallelnorm § 11a Abs. 2
+// Satz 1 EStG mit demselben Wortlaut; zu § 82b EStDV selbst liegt keine Fundstelle vor. Wer schon vor dem Verkauf nicht mehr
+// vermieten wollte, trägt das Jahr der Aufgabe ein (Satz 2; BFH, 25.01.1994, IX R 139/92, zitiert nach X R 81/92).
+export type SpreadEnd = Partial<Pick<Property, 'spreadRestYear' | 'archivedOn' | 'archiveReason'>>
+export const archivedYear = (p: Pick<SpreadEnd, 'archivedOn'>): number | null =>
+  (typeof p.archivedOn === 'string' && /^\d{4}-/.test(p.archivedOn) ? Number(p.archivedOn.slice(0, 4)) : null)
+export const soldYear = (p: SpreadEnd): number | null => (p.archiveReason === 'verkauft' ? archivedYear(p) : null)
+export const spreadEndYears = (p: SpreadEnd): { years: number[]; gone: number | null } =>
+  ({ years: [p.spreadRestYear ?? null, soldYear(p)].filter((y) => y !== null), gone: passesToAcquirer(p.archiveReason) ? archivedYear(p) : null })
 
 export const isArchived = (p: Pick<Property, 'archivedOn'>): boolean => typeof p.archivedOn === 'string' && p.archivedOn !== ''
 
@@ -265,8 +280,10 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
 }
 
 // Die übrigen Sätze der Rückfrage (Entwurf 15): was endet, Steuer, Abrechnung, Vermieterwechsel. `spreadOpen`: Es gibt
-// verteilten Erhaltungsaufwand mit Rest nach dem Jahr des Übergangs (§ 82b EStDV). Das Jahr ist nur ein Vorschlag; ob
-// „Jahr der Veräußerung“ Vertrag, Übergang oder Eintragung meint, ist nicht belegt (Rechtsgrundlagen 4).
+// verteilten Erhaltungsaufwand mit Rest nach dem Jahr des Übergangs (§ 82b EStDV). Beim Verkauf rechnet Mietfuchs den Rest
+// dann in diesem Jahr (`spreadEndYears`), sonst ist das Jahr ein Vorschlag; `spreadPaidAfter`: Es gibt verteilten, der erst nach
+// diesem Jahr bezahlt ist (`paidAfterGone`), das rechnet Mietfuchs auch bei „übertragen“ von selbst um; `spreadRestYear` ist das schon eingetragene. Liegt
+// es vor dem Übergang, gilt es nur für bis dahin bezahlte Rechnungen.
 // `ledger` (#1161): was sich im Mietkonto ändert, mit den Monaten aus `rentTransferMonth`.
 export type ArchiveQuestion = { ends: string[]; ledger: string[]; tax: string[]; settlement: string[] }
 function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; state?: Property['state'] }): string[] {
@@ -284,13 +301,34 @@ function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; 
     ...(a.archiveReason === 'uebertragen' ? ['Haben Sie sich den Nießbrauch vorbehalten, gebühren die Mieten weiter Ihnen (§ 1030 Abs. 1 BGB). Archivieren Sie das Objekt dann nicht.'] : []),
   ]
 }
-export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveReason; spreadOpen: boolean; state?: Property['state'] }): ArchiveQuestion {
+const SPREAD_FIELD = 'unter „Objekt bearbeiten“ bei „Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“'
+// Erbfall und Schenkung, für Archivierfenster und Steuerseite. Die Fußnote der EStR zu R 21.1 Abs. 6: „Absatz 6 Satz 2 und 3
+// überholt durch BFH vom 10.11.2020 (BStBl II 2021 S. 474)“.
+export const SPREAD_PASSED_ON = 'Im Erbfall gehört der noch nicht abgezogene Rest in die letzte Steuererklärung des Verstorbenen; die Erben führen die Verteilung nicht fort (BFH, Urteil vom 10.11.2020, IX R 31/19). Bei einer Schenkung führt der Beschenkte die Verteilung nicht fort (FG Münster, Urteil vom 15.04.2016, 4 K 422/15 E, und BFH, Urteil vom 13.03.2018, IX R 22/17, beide zu einem Vorbehaltsnießbrauch). Dass Sie den Rest im Jahr der Übertragung abziehen, ist eine Auslegung. Die Richtlinie, nach der der Beschenkte fortführen durfte (R 21.1 Abs. 6 Sätze 2 und 3 EStR), ist laut den amtlichen Hinweisen überholt.'
+// Ein Kaufvertrag aus einem anderen Jahr als der Übergang; auch auf der Steuerseite.
+export const saleContractSentence = (saleContractOn: string | null | undefined, year: string): string =>
+  (saleContractOn && saleContractOn.slice(0, 4) !== year ? ` Der Kaufvertrag ist von ${saleContractOn.slice(0, 4)}; maßgeblich ist der Übergang, nicht der Vertrag.` : '')
+function spreadSentence(reason: ArchiveReason, year: string, entered: number | null, contract: string | null): string {
+  const lead = 'Verteilter Erhaltungsaufwand: '
+  const ask = 'Welches Jahr genau gilt, klären Sie im Zweifel mit Ihrem Steuerberater.'
+  const older = entered !== null && entered < Number(year)
+  const kept = older ? ` Beim Objekt ist ${entered} eingetragen; das gilt weiter für alles, was bis dahin bezahlt war.` : ''
+  const later = entered !== null && entered > Number(year) && reason === 'verkauft' ? ` Beim Objekt ist ${entered} eingetragen; nach dem Verkauf wirkt dieses Jahr nicht.` : ''
+  if (entered !== null && !older && later === '') return `${lead}Der noch nicht abgesetzte Rest ist im Jahr des Endes abzusetzen (§ 82b Abs. 2 EStDV). Beim Objekt ist dafür ${entered} eingetragen, und dabei bleibt es; ändern können Sie es ${SPREAD_FIELD}. ${ask}`
+  if (reason === 'verkauft') return `${lead}Mietfuchs setzt den noch nicht abgesetzten Rest ${year} auf einmal ab, im Jahr des Übergangs; danach folgt kein Anteil mehr (§ 82b Abs. 2 Satz 1 EStDV).${saleContractSentence(contract, year)}${kept}${later}${kept ? '' : ` Wollten Sie schon vor dem Verkauf nicht mehr vermieten, gilt das Jahr, in dem Sie die Vermietung aufgegeben haben (Satz 2); tragen Sie es ${SPREAD_FIELD} ein.`} Haben Sie die Steuererklärung für ${year} oder ein späteres Jahr schon abgegeben, vergleichen Sie die Zahlen. ${ask}`
+  const why = reason === 'uebertragen'
+    ? SPREAD_PASSED_ON
+    : 'Vermieten Sie das Gebäude nicht mehr, ist der noch nicht abgesetzte Rest in dem Jahr abzusetzen, in dem die Vermietung endet (§ 82b Abs. 2 Satz 2 EStDV).'
+  const byHand = reason === 'uebertragen' ? 'Den Rest zieht Mietfuchs nicht von selbst ab.' : 'Mietfuchs stellt das nicht von selbst um.'
+  if (older) return `${lead}${why} ${byHand}${kept} Ersetzen Sie es nur, wenn damit keine Verteilung geendet hat; sonst ziehen Sie den Rest in Ihrer Erklärung selbst ab. ${ask}`
+  return `${lead}${why} ${byHand} Vorschlag: ${year}; tragen Sie es ${SPREAD_FIELD} ein. ${ask}`
+}
+export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveReason; spreadOpen: boolean; spreadPaidAfter?: boolean; spreadRestYear?: number | null; saleContractOn?: string | null; state?: Property['state'] }): ArchiveQuestion {
   const year = a.archivedOn.slice(0, 4)
   const tax = ['Steuer, Steuer-ZIP und Abrechnungen zeigen jedes Jahr mit Zahlungen weiter.']
   if (rentTransferMonth(a) !== null) tax.push('Miete, die nach dem Übergang noch bei Ihnen eingeht, zählt dort als Einnahme. Geben Sie sie an den Erwerber weiter, klären Sie mit Ihrem Steuerberater, bei wem sie zählt.')
-  if (a.spreadOpen) {
-    tax.push(`Verteilter Erhaltungsaufwand: Der noch nicht abgesetzte Rest ist im Jahr der Veräußerung abzusetzen bzw. wenn das Gebäude nicht mehr zur Vermietung genutzt wird (§ 82b Abs. 2 EStDV). Vorschlag: ${year}; tragen Sie es unter „Objekt bearbeiten“ bei „Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“ ein. Welches Jahr genau gilt, klären Sie im Zweifel mit Ihrem Steuerberater.`)
-  }
+  if (a.spreadOpen) tax.push(spreadSentence(a.archiveReason, year, a.spreadRestYear ?? null, a.saleContractOn ?? null))
+  if (a.spreadPaidAfter && passesToAcquirer(a.archiveReason)) tax.push(`${a.spreadOpen ? '' : 'Verteilter Erhaltungsaufwand: '}Was erst nach ${year} bezahlt ist, verteilt Mietfuchs danach nicht mehr; es zählt ganz im Jahr der Zahlung. Klären Sie mit Ihrem Steuerberater, ob es noch nachträgliche Werbungskosten sind. Haben Sie die Steuererklärung für ein solches Jahr schon abgegeben, vergleichen Sie die Zahlen.`)
   return {
     ends: [`Prüfpflichten, Erinnerungen und Kalendereinträge, die nach dem ${germanDate(a.archivedOn)} fällig wären, entfallen. Was davor fällig war und offen ist, bleibt im Cockpit.`],
     ledger: ledgerSentences(a),

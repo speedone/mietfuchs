@@ -102,6 +102,7 @@ import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
 import { serviceReceivesOperatingPower } from '../../../shared/operatingPower.ts'
 import { joinQuestions, paidOnYear, splitPaidOnQuestions } from '../../../shared/paidOn.ts'
+import { spreadEndYears } from '../../../shared/archive.ts'
 import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
@@ -745,7 +746,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   async function deleteChosen() {
     const items = chosenItems
     if (items.length === 0) return
-    const consequences = [...new Set(items.map((i) => spreadDeleteText(i, property?.spreadRestYear ?? null)).filter((t) => t !== ''))]
+    const consequences = [...new Set(items.map((i) => spreadDeleteText(i, property ? spreadEndYears(property) : null)).filter((t) => t !== ''))]
     const ok = await confirm({ ...costDeleteQuestion(items, consequences), confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     await runBulk('/api/cost-items/delete', 'POST', { items: bulkRows(items) }, bulkDoneText('delete', items.length))
@@ -961,7 +962,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     const spreadQuestions = spreadChange(stored, {
       period: 'period' in heating && heating.period ? heating.period : targetKey, paidOn: built.body.paidOn,
       taxYear: 'taxYear' in heating ? heating.taxYear ?? null : built.body.taxYear, spreadYears: built.body.spreadYears,
-    }, otherParts, property?.spreadRestYear ?? null)
+    }, otherParts, property ? spreadEndYears(property) : null)
     const questions = joinQuestions(paidOnQuestions, taxYearQuestions, spreadQuestions)
     const titleOf = (onlySpread: boolean): string => (onlySpread ? 'Verteilung für die Steuer ändert sich' : 'Steuerjahr ändert sich')
     let confirmPaidOn = false
@@ -1160,7 +1161,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     const ok = await confirm({
       title: `Kostenposition löschen?`,
       // #262 PR 3 (E-9): Bei einer verteilten Position entfallen die Anteile der Folgejahre.
-      message: `„${i.description}“ (${fmtEuro(i.amountCents)}) wird gelöscht.${spreadDeleteText(i, property?.spreadRestYear ?? null) ? ` ${spreadDeleteText(i, property?.spreadRestYear ?? null)}` : ''}`,
+      message: `„${i.description}“ (${fmtEuro(i.amountCents)}) wird gelöscht.${spreadDeleteText(i, property ? spreadEndYears(property) : null) ? ` ${spreadDeleteText(i, property ? spreadEndYears(property) : null)}` : ''}`,
       confirmLabel: 'Löschen',
       danger: true,
     })
@@ -1733,7 +1734,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               <summary>Weitere Angaben - Leistungszeitraum{showTaxYear ? ', Jahr der Zahlung' : ''}{showsPaidOn(form) ? ', Bezahlt am' : ''}{showsSpread(form) ? ', Verteilung' : ''}{form.category === HEATING_CATEGORY ? ', Brennstoff/Energie' : ''} (optional)</summary>
               <CostPeriodFields form={form} onChange={setForm} showTaxYear={showTaxYear} years={heatTax?.show ? heatTax.years : taxYearOptions(periodSpan, storedTaxYear, form.taxYear !== '' ? Number(form.taxYear) : null)} emptyLabel={heatTax ? (heatTax.show && heatingOption && heatingOption.startYear === heatingOption.endYear ? `wie Heizperiode (${heatingOption.startYear})` : undefined) : spansTwoYears(period) ? undefined : `wie Abrechnungsjahr (${year})`} billTaxYear={deductionTaxYear(form, items)} paidOnChanges={livePaidOnChanges} droppedPaidOn={droppedPaidOnText(form, period)} />
               {/* #262 PR 3 (E-9): Verteilung nach § 82b EStDV neben „Bezahlt am“, nur wo der Server sie annimmt. */}
-              {showsSpread(form) && <SpreadField form={form} period={period} restYear={property?.spreadRestYear ?? null} problem={spreadProblem} onChange={setForm} />}
+              {showsSpread(form) && <SpreadField form={form} period={period} ends={property ? spreadEndYears(property) : null} problem={spreadProblem} onChange={setForm} />}
               {droppedSpreadText(storedItem, form) && <p className="muted" role="status">{droppedSpreadText(storedItem, form)}</p>}
             </details>
             {/* Nicht umlagefähig (#142): nichts zu verteilen, also keine Auswahl, die etwas anderes verspräche. */}

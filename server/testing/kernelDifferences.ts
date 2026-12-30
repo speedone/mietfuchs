@@ -750,6 +750,32 @@ const PERSON_PATH = (extra: string): RegExp => new RegExp(`${DISTRIBUTION_PATH('
 const modules029 = (await loadKernelBundle('kern029')).modules
 const settle029 = modules029.calc as { computeSettlement: (snapshot: Snapshot, options?: { onAllocation?: (t: AllocationTrace) => void }) => ComputedSettlement }
 
+const outflowYearOf = (x: Loose): number => Number(String(x.paidOn ?? x.taxYear ?? x.period).slice(0, 4))
+// Die Anlage V aus 0.29.0 an demselben Bestand, das Jahr des Übergangs beim Objekt eingetragen (#1521). `null`, wenn das Objekt
+// nicht verkauft ist, nichts verteilt oder ein Jahr trägt, das nicht vor jeder Zahlung liegt (davor wirkt es auf keine Position).
+// Was erst nach dem Jahr des Übergangs bezahlt ist, trägt dort keine Verteilung: Heute zählt es ganz im Jahr der Zahlung.
+const withSoldYear = (stock: CompareStock, id: string): CompareStock => {
+  const sold = Number(String(listOf(stock, 'properties').find((x) => x.id === id)?.archivedOn).slice(0, 4))
+  return { ...stock, properties: listOf(stock, 'properties').map((x) => (x.id === id ? { ...x, spreadRestYear: sold } : x)),
+    costItems: listOf(stock, 'costItems').map((x) => { const { spreadYears, ...rest } = x; return x.propertyId === id && spreadYears != null && outflowYearOf(x) > sold ? rest : x }) } as unknown as CompareStock
+}
+const SOLD_SPREAD = new WeakMap<object, Map<string, unknown>>()
+function soldSpread029(stock: CompareStock, c: DifferenceContext): unknown {
+  const id = propertyOf(c)
+  const p = listOf(stock, 'properties').find((x) => x.id === id)
+  if (p?.archiveReason !== 'verkauft' || typeof p.archivedOn !== 'string') return null
+  const spread = listOf(stock, 'costItems').filter((x) => x.propertyId === id && x.spreadYears != null)
+  if (spread.length === 0 || (p.spreadRestYear != null && spread.some((x) => outflowYearOf(x) <= Number(p.spreadRestYear)))) return null
+  const runs = SOLD_SPREAD.get(stock) ?? new Map<string, unknown>()
+  SOLD_SPREAD.set(stock, runs)
+  if (!runs.has(c.at)) {
+    const entered = withSoldYear(stock, id)
+    const report = (modules029.calc as { taxReportFor: (s: unknown, id: string, year: number, parts: undefined, o: { asOf: string }) => unknown }).taxReportFor(entered, id, Number(yearOf(c)), undefined, { asOf: c.asOf })
+    runs.set(c.at, report)
+  }
+  return runs.get(c.at) ?? null
+}
+
 // Derselbe Bestand mit berichtigten Mietverhältnissen: jedes nur in seinem ersten vermieteten Abschnitt des Zeitraums, ohne
 // einen vermieteten Tag gar nicht. `null`, wenn es an einer eigenen Heizkostenabrechnung nichts zu berichtigen gibt.
 function rentedOnly(snapshot: Snapshot): Snapshot | null {
@@ -5068,6 +5094,60 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Allgemeinverbrauch im Verhältnis der Zähler: Lag ein Zimmer zeitweise außerhalb der Abrechnung und überschnitten sich dort zwei Mietverhältnisse, verteilte Version 0.29.0 zu wenig vom Allgemeinverbrauch auf die übrigen Mieter; jetzt ist deren Anteil unabhängig davon (#1495). Bitte sehen Sie Abrechnungen mit dieser Lage neu an.',
     example: () => branchCase('Lücke am Warmwasserzähler und Wohnung ohne Personen', 11).stock,
     exampleOptions: () => branchCase('Lücke am Warmwasserzähler und Wohnung ohne Personen', 11).options,
+  },
+  // ---------- Verkauf mit verteiltem Erhaltungsaufwand (§ 82b Abs. 2 EStDV) ----------
+  {
+    id: 'verkauf-verteilter-erhaltungsaufwand',
+    issue: 1521,
+    kernel: 'kern029',
+    kinds: ['steuer'],
+    path: /^steuer\/[^/]+\/\d{4}\..+$/,
+    // Beim Verkauf ohne eingetragenes Jahr: Der Wert ist der, den **0.29.0** an demselben Bestand mit dem Jahr des Übergangs
+    // im Feld `spreadRestYear` ausgibt. Dazu die Auskunft `spreadEndedBySale`, die es dort nicht gab: nur Positionen, die nach
+    // dem Jahr des Übergangs noch einen Anteil hätten.
+    when: (d, stock, c) => {
+      const reference = soldSpread029(stock, c)
+      if (reference !== null && c.inner.startsWith('.spreadEndedBySale')) {
+        const sold = Number(String(listOf(stock, 'properties').find((x) => x.id === propertyOf(c))?.archivedOn).slice(0, 4))
+        const year = Number(yearOf(c))
+        const want = listOf(stock, 'costItems').filter((x) => x.propertyId === propertyOf(c) && x.spreadYears != null && outflowYearOf(x) <= sold && outflowYearOf(x) + Number(x.spreadYears) > year)
+          .map((x) => ({ costItemId: x.id, description: x.description, outflowYear: outflowYearOf(x), restYear: sold }))
+        return d.old === undefined && sold < year && JSON.stringify(at(c.now, '.spreadEndedBySale')) === JSON.stringify(want)
+      }
+      if (reference === null) return false
+      // Nach dem Jahr des Übergangs bezahlt: der Hinweis, dass nicht verteilt wird, mit dem Jahr der Zahlung
+      if (c.inner.startsWith('.spreadRestBeforeStart')) {
+        const sold = Number(String(listOf(stock, 'properties').find((x) => x.id === propertyOf(c))?.archivedOn).slice(0, 4))
+        const year = Number(yearOf(c))
+        const want = listOf(stock, 'costItems').filter((x) => x.propertyId === propertyOf(c) && x.spreadYears != null && outflowYearOf(x) === year).map((x) => ({ costItemId: x.id, description: x.description, restYear: year }))
+        if (sold < year) return d.old === undefined && JSON.stringify(at(c.now, '.spreadRestBeforeStart')) === JSON.stringify(want)
+      }
+      if (JSON.stringify(at(reference, c.inner)) === JSON.stringify(d.now)) return true
+      // Kommt eine andere Korrektur an demselben Blatt dazu (verbilligte Vermietung, Kauf und Verkauf), muss ihr Eintrag den
+      // Unterschied zu 0.29.0 **mit dem Jahr des Übergangs** erklären; für den Verkauf bleibt dann nichts übrig.
+      const entered = withSoldYear(stock, propertyOf(c))
+      const rest: DifferenceContext = { ...c, old: reference, all: { ...c.all, old: { ...c.all.old, [c.at]: reference } } }
+      const left = { ...d, old: at(reference, c.inner) }
+      return ALLOWED_DIFFERENCES.some((a) => a.issue !== 1521 && a.kernel === 'kern029' && a.kinds.includes('steuer') && a.path.test(d.path) && a.when(left, entered, rest))
+    },
+    sentence: 'Anlage V: Ist ein Objekt als verkauft archiviert und war Erhaltungsaufwand auf mehrere Jahre verteilt, zog Version 0.29.0 auch nach dem Verkauf weiter Jahresraten ab. Jetzt zählt der ganze Rest im Jahr des Übergangs, danach nichts mehr (#1521, § 82b Abs. 2 Satz 1 EStDV). Was Sie erst in einem späteren Jahr bezahlt haben, zählt ganz im Jahr der Zahlung. Haben Sie die Anlage V für ein solches Jahr schon abgegeben, fragen Sie Ihren Steuerberater.',
+    example: () => branchCase('Verkauf mit verteiltem Erhaltungsaufwand', 1).stock,
+    exampleOptions: () => branchCase('Verkauf mit verteiltem Erhaltungsaufwand', 1).options,
+  },
+  {
+    id: 'verteilung-ohne-vermietung',
+    issue: 1521,
+    kernel: 'kern029',
+    kinds: ['steuer'],
+    path: /^steuer\/[^/]+\/\d{4}\.spreadWithoutRental$/,
+    // Nur eine Auskunft, die es in 0.29.0 nicht gab: in einem Jahr mit Anteil, in dem keine Wohnung einen Tag vermietet ist.
+    when: (d, stock, c) => d.old === undefined && d.now === true
+      && records(at(c.now, '.expenses.items')).some((x) => x.spread !== undefined || x.spreadFrom !== undefined)
+      && listOf(stock, 'units').some((u) => u.propertyId === propertyOf(c))
+      && listOf(stock, 'units').filter((u) => u.propertyId === propertyOf(c)).every((u) => usageSpans(u as unknown as Parameters<typeof usageSpans>[0], `${yearOf(c)}-01-01`, `${yearOf(c)}-12-31`).every((s) => s.usage !== 'vermietet')),
+    sentence: 'Anlage V, Hinweis: Läuft verteilter Erhaltungsaufwand weiter, obwohl in dem Jahr keine Wohnung mehr vermietet ist, weist die Steuerseite jetzt darauf hin (#1521). Kein Betrag ändert sich.',
+    example: () => branchCase('Verkauf mit verteiltem Erhaltungsaufwand', 5).stock,
+    exampleOptions: () => branchCase('Verkauf mit verteiltem Erhaltungsaufwand', 5).options,
   },
   // ---------- Zwei Zählerwechsel am selben Tag ----------
   {

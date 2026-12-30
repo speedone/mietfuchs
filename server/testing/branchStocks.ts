@@ -1172,6 +1172,33 @@ export function closedFuelStock(seed: number): { source: BranchStock, year: numb
   return { source: { ...open, units, closedSettlements } as BranchStock, year }
 }
 
+// Verkauft, während Erhaltungsaufwand nach § 82b EStDV verteilt ist, ohne eingetragenes Jahr des Endes (#1521): ein bis drei
+// Positionen aus zwei Jahren, manche ganz einer Wohnung zugeordnet, manchmal eine eigene Wohnung. Jeder fünfte Bestand ist
+// nicht verkauft, sondern ab dem Folgejahr ganz selbst genutzt; dort ändert sich keine Zahl. Verglichen wird das Jahr des
+// Verkaufs oder eines davor oder danach.
+export function soldSpreadStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance, some } = dice(seed, 1521)
+  const first = 2024 + int(0, 1)
+  const end = first + int(0, 3)
+  const moved = seed % 5 === 0
+  const own = !moved && chance(0.3)
+  const usageChanges = moved ? [{ from: `${first + 1}-01-01`, usage: 'eigen' as const }] : []
+  const units: Unit[] = ['w1', 'w2'].map((id, i) => ({ id, propertyId: P, name: id, areaM2: int(40, 90), participates: !(own && i === 0), ...(own && i === 0 ? { selfUsed: true, selfPersons: 1 } : {}), usageChanges }))
+  const tenancies: Tenancy[] = units.filter((u) => u.participates).map((u) => ({ ...selfTenancy(`t-${u.id}`, u.id, '2020-01-01', moved ? `${first}-12-31` : null), baseRents: [{ from: '2020-01', monthlyCents: int(400, 900) * 100 }] }))
+  const costItems: CostItem[] = Array.from({ length: int(1, 3) }, (_, i) => ({
+    id: `dach${i}`, propertyId: P, period: periodKey(`${first + (i % 2)}-01`), category: 'Nicht umlagefähig', description: `Dach ${i}`, amountCents: int(100_000, 3_000_000), spreadYears: some([2, 3, 4, 5] as const),
+    ...(chance(0.3) ? { key: 'direct' as const, directUnitId: 'w2' } : { key: 'area' as const }),
+  }))
+  const day = `${end}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`
+  const year = moved ? first + 1 : end + int(-1, 2)
+  // Manchmal steht am Objekt noch ein Ende aus der Zeit vor jeder Zahlung; es darf den Verkauf nicht verdecken.
+  const older = !moved && chance(0.25) ? { spreadRestYear: first - 1 } : {}
+  return {
+    source: { properties: [property(moved ? {} : { archivedOn: day, archiveReason: 'verkauft', ...older })], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [] },
+    year,
+  }
+}
+
 // Jeder Erzeuger dieser Datei unter einem Namen, für den Vergleich alt gegen neu und die Messung der Abdeckung.
 export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchStock, year?: number }> = {
   'eigene Heizkostenabrechnung': selfHeatingStock,
@@ -1199,4 +1226,5 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'Verbilligte Wohnung mit nicht vereinbarten Kosten': cheapNotAgreedStock,
   'Arbeit selbst erledigt und Wohnung zeitweise außerhalb der Abrechnung': caretakerOutsideStock,
   'abgeschlossene Abrechnung mit Brennstoffvorrat': closedFuelStock,
+  'Verkauf mit verteiltem Erhaltungsaufwand': soldSpreadStock,
 }

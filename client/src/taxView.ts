@@ -31,7 +31,7 @@ import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgAcquisitionRelated, estgShortPeriodDays, yearsWord } from '../../shared/law/estg.ts'
 import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
 import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from '../../shared/damages.ts'
-import { isSpreadItem } from './taxSpread'
+import { isSpreadItem, spreadAfterEndText, type SpreadProperty } from './taxSpread'
 
 export type Basis = 'soll' | 'ist'
 
@@ -54,7 +54,7 @@ export const TAX_HINTS = [
   'formerYears', 'inclusiveLine24', 'inclusiveLine24Mixed', 'flatRateLine20',
   'reserveContribution', 'reserveSuspected', 'repaymentSuspected', 'etwHousingMoney', 'maintenanceLines', 'reserveWithdrawalSuspected', 'specialLevy',
   'acquisitionRelated',
-  'spreadConditions', 'spreadCarried', 'spreadNothingDeductible', 'spreadIgnored', 'spreadRest', 'spreadRestBeforeStart',
+  'spreadConditions', 'spreadCarried', 'spreadNothingDeductible', 'spreadIgnored', 'spreadRest', 'spreadRestBeforeStart', 'spreadEndedBySale', 'spreadAfterEnd',
   'mixedUseSplit', 'mixedUseKeyNotArea', 'mixedUseAreaMissing', 'mixedUseDirectOutside', 'mixedUseChangedInYear',
   'mixedUseClosedChanged', 'mixedUseLabor35a', 'mixedUseNotCalculated', 'mixedUseExcludedArea', 'mixedUseClosedItemsChanged',
   'mixedUseAssignedUnits', 'usageChangedInYear',
@@ -154,6 +154,8 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 //   `spreadIgnored`      Eine gespeicherte Wahl an einer Position, an der nicht verteilt werden kann.
 //   `spreadRest`         (#262 PR 4) Das Ende am Objekt (§ 82b Abs. 2) liegt in diesem Jahr: der ganze Rest.
 //   `spreadRestBeforeStart` Das Ende liegt im Jahr der Zahlung: nicht verteilt (eines davor wirkt nicht).
+//   `spreadEndedBySale`  (#1521) Der Verkauf hat die Verteilung in einem früheren Jahr beendet: wohin die Rate ging.
+//   `spreadAfterEnd`     (#1521) Archiviert oder nicht mehr vermietet, und die Anteile laufen weiter. Als Warnung.
 //   (Nutzungswechsel weg von der Vermietung bei laufender Verteilung: ein Satz in `usageChangedInYear`,
 //                        `spreadUsageChangedText`, Durchsicht K2.)
 //
@@ -208,7 +210,7 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 //   `unstated`           Positionen ohne Angabe, wann sie bezahlt wurden; sie stehen im Jahr ihrer
 //                        Abrechnung. Ruhig, kein Fehler: Meist stimmt das, und es behauptet keine Ursache.
 
-export function taxHints(report: TaxReport, basis: Basis, propertyKind?: PropertyKind, acquisition?: AcquisitionDates | null): TaxHint[] {
+export function taxHints(report: TaxReport, basis: Basis, propertyKind?: PropertyKind, acquisition?: (AcquisitionDates & SpreadProperty) | null): TaxHint[] {
   const hints: TaxHint[] = []
   if (report.reserveContributionCents !== 0) hints.push('reserveContribution')
   if (report.reserveSuspects.length > 0) hints.push('reserveSuspected')
@@ -229,6 +231,8 @@ export function taxHints(report: TaxReport, basis: Basis, propertyKind?: Propert
   const rest = (spread?.carried ?? []).some((x) => x.rest)
   if (rest) hints.push('spreadRest')
   if ((report.spreadRestBeforeStart ?? []).length > 0) hints.push('spreadRestBeforeStart')
+  if ((report.spreadEndedBySale ?? []).length > 0) hints.push('spreadEndedBySale')
+  if (spreadAfterEndText(report, acquisition ?? null) !== null) hints.push('spreadAfterEnd')
   if (movedInLines(report).length > 0) hints.push('movedIn')
   if (report.movedOut.length > 0) hints.push('movedOut')
   if (report.expenses.unstatedCount > 0) hints.push('unstated')

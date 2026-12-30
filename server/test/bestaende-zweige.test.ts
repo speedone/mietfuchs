@@ -13,7 +13,7 @@ import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 import { splitUsers, verifiedUsers } from '../testing/heatingUsers.ts'
 import { dayByDay, eachDay, nextDay, personsOn, supports, usageOn } from '../testing/dayByDay.ts'
 import { taxByDay } from '../testing/taxByDay.ts'
-import { absorbedStock, caretakerOutsideStock, cheapOutsideStock, cheapNotAgreedStock, commercialStock, conversionBranch, halfSplitStock, heatingPeriodStock, installmentStock, meterGapBranch, meterGapEdgeBranch, ownDetailsStock, ownershipCommercialStock, ownershipDistributionStock, ownershipRestStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled, formerMeterBranch, roomConversionBranch, closedFuelStock, heatingUserStock, USER_CASE_KINDS } from '../testing/branchStocks.ts'
+import { absorbedStock, caretakerOutsideStock, cheapOutsideStock, cheapNotAgreedStock, commercialStock, conversionBranch, halfSplitStock, heatingPeriodStock, installmentStock, meterGapBranch, meterGapEdgeBranch, ownDetailsStock, ownershipCommercialStock, ownershipDistributionStock, ownershipRestStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled, formerMeterBranch, roomConversionBranch, closedFuelStock, soldSpreadStock, heatingUserStock, USER_CASE_KINDS } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -622,7 +622,7 @@ test('Abgeschlossene Abrechnung mit Brennstoffvorrat: Die meisten Bestände habe
 })
 
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, ownershipCommercialStock, ownershipRestStock, overlapMeterStock, personGapStock, heatingUserStock, conversionBranch, roomConversionBranch, ownDetailsStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, vatStock, perUnitStock, installmentStock, absorbedStock, cheapOutsideStock, cheapNotAgreedStock, caretakerOutsideStock, closedFuelStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, ownershipCommercialStock, ownershipRestStock, overlapMeterStock, personGapStock, heatingUserStock, conversionBranch, roomConversionBranch, ownDetailsStock, meterGapBranch, meterGapEdgeBranch, formerMeterBranch, vatStock, perUnitStock, installmentStock, absorbedStock, cheapOutsideStock, cheapNotAgreedStock, caretakerOutsideStock, closedFuelStock, soldSpreadStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

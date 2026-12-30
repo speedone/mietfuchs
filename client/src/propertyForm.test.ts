@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, hasSelfUse, showsRentedPart, purchaseHints, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestNone, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, hasSelfUse, showsRentedPart, purchaseHints, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false, lockKeys: [], lockKeysSaved: [],
@@ -217,6 +217,9 @@ test('Ende der Verteilung: nur gesendet, wenn geändert; leer heißt null; Besch
   expect(propertyToForm(p)).toMatchObject({ spreadRestYear: '2027', spreadRestSaved: '2027' })
   expect(propertySummary(p)).toContainEqual({ label: SPREAD_REST_LABEL, value: '2027' })
   expect(propertySummary({ ...p, spreadRestYear: null }).some((r) => r.label === SPREAD_REST_LABEL)).toBe(false)
+  // #1521: das Jahr aus dem Verkauf, auch neben einem älteren eingetragenen; ein späteres wirkt nicht
+  const sold = (spreadRestYear: number | null) => propertySummary({ ...p, spreadRestYear, archivedOn: '2028-06-30', archiveReason: 'verkauft' }).find((r) => r.label === SPREAD_REST_LABEL)?.value
+  expect([sold(null), sold(2027), sold(2029)]).toEqual(['2028, aus dem Verkauf', '2027; 2028, aus dem Verkauf', '2028, aus dem Verkauf'])
 })
 
 test('Ende der Verteilung: Feld nur bei einer verteilten Position oder einem gespeicherten Jahr; Jahre vom ersten Beginn bis zum letzten Ende', () => {
@@ -405,4 +408,18 @@ test('Mieteinzug in einem anderen Programm (#1119): gesendet nur bei einer Ände
   expect(propertyBody({ ...stored, rentElsewhere: false })).toMatchObject({ rentElsewhere: false })
   expect(propertySummary({ ...base, rentElsewhereFrom: '2026-07' })).toContainEqual({ label: 'Mieteinzug', value: 'in einem anderen Programm, ab Juli 2026' })
   expect(propertySummary(base).some((r) => r.label === 'Mieteinzug')).toBe(false)
+})
+
+// #1521: Ohne Eintrag gilt beim Verkauf das Jahr des Übergangs; Auswahl und Rückfrage rechnen damit.
+const SOLD = (year: number) => ({ archivedOn: `${year}-06-30`, archiveReason: 'verkauft' as const })
+test('Ende der Verteilung aus dem Verkauf: leere Wahl heißt das Jahr des Verkaufs', () => {
+  expect(spreadRestNone(2027)).toBe('2027, aus dem Verkauf')
+  expect(spreadRestNone(null)).toBe('nichts davon')
+  expect(spreadRestChange('', { spreadRestYear: 2027 }, [DACH], SOLD(2027))).toEqual([])
+  // Ein Jahr nach dem Verkauf ändert nichts, eines davor schon
+  expect(spreadRestChange('', { spreadRestYear: 2028 }, [DACH], SOLD(2027))).toEqual([])
+  expect(spreadRestChange('', { spreadRestYear: 2027 }, [DACH], SOLD(2028)).join(' ')).toMatch(/Abzug 2026 bis 2027 \(Rest 2027\) statt 2026 bis 2028 \(Rest 2028\)\./)
+  // Ein Jahr vor der Zahlung verdeckt den Verkauf nicht: nichts ändert sich, nichts zu fragen.
+  expect(spreadRestChange('', { spreadRestYear: 2020 }, [DACH], SOLD(2027))).toEqual([])
+  expect(spreadRestChange('2028', { spreadRestYear: null }, [DACH], SOLD(2027))).toEqual([])
 })

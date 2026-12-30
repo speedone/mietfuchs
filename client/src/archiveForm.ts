@@ -3,6 +3,7 @@
 // shared/archive.ts (Server und Oberfläche gleich).
 import type { ArchiveReason, CostItem, Property } from './types'
 import { ARCHIVE_REASON_LABELS, isArchived } from '../../shared/archive.ts'
+import { allowsSpread, spreadSpan } from '../../shared/spread.ts'
 import { fmtDate } from './api'
 
 export type ArchiveForm = { archivedOn: string; reason: ArchiveReason | ''; saleContractOn: string }
@@ -60,13 +61,25 @@ export function archivedBanner(p: Pick<Property, 'archivedOn' | 'archiveReason'>
 }
 
 // Verteilter Erhaltungsaufwand (§ 82b EStDV) mit Raten nach dem Jahr des Übergangs: Dann nennt die Rückfrage den Rest.
-// Das Jahr der Position ist das angegebene Jahr der Steuer, das Jahr der Zahlung oder das des Zeitraums.
-export function spreadOpenAfter(items: readonly CostItem[], archivedOn: string): boolean {
+// Die Jahre wie in der Rechnung (`spreadSpan`); was nach dem Jahr des Übergangs bezahlt ist, betrifft das Ende nicht.
+// `entered`: das eingetragene Jahr; hat es eine Verteilung schon vor dem Übergang beendet, ist dort nichts mehr offen.
+export function spreadOpenAfter(items: readonly CostItem[], archivedOn: string, entered: number | null = null): boolean {
   const year = Number(archivedOn.slice(0, 4))
   return items.some((c) => {
-    if (!c.spreadYears) return false
-    const start = c.taxYear ?? Number((c.paidOn ?? c.period).slice(0, 4))
-    return start + c.spreadYears - 1 > year
+    if (!c.spreadYears || !allowsSpread(c)) return false
+    const { from, to } = spreadSpan({ ...c, spreadYears: c.spreadYears })
+    return from <= year && to > year && !(entered !== null && entered >= from && entered < year)
+  })
+}
+
+// #1521: Erst nach dem Jahr des Übergangs bezahlt: Bei „verkauft“ und „übertragen“ wird daraus ein Abzug im Jahr der Zahlung
+// (`paidAfterGone`), und die Rückfrage sagt es. Nicht, wenn schon das eingetragene Jahr die Verteilung aufhebt.
+export function spreadPaidAfter(items: readonly CostItem[], archivedOn: string, entered: number | null = null): boolean {
+  const year = Number(archivedOn.slice(0, 4))
+  return items.some((c) => {
+    if (!c.spreadYears || !allowsSpread(c)) return false
+    const { from } = spreadSpan({ ...c, spreadYears: c.spreadYears })
+    return from > year && entered !== from
   })
 }
 

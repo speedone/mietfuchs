@@ -11,10 +11,12 @@ import PropertyCard from './PropertyCard'
 
 const base: Property = { id: 'objekt-1', name: 'Lindenstraße 7', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, purchaseContractOn: '2018-03-01' }
 let current: Property
+let costs: unknown[]
 let sent: { url: string; method: string; body?: unknown }[]
 beforeEach(() => {
   sent = []
   current = base
+  costs = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -26,6 +28,7 @@ beforeEach(() => {
     }
     const path = url.split('?')[0] ?? url
     if (path === '/api/properties') return json([current])
+    if (path === '/api/costItems') return json(costs)
     if (path === '/api/settings') return json({ landlordName: 'Erika Muster' })
     if (path === '/api/properties/objekt-1/archive-check' && url.includes('reason=verkauft')) {
       return json({ items: [{ kind: 'tenancy', tenancyId: 't1', text: 'Mietverhältnis Schulz (EG) beginnt am 01.02.2026, nach dem Übergang am 31.12.2025.', norm: '§ 446 Satz 2, § 566 Abs. 1 BGB' }] })
@@ -129,4 +132,94 @@ test('Archivieren: Scheitert die Prüfung, steht ein Fehler da und nie „Nichts
   fireEvent.click(within(drawer).getByRole('button', { name: 'Erneut prüfen' }))
   expect(await within(drawer).findByText(/Kaution Schulz/)).toBeTruthy()
   expect(within(drawer).queryByText('Was offen bleibt, konnte nicht geprüft werden.')).toBeNull()
+})
+
+// ---------- #1521: verteilter Erhaltungsaufwand (§ 82b Abs. 2 EStDV) ----------
+
+const dach = { id: 'dach', propertyId: 'objekt-1', period: '2025-01', category: 'Nicht umlagefähig', description: 'Dach', amountCents: 120_000, key: 'area', spreadYears: 3 }
+const soldHouse = (): Property => ({ ...base, archivedOn: '2026-06-30', archiveReason: 'verkauft' })
+const withoutCosts = () => {
+  const answer = globalThis.fetch
+  const state = { broken: true }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (state.broken && url.includes('/api/costItems')
+    ? new Response(JSON.stringify({ error: 'kaputt' }), { status: 500, headers: { 'content-type': 'application/json' } }) : answer(url, init)))
+  return state
+}
+const askRestore = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Wiederherstellen' }))
+  return (await screen.findByRole('alertdialog', { name: /wiederherstellen/ })).textContent ?? ''
+}
+
+test('Wiederherstellen nennt die Änderung der Steuer, ohne dass vorher „Bearbeiten“ offen war', async () => {
+  current = soldHouse()
+  costs = [dach]
+  show()
+  expect(await askRestore()).toMatch(/Verteilter Erhaltungsaufwand läuft in der Steuer wieder über die gewählten Jahre/)
+})
+
+test('Wiederherstellen ohne betroffene Verteilung sagt nichts dazu; sind die Kosten nicht lesbar, steht der Satz bedingt da', async () => {
+  current = soldHouse()
+  costs = [{ ...dach, spreadYears: undefined }]
+  show()
+  expect(await askRestore()).not.toMatch(/Erhaltungsaufwand/)
+  cleanup()
+  withoutCosts()
+  show()
+  expect(await askRestore()).toMatch(/Falls es ihn gibt \(die Kosten ließen sich nicht laden\): Verteilter Erhaltungsaufwand/)
+})
+
+test('Bearbeiten am verkauften Objekt: die leere Wahl nennt das Jahr aus dem Verkauf, die Rückfrage rechnet damit', async () => {
+  current = soldHouse()
+  costs = [dach]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Objekt bearbeiten' })
+  const select = await within(dialog).findByLabelText(/Verkauft, verschenkt, vererbt/) as HTMLSelectElement
+  expect([select.value, select.selectedOptions[0]?.textContent]).toEqual(['', '2026, aus dem Verkauf'])
+  fireEvent.change(select, { target: { value: '2025' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  const ask = await screen.findByRole('alertdialog', { name: 'Verteilung für die Steuer ändert sich' })
+  expect(ask.textContent).toMatch(/Abzug ganz 2025 statt 2025 bis 2026 \(Rest 2026\)/)
+  expect(sent).toEqual([])
+})
+
+const openArchive = async (day: string) => {
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Archivieren …')
+  const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
+  fireEvent.change(within(drawer).getByLabelText(/Übergang von Nutzen und Lasten am/), { target: { value: day } })
+  fireEvent.change(within(drawer).getByLabelText(/Grund/), { target: { value: 'verkauft' } })
+  return drawer
+}
+
+test('Archivieren: der Rest im Jahr des Übergangs, Kaufvertrag aus einem anderen Jahr, schon abgegebene Erklärung', async () => {
+  costs = [dach]
+  show()
+  const drawer = await openArchive('2026-06-30')
+  expect(await within(drawer).findByText(/Rest 2026 auf einmal ab.*Steuererklärung für 2026 oder ein späteres Jahr schon abgegeben/)).toBeTruthy()
+  expect(drawer.textContent).not.toMatch(/Der Kaufvertrag ist von/)
+  fireEvent.change(within(drawer).getByLabelText(/Kaufvertrag vom/), { target: { value: '2025-12-10' } })
+  expect(drawer.textContent).toMatch(/Der Kaufvertrag ist von 2025; maßgeblich ist der Übergang/)
+})
+
+test('Archivieren: ein eingetragenes Jahr nach dem Verkauf wirkt nicht; eine damit schon beendete Verteilung gibt keinen Satz', async () => {
+  current = { ...base, spreadRestYear: 2027 }
+  costs = [{ ...dach, spreadYears: 5 }]
+  show()
+  const drawer = await openArchive('2026-06-30')
+  expect(await within(drawer).findByText(/Rest 2026 auf einmal ab.*Beim Objekt ist 2027 eingetragen; nach dem Verkauf wirkt dieses Jahr nicht/)).toBeTruthy()
+  // 2028 liegt der Übergang nach dem eingetragenen Ende: nichts mehr offen
+  fireEvent.change(within(drawer).getByLabelText(/Übergang von Nutzen und Lasten am/), { target: { value: '2028-06-30' } })
+  expect(drawer.textContent).not.toMatch(/Verteilter Erhaltungsaufwand/)
+})
+
+test('Archivieren: Lassen sich die Kosten nicht laden, sagt es das Fenster; erneut geladen steht der Satz da', async () => {
+  costs = [dach]
+  const state = withoutCosts()
+  show()
+  const drawer = await openArchive('2026-06-30')
+  expect(await within(drawer).findByText('Die Kosten konnten nicht geladen werden.')).toBeTruthy()
+  state.broken = false
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Kosten erneut laden' }))
+  expect(await within(drawer).findByText(/Rest 2026 auf einmal ab/)).toBeTruthy()
+  expect(within(drawer).queryByText('Die Kosten konnten nicht geladen werden.')).toBeNull()
 })

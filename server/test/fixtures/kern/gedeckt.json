@@ -58,7 +58,7 @@
   "alle": {
    "ablesungsfrage-flaeche": 2,
    "ablesungsfrage-schaetzung": 8,
-   "anlage-v-besitzzeit": 138,
+   "anlage-v-besitzzeit": 190,
    "boiler-nicht-doppelt": 31,
    "co2-abzug-halber-cent": 15,
    "co2-etage-ohne-angaben": 14,
@@ -70,9 +70,9 @@
    "fehlende-staende-nur-flaeche": 9,
    "guthaben-nach-auszug": 1,
    "hauptzaehlertausch-mit-gemeinsamen-tagen": 86,
-   "heizinfo-nur-abgerechnete": 55,
-   "heizung-nur-vermietete-zeit": 170,
-   "heizung-ueberschneidung": 609,
+   "heizinfo-nur-abgerechnete": 56,
+   "heizung-nur-vermietete-zeit": 230,
+   "heizung-ueberschneidung": 747,
    "hinweis-auszug-vor-einzug": 3,
    "hinweis-datum-im-bestand": 2,
    "hinweis-heizposition-ohne-anlage": 1,
@@ -81,14 +81,14 @@
    "hinweis-zimmer-ohne-personenzahl": 4,
    "hinweise-zu-zaehlerstaenden": 9,
    "kaltmiete-fehlt": 18,
-   "kuerzung-nach-flaeche-und-tagen": 419,
+   "kuerzung-nach-flaeche-und-tagen": 462,
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 4,
-   "leeres-zimmer-leerstand": 48,
+   "leeres-zimmer-leerstand": 62,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
    "mietverhaeltnis-ohne-abrechnung": 58,
    "nicht-vereinbart-trotzdem-gekuerzt": 395,
    "personen-tage-ohne-einheit": 44,
-   "privater-teil-der-besitzzeit": 468,
+   "privater-teil-der-besitzzeit": 566,
    "privater-teil-tage-ausserhalb": 6,
    "quote-ohne-umlagen-ausserhalb": 44,
    "rest-nach-den-zaehlern": 92,
@@ -989,6 +989,47 @@
    "mietverhaeltnis-ohne-abrechnung": 1,
    "quote-ohne-umlagen-ausserhalb": 307,
    "vorschlag-leerstand-vor-einzug": 18
+  }
+ },
+ "Verkauf mit verteiltem Erhaltungsaufwand": {
+  "1": {
+   "kaltmiete-fehlt": 8,
+   "verkauf-verteilter-erhaltungsaufwand": 18,
+   "verteilung-ohne-vermietung": 1
+  },
+  "2": {
+   "kaltmiete-fehlt": 2,
+   "verkauf-verteilter-erhaltungsaufwand": 28,
+   "verteilung-ohne-vermietung": 1
+  },
+  "3": {
+   "kaltmiete-fehlt": 2,
+   "verkauf-verteilter-erhaltungsaufwand": 24,
+   "verteilung-ohne-vermietung": 1
+  },
+  "4": {
+   "kaltmiete-fehlt": 10,
+   "verkauf-verteilter-erhaltungsaufwand": 13,
+   "verteilung-ohne-vermietung": 1
+  },
+  "5": {
+   "kaltmiete-fehlt": 8,
+   "verkauf-verteilter-erhaltungsaufwand": 9,
+   "verteilung-ohne-vermietung": 1
+  },
+  "6": {
+   "kaltmiete-fehlt": 8,
+   "verkauf-verteilter-erhaltungsaufwand": 39
+  },
+  "7": {
+   "kaltmiete-fehlt": 8,
+   "verkauf-verteilter-erhaltungsaufwand": 18,
+   "verteilung-ohne-vermietung": 1
+  },
+  "8": {
+   "kaltmiete-fehlt": 10,
+   "verkauf-verteilter-erhaltungsaufwand": 46,
+   "verteilung-ohne-vermietung": 1
   }
  },
  "Verteilung": {

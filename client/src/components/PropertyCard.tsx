@@ -11,7 +11,8 @@ import Card from './Card'
 import PropertyFields from './PropertyFields'
 import ArchiveDrawer from './ArchiveDrawer'
 import { archivedBanner, type ArchiveForm } from '../archiveForm'
-import { passesToAcquirer } from '../../../shared/archive.ts'
+import { passesToAcquirer, soldYear, spreadEndYears } from '../../../shared/archive.ts'
+import { spreadRestQuestions } from '../../../shared/spread.ts'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
@@ -112,7 +113,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy, selfUs
       Object.assign(body, inherit.fill)
     }
     const title = 'Verteilung für die Steuer ändert sich'
-    const questions = spreadRestChange(form.spreadRestSaved, body, items)
+    const questions = spreadRestChange(form.spreadRestSaved, body, items, property)
     if (questions.length > 0 && !(await confirm({ title, message: questions.join(' '), confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
     const send = (flags: { spread: boolean; vat: boolean; rentElsewhere: boolean }) => api(`/api/properties/${property.id}`, { method: 'PUT', body: JSON.stringify({ ...body, ...(flags.spread ? { confirmSpread: true } : {}), ...(flags.rentElsewhere ? { confirmRentElsewhere: true } : {}), ...(flags.vat ? { confirmVatStatus: true } : {}), ...ifUnchanged(seen.current) }) })
     try {
@@ -192,9 +193,15 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy, selfUs
   // Mietkonto danach wieder weiter (#1161), und die Rückfrage sagt es.
   async function restore() {
     if (!property) return
+    // #1521: Endete die Verteilung mit dem Verkauf, laufen die Raten wieder. Die Kosten werden dafür hier geladen (`items` füllt
+    // erst „Bearbeiten“); scheitert es, steht der Satz bedingt da.
+    const costs = !passesToAcquirer(property.archiveReason) ? [] : await api<CostItem[]>(withProperty('/api/costItems', property.id)).catch(() => null)
+    const resumes = 'Verteilter Erhaltungsaufwand läuft in der Steuer wieder über die gewählten Jahre statt mit dem Übergang zu enden; das ändert auch vergangene Jahre.'
+    const spreadText = costs === null ? ` Falls es ihn gibt (die Kosten ließen sich nicht laden): ${resumes}`
+      : spreadRestQuestions(spreadEndYears(property), property.spreadRestYear ?? null, costs).length > 0 ? ` ${resumes}` : ''
     const ok = await confirm({
       title: `Objekt „${property.name || 'ohne Namen'}“ wiederherstellen?`,
-      message: `Das Objekt steht wieder in den Auswahllisten, und Erinnerungen nach dem Übergang erscheinen wieder. Übergang und Grund werden geleert.${passesToAcquirer(property.archiveReason) ? ' Im Mietkonto stehen auch die Mieten nach dem Übergang wieder offen, soweit keine Zahlung erfasst ist.' : ''}`,
+      message: `Das Objekt steht wieder in den Auswahllisten, und Erinnerungen nach dem Übergang erscheinen wieder. Übergang und Grund werden geleert.${passesToAcquirer(property.archiveReason) ? ' Im Mietkonto stehen auch die Mieten nach dem Übergang wieder offen, soweit keine Zahlung erfasst ist.' : ''}${spreadText}`,
       confirmLabel: 'Wiederherstellen',
     })
     if (!ok) return
@@ -252,7 +259,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy, selfUs
           remove={properties.length > 1 ? { onRemove: () => void remove() } : undefined}
           actions={<button className="btn" onClick={() => void save()}>Speichern</button>}
         >
-          <PropertyFields rentElsewhereFrom={property.rentElsewhereFrom} form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} selfUse={selfUse} />
+          <PropertyFields rentElsewhereFrom={property.rentElsewhereFrom} form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} sold={soldYear(property)} part={part} settings={landlordSettings} selfUse={selfUse} />
         </Drawer>
       )}
     </Card>

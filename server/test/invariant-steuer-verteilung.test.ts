@@ -240,3 +240,58 @@ test('X9 (d): Entnahme auf „Nicht umlagefähig“ umgestellt und verteilt ergi
   }
   assert.ok(switched > 5, `zu wenige Entnahmen (${switched})`)
 })
+
+// #1521 Verkauf ohne eingetragenes Jahr, gegen eine eigene Rechnung: je Position die Raten ⌊D/N⌋ mit dem Rest-Cent vorn, ab
+// dem Jahr des Übergangs alles auf einmal; bezahlt im Jahr des Übergangs oder danach heißt nicht verteilt.
+// Von eingetragenem Jahr und Verkauf gilt das frühere, das nicht vor der Zahlung liegt. „Übertragen“ beendet die Raten nicht,
+// verteilt aber nicht mehr, was erst nach dem Jahr der Übertragung bezahlt ist. Alles andere ist gleich wie mit einem eingetragenen Jahr nach dem Verkauf.
+test('#1521 Verkauf: abgezogen wird je Position und Jahr, was die Handrechnung sagt; sonst ändert sich nichts', () => {
+  const last = process.env.INV_TO === undefined ? FROM + 9 : TO // je Startwert etwa zwei Sekunden
+  let ended = 0
+  let paidInSaleYear = 0
+  let paidAfter = 0
+  let hidden = 0
+  for (let seed = FROM; seed <= last; seed++) {
+    const { spread } = stock(seed)
+    const rnd = makeRng(seed * 31_337 + 5)
+    const year = 2024 + Math.floor(rnd() * 7)
+    const day = `${year}-${String(1 + Math.floor(rnd() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 28)).padStart(2, '0')}`
+    const withEnd = (archiveReason: string, spreadRestYear: number | null): TaxSource =>
+      ({ ...spread, properties: (spread.properties ?? []).map((p) => (p.id === P ? { ...p, archivedOn: day, archiveReason, spreadRestYear } : p)) }) as TaxSource
+    const entered = 2022 + Math.floor(rnd() * 7)
+    const sold = reports(withEnd('verkauft', null))
+    const both = reports(withEnd('verkauft', entered))
+    const late = reports(withEnd('verkauft', 2200))
+    const given = reports(withEnd('uebertragen', null))
+    const running = reports(withEnd('sonstiges', null))
+    const rowOf = (r: TaxReport | undefined, id: string): number => (r?.expenses.items ?? []).filter((i) => (i.spreadFrom?.costItemId ?? i.costItemId) === id).reduce((a, i) => a + i.deductibleCents + (i.gratuitousCents ?? 0), 0)
+    const chosen = new Map(spread.costItems.filter((c) => c.spreadYears != null).map((c) => [c.id, c.spreadYears ?? 0]))
+    for (const [id, n] of chosen) {
+      const y0 = YEARS.find((y) => running.get(y)?.expenses.items.some((i) => i.costItemId === id))
+      if (y0 === undefined) continue
+      const own = running.get(y0)?.expenses.items.find((i) => i.costItemId === id) ?? assert.fail(id)
+      const base = own.amountCents - own.privateCents
+      const whole = y0 > year ? y0 : null
+      for (const [got, end] of [[sold, whole ?? year], [late, whole ?? year], [both, whole ?? (entered >= y0 ? Math.min(entered, year) : year)], [given, whole ?? Infinity], [running, Infinity]] as const) {
+        let left = base
+        for (const y of YEARS) {
+          const k = y - y0
+          const rate = k < 0 || k >= n ? 0 : Math.floor(base / n) + (k < base % n ? 1 : 0)
+          const want: number = y0 <= end && y === end ? left : y0 <= end && y > end ? 0 : rate
+          left -= want
+          assert.equal(rowOf(got.get(y), id), want, `Startwert ${seed}, ${id}, bezahlt ${y0}, Verkauf ${day}, eingetragen ${got === both ? entered : got === late ? 2200 : 'nichts'}${got === given ? ', übertragen' : got === running ? ', sonstiges' : ''}, ${y}`)
+        }
+      }
+      if (entered < y0 && y0 < year && y0 + n - 1 > year) hidden++
+      if (y0 === year) paidInSaleYear++
+      else if (y0 > year) paidAfter++
+      else if (y0 + n - 1 > year) ended++
+    }
+    for (const y of YEARS) {
+      const others = (r: TaxReport | undefined) => (r?.expenses.items ?? []).filter((i) => !chosen.has(i.spreadFrom?.costItemId ?? i.costItemId))
+      assert.deepEqual(others(sold.get(y)), others(late.get(y)), `Startwert ${seed}, ${y}: andere Positionen`)
+      assert.deepEqual(sold.get(y)?.income, late.get(y)?.income, `Startwert ${seed}, ${y}: Einnahmen`)
+    }
+  }
+  if (last - FROM >= 9) assert.ok(ended > 0 && paidInSaleYear > 0 && paidAfter > 0 && hidden > 0, `${ended} ${paidInSaleYear} ${paidAfter} ${hidden}`)
+})

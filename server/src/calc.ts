@@ -120,11 +120,13 @@ import { allocationOf, comparablePrevious, participantsOf, sameAllocation, sameM
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
-import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
+import { baseUsage, leavesRentalWithin, rentedWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
+import { soldYear, spreadEndYears } from '../../shared/archive.ts'
+import type { SpreadEnds } from '../../shared/spread.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
 import { CALENDAR_RULES, calendarYearPeriod, formatDayRange, periodContaining, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
@@ -2455,7 +2457,7 @@ const isInclusiveModel = (m: { cold: CostModel; heat: CostModel }): boolean => m
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
 // `lastOwned` (#1161): die Quoten des letzten Jahres im Besitz, wenn das Objekt im Jahr keinen Tag mehr dem Vermieter gehört.
-export type TaxReportOptions = { lastOwned?: LastOwned; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+export type TaxReportOptions = { lastOwned?: LastOwned; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: SpreadEnds; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -3030,9 +3032,9 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // in diesem Jahr, der Rest steht als `deferredCents` da; in den Folgejahren je eine abgeleitete Zeile mit Betrag 0
   // (`carriedRates`). So bleibt über alle Jahre die Summe der Ausgaben das Abgeflossene. Gekürzt bei verbilligter
   // Vermietung wird nicht vor dem Verteilen, sondern jede Rate im Jahr ihres Abzugs (unten bei `cheapRentOf`).
-  const restYear = options.restYear ?? null
+  const restYear = options.restYear ?? null // je Position entschieden in `deductionPlan`
   const spreadIgnored: { costItemId: string; description: string }[] = []
-  // Ende im Jahr der Zahlung (§ 82b Abs. 2, E-7): nicht verteilt, Hinweis `spreadRestBeforeStart`; ein Ende davor wirkt nicht.
+  // Ende im Jahr der Zahlung (§ 82b Abs. 2, E-7): nicht verteilt, Hinweis `spreadRestBeforeStart`; ein Ende davor wirkt nicht. Ebenso, was erst nach dem Jahr des Verkaufs oder der Übertragung bezahlt ist (#1521).
   const spreadRestBeforeStart: { costItemId: string; description: string; restYear: number }[] = []
   const spreadStarted: TaxSpread['started'] = []
   // Der Bruttoanteil der ersten Rate je verteilter Position: Grundlage ihrer Kürzung bei verbilligter Vermietung (unten).
@@ -3504,6 +3506,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     ...(reserveWithdrawalSuspects.length > 0 ? { reserveWithdrawalSuspects } : {}),
     ...(specialLevySuspects.length > 0 ? { specialLevySuspects } : {}),
     ...(spreadIgnored.length > 0 ? { spreadIgnored } : {}),
+    ...((spreadStarted.length > 0 || carried.length > 0) && snapshot.units.length > 0 && !snapshot.units.some((u) => rentedWithin(u, calendar.from, calendar.to)) ? { spreadWithoutRental: true as const } : {}),
     ...(spreadRestBeforeStart.length > 0 ? { spreadRestBeforeStart } : {}),
     totalAreaM2: totalArea,
     selfUsedAreaM2,
@@ -3773,7 +3776,9 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   // kennt nur die Positionen seines Zeitraums. Deshalb bekommt die Übersicht alle Positionen des Objekts für Verweise.
   const all = source.costItems.filter((c) => c.propertyId === propertyId)
   // Das vorzeitige Ende der Verteilungen (§ 82b Abs. 2 EStDV, #262) steht am Objekt und gilt für alle seine Positionen.
-  const restYear = source.properties?.find((p) => p.id === propertyId)?.spreadRestYear ?? null
+  // Beim Verkauf folgt es aus dem Übergang, wenn kein früheres eingetragen ist (#1521, `spreadEndYears`).
+  const property = source.properties?.find((p) => p.id === propertyId) ?? {}
+  const restYear = spreadEndYears(property)
   const { carried, ...rest } = options
   const carriedRatesOf = carried === false ? [] : carriedRates(source, propertyId, year, all, restYear)
   // #982, #1035: was Mieter für Kleinreparaturen erstattet haben, aus den Zahlungen der Art „Forderung“ der
@@ -3791,11 +3796,24 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
     return a + months.reduce((most, m) => (m.taxable && compareText(m.month, p.month) <= 0 ? Math.max(most, Math.round((p.cents * m.share * m.rate) / (100 + m.rate))) : most), 0)
   }, 0)
   const lastOwned = lastOwnedOf(source, propertyId, calendar)
-  return taxReport(calendar, parts, {
+  const ended = carried === false ? [] : endedBySale(property, year, all)
+  const report = taxReport(calendar, parts, {
     ...(lastOwned ? { lastOwned } : {}),
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),
     ...(arrearsClaimCents !== 0 ? { arrearsClaimCents, arrearsClaimVatCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
+  })
+  return ended.length > 0 ? { ...report, spreadEndedBySale: ended } : report
+}
+
+// Verteilungen, die ohne den Verkauf in diesem Jahr noch einen Anteil hätten (#1521): nur eine Auskunft, damit auffällt, wohin
+// die Rate ging. Ein eingetragenes Jahr kennt der Vermieter selbst.
+function endedBySale(property: Parameters<typeof spreadEndYears>[0], year: number, all: readonly SnapshotCostItem[]): NonNullable<TaxReport['spreadEndedBySale']> {
+  const sold = soldYear(property)
+  if (sold === null || sold >= year || property.spreadRestYear === sold) return []
+  return all.flatMap((c) => {
+    const [plan] = deductionPlan(c, { from: `${startYearOf(c.period)}-01-01` }, [], spreadEndYears(property))
+    return plan?.restYear === sold && plan.outflowYear + (c.spreadYears ?? 1) > year ? [{ costItemId: c.id, description: c.description, outflowYear: plan.outflowYear, restYear: sold }] : []
   })
 }
 
@@ -3823,7 +3841,7 @@ function lastOwnedOf(source: Parameters<typeof snapshotFor>[0], propertyId: stri
 // der nicht bis hierher reicht) ergibt keine Zeile: Es gibt nichts abzuziehen. `reportOf` ist die Naht für den Test, der
 // die Rückgriffe zählt (calc-steuer-verteilung.test.ts); sonst immer `taxReportFor`.
 export function carriedRates(
-  source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, all: readonly SnapshotCostItem[], restYear: number | null,
+  source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, all: readonly SnapshotCostItem[], restYear: SpreadEnds,
   reportOf: typeof taxReportFor = taxReportFor,
 ): CarriedRate[] {
   const byOutflow = new Map<number, SnapshotCostItem[]>()

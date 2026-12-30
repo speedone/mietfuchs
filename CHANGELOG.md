@@ -157,6 +157,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Anlage V: Nach dem Verkauf eines Hauses liefen die Raten von verteiltem Erhaltungsaufwand weiter, und im Jahr des
+  Verkaufs fehlte der Rest.** Archivieren Sie ein Objekt mit dem Grund „verkauft“, zieht Mietfuchs den noch offenen Rest
+  jetzt im Jahr des Übergangs auf einmal ab (§ 82b Abs. 2 Satz 1 EStDV). Beispiel: 1.200 € aus 2025 auf drei Jahre
+  verteilt, Übergang am 30.06.2026: bisher je 400 € in 2026 und 2027, jetzt 800 € in 2026 und nichts mehr in 2027.
+  Betroffen sind Sie, wenn Sie größeren Erhaltungsaufwand verteilt, das Objekt während der Verteilung verkauft und beim
+  Objekt unter „Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“ kein Jahr oder ein späteres eingetragen haben. Das gilt auch für
+  schon archivierte Objekte und damit für vergangene Jahre; Abrechnungen für Mieter ändern sich nicht. Was zu tun ist: Haben
+  Sie die Anlage V für das Jahr des Verkaufs oder ein späteres schon abgegeben, vergleichen Sie die Zahlen und fragen Sie Ihren
+  Steuerberater. Prüfen Sie dabei auch das Datum des Übergangs am archivierten Objekt, denn sein Jahr entscheidet; es zählt der
+  Übergang von Nutzen und Lasten, nicht der Kaufvertrag. In den Jahren nach dem Verkauf sagt die Steuerseite, wann der Rest
+  abgezogen wurde. Von eingetragenem Jahr und Verkauf gilt das frühere, für Rechnungen, die nach dem
+  eingetragenen Jahr bezahlt wurden, der Verkauf. Was erst nach dem Jahr des Verkaufs oder der Übertragung bezahlt ist, wird nicht mehr
+  verteilt, sondern zählt ganz im Jahr der Zahlung, mit einer Warnung zur Klärung. Sonst ändert sich bei „übertragen“, „selbst genutzt“ und „sonstiges“ und wenn keine
+  Wohnung mehr vermietet ist, keine Zahl; laufen dort Raten weiter, weist die Steuerseite jetzt darauf hin.
+  Betroffen ist auch Version 0.29.0 ([#1521](https://github.com/speedone/mietfuchs/issues/1521)).
 - **Kontoauszug: Eine zurückgegangene Miete wurde als Guthaben-Auszahlung vorgeschlagen.** Kennzeichnet die Bank eine
   Rücklastschrift nur im Geschäftsvorfall, im Buchungstext oder im Verwendungszweck, schlug Mietfuchs „Nachzahlung oder
   Guthaben“ vor. So gebucht, galt die Miete weiter als bezahlt. Beispiel: 850 € Miete am 02.06., am 04.06. gehen 850 €

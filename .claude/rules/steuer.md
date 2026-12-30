@@ -46,6 +46,7 @@ Hintergrund: `docs/entwicklung/steuer.md` (vor größeren Änderungen den passen
 
 ## Verteilung nach § 82b EStDV
 - **Raten nur über `deductionPlan`**; `outflowShares` bleibt unverändert, die Position fließt genau einmal ab. Verteilt wird Betrag minus privat, je Folgejahr eine abgeleitete Zeile mit Betrag 0.
+- **Das Ende nach Abs. 2 nur über `spreadEndYears` und `spreadEndFor`**, je Position, nie `spreadRestYear` allein: Beim Verkauf folgt es aus dem Übergang.
 - **Rückgriffe auf Vorjahre** (`carriedRates`) rufen den Bericht mit `carried: false, received: false`, sonst rekursiv.
 - **Eine Wahl und ein Beginnjahr je Rechnung**: `syncSourceSpread` schreibt sie an alle Teile, `requireSourceOneYear` prüft das Jahr. Übernahme aus dem Vorjahr leert die Wahl.
 - **Rückfragen** (`confirmPaidOn`, `confirmSpread`) in einer 409 bündeln (`askOnce`), abgelehnt wird vor jeder Rückfrage.
