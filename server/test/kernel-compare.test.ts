@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1651,6 +1651,38 @@ test('Leerstand, Vormieter und geänderte Personenzahl beim Personenschlüssel: 
     }
     assert.deepEqual(wrong(cents), [], name)
     for (const off of [-100, 100]) assert.ok(wrong(cents + off).length > 0, `${name}: ${cents + off} gedeckt`)
+  }
+})
+
+test('Rückgabe mit Monat (#1532): Gedeckt ist nur, was 0.29.0 ohne die zurückgegebene Miete ausgibt, nie ein Saldo oder die Summe des Gezahlten', () => {
+  for (const which of NAMED_RETURNS) {
+    const stock = namedReturnStock(which)
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+    assert.deepEqual(right.unexplained.map((d) => `${d.path}: ${JSON.stringify(d.old)?.slice(0, 80)} -> ${JSON.stringify(d.now)?.slice(0, 80)}`), [], which)
+    assert.ok((right.used.get('rueckgabe-mit-monat') ?? 0) > 20, which)
+    // Jede Zahl in Mietkonto, Auszug und Einnahmen, einzeln um einen Cent verfälscht, bleibt unerklärt
+    let tried = 0
+    for (const key of Object.keys(now).filter((k) => /^(mietkonto|auszug|steuer)\/objekt-1\/202[56]/.test(k))) {
+      const fields = /^steuer/.test(key) ? ['rentCents', 'allocationsCents', 'formerYearsCents', 'totalCents'] : ['paidCents', 'openCents', 'openRentCents', 'openPrepaymentCents', 'arrearsCents', 'closingBalanceCents', 'openingBalanceCents', 'cents']
+      const places: ((root: unknown) => Record<string, unknown>)[] = []
+      const walk = (x: unknown, get: (root: unknown) => Record<string, unknown>): void => {
+        if (x === null || typeof x !== 'object') return
+        places.push(get)
+        for (const [name, value] of Object.entries(x)) walk(value, (root) => get(root)[name] as Record<string, unknown>)
+      }
+      const root = key.startsWith('steuer/') ? (now[key] as { income: { received: unknown } }).income.received : now[key]
+      walk(root, (x) => x as Record<string, unknown>)
+      for (const get of places) for (const field of fields) {
+        if (typeof get(root)[field] !== 'number') continue
+        const changed = structuredClone(now[key])
+        const target = get(key.startsWith('steuer/') ? (changed as unknown as { income: { received: unknown } }).income.received : changed)
+        target[field] = Number(target[field]) + 1
+        tried++
+        assert.ok(judge('kern029', stock, old, { ...now, [key]: changed } as Outputs, COMPARE_TODAY).unexplained.length > 0, `${which}, ${key}: ${field} verfälscht und gedeckt (${JSON.stringify(target).slice(0, 200)})`)
+      }
+    }
+    assert.ok(tried > 100, `${which}: nur ${tried} Proben`)
   }
 })
 

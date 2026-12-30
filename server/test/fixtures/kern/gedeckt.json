@@ -822,6 +822,40 @@
    "vorschlag-rumpf-zwei-heizungen": 25
   }
  },
+ "Rückgabe einer Miete mit Monat": {
+  "1": {
+   "rueckgabe-mit-monat": 176,
+   "vorschlag-eigene-heizperiode": 12
+  },
+  "2": {
+   "rueckgabe-mit-monat": 540,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "3": {
+   "rueckgabe-mit-monat": 180,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "4": {
+   "rueckgabe-mit-monat": 230,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "5": {
+   "rueckgabe-mit-monat": 220,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "6": {
+   "rueckgabe-mit-monat": 540,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "7": {
+   "rueckgabe-mit-monat": 180,
+   "vorschlag-eigene-heizperiode": 15
+  },
+  "8": {
+   "rueckgabe-mit-monat": 184,
+   "vorschlag-eigene-heizperiode": 12
+  }
+ },
  "Umbau neben einer Wohnung mit Zimmern außerhalb": {
   "1": {
    "privater-teil-tage-ausserhalb": 40,

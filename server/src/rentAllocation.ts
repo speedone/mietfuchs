@@ -42,6 +42,12 @@
 //   Monat und Bestandteil und stehen mit negativem Betrag am Tag der negativen Zahlung. Bleibt nichts zurückzunehmen,
 //   ist es ein negativer Teil ohne Forderung. Am selben Tag kommt eine negative Zahlung vor den positiven: Sie gehört
 //   zu einer früheren Zahlung und soll nicht die desselben Tages zurücknehmen.
+// - Nennt die negative Zahlung einen Monat (`designatedMonth`, #1532), macht sie eine Zahlung ungeschehen: Ab ihrem Tag ist
+//   alles so verteilt, als wäre diese nie gekommen (`returnedPart`: zuerst eine, die denselben Monat nennt, sonst eine, die
+//   ihn getilgt hat). Davor bleibt die Verteilung stehen; ihre Teile sind der Unterschied zwischen beiden. Findet sich keine
+//   Zahlung, gilt der Rest wie ohne Monat. Offen ist danach also nicht immer der genannte Monat: Eine andere Zahlung ohne
+//   Monat rückt auf ihn nach (§ 366 Abs. 2 BGB, ältere Schuld). Am selben Tag kommt sie nach den positiven Zahlungen, denn
+//   die zurückgegebene Miete kann vom selben Tag sein (Lastschrift und Rücklastschrift in einem Auszug).
 // - Keine stillschweigende Bestimmung: Ein Dauerauftrag über genau die Monatsmiete gilt nicht als Bestimmung des
 //   laufenden Monats; wer das will, trägt den Monat an der Zahlung ein (`designatedMonth`, #281).
 // - Nach Abrechnungsreife bleiben offene Vorauszahlungen offene Forderungen der Tilgung (keine Abhängigkeit von
@@ -67,7 +73,8 @@ export type AllocationSlice = {
   month: string | null // 'JJJJ-MM' der getilgten Forderung, null bei unallocated
   component: RentComponent
   cents: number // mit Vorzeichen (Rücknahme negativ)
-  // Nur an einer Rücknahme: das Datum der Zahlung, deren Zuordnung sie zurücknimmt (bzw. des Teils ohne Forderung). Die
+  // Nur an einer Rücknahme: das Datum der Zahlung, deren Zuordnung sie zurücknimmt (bzw. des Teils ohne Forderung); an einem
+  // positiven Teil einer Rückgabe mit Monat (#1532) das der Zahlung, die hierher nachrückt. Die
   // Steuer behandelt die Rücknahme wie diese Zahlung (Zehn-Tage-Regel, #312 PR 2, Nachdurchsicht S1); das Mietkonto liest
   // es nicht.
   reversesPaidOn?: string
@@ -164,6 +171,10 @@ const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + N
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const monthAt = (k: number): string => `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 const isRent = (p: Pick<AllocationPayment, 'kind'>): boolean => (p.kind ?? 'rent') === 'rent'
+// #1532: Eine negative Mietzahlung, die ihren Monat nennt (Rückgabe einer bestimmten Miete). Nicht die gebundene Buchung
+// einer Aufrechnung (#1013).
+const namesMonth = (p: AllocationPayment): p is AllocationPayment & { designatedMonth: string } =>
+  p.amountCents < 0 && p.designatedComponent === undefined && typeof p.designatedMonth === 'string' && MONTH_KEY.test(p.designatedMonth)
 // Eine erfasste Mietzahlung: Miete und keine Verrechnung der Vergütung für Hauswarttätigkeiten (#830, caretaker.ts). Nur
 // sie beginnt die Erfassung und entscheidet über den Dauerauftrag zum Monatsende; getilgt wird mit beiden.
 const isRecordedRent = (p: Pick<AllocationPayment, 'kind' | 'caretakerOffset'>): boolean => isRent(p) && p.caretakerOffset !== true
@@ -517,6 +528,105 @@ export const isTracked = (tracked: Pick<AllocationTenancy, 'start' | 'end'>): bo
 // eine Kaltmiete eingetragen ist) tilgt Geld von davor ohne Bestimmung keinen Monat ab dort. Nie für Konto, Erinnerung oder
 // Steuer: Wer am 20. für den Folgemonat zahlt, stünde sonst im Rückstand, obwohl er immer gezahlt hat.
 export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[], knownFrom: string | null = null): AllocationSlice[] {
+  // **Die eine Reihenfolge der Mietzahlungen**; wer sie braucht, liest die Teile, keine zweite Sortierung.
+  // Nach Datum, am selben Tag die negativen zuerst (sie gehören zu einer früheren Zahlung), dann nach Kennung (Zeichen
+  // für Zeichen, #70): unabhängig von der Eingabereihenfolge.
+  // #1532: Eine negative mit Monat kommt am selben Tag nach den positiven (ihre Miete kann vom selben Tag sein).
+  // #1013: Eine Buchung, die nur Grundmiete tilgt (Aufrechnung im Anschreiben), kommt am selben Tag nach den übrigen:
+  // Gemessen wurde sie nach allen Zahlungen bis zum Versanddatum, diesen Tag eingeschlossen (`stockAsOf`).
+  const rankOf = (p: AllocationPayment): number => (p.amountCents < 0 ? (namesMonth(p) ? 2 : 0) : p.designatedComponent === 'baseRent' ? 3 : 1)
+  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || rankOf(a) - rankOf(b) || compareText(a.id, b.id))
+  if (!ordered.some(namesMonth)) return allocateInOrder(t, ordered, knownFrom).slices
+
+  // #1532: `current` sind die Zahlungen, wie sie nach den bisherigen Rückgaben mit Monat noch gelten.
+  const out: AllocationSlice[] = []
+  let current: AllocationPayment[] = []
+  let added = new Set<string>()
+  const given = new Map(ordered.map((p) => [p.id, p.amountCents]))
+  const settle = (): Allocation => {
+    const now = allocateInOrder(t, current, knownFrom)
+    out.push(...now.slices.filter((s) => added.has(s.paymentId)))
+    added = new Set()
+    return now
+  }
+  for (const p of ordered) {
+    if (!namesMonth(p)) {
+      current.push(p)
+      added.add(p.id)
+      continue
+    }
+    const before = settle()
+    let after = before
+    let rest = -p.amountCents
+    while (rest > 0) {
+      const found = returnedPart(current, after, p.designatedMonth, rest, given)
+      const take = Math.min(rest, found?.cents ?? rest)
+      current = found === null ? [...current, { ...p, amountCents: -rest }] : current.map((x) => (x.id === found.id ? { ...x, amountCents: x.amountCents - take } : x))
+      rest -= take
+      after = allocateInOrder(t, current, knownFrom)
+    }
+    out.push(...changeBy(p, before.slices, after.slices))
+  }
+  settle()
+  return out
+}
+
+// #1532: Welche Zahlung gab eine Rückgabe über `cents` für `month` zurück, und wie viel ist von ihr noch da? In Frage kommen
+// Zahlungen, die den Monat selbst nennen, und solche, die ihn getilgt haben. Der genau gleiche Betrag geht vor: 300 € für April, dann
+// 350 € ohne Monat für März und April, 350 € zurück sind die zweite. Darunter zuerst eine, von der
+// noch nichts zurückging (`given`: die Beträge, wie sie kamen): Der Rest einer angebrochenen ist nur zufällig so hoch. Sonst die, die den Monat nennt; von mehreren die jüngste.
+// Nie eine Aufrechnung im Anschreiben (#1013) oder eine Verrechnung der Vergütung (#830): Die gibt keine Bank zurück.
+function returnedPart(current: readonly AllocationPayment[], state: Allocation, month: string, cents: number, given: ReadonlyMap<string, number>): { id: string; cents: number } | null {
+  const left = new Map<string, number>()
+  const covers = new Set<string>()
+  for (const e of state.stack) {
+    if (e.fixed === true) continue
+    left.set(e.paymentId, (left.get(e.paymentId) ?? 0) + e.parts.reduce((a, b) => a + b, 0))
+    if (e.month === monthIndex(month)) covers.add(e.paymentId)
+  }
+  const known = current.filter((p) => p.amountCents > 0 && isRecordedRent(p)).map((p) => ({ id: p.id, cents: left.get(p.id) ?? 0, named: p.designatedMonth === month })).filter((p) => p.cents > 0)
+  const naming = known.filter((p) => p.named)
+  const covering = known.filter((p) => covers.has(p.id))
+  const same = (p: { cents: number }): boolean => p.cents === cents
+  const whole = (p: { id: string; cents: number }): boolean => same(p) && p.cents === given.get(p.id)
+  return naming.findLast(whole) ?? covering.findLast(whole) ?? naming.findLast(same) ?? covering.findLast(same) ?? naming.at(-1) ?? covering.at(-1) ?? null
+}
+
+// #1532: die Teile einer Rückgabe mit Monat: was sich je Monat und Bestandteil durch sie ändert, jüngste zuerst. Rückt in
+// einer Forderung nur eine Zahlung an die Stelle der anderen, steht dort nichts.
+function changeBy(p: AllocationPayment, before: readonly AllocationSlice[], after: readonly AllocationSlice[]): AllocationSlice[] {
+  type Cell = { month: string | null; component: RentComponent; byOrigin: Map<string, number> }
+  const cells = new Map<string, Cell>()
+  const count = (list: readonly AllocationSlice[], sign: 1 | -1): void => {
+    for (const s of list) {
+      const key = `${s.month}|${s.component}`
+      const cell = cells.get(key) ?? { month: s.month, component: s.component, byOrigin: new Map<string, number>() }
+      const origin = s.reversesPaidOn ?? s.paidOn
+      cell.byOrigin.set(origin, (cell.byOrigin.get(origin) ?? 0) + sign * s.cents)
+      cells.set(key, cell)
+    }
+  }
+  count(before, -1)
+  count(after, 1)
+  return [...cells.values()].reverse().flatMap(({ month, component, byOrigin }) => {
+    let net = [...byOrigin.values()].reduce((a, b) => a + b, 0)
+    return [...byOrigin].sort(([a], [b]) => compareText(b, a)).flatMap(([origin, cents]): AllocationSlice[] => {
+      if (net === 0 || Math.sign(cents) !== Math.sign(net)) return []
+      const part = Math.sign(net) * Math.min(Math.abs(net), Math.abs(cents))
+      net -= part
+      return [{ paymentId: p.id, paidOn: p.date, month, component, cents: part, reversesPaidOn: origin }]
+    })
+  })
+}
+
+// Der Stapel der Zuordnungen für Rücknahmen (zuletzt zuerst): je Zahlung, Monat und Klasse ein Eintrag mit seinen noch nicht
+// zurückgenommenen Teilen. `fixed`: Tilgung einer gebundenen Buchung der Aufrechnung (#1013); eine Rücklastschrift nimmt sie
+// nicht zurück.
+type StackEntry = { month: number | null; components: RentComponent[]; parts: number[]; paidOn: string; paymentId: string; fixed?: true }
+type Allocation = { slices: AllocationSlice[]; stack: StackEntry[] }
+
+// Verteilt Mietzahlungen in genau dieser Reihenfolge; ein Monat an einer negativen zählt hier nicht.
+function allocateInOrder(t: AllocationTenancy, ordered: readonly AllocationPayment[], knownFrom: string | null): Allocation {
   const reachOf = (paidMonth: number): number => (knownFrom === null || paidMonth >= monthIndex(knownFrom) ? Infinity : monthIndex(knownFrom) - 1)
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
@@ -556,11 +666,9 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   }
 
   const out: AllocationSlice[] = []
-  // Der Stapel der Zuordnungen für Rücknahmen (zuletzt zuerst): je Zahlung, Monat und Klasse ein Eintrag mit seinen
-  // noch nicht zurückgenommenen Teilen.
-  // `fixed`: Tilgung einer gebundenen Buchung der Aufrechnung (#1013); eine Rücklastschrift nimmt sie nicht zurück.
-  const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string, fixed?: true }[] = []
-  const fixedOf = (p: AllocationPayment): { fixed?: true } => (p.designatedComponent === 'baseRent' ? { fixed: true } : {})
+  const stack: StackEntry[] = []
+  const sourceOf = (p: AllocationPayment): Pick<StackEntry, 'paidOn' | 'paymentId' | 'fixed'> =>
+    ({ paidOn: p.date, paymentId: p.id, ...(p.designatedComponent === 'baseRent' ? { fixed: true } : {}) })
   // #1084: Je Klasse der erste Monat, vor dem jeder Monat dieser Klasse ganz getilgt ist (`openOf` ≤ 0 für jeden
   // Bestandteil). Schritt 2 beginnt dort statt beim ersten Monat des Kontos: `payClass` gäbe für diese Monate `rest`
   // unverändert zurück, ohne etwas zu buchen. Getilgtes bleibt getilgt, nur eine Rücknahme öffnet einen Monat wieder,
@@ -603,7 +711,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const take = Math.min(rest, open, cap)
     const parts = take === open ? opens : largestRemainder(take, opens.map((o) => (take * o) / open), [...comps])
     for (const [i, c] of comps.entries()) emit(p, k, c, parts[i] ?? 0)
-    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date, ...fixedOf(p) })
+    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), ...sourceOf(p) })
     return rest - take
   }
 
@@ -632,7 +740,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const unclaimed = (p: AllocationPayment, rest: number): void => {
     if (rest <= 0) return
     emit(p, null, 'unallocated', rest)
-    stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
+    stack.push({ month: null, components: ['unallocated'], parts: [rest], ...sourceOf(p) })
   }
 
   const allocate = (p: AllocationPayment): void => {
@@ -732,18 +840,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     if (rest > 0) emit(p, null, 'unallocated', -rest)
   }
 
-  // Nach Datum, am selben Tag die negativen zuerst (sie gehören zu einer früheren Zahlung), dann nach Kennung (Zeichen
-  // für Zeichen, #70): unabhängig von der Eingabereihenfolge.
-  // #1013: Eine Buchung, die nur Grundmiete tilgt (Aufrechnung im Anschreiben), kommt am selben Tag nach den übrigen:
-  // Gemessen wurde sie nach allen Zahlungen bis zum Versanddatum, diesen Tag eingeschlossen (`stockAsOf`).
-  const negativeFirst = (a: AllocationPayment, b: AllocationPayment): number => Number(b.amountCents < 0) - Number(a.amountCents < 0)
-  const offsetLast = (a: AllocationPayment, b: AllocationPayment): number => Number(a.designatedComponent === 'baseRent') - Number(b.designatedComponent === 'baseRent')
-  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || negativeFirst(a, b) || offsetLast(a, b) || compareText(a.id, b.id))
   for (const p of ordered) {
     if (p.amountCents > 0) allocate(p)
     else if (p.amountCents < 0) reverse(p)
   }
-  return out
+  return { slices: out, stack }
 }
 
 // Geführte Monate ohne eingetragene Kaltmiete (#1295, #1297), höchstens bis zum Monat `until`; ausdrücklich 0 € ist ein Eintrag.

@@ -359,6 +359,14 @@ function chainOf(imports: readonly BankImport[], given: readonly DaySum[] | unde
       // Ein Auszug, der ganz im schon gedeckten Zeitraum liegt (etwa ein Monatsauszug neben den Tagesauszügen), bricht
       // die Kette nicht.
       if (compareText(previous.fromDate, from) >= 0) continue
+      // #1555: Fehlen dem früheren Tage, die nur ein zurückgenommener Import gebracht hatte, lässt sich sein Saldo in der
+      // Überlappung nicht nachrechnen. Das ist keine Lücke zwischen den Auszügen: Die Kette geht weiter, und gemeldet werden am
+      // Ende die fehlenden Tage (`lost`), außer davor liegt eine wirkliche Lücke.
+      if (touches && given !== undefined && lostDaysOf(imports, given, previous.fromDate, previous.toDate)) {
+        from = previous.fromDate
+        current = previous
+        continue
+      }
       // Auch in der Überlappung reißt ein Auszug, der nichts brachte, keine Lücke auf: Dann geht es ohne ihn weiter (#1437)
       const silent = touches ? [current, previous].find((x) => index.onlyKnown(x)) : undefined
       if (silent) return chainOf(imports, given, explained, rows, dayBefore, new Set([...skipped, silent.id]))

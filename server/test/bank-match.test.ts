@@ -2,7 +2,7 @@
 // Ampel. Regeln: docs/superpowers/specs/2026-11-12-kontoauszug-design.md, „Zuordnen und Buchen“.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedCents, openCents, suggest, suggestWithSettlement, type MatchContext, type MatchTenancy } from '../src/bank/match.ts'
+import { linkedCents, openCents, suggest, suggestWithSettlement, type MatchContext, type MatchTenancy, type Suggestion } from '../src/bank/match.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
 import { closedBalancesOf, openSettlementsOf, type ClosedBalance, type OpenSettlement, type RentAccount } from '../src/bank/settlementMatch.ts'
 import { isReturnBookingText, namesReturn } from '../src/bank/returns.ts'
@@ -679,11 +679,12 @@ test('Vorschlag #693: kein Monat, wenn der Betrag nicht die Miete des genannten 
   assert.deepEqual(suggest(tx('2026-11-03', 80000, { purpose: 'Miete November' }), ended)?.target, RENT)
 })
 
-test('Vorschlag #693: Kaution, Rücklastschrift, erfasste Zahlung und Ausgang bekommen nie einen Monat', () => {
+// Die Rückgabe nennt seit #1532 den Monat ihrer Miete: Er sagt dem Mietkonto, welcher Monat wieder offen ist.
+test('Vorschlag #693: Kaution, erfasste Zahlung und Ausgang bekommen nie einen Monat, die Rückgabe den ihrer Miete (#1532)', () => {
   const deposit = suggest(tx('2025-01-20', 80000, { purpose: 'Kaution 1. Rate Januar' }), ctx({ monthlySollCents: () => 70000 }))
   assert.deepEqual(deposit?.target, { type: 'deposit', kind: 'received' })
   const reversal = suggest(tx('2026-11-05', -80000, { purpose: 'Miete November', reversal: true }), ctx({ payments: [payment('p0', '2026-11-02', 80000)] }))
-  assert.deepEqual(reversal?.target, RENT)
+  assert.deepEqual(reversal?.target, { ...RENT, designatedMonth: '2026-11' })
   const known = suggest(tx('2026-11-03', 80000, { purpose: 'Miete November' }), ctx({ payments: [payment('p1', '2026-11-02', 80000)] }))
   assert.deepEqual(known?.target, { type: 'existingPayment', paymentId: 'p1' })
   const nearby = suggest(tx('2026-11-14', 80000, { purpose: 'Miete November' }), ctx({ payments: [payment('p1', '2026-11-02', 80000)] }))
@@ -994,9 +995,10 @@ test('#1512: Rückgabe laut Bank oder Zweck nimmt die frühere Miete zurück, ge
   assert.deepEqual(outcome(tx('2025-06-04', -80000, { reversal: true }), ctx({ payments: [june] })), rent)
   assert.deepEqual(outcome(tx('2025-06-04', -80000, WORD), ctx({ proposedPayments: [{ tenancyId: 't1', date: '2025-06-02', amountCents: 80000, kind: 'rent', month: null }] })), rent)
   for (const purpose of ['RÜCKLASTSCHRIFT', 'RETURN/REFUND Widerspruch', 'REJECT', 'Lastschriftrückgabe', 'Rückbuchung Miete', 'Retoure']) assert.deepEqual(outcome(tx('2025-06-04', -80000, { purpose }), ctx({ payments: [june] })), rent, purpose)
-  // Im Folgemonat, mit Monat im Zweck
+  // Im Folgemonat, mit Monat im Zweck: Die Rückgabe nennt ihn (#1532), offen ist danach der Juni und nicht der Juli
   const s = suggest(tx('2025-07-05', -80000, WORD), ctx({ payments: [june, payment('juli', '2025-07-02', 80000)] }))
-  assert.equal(s?.reason, 'Rückgabe der Miete vom 02.06.2025: Der Betrag ist danach im Mietkonto wieder offen, und zwar bei den zuletzt bezahlten Monaten. Bitte prüfen Sie.')
+  assert.equal(s?.reason, 'Rückgabe der Miete vom 02.06.2025 (Juni 2025): Diese Zahlung zählt danach im Mietkonto nicht mehr, der Betrag ist wieder offen. Spätere Mieten, die keinen Monat nennen, zählen dann zuerst für ältere Monate. Bitte prüfen Sie.')
+  assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' })
 })
 
 test('#1512: ohne eindeutige Miete die Rückfrage, nie ein Guthaben', () => {
@@ -1103,10 +1105,116 @@ test('#1512: Eine später von Hand erfasste Rückgabe nennt der Vorschlag', () =
   assert.match(s?.reason ?? '', /Am 25\.06\.2025 ist schon eine Rückgabe über denselben Betrag erfasst; ist es dieselbe, buchen Sie diese nicht noch einmal\./)
 })
 
-test('#1512: Miete und Rückgabe am selben Tag: Der Vorschlag sagt, dass ein früherer Monat offen sein kann', () => {
-  const reason = (date: string) => suggest(tx(date, -80000, WORD), ctx({ payments: [june] }))?.reason ?? ''
+test('#1512: Miete und Rückgabe am selben Tag, ohne Monat: Der Vorschlag sagt, dass ein früherer Monat offen sein kann', () => {
+  const reason = (date: string) => suggest(tx(date, -80000, { reversal: true }), ctx({ payments: [june] }))?.reason ?? ''
   assert.match(reason('2025-06-02'), /wieder offen\. Weil Miete und Rückgabe am selben Tag stehen, kann er dort bei einem früheren Monat offen sein; die Summe stimmt\./)
   assert.doesNotMatch(reason('2025-06-04'), /selben Tag/)
+})
+
+// #1532: Kennt der Vorschlag den Monat der zurückgegangenen Miete (an der Zahlung oder in ihrem Zweck), nennt die Rückgabe
+// ihn. Das Mietkonto nimmt dann diesen Monat zurück, auch am selben Tag und nach späteren Mieten.
+test('#1532: Die Rückgabe nennt den Monat ihrer Miete, wenn er bekannt ist und im Mietverhältnis liegt', () => {
+  const named = { ...june, designatedMonth: '2025-06' }
+  const noted = { ...june, note: 'Miete Juni' }
+  const july = payment('juli', '2025-07-02', 80000)
+  for (const [label, p] of [['Monat an der Zahlung', named], ['Monat im Zweck', noted]] as const) {
+    // am selben Tag
+    const same = suggest(tx('2025-06-02', -80000, WORD), ctx({ payments: [p] }))
+    assert.deepEqual(same?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' }, label)
+    assert.equal(same?.reason, 'Rückgabe der Miete vom 02.06.2025 (Juni 2025): Diese Zahlung zählt danach im Mietkonto nicht mehr, der Betrag ist wieder offen. Bitte prüfen Sie.', label)
+    assert.equal(same?.light, 'yellow')
+    // nach der Julimiete
+    const later = suggest(tx('2025-07-05', -80000, WORD), ctx({ payments: [p, july] }))
+    assert.deepEqual(later?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' }, label)
+    assert.doesNotMatch(later?.reason ?? '', /zuletzt bezahlten/, label)
+    // mit Entgelt der Bank trägt der Teil den Monat
+    const fee = suggest(tx('2025-06-04', -80350, WORD), ctx({ payments: [p] }))
+    assert.deepEqual(fee?.parts, [{ amountCents: -80000, target: { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' } }], label)
+  }
+  // im selben Auszug vorgeschlagen
+  const proposed = suggest(tx('2025-06-02', -80000, WORD), ctx({ proposedPayments: [{ tenancyId: 't1', date: '2025-06-02', amountCents: 80000, kind: 'rent', month: '2025-06' }] }))
+  assert.deepEqual(proposed?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' })
+  // Ohne bekannten Monat bleibt die Rückgabe ohne Monat, mit den bisherigen Sätzen
+  assert.deepEqual(suggest(tx('2025-06-02', -80000, { reversal: true }), ctx({ payments: [june] }))?.target, { type: 'newPayment', kind: 'rent' })
+  // Ein Monat außerhalb des Mietverhältnisses wird nicht genannt (das Buchen lehnte ihn ab)
+  const ended = ctx({ payments: [{ ...june, note: 'Miete Juli' }] })
+  const out = suggest(tx('2025-06-04', -80000, { reversal: true }), { ...ended, tenancies: ended.tenancies.map((t) => ({ ...t, end: '2025-06-30' })) })
+  assert.deepEqual(out?.target, { type: 'newPayment', kind: 'rent' })
+})
+
+// Durchsicht M2: Der Monat steht nur da, wenn der Zweck der Rückgabe ihn sicher nennt, oder wenn er weder Monat noch Datum
+// nennt und nur eine Miete infrage kommt. Sonst kein Monat, und der Satz behauptet keinen und keine bestimmte Miete.
+const UNSURE = 'Rückgabe einer Miete über 800,00 €. Für welchen Monat, ist nicht sicher: Es passen mehrere Mieten, oder der Verwendungszweck ist nicht eindeutig. Der Betrag ist danach im Mietkonto wieder offen, und zwar bei den zuletzt bezahlten Monaten. Wählen Sie den Monat der zurückgegangenen Miete bei „Für Monat (laut Verwendungszweck)“, sonst steht womöglich ein falscher Monat offen. Bitte prüfen Sie.'
+test('#1532: Kommen mehrere Mieten infrage, nennt die Rückgabe nur einen Monat, den ihr Zweck sicher nennt', () => {
+  const rents = [payment('mai', '2025-05-02', 80000), payment('juni', '2025-06-02', 80000), payment('juli', '2025-07-02', 80000)].map((p, i) => ({ ...p, note: `Miete ${['Mai', 'Juni', 'Juli'][i]} 2025` }))
+  const back = (purpose: string, date = '2025-07-08', payments = rents) => suggest(tx(date, -80000, { purpose, reversal: true }), ctx({ payments }))
+  const monthOf = (s: Suggestion | null) => (s?.target.type === 'newPayment' ? s.target.designatedMonth ?? null : assert.fail('kein Vorschlag'))
+  for (const [purpose, month, day] of [
+    ['Ruecklastschrift Miete Juni 2025', '2025-06', '02.06.2025'], ['Ruecklastschrift Miete Juni vom 02.06.2025', '2025-06', '02.06.2025'],
+    ['Ruecklastschrift Miete Mai', '2025-05', '02.05.2025'], ['Rücklastschrift Miete Mai, Widerspruch', '2025-05', '02.05.2025'],
+    ['Lastschrift vom 02.06.2025', '2025-06', '02.06.2025'], ['Rueckgabe Lastschrift v. 2.6.25', '2025-06', '02.06.2025'], ['Lastschrift 2025-05-02', '2025-05', '02.05.2025'],
+    ['Lastschrift vom 03.06.', '2025-06', '02.06.2025'],
+  ] as const) {
+    const s = back(purpose)
+    assert.equal(monthOf(s), month, purpose)
+    assert.ok(s?.reason.startsWith(`Rückgabe der Miete vom ${day} (`), `${purpose}: ${s?.reason}`)
+  }
+  // Vier Monate später: Es gibt nur einen Juni, in dem eine Miete kam
+  assert.equal(monthOf(back('Ruecklastschrift Miete Juni', '2025-10-08', [...rents, { ...payment('okt', '2025-10-02', 80000), note: 'Miete Oktober 2025' }])), '2025-06')
+  for (const purpose of ['', 'RETURN', 'RETURN Wohnung 3 Juni 2025', 'Ruecklastschrift Mai Garage', 'Ruecklastschrift Miete Mai Mayer', 'Lastschrift vom 17.06.2025', 'Lastschriften vom 02.06.2025 und 02.07.2025', 'Ruecklastschrift Miete Mai und Juni']) {
+    const s = back(purpose)
+    assert.equal(monthOf(s), null, purpose)
+    assert.equal(s?.reason, UNSURE, purpose)
+  }
+})
+
+// „Ruecklastschrift vom 03.07.“ nennt den Tag der Rückgabe, nicht den der Lastschrift
+test('#1532: Ein Tag kurz vor der Buchung der Rückgabe nennt keinen Monat, außer es ist der Buchungstag einer Miete und heißt Lastschrift', () => {
+  const rents = [payment('mai', '2025-05-02', 80000), payment('juni', '2025-06-02', 80000), payment('juli', '2025-07-02', 80000)].map((p, i) => ({ ...p, note: `Miete ${['Mai', 'Juni', 'Juli'][i]} 2025` }))
+  const back = (purpose: string, date: string, payments = rents) => suggest(tx(date, -80000, { purpose, reversal: true }), ctx({ payments }))
+  const monthOf = (s: Suggestion | null) => (s?.target.type === 'newPayment' ? s.target.designatedMonth ?? null : assert.fail('kein Vorschlag'))
+  for (const [purpose, date] of [
+    ['Ruecklastschrift vom 03.07.2025', '2025-07-04'], ['Ruecklastschrift vom 02.07.2025', '2025-07-04'], ['Rück-Lastschrift vom 02.07.2025', '2025-07-04'], ['Rueckgabe vom 02.07.2025', '2025-07-02'],
+    ['Lastschrift vom 03.07.2025', '2025-07-04'], ['Lastschrift Rueckgabe vom 02.07.2025', '2025-07-04'], ['Ruecklastschrift vom 03.07.2025', '2025-07-07'],
+  ] as const) {
+    const s = back(purpose, date)
+    assert.equal(monthOf(s), null, purpose)
+    assert.equal(s?.reason, UNSURE, purpose)
+  }
+  for (const [purpose, date, month] of [
+    ['Lastschrift vom 02.07.2025', '2025-07-04', '2025-07'], ['Rueckgabe Lastschrift v. 2.7.25', '2025-07-04', '2025-07'], ['Rücklastschrift, Einzug vom 02.07.2025', '2025-07-04', '2025-07'], ['Ruecklastschrift vom 03.06.2025', '2025-07-04', '2025-06'],
+  ] as const) assert.equal(monthOf(back(purpose, date)), month, purpose)
+  // Kommt nur eine Miete infrage, bleibt es bei ihr
+  assert.equal(monthOf(back('Ruecklastschrift vom 03.07.2025', '2025-07-04', rents.slice(2))), '2025-07')
+})
+
+test('#1532: Ist die Miete sicher, ihr Monat aber nicht lesbar oder doppelt bezahlt, bittet der Vorschlag um die Wahl und sagt, warum', () => {
+  const back = (purpose: string, payments: Payment[]) => suggest(tx('2025-06-10', -80000, { purpose, reversal: true }), ctx({ payments, linkedPaymentIds: new Set(payments.map((p) => p.id)) }))
+  const CHOOSE = ' Wählen Sie den Monat der zurückgegangenen Miete bei „Für Monat (laut Verwendungszweck)“, sonst steht womöglich ein falscher Monat offen. Bitte prüfen Sie.'
+  const unread = back('Ruecklastschrift', [{ ...june, note: 'Wohnung 3' }])
+  assert.deepEqual(unread?.target, { type: 'newPayment', kind: 'rent' })
+  assert.equal(unread?.reason, `Rückgabe der Miete vom 02.06.2025: Der Betrag ist danach im Mietkonto wieder offen. Für welchen Monat sie war, ist nicht zu erkennen.${CHOOSE}`)
+  const twice = back('Lastschrift vom 30.05.2025', [{ ...june, date: '2025-05-30', note: 'Miete Juni 2025' }, { ...payment('juni2', '2025-06-08', 80000), note: 'Miete Juni 2025' }])
+  assert.deepEqual(twice?.target, { type: 'newPayment', kind: 'rent' })
+  assert.equal(twice?.reason, `Rückgabe der Miete vom 30.05.2025: Der Betrag ist danach im Mietkonto wieder offen, und zwar bei den zuletzt bezahlten Monaten. Für denselben Monat ist eine weitere Zahlung erfasst.${CHOOSE}`)
+  // Mit Monat nichts zu wählen
+  assert.doesNotMatch(back('Ruecklastschrift', [{ ...june, note: 'Miete Juni 2025' }])?.reason ?? '', /Wählen Sie den Monat/)
+})
+
+test('#1532: Zwei Zahlungen für denselben Monat: Die Rückgabe nennt keinen Monat; eine schon zurückgegangene zählt nicht mit', () => {
+  const twice = [{ ...june, note: 'Miete Juni 2025' }, { ...payment('juni2', '2025-06-05', 80000), note: 'Miete Juni 2025' }]
+  const target = (purpose: string, payments: Payment[], date = '2025-06-10') => suggest(tx(date, -80000, { purpose, reversal: true }), ctx({ payments, linkedPaymentIds: new Set(payments.map((p) => p.id)) }))?.target
+  const RENT = { type: 'newPayment', kind: 'rent' }
+  for (const purpose of ['Ruecklastschrift Miete Juni 2025', 'Lastschrift vom 02.06.2025', '']) assert.deepEqual(target(purpose, twice), RENT, purpose)
+  const gone = { ...payment('weg', '2025-06-04', -80000), designatedMonth: '2025-06' }
+  assert.deepEqual(target('Ruecklastschrift Miete Juni 2025', [...twice, gone]), { ...RENT, designatedMonth: '2025-06' })
+  // Wer am Monatsende für den nächsten zahlt: Die Zahlung vom 30.06. ist die Julimiete, keine zweite für Juni
+  const early = [payment('a', '2025-05-30', 80000), payment('b', '2025-06-30', 80000)]
+  assert.deepEqual(target('Ruecklastschrift Miete Juni 2025', early, '2025-07-03'), { ...RENT, designatedMonth: '2025-06' })
+  // Nennt der Zweck nichts und kommt nur eine Miete infrage, gilt ihr Monat; ein Monat, der sich nicht sicher lesen lässt, verhindert ihn
+  const one = twice.slice(0, 1)
+  assert.deepEqual(target('RETURN', one), { ...RENT, designatedMonth: '2025-06' })
+  assert.deepEqual(target('RETURN Wohnung 3 Juli 2025', one), RENT)
 })
 
 test('#1517: Miete und Kaution im selben Zweck: in Höhe der Miete gelb die Miete, als Summe gelb die Aufteilung', () => {

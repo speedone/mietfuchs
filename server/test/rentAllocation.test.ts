@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { allocateRentPayments, ledgerTenancy, monthCoverage, openingBalance, type AllocationSlice, type MonthCoverage, type RentComponent } from '../src/rentAllocation.ts'
+import { allocateRentPayments, ledgerTenancy, monthCoverage, openingBalance, type AllocationPayment, type AllocationSlice, type MonthCoverage, type RentComponent } from '../src/rentAllocation.ts'
 import { monthSoll } from '../../shared/monthRate.ts'
 import { rentPayment, rentTenancy, monthsBetween } from '../testing/rentStock.ts'
 
@@ -217,6 +217,123 @@ test('Tilgung: am selben Tag zuerst die negative Zahlung, dann nach Kennung (Dur
     'a 2025-02-03 2025-02 prepayment 20000',
     'a 2025-02-03 2025-01 baseRent 40000',
   ])
+})
+
+// #1532: Eine Rückgabe, die ihren Monat nennt, macht eine Zahlung ungeschehen, und kommt am selben Tag nach den Zahlungen.
+// Sollwerte von Hand: 800 € im Monat (200 € Vorauszahlung, 600 € Kaltmiete), Januar bis Mai je am 03. bezahlt.
+const paidOf = (slices: readonly AllocationSlice[], month: string): number => slices.filter((s) => s.month === month).reduce((a, s) => a + s.cents, 0)
+const janToMay = monthly(monthsBetween('2025-01', '2025-05'), 80000)
+
+test('#1532: Miete für Juni und ihre Rückgabe am selben Tag: offen ist der Juni, der Mai bleibt bezahlt', () => {
+  // Beide Kennungsfolgen: Am selben Tag entscheidet sonst die Kennung.
+  for (const [rent, back] of [['a', 'b'], ['b', 'a']] as const) {
+    const slices = allocateRentPayments(standard(), [...janToMay, rentPayment(rent, '2025-06-02', 80000, { designatedMonth: '2025-06' }), rentPayment(back, '2025-06-02', -80000, { designatedMonth: '2025-06' })])
+    assert.deepEqual(slices.filter((s) => s.paymentId === back).map(short), [`${back} 2025-06-02 2025-06 baseRent -60000`, `${back} 2025-06-02 2025-06 prepayment -20000`])
+    assert.deepEqual(['2025-04', '2025-05', '2025-06'].map((m) => paidOf(slices, m)), [80000, 80000, 0])
+    assert.deepEqual(slices.filter((s) => s.paymentId === back).map((s) => s.reversesPaidOn), ['2025-06-02', '2025-06-02'])
+  }
+  // Ohne Monat an der Rückgabe bleibt es, wie es war: Sie gehört zu einer früheren Zahlung und trifft den Mai.
+  const unnamed = allocateRentPayments(standard(), [...janToMay, rentPayment('a', '2025-06-02', 80000, { designatedMonth: '2025-06' }), rentPayment('b', '2025-06-02', -80000)])
+  assert.deepEqual(['2025-04', '2025-05', '2025-06'].map((m) => paidOf(unnamed, m)), [80000, 0, 80000])
+})
+
+test('#1532: die Junimiete geht erst nach der Julimiete zurück: nennt die Julimiete ihren Monat, ist genau der Juni offen', () => {
+  const june = rentPayment('jun', '2025-06-03', 80000)
+  const back = rentPayment('rl', '2025-07-10', -80000, { designatedMonth: '2025-06' })
+  const slices = allocateRentPayments(standard(), [...janToMay, june, rentPayment('jul', '2025-07-03', 80000, { designatedMonth: '2025-07' }), back])
+  assert.deepEqual(slices.filter((s) => s.paymentId === 'rl').map((s) => `${short(s)} ${s.reversesPaidOn}`), ['rl 2025-07-10 2025-06 baseRent -60000 2025-06-03', 'rl 2025-07-10 2025-06 prepayment -20000 2025-06-03'])
+  assert.deepEqual(['2025-05', '2025-06', '2025-07'].map((m) => paidOf(slices, m)), [80000, 0, 80000])
+  // Ohne Monat an der Julimiete steht es, als wäre die Junimiete nie gekommen: Vorauszahlung Juni und Juli je 200 €, dann
+  // 400 € Kaltmiete Juni. Vor dem Tag der Rückgabe gilt beides noch als bezahlt.
+  const july = rentPayment('jul', '2025-07-03', 80000)
+  const moved = allocateRentPayments(standard(), [...janToMay, june, july, back])
+  assert.deepEqual(['2025-05', '2025-06', '2025-07'].map((m) => paidOf(moved, m)), [80000, 60000, 20000])
+  assert.deepEqual(['2025-06', '2025-07'].map((m) => paidOf(moved.filter((s) => s.paidOn < '2025-07-10'), m)), [80000, 80000])
+  assert.deepEqual(moved.filter((s) => s.paymentId !== 'rl'), allocateRentPayments(standard(), [...janToMay, june, july]))
+  // Die nächste Zahlung tilgt den Rest vom Juni, dann den Juli
+  const next = allocateRentPayments(standard(), [...janToMay, june, july, back, rentPayment('neu', '2025-07-20', 80000)])
+  assert.deepEqual(next.filter((s) => s.paymentId === 'neu').map(short), ['neu 2025-07-20 2025-06 baseRent 20000', 'neu 2025-07-20 2025-07 baseRent 60000'])
+})
+
+test('#1532: Welche Zahlung ging zurück: gleicher Betrag, erst die, die den Monat nennt, dann die ihn tilgte; sonst in dieser Folge die jüngste; ein Rest wie ohne Monat', () => {
+  const named = (id: string, date: string, cents: number, month = '2025-06') => rentPayment(id, date, cents, { designatedMonth: month })
+  const paid = (...extra: AllocationPayment[]) => { const slices = allocateRentPayments(standard(), [...janToMay, ...extra]); return ['2025-05', '2025-06', '2025-07'].map((m) => paidOf(slices, m)) }
+  // 500 € und 300 € für Juni, dann die Julimiete: Die 500 € gehen zurück, nicht die jüngeren 300 €
+  assert.deepEqual(paid(named('a', '2025-06-03', 50000), named('b', '2025-06-20', 30000), named('c', '2025-07-03', 80000, '2025-07'), named('rl', '2025-07-10', -50000)), [80000, 30000, 80000])
+  // Beide zusammen: Reicht eine nicht, die nächste
+  assert.deepEqual(paid(named('a', '2025-06-03', 50000), named('b', '2025-06-20', 30000), named('c', '2025-07-03', 80000, '2025-07'), named('rl', '2025-07-10', -80000)), [80000, 0, 80000])
+  // 100 € mehr, als für Juni kam: der Rest von der jüngsten Zuordnung, der Kaltmiete Juli
+  assert.deepEqual(paid(named('a', '2025-06-03', 80000), named('c', '2025-07-03', 80000, '2025-07'), named('rl', '2025-07-10', -90000)), [80000, 0, 70000])
+  // Schon ohne Monat zurückgegangen: Die zweite Rückgabe findet die Zahlung nicht noch einmal und trifft die jüngste, den Mai
+  assert.deepEqual(paid(named('a', '2025-06-03', 80000), rentPayment('x', '2025-06-10', -80000), named('rl', '2025-06-12', -80000)), [0, 0, 0])
+  // Eine zweite Rückgabe mit Monat rechnet auf dem neuen Stand weiter: Danach sind Juni und Juli offen
+  assert.deepEqual(paid(rentPayment('a', '2025-06-03', 80000), rentPayment('b', '2025-07-03', 80000), named('r1', '2025-07-10', -80000), named('r2', '2025-07-12', -80000, '2025-07')), [80000, 0, 0])
+  // Liegt im genannten Monat nichts, gilt die jüngste Zuordnung wie bisher (Januar).
+  const none = allocateRentPayments(standard(), [rentPayment('jan', '2025-01-03', 80000), rentPayment('rl', '2025-02-10', -80000, { designatedMonth: '2025-03' })])
+  assert.deepEqual(none.filter((s) => s.paymentId === 'rl').map(short), ['rl 2025-02-10 2025-01 baseRent -60000', 'rl 2025-02-10 2025-01 prepayment -20000'])
+})
+
+// 325 € im Monat, Januar und Februar bezahlt, 300 € für April, dann 350 € ohne Monat: März ganz und der Rest vom April
+test('#1532: Der genau gleiche Betrag geht vor, auch wenn eine andere Zahlung den Monat nennt', () => {
+  const t = rentTenancy({ prepayments: [], baseRents: [{ from: '2025-01', monthlyCents: 32500 }] })
+  const paid = [...monthly(['2025-01', '2025-02'], 32500), rentPayment('a', '2025-04-03', 30000, { designatedMonth: '2025-04' }), rentPayment('b', '2025-04-20', 35000)]
+  const back = (cents: number) => { const slices = allocateRentPayments(t, [...paid, rentPayment('rl', '2025-04-25', -cents, { designatedMonth: '2025-04' })]); return ['2025-02', '2025-03', '2025-04'].map((m) => paidOf(slices, m)) }
+  assert.deepEqual(['2025-02', '2025-03', '2025-04'].map((m) => paidOf(allocateRentPayments(t, paid), m)), [32500, 32500, 32500])
+  assert.deepEqual(back(35000), [32500, 0, 30000], 'die 350 € gingen zurück, die 300 € für April bleiben')
+  assert.deepEqual(back(30000), [32500, 32500, 2500], 'die 300 € gingen zurück')
+  // Passt kein Betrag genau: zuerst die Zahlung, die den Monat nennt
+  assert.deepEqual(back(10000), [32500, 32500, 22500])
+})
+
+// 800 € im Monat, für März nur 500 €. Von den 700 € für April gehen erst 50 € zurück; ihr Rest ist nur zufällig so hoch wie die 650 €
+test('#1532: Der gleiche Betrag gilt zuerst für eine Zahlung, von der noch nichts zurückging', () => {
+  const april = { designatedMonth: '2025-04' }
+  const slices = allocateRentPayments(standard(), [...monthly(['2025-01', '2025-02'], 80000), rentPayment('m', '2025-03-03', 50000), rentPayment('a', '2025-04-03', 70000, april), rentPayment('b', '2025-04-10', 65000),
+    rentPayment('r1', '2025-04-15', -5000, april), rentPayment('r2', '2025-04-20', -65000, april)])
+  assert.deepEqual(['2025-02', '2025-03', '2025-04', '2025-05'].map((m) => paidOf(slices, m)), [80000, 50000, 65000, 0])
+  // Ist nur die angebrochene so hoch, gilt sie weiter vor einer anderen, die den Monat nennt
+  const rest = allocateRentPayments(standard(), [...janToMay, rentPayment('a', '2025-06-02', 50000, { designatedMonth: '2025-06' }), rentPayment('b', '2025-06-05', 20000, { designatedMonth: '2025-06' }),
+    rentPayment('r1', '2025-06-10', -5000, { designatedMonth: '2025-06' }), rentPayment('r2', '2025-06-12', -15000, { designatedMonth: '2025-06' })])
+  assert.equal(paidOf(rest, '2025-06'), 50000)
+})
+
+test('#1532: Rückgabe mit Monat am Tag einer Zahlung ohne Monat, die einen älteren Rückstand tilgte: Danach steht alles wie ohne beide', () => {
+  // Januar bis März bezahlt, April offen, Mai mit Monat bezahlt. Am 02.06. 800 € ohne Monat: Vorauszahlung April und Juni je
+  // 200 €, dann Kaltmiete April 400 €.
+  const before = [...monthly(monthsBetween('2025-01', '2025-03'), 80000), rentPayment('mai', '2025-05-03', 80000, { designatedMonth: '2025-05' })]
+  const slices = allocateRentPayments(standard(), [...before, rentPayment('a', '2025-06-02', 80000), rentPayment('b', '2025-06-02', -80000, { designatedMonth: '2025-06' })])
+  assert.deepEqual(slices.filter((s) => s.paymentId === 'b').map(short).sort(), ['b 2025-06-02 2025-04 baseRent -40000', 'b 2025-06-02 2025-04 prepayment -20000', 'b 2025-06-02 2025-06 prepayment -20000'])
+  assert.deepEqual(slices.filter((s) => s.paymentId !== 'a' && s.paymentId !== 'b'), allocateRentPayments(standard(), before))
+  assert.deepEqual(['2025-04', '2025-05', '2025-06'].map((m) => paidOf(slices, m)), [0, 80000, 0])
+})
+
+test('#1532: auch mit Monat nimmt eine Rückgabe die Tilgung einer Aufrechnung nicht zurück (#1013), und sie kommt vor ihr', () => {
+  const offset = rentPayment('a', '2025-03-10', 60000, { designatedMonth: '2025-02', designatedComponent: 'baseRent' })
+  const slices = allocateRentPayments(standard(), [rentPayment('z', '2025-01-03', 80000), offset, rentPayment('rl', '2025-03-10', -80000, { designatedMonth: '2025-02' })])
+  assert.deepEqual(slices.filter((s) => s.paymentId === 'rl').map(short), ['rl 2025-03-10 2025-01 baseRent -60000', 'rl 2025-03-10 2025-01 prepayment -20000'])
+  assert.equal(sumOf(slices, 'baseRent', (s) => s.month === '2025-02'), 60000)
+})
+
+// Durchsicht M1, je 800 € im Monat
+test('#1532: War die zurückgegebene Zahlung ein Überschuss, bleibt der genannte Monat bezahlt', () => {
+  const named = (id: string, date: string, cents: number, month = '2025-06') => rentPayment(id, date, cents, { designatedMonth: month })
+  const paid = (extra: AllocationPayment[]) => { const slices = allocateRentPayments(standard(), [...janToMay, ...extra]); return ['2025-05', '2025-06', '2025-07', '2025-08'].map((m) => paidOf(slices, m)) }
+  assert.deepEqual(paid([named('a', '2025-06-02', 85000), named('b', '2025-06-10', -5000)]), [80000, 80000, 0, 0], '50 € zu viel, 50 € erstattet')
+  assert.deepEqual(paid([named('a', '2025-06-02', 85000), named('b', '2025-06-10', -85000)]), [80000, 0, 0, 0], '850 € ganz zurück')
+  assert.deepEqual(paid([named('a', '2025-06-02', 80000), named('b', '2025-06-05', 80000), named('c', '2025-06-10', -80000)]), [80000, 80000, 0, 0], 'doppelt gezahlt, eine zurück')
+  assert.deepEqual(paid([named('a', '2025-06-02', 80000), named('b', '2025-06-05', 80000), named('c', '2025-06-10', -80000), named('d', '2025-06-12', -80000)]), [80000, 0, 0, 0], 'beide zurück')
+  // 1.600 € für Juni und Juli, danach die Augustmiete: Zurück gehen Juni und Juli, nicht der August
+  for (const month of [{}, { designatedMonth: '2025-06' }]) assert.deepEqual(
+    paid([rentPayment('a', '2025-06-02', 160000, month), named('b', '2025-08-02', 80000, '2025-08'), named('c', '2025-08-05', -160000)]), [80000, 0, 0, 80000], JSON.stringify(month))
+  // Die Julimiete war schon da und deshalb auf den August gerutscht: Sie rückt zurück auf den Juli
+  const july = named('j', '2025-07-02', 80000, '2025-07')
+  assert.deepEqual(paid([named('a', '2025-06-02', 80000), named('b', '2025-06-05', 80000), july, named('c', '2025-07-10', -80000)]), [80000, 80000, 80000, 0])
+  assert.deepEqual(paid([named('a', '2025-06-02', 85000), july, named('c', '2025-07-10', -5000)]), [80000, 80000, 80000, 0])
+  assert.deepEqual(paid([named('a', '2025-06-02', 85000), july, named('c', '2025-07-10', -85000)]), [80000, 0, 80000, 0])
+  // Auch wenn die beiden Zahlungen keinen Monat nennen: Die zweite rückt auf den Juni
+  assert.deepEqual(paid([rentPayment('a', '2025-06-02', 80000), rentPayment('b', '2025-06-05', 80000), named('c', '2025-06-10', -80000)]), [80000, 80000, 0, 0])
+  // Ohne Monat an der Rückgabe gilt die jüngste Zuordnung wie bisher
+  assert.deepEqual(paid([named('a', '2025-06-02', 80000), named('b', '2025-06-05', 80000), rentPayment('c', '2025-06-10', -80000)]), [80000, 80000, 0, 0])
 })
 
 test('Tilgung: eine Teil-Rücklastschrift nimmt innerhalb einer Klasse verhältnismäßig zurück (Durchsicht M2)', () => {

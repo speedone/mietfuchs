@@ -1457,7 +1457,8 @@ export type RentLedger = {
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
 // `caretakerOffset` (#830): die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten, keine erfasste Zahlung.
 // `fromOffset` (#1013, Durchsicht D-S1): eine Buchung aus der Aufrechnung im Anschreiben, mit dem Zeitraum der Abrechnung.
-export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true; fromOffset?: string }
+// `rebooked` (#1532): Eine Rückgabe mit Monat hat eine spätere Miete auf diesen Monat umgebucht; an dem Tag ging nichts ein.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true; fromOffset?: string; rebooked?: true }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number

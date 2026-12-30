@@ -12,6 +12,8 @@
 //   4.2.15.4: Die Beteiligten werden bei einer Rückgabe nicht gedreht; Beispiel 3 dort: Das Entgelt der Banken steckt im Betrag.
 // - Teil 5 (MT940): Buchungsschlüssel NRTI („Returned item“) in :61:, der Geschäftsvorfallcode vorn in :86:; hinter SVWZ+
 //   steht „REJECT“, „RETURN/REFUND“ oder „RUECKLASTSCHRIFT“.
+import type { ReturnReference } from './purposeMonth.ts'
+
 const RETURN_GVC = new Set(['108', '109', '159', '160', '181', '184', '193'])
 // ISO 20022, SubFamily unter PMNT: „Reversal due to …“ Return/Unpaid Direct Debit, Payment Return, Payment Cancellation Request
 const RETURN_SUBFAMILY = new Set(['UPDD', 'RRTN', 'RCDD', 'RPCR', 'XRTN'])
@@ -60,15 +62,31 @@ const paidFor = (p: EarlierPayment, month: string): boolean => {
   return p.month === null ? p.date.slice(0, 7) === month || (days > 0 && days <= 10) : p.month === month
 }
 
-export type ReturnedPayment = { payment: EarlierPayment; feeCents: number; laterRent: boolean }
+// Die Zahlungen, die für den Monat zählen. Wer am Monatsende für den nächsten zahlt, hat zwei in Reichweite: Die am Ende des
+// Monats ist dann die des nächsten, keine zweite für diesen.
+const paymentsFor = (list: readonly EarlierPayment[], month: string): EarlierPayment[] => {
+  const near = list.filter((p) => paidFor(p, month))
+  if (!near.some((p) => p.month === null && p.date < `${month}-01`)) return near
+  const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 7)
+  return near.filter((p) => p.month !== null || p.date < `${month}-01` || !paidFor(p, next))
+}
+// So weit darf der Tag der Lastschrift laut Zweck neben dem Buchungstag der Miete liegen
+const BOOKED_WITHIN_DAYS = 3
+// So kurz vor der Buchung der Rückgabe ist der genannte Tag meist der der Rückgabe („Ruecklastschrift vom 03.07.“, gebucht am 04.07.)
+const RETURNED_WITHIN_DAYS = 5
+
+// `sure`: Nur diese Zahlung kommt infrage. `month`: der Monat, den die Rückgabe nennen darf (#1532), sonst null. `twice`: Für ihren Monat ist noch eine Zahlung da.
+export type ReturnedPayment = { payment: EarlierPayment; feeCents: number; laterRent: boolean; sure: boolean; month: string | null; twice: boolean }
 
 // Welche frühere Miete ging mit einem Ausgang über `cents` am Tag `date` zurück? Der genaue Betrag geht vor; sonst einer, zu dem
-// ein Entgelt der Banken passt. Von mehreren gleichen die jüngste: Das Mietkonto nimmt ohnehin die
-// zuletzt getilgten Monate zurück (rentAllocation.ts), die Wahl ändert also keinen Cent. `null`, wenn keine passt, wenn verschiedene
+// ein Entgelt der Banken passt. Von mehreren gleichen die jüngste, dann aber nicht `sure`. `null`, wenn keine passt, wenn verschiedene
 // Beträge infrage kommen oder auch eine Zahlung, die keine Miete ist. Nennt der Zweck einen Monat, zählt nur eine Zahlung für ihn:
 // Ist sie schon zurückgegangen oder beiseitegelegt, nähme die Rückgabe sonst eine andere Miete zurück.
 // Was schon zurückging, steht nicht noch einmal zur Wahl: Jede frühere Rücknahme verbraucht die jüngste passende Zahlung davor.
-export function returnedPayment(earlier: readonly EarlierPayment[], cents: number, date: string, month: string | null): ReturnedPayment | null {
+// Der Monat gilt nur, wenn der Zweck ihn sicher nennt oder den Tag der einen Zahlung, oder wenn er beides nicht nennt und nur eine
+// Miete infrage kommt; nie bei zwei Zahlungen für denselben Monat, denn dann war eine davon zu viel.
+export function returnedPayment(earlier: readonly EarlierPayment[], cents: number, date: string, reference: ReturnReference): ReturnedPayment | null {
+  const { month, paidOn, debit, silent } = reference
   const known = earlier.filter((p) => p.date <= date)
   let left = known.filter((p) => p.amountCents > 0)
   const candidates = (amount: number, until: string, month: string | null, kind?: string): EarlierPayment[] => {
@@ -87,7 +105,15 @@ export function returnedPayment(earlier: readonly EarlierPayment[], cents: numbe
   }
   const found = candidates(cents, date, month)
   if (found.some((p) => p.kind !== 'rent' || p.amountCents !== found[0]?.amountCents)) return null
-  const payment = latest(found)
+  // Bei mehreren Mieten zählt ein Tag kurz vor der Rückgabe nur, wenn er genau der einer Miete ist und als Lastschrift dasteht
+  const nearReturn = paidOn !== null && found.length > 1 && dayNumber(date) - dayNumber(paidOn) <= RETURNED_WITHIN_DAYS
+  const within = !nearReturn ? BOOKED_WITHIN_DAYS : debit ? 0 : -1
+  const onDay = month === null && paidOn !== null ? found.filter((p) => Math.abs(dayNumber(p.date) - dayNumber(paidOn)) <= within) : []
+  const fits = month !== null ? paymentsFor(found, month) : onDay.length === 1 ? onDay : found
+  const payment = latest(fits)
   if (payment === undefined) return null
-  return { payment, feeCents: cents - payment.amountCents, laterRent: left.some((p) => p.kind === 'rent' && p.date > payment.date) }
+  const sure = fits.length === 1 && (month !== null || silent || onDay.length === 1)
+  const named = month ?? payment.month
+  const twice = named !== null && paymentsFor(candidates(cents, date, named), named).length > 1
+  return { payment, feeCents: cents - payment.amountCents, laterRent: left.some((p) => p.kind === 'rent' && p.date > payment.date), sure, month: sure && !twice ? named : null, twice }
 }

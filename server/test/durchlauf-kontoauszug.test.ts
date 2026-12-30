@@ -199,7 +199,10 @@ test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; p
           await db.update(bankImports).set({ fingerprintVersion: 1 })
         }
       } finally { close() }
-      assert.deepEqual((await shown(s)).said, gap, fault)
+      // #1555: Fehlt der Umsatz eines Tages, den der zweite Auszug nur bestätigt hatte, nennt das Konto den Tag und die Datei,
+      // keine Lücke zwischen den beiden Auszügen. So sieht der Bestand auch nach der Rücknahme des Imports aus, der ihn brachte.
+      if (fault === 'Umsatz fehlt') assert.deepEqual((await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0]?.coverage, { lost: { days: ['2025-06-09'], fileName: 'b.xml' } })
+      else assert.deepEqual((await shown(s)).said, gap, fault)
       if (fault === 'Umsatz fehlt') {
         // Der Weg aus dem Satz der Karte: ein Auszug, der die Tage ganz enthält
         assert.equal(await read(s, statement(truth, 0, '2025-06-01', '2025-06-20'), 'monat.xml'), 200)

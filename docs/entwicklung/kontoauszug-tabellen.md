@@ -128,7 +128,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
 - **Zurückgenommener Import** (#1403, `lostDaysOf`): Jeder Import merkt sich in `skippedDays` mit `known` die Tage seiner Datei, die
   schon ein anderer gebracht hatte. Hat kein vorhandener Import mehr etwas zu so einem Tag, heißt das Konto nicht lückenlos und
   nennt die Datei, die ihn enthält; noch einmal eingelesen, bringt sie ihn. Beträge spielen keine Rolle, darum stimmt es auch auf dem
-  Mischkonto, neben Nachgebuchtem und neben fremder Währung. Zwei Grenzen: Brachten zwei Importe je einen Teil eines Tages, fällt
+  Mischkonto, neben Nachgebuchtem und neben fremder Währung. Überlappen sich die übrigen Auszüge, geht ihr Saldo ohne den Tag
+  nicht auf; die Kette geht dann trotzdem über sie weiter (#1555), sonst stünde dort eine Lücke zwischen Auszügen, die jeden Tag
+  abdecken. Eine wirkliche Lücke davor geht den fehlenden Tagen vor. Zwei Grenzen: Brachten zwei Importe je einen Teil eines Tages, fällt
   das Fehlen eines Teils so nicht auf. Importe aus der Zeit vor `known` tragen nichts. In beiden Fällen bleibt nur
   `unbalancedOf`, und das meldet neben Nachgebuchtem nur, was kein Nachbuchen erklärt, und schweigt bei unbekanntem Rest.
 - **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
@@ -252,11 +254,13 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   nur, was die Bank sagt (camt `RvslInd`, `RtrInf`, Geschäftsvorfall; MT940 R-Kennzeichen, `NRTI`, Geschäftsvorfallcode;
   Buchungstext auch in CSV). Das Wort im Zweck liest erst `bank/match.ts` (Regel 9), so wirkt es auch bei Umsätzen aus
   älteren Einlesungen. Vorschlag ist die negative Mietzahlung über genau die frühere Miete, ein Mehrbetrag bis 20 €
-  bleibt offen (`parts` mit einem Teil); sonst `noSuggestion` mit `returned`. Eine negative Miete nimmt im Mietkonto die
-  zuletzt getilgten Monate zurück und trägt keinen Monat; welche von mehreren gleichen Mieten gemeint ist, ändert deshalb
-  keinen Betrag. Miete und Rückgabe stehen oft im selben Auszug, daher `proposedPayments` aus `readBankState`,
-  dort am selben Tag die Rückgabe zuletzt. **Bekannte Grenze:** Der Rechenkern bucht am selben Tag die Rücknahme zuerst, sie
-  trifft dann einen früheren Monat; der Vorschlag sagt es. **Bestand aus 0.29.0:** camt nannte dort die Seite ohne IBAN als
+  bleibt offen (`parts` mit einem Teil); sonst `noSuggestion` mit `returned`. Die Rückgabe trägt den Monat ihrer Miete
+  (`designatedMonth`, #1532) nur, wo er sicher ist: Ihr Zweck nennt ihn (`returnReference`, weiter als beim Eingang: auch „Miete
+  Mai“ ohne Jahr) oder den Tag der einen Lastschrift (kurz vor der Rückgabe meint ein Tag meist diese selbst), oder er nennt beides nicht und nur eine Miete kommt infrage; nie bei zwei
+  Zahlungen für denselben Monat. Sonst sagt der Grund, dass der Zweck es offen lässt. Das Mietkonto rechnet mit Monat, als wäre
+  die Zahlung nie gekommen (mietkonto.md); ohne Monat nimmt sie die zuletzt getilgten Monate zurück. Miete und Rückgabe stehen oft im selben Auszug, daher `proposedPayments` aus `readBankState`,
+  dort am selben Tag die Rückgabe zuletzt. **Bekannte Grenze:** Ohne Monat bucht der Rechenkern am selben Tag die Rücknahme
+  zuerst, sie trifft dann einen früheren Monat; der Vorschlag sagt es. **Bestand aus 0.29.0:** camt nannte dort die Seite ohne IBAN als
   Gegenseite. `formerParty` am gelesenen Umsatz hält sie fest, sonst stünde jede solche Rückgabe nach erneutem Einlesen doppelt
   da. Die Zeile der Datei trägt beide Lesarten (`former` in lines.ts), und die eine Paarung lässt beide gelten: gleiche Kennung,
   dann die heutige, dann die frühere, ein Sammler nur als Ganzes. **Kein eigener Durchgang vorab**: Zwei Paarungen nacheinander

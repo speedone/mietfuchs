@@ -6058,7 +6058,9 @@ function statementViews({ year, view, now, bound, offsetDocs }: Awaited<ReturnTy
     const period = key === null ? null : periodOfKey(rules, key)
     return period === null ? null : periodLabel(period)
   }
-  const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true, fromOffset?: string } => {
+  const returns = new Set(view.snapshot.payments.filter((p) => p.amountCents < 0).map((p) => p.id))
+  const mark = <P extends { paymentId: string; cents: number }>(p: P): P & { fromDeposit?: true, fromOffset?: string, rebooked?: true } => {
+    if (p.cents > 0 && returns.has(p.paymentId)) return { ...p, rebooked: true as const }
     const label = offsetLabel(p.paymentId)
     return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
   }

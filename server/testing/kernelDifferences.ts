@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, judge } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, overlappingRoomStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit, type SnapshotTenancy } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { stockKeysOf } from '../src/fuelStock.ts'
@@ -289,6 +289,96 @@ function ledgerPlace(c: DifferenceContext): { tenancyId: unknown; row: unknown; 
   if (c.at.startsWith('auszug/')) return { tenancyId: c.at.split('/')[3], row: at(c.old, '.row'), account: at(c.old, '.account') }
   const row = at(c.old, parentOf(c.inner))
   return { tenancyId: isRecord(row) ? row.tenancyId : undefined, row, account: at(c.all.old[`auszug/${propertyOf(c)}/${yearOf(c)}/${String(isRecord(row) ? row.tenancyId : '')}`], '.account') }
+}
+
+// Rückgabe mit Monat (#1532). Das Maß ist **0.29.0** mit gestrichener Zahlung: ohne die Rückgabe und ohne die Miete (oder den Teil
+// davon), die sie zurückgibt. Nur Bestände, in denen sich diese Miete ohne Weiteres nennen lässt; sonst `null`, und nichts ist gedeckt.
+const isNamedReturn = (p: Loose): boolean => (p.kind ?? 'rent') === 'rent' && num(p, 'amountCents') < 0 && /^\d{4}-\d{2}$/.test(String(p.designatedMonth)) && p.designatedComponent == null
+function withoutReturned(stock: CompareStock, until = '9999'): Loose[] | null {
+  const all = listOf(stock, 'payments').filter((p) => String(p.date) <= until)
+  const returns = all.filter(isNamedReturn).sort((a, b) => (String(a.date) < String(b.date) ? -1 : 1))
+  let left = all.filter((p) => !isNamedReturn(p))
+  for (const back of returns) {
+    const earlier = left.filter((p) => p.tenancyId === back.tenancyId && (p.kind ?? 'rent') === 'rent' && String(p.date) <= String(back.date))
+    if (earlier.some((p) => num(p, 'amountCents') < 0 || p.designatedComponent != null)) return null
+    const naming = earlier.filter((p) => p.designatedMonth === back.designatedMonth && num(p, 'amountCents') > 0)
+    const covering = new Set(tableOf(stock, earlier, back.tenancyId).filter((x) => x.month === back.designatedMonth).map((x) => x.paymentId))
+    const cents = -num(back, 'amountCents')
+    // Der genaue Betrag geht vor, darunter eine noch ganze Zahlung, dann der genannte Monat, dann die jüngste
+    const score = (p: Loose): number => (num(p, 'amountCents') !== cents ? 0 : all.includes(p) ? 4 : 2) + (naming.includes(p) ? 1 : 0)
+    const [paid] = earlier.filter((p) => naming.includes(p) || covering.has(p.id))
+      .sort((a, b) => score(b) - score(a) || (String(a.date) > String(b.date) ? -1 : 1))
+    if (paid === undefined || num(paid, 'amountCents') < cents) return null
+    left = left.map((p) => (p === paid ? { ...p, amountCents: num(p, 'amountCents') - cents } : p)).filter((p) => num(p, 'amountCents') !== 0)
+  }
+  return left
+}
+// Wie 0.29.0 diese Zahlungen eines Mietverhältnisses auf Monate und Bestandteile verteilt
+function tableOf(stock: CompareStock, payments: Loose[], tenancyId: unknown): Loose[] {
+  const { ledgerTenancy, allocateRentPayments } = modules029.rentAllocation as unknown as Record<'ledgerTenancy' | 'allocateRentPayments', (...args: unknown[]) => unknown>
+  const own = payments.filter((p) => p.tenancyId === tenancyId)
+  const t = { prepaymentOverrides: {}, ...tenancyOf(stock, tenancyId) }
+  return records(allocateRentPayments(ledgerTenancy(t, own, 2029, [t]), own))
+}
+const returnedCache = new WeakMap<object, Map<string, Loose | null>>()
+function returnHolds(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  if (!listOf(stock, 'payments').some(isNamedReturn)) return false
+  if (c.at.startsWith('steuer/')) return returnTaxHolds(d, stock, c)
+  const runs = returnedCache.get(stock) ?? new Map<string, Loose | null>()
+  returnedCache.set(stock, runs)
+  let want = runs.get(c.asOf)
+  if (want === undefined) {
+    const payments = withoutReturned(stock)
+    want = payments === null ? null : outputsOf(asKernel(modules029), { ...stock, payments } as unknown as CompareStock, c.asOf) as unknown as Loose
+    runs.set(c.asOf, want)
+  }
+  if (want === null) return false
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const there = want[c.at]
+  if (c.at.startsWith('abrechnung/')) {
+    const notices = records(at(there, '.notices'))
+    return c.inner.startsWith('.notices') ? notices.some((n) => same(n, d.now ?? d.old)) === (d.now !== undefined) : same(at(c.now, '.prepaymentArrears'), at(there, '.prepaymentArrears'))
+  }
+  // Die Zahlungen eines Monats: Sie nennen auch die Rückgabe und ergeben zusammen, was dort ohne die gestrichene Miete steht
+  const month = /^(.*\.months\[\d+\])\.(payments|laterPayments|paymentIds)/.exec(c.inner)
+  // Andere Länge: die ganze Liste, der Vergleich nennt den neuen Eintrag nicht einzeln
+  const whole = c.inner.replace(/\.length$/, '')
+  if (!month) return same(at(c.now, whole), at(there, whole))
+  const [, place = '', list] = month
+  const cents = (root: unknown): number => sum([...records(at(root, `${place}.payments`)), ...records(at(root, `${place}.laterPayments`))].map((p) => num(p, 'cents')))
+  if (list !== 'paymentIds') return cents(c.now) === cents(there)
+  const tenancyId = c.at.startsWith('auszug/') ? c.at.split('/')[3] : at(c.now, `${/^\.rows\[\d+\]/.exec(place)?.[0] ?? '.x'}.tenancyId`)
+  const shown = at(c.all.now[`auszug/${propertyOf(c)}/${yearOf(c)}/${String(tenancyId)}`], `.months${/\[\d+\]$/.exec(place)?.[0] ?? '.x'}.payments`)
+  const ids = at(c.now, `${place}.paymentIds`)
+  return Array.isArray(ids) && same([...ids].sort(), records(shown).map((p) => p.paymentId).sort())
+}
+// Anlage V: Verschoben ist nur, zu welchem Teil der Miete eine Einnahme zählt, genau um den Unterschied der beiden Verteilungen in
+// diesem Jahr, je Mietverhältnis und in den Summen; zusammen bleibt die Einnahme des Jahres.
+const TAX_PARTS = ['rentCents', 'allocationsCents', 'formerYearsCents', 'unallocatedCents'] as const
+function returnTaxHolds(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const field = /\.(\w+)$/.exec(c.inner)?.[1] ?? ''
+  const year = Number(yearOf(c))
+  const row = at(c.now, parentOf(c.inner))
+  if (!isRecord(row) || typeof (d.now ?? 0) !== 'number' || typeof (d.old ?? 0) !== 'number') return false
+  const tenants = listOf(stock, 'tenancies').filter((t) => (row.tenancyId === undefined || t.id === row.tenancyId) && (row.unitId === undefined || t.unitId === row.unitId))
+  const parts = (payments: Loose[]): Record<string, number> => {
+    const got: Record<string, number> = {}
+    for (const x of tenants.flatMap((t) => tableOf(stock, payments, t.id))) {
+      if (Number(String(x.paidOn).slice(0, 4)) > year) continue
+      const allocation = ['prepayment', 'heatingPrepayment', 'flatRate'].includes(String(x.component))
+      const former = x.month !== null && String(x.month) < `${year}-01`
+      const name = x.month === null ? 'unallocatedCents' : former ? 'formerYearsCents' : allocation ? 'allocationsCents' : 'rentCents'
+      for (const key of [name, ...(former && allocation ? ['formerYearsAllocationsCents'] : [])]) got[key] = (got[key] ?? 0) + num(x, 'cents')
+    }
+    return got
+  }
+  const raw = (until: string): Loose[] => listOf(stock, 'payments').filter((p) => String(p.date) <= until)
+  const [now, before] = [withoutReturned(stock, `${year}-12-31`), withoutReturned(stock, `${year - 1}-12-31`)]
+  if (now === null || before === null || ![...TAX_PARTS, 'formerYearsAllocationsCents'].includes(field)) return false
+  const lists = [parts(now), parts(before), parts(raw(`${year}-12-31`)), parts(raw(`${year - 1}-12-31`))]
+  const moved = (name: string): number => { const [a = 0, b = 0, x = 0, y = 0] = lists.map((l) => l[name] ?? 0); return a - b - (x - y) }
+  const total = (root: unknown): number => sum(TAX_PARTS.map((name) => num(at(root, parentOf(c.inner)), name)))
+  return total(c.old) === total(c.now) && Number(d.now ?? 0) - Number(d.old ?? 0) === moved(field)
 }
 
 // ---------- Verteilung, geprüft am unabhängigen Rechner ----------
@@ -4030,6 +4120,17 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     }),
     sentence: 'Mietkonto: Ein Guthaben aus zu viel gezahlter Miete nach dem Auszug steht jetzt auch in späteren Jahren da, mit dem Jahr, aus dem es stammt. Version 0.29.0 zeigte es nur in der Akte des Mieters (#1288).',
     example: () => baseCompareStock(5),
+  },
+  {
+    id: 'rueckgabe-mit-monat',
+    issue: 1532,
+    kernel: 'kern029',
+    kinds: ['mietkonto', 'auszug', 'steuer', 'abrechnung'],
+    // Nur die Aufteilung auf Monate und was daraus offen ist; kein Saldo, keine Summe des Gezahlten, kein Betrag der Abrechnung.
+    path: /^(mietkonto\/[^/]+\/\d{4}\.(rows\[\d+\]\.(months\[\d+\]|notDemandable|openMonths|arrearsCents)|totals\.(openCents|notDemandableCents)).*|auszug\/[^/]+\/\d{4}\/[^/.]+(\.row|\.account)?\.(months\[\d+\]|open\b|openTotalCents|openMonths|arrearsCents|notDemandable).*|steuer\/[^/]+\/\d{4}\.income\.received\..+|abrechnung\/[^/]+\/[^/.]+\.(prepaymentArrears.*|notices\{[+-]prepayment\.arrears@.*))$/,
+    when: returnHolds,
+    sentence: 'Mietkonto: Ging eine Miete zurück und steht an der Rückgabe ein Monat, nahm Version 0.29.0 trotzdem die zuletzt bezahlten Monate zurück. Jetzt rechnet das Mietkonto, als wäre die Zahlung für diesen Monat nie gekommen; offen kann deshalb ein anderer Monat sein, und die Einnahme kann in der Steuer zu einem anderen Jahr gehören. Die Summe der Zahlungen ändert sich nicht (#1532).',
+    example: () => namedReturnStock('sameDay'),
   },
   {
     id: 'kaltmiete-fehlt',

@@ -91,6 +91,23 @@ export function vacantBeforeStock(): CompareStock {
   const waste = { ...stock.costItems.find((c) => c.id !== 'heizung'), id: 'muell', category: 'Müllabfuhr', description: 'muell', amountCents: 60000, key: 'persons' }
   return { ...stock, heatingPlants: [], units: [...stock.units, selfUnit('b', 60)], tenancies: [...stock.tenancies, moved], costItems: [waste] } as unknown as CompareStock
 }
+// 850 € Miete im Jahr 2025, je am 3. bezahlt, und eine Rückgabe, die ihren Monat nennt (#1532): die Junimiete am selben Tag, die
+// Junimiete nach der Julimiete (die Mieten ohne Monat), die Dezembermiete im Januar oder
+// 1.400 € ohne Monat für März und April, neben 300 €, die den April nennen, zurück nach der Maimiete.
+export const NAMED_RETURN_LABEL = 'Rückgabe einer Miete mit Monat'
+export const NAMED_RETURNS = ['sameDay', 'afterJuly', 'overNewYear', 'sameAmount'] as const
+export function namedReturnStock(which: (typeof NAMED_RETURNS)[number]): CompareStock {
+  const stock = heatingPeriodStock('2025-01-01', []) as unknown as Loose & Record<'tenancies', Loose[]>
+  const pay = (id: string, date: string, amountCents: number, designatedMonth?: string): Loose =>
+    ({ id, tenancyId: 'N', date, amountCents, kind: 'rent', ...(designatedMonth === undefined ? {} : { designatedMonth }) })
+  const rents = (count: number, named: boolean): Loose[] => Array.from({ length: count }, (_, k) => `${2025 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`)
+    .map((month) => pay(`miete-${month}`, `${month}-03`, 85000, named ? month : undefined))
+  const payments = which === 'sameDay' ? [...rents(6, true), pay('zurueck', '2025-06-03', -85000, '2025-06')]
+    : which === 'afterJuly' ? [...rents(7, false), pay('zurueck', '2025-07-10', -85000, '2025-06')]
+      : which === 'sameAmount' ? [...rents(2, true), pay('teil', '2025-04-03', 30000, '2025-04'), pay('beide', '2025-04-20', 140000), pay('mai', '2025-05-03', 85000, '2025-05'), pay('zurueck', '2025-05-10', -140000, '2025-04')]
+      : [...rents(13, true), pay('zurueck', '2026-01-10', -85000, '2025-12')]
+  return { ...stock, tenancies: stock.tenancies.map((t) => ({ ...t, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })), payments } as unknown as CompareStock
+}
 // Derselbe Tausch, und nur eine der beiden rechnet getrennt ab (#1506): die neue oder die alte.
 export function halfSeparateSwapStock(separate: 'new' | 'old'): CompareStock {
   const stock = separateSwapStock() as unknown as Loose & { heatingPlants: Loose[] }
@@ -864,6 +881,11 @@ export function compareCases(seed: number): CompareCase[] {
   if (runsBranch(SHORT_SWAP_LABEL, seed)) {
     const make = SHORT_SWAP_STOCKS[Math.floor(seed / 8) % SHORT_SWAP_STOCKS.length]
     if (make) cases.push({ label: SHORT_SWAP_LABEL, stock: make(), options: { asOf: COMPARE_TODAY } })
+  }
+  // Eine Miete ging zurück, und die Rückgabe nennt ihren Monat (#1532): feste Bestände der Reihe nach
+  if (runsBranch(NAMED_RETURN_LABEL, seed)) {
+    const which = NAMED_RETURNS[Math.floor(seed / 8) % NAMED_RETURNS.length]
+    if (which) cases.push({ label: NAMED_RETURN_LABEL, stock: namedReturnStock(which), options: { asOf: COMPARE_TODAY } })
   }
   return cases
 }
