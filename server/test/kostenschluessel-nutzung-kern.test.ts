@@ -36,11 +36,11 @@ const stock = (units: Unit[], tenancies: Tenancy[], costItems: Item[], over: Par
   units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], ...over,
 })
 const report = (s: TaxSource): TaxReport => taxReportFor(s, H, YEAR)
-// Der Anteil von A an einer Position in der Besitzzeit laut Rechenweg der Steuer, in ganzen Cent.
+// Der Anteil von A (oder eines anderen Mieters, `name`) an einer Position in der Besitzzeit laut Rechenweg der Steuer, in ganzen Cent.
 // Steht der Teil einer Wohnung außerhalb nach Fläche voran, nennt der Rechenweg zuerst, was danach zählt (#1442); hier geht es um den Anteil laut Abrechnung.
-function shareOf(r: TaxReport, costItemId: string): number {
+function shareOf(r: TaxReport, costItemId: string, name = 'A'): number {
   const entry = r.expenses.items.find((i) => i.costItemId === costItemId) ?? assert.fail(`Position ${costItemId} fehlt`)
-  const found = entry.steps.flatMap((x) => [...x.value.matchAll(/^(?:-?[\d.]+,\d\d € statt )?(-?[\d.]+,\d\d) € Anteil A laut Abrechnung/g)])
+  const found = entry.steps.flatMap((x) => [...x.value.matchAll(/^(?:-?[\d.]+,\d\d € statt )?(-?[\d.]+,\d\d) € Anteil (\S+) laut Abrechnung/g)].filter((m) => m[2] === name))
   const text = found[0]?.[1] ?? assert.fail(`Position ${costItemId}: kein Anteil laut Abrechnung in ${JSON.stringify(entry.steps.map((x) => x.value))}`)
   return Math.round(Number(text.replace(/\./g, '').replace(',', '.')) * 100)
 }
@@ -768,6 +768,11 @@ test('Vorwegabzug mit Umbau: Jeder Teil zählt in der Besitzzeit mit den Tagen s
   const s = stock(units, [tenancy('A'), tenancy('G'), tenancy('U')], [item('k', { amountCents: 100000, commercialShare: { mode: 'percent', basisPoints: 3000 } })])
   assert.deepEqual(settled(s, 'k'), { A: 46795, G: 19945, U: 33260 })
   assert.equal(shareOf(report(s), 'k'), 70000)
+  // Auf der Gewerbeseite teilen G und U in der Besitzzeit je 184 Tage: je 150 €. Mit den Tagen des Jahres (365 und 184) bekäme G 199,45 €.
+  for (const [id, name] of [['uG', 'G'], ['uU', 'U']] as const) {
+    const cheap = units.map((u) => { const { localRents: _, ...rest } = u; return u.id === id ? { ...rest, ...CHEAP } : rest })
+    assert.equal(shareOf(report(stock(cheap, [tenancy('A'), tenancy('G'), tenancy('U')], [item('k', { amountCents: 100000, commercialShare: { mode: 'percent', basisPoints: 3000 } })])), 'k', name), 15000, name)
+  }
   // Wechselt niemand die Nutzung, kürzt sich die Zeit heraus: A trägt die ganzen 700 €.
   const steady = stock(units.slice(0, 2), [tenancy('A'), tenancy('G')], [item('k', { amountCents: 100000, commercialShare: { mode: 'percent', basisPoints: 3000 } })])
   assert.equal(shareOf(report(steady), 'k'), 70000)

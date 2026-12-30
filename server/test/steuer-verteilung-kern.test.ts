@@ -1569,6 +1569,15 @@ test('Nach Personen ohne Personenzahl: Die Fläche gilt nur für gekürzte Mietv
   // C (200 m², eine Person) zahlt nichts, B (100 m², 0 Personen) 40 %. Nach Fläche wären es 400 € × 60 % + 800 € = 1.040 €, laut Abrechnung 1.200 €: Dabei bleibt es.
   const paid = house([unit('B', { areaM2: 100 }), unit('C', { areaM2: 200 })], [tenancy('B', { persons: 0, baseRents: [{ from: '2010-01', monthlyCents: 4e11 }] }), tenancy('C')], cost({ key: 'persons' }))
   near(split(paid, ['B', 'C']), [0, 120000, 0], 'B zahlt 40 %')
+  // Je 50 m²: A unentgeltlich mit 0 Personen, B zahlt 40 % mit einer, C gewöhnlich vermietet mit 0. A 400 €, B 800 € × 60 %. Zählte auch C nach Fläche, bliebe B nur 400 €: 640 €, weniger als die 720 € laut Abrechnung.
+  const three = house([unit('A'), unit('B'), unit('C')], [tenancy('A', { persons: 0 }), tenancy('B', { baseRents: [{ from: '2010-01', monthlyCents: 4e11 }] }), tenancy('C', { persons: 0 })], cost({ key: 'persons' }))
+  near(split(three, ['A', 'B']), [0, 88000, 32000], 'C gewöhnlich vermietet ohne Personenzahl')
+  // Bis 30.06. S (50 m²) selbst genutzt mit 9 Personen, D (200 m²) mit einer; danach beide vermietet mit 0. A 50 m², unentgeltlich, das ganze Jahr 0.
+  // 595,07 €: 9/10 privat, 535,56 €; A bekäme nach Fläche 99,18 €, übrig sind 59,51 €. 604,93 € danach hat niemand Personen: A 50/300, 100,82 €.
+  const s2 = unit('S', { selfPersons: 9, usageChanges: [{ from: '2000-01-01', usage: 'eigen' }, { from: '2025-07-01', usage: 'vermietet' }] })
+  const d = [tenancy('D', { end: HALF }), tenancy('D', { id: 'd2', tenantName: 'd2', start: '2025-07-01', persons: 0 })]
+  const idle = house([unit('A'), s2, unit('D', { areaM2: 200 })], [tenancy('A', { persons: 0 }), tenancy('S', { start: '2025-07-01', persons: 0 }), ...d], cost({ key: 'persons' }))
+  near(split(idle, ['A']), [53556, 16033, 50411], 'Tage ohne Personen bleiben unberührt')
   // Umgekehrt, C zahlt 40 %, B nichts: 400 € + 800 € × 60 % = 880 € statt 720 €.
   const other = house([unit('B', { areaM2: 100 }), unit('C', { areaM2: 200 })], [tenancy('B', { persons: 0 }), tenancy('C', { baseRents: [{ from: '2010-01', monthlyCents: 4e11 }] })], cost({ key: 'persons' }))
   near(split(other, ['B', 'C']), [0, 88000, 32000], 'C zahlt 40 %')

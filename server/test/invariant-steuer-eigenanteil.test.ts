@@ -1,4 +1,4 @@
-// Zufallstest zum Verbrauch mit Lücken hinter einem Hauptzähler: Ohne Kauf, Verkauf und Einheit außerhalb gleicht der private Teil der Anlage V dem
+// Zufallstest zum Verbrauch mit Lücken hinter einem Hauptzähler: Ohne Kauf und Verkauf gleicht der private Teil der Anlage V dem
 // Eigenanteil der Abrechnung, auch wenn beliebigen Einheiten die Fläche fehlt (#1605, #1613). Beide schätzen dann mit derselben Durchschnittsfläche.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,9 +14,7 @@ test('Fehlende Messwerte hinter dem Hauptzähler: Der private Teil gleicht dem E
     const { stock } = branchCase('Fehlende Messwerte hinter dem Hauptzähler', seed)
     const property = stock.properties?.[0]
     if (!property || property.ownershipTransferOn || property.archivedOn) continue
-    const roomsOf = new Set(stock.units.flatMap((u) => u.parentUnitId ?? []))
     const rooms = new Set(stock.units.filter((u) => u.parentUnitId).map((u) => u.id))
-    if (stock.units.some((u) => (!u.participates && !u.selfUsed && !roomsOf.has(u.id)) || u.usageChanges?.some((x) => x.usage === 'ausgenommen'))) continue
     for (let bare = 0; bare < 1 << Math.min(stock.units.length, 3); bare++) {
       const source = { ...stock, closedSettlements: [], units: stock.units.map((u, i) => (bare >> i & 1 ? { ...u, areaM2: 0 } : u)) }
       for (const year of new Set(source.costItems.map((x) => Number(String(x.period).slice(0, 4))))) {
@@ -37,4 +35,13 @@ test('Fehlende Messwerte hinter dem Hauptzähler: Der private Teil gleicht dem E
   }
   assert.ok(own > 300, `nur ${own} Positionen mit Eigenanteil`)
   assert.ok(estimated > 50, `nur ${estimated} Positionen mit geschätzter Fläche`)
+})
+
+test('Der eigenen Wohnung fehlen Messwert und Fläche: das Beispiel aus #1613 (Startwert 1867)', () => {
+  // 73 von 185 m³ sind für die eigene Wohnung gemessen, 394,59 € von 1.000 €. Vom Rest, 605,41 €, gehören ihr 479 von 610 Tagen ohne Messwert, 475,39 €.
+  // Die zweite Position, 500 €, ist die Hälfte.
+  const { stock } = branchCase('Fehlende Messwerte hinter dem Hauptzähler', 1867)
+  const property = stock.properties?.[0] ?? assert.fail('Objekt fehlt')
+  const items = taxReportFor(stock, property.id, 2026, undefined, { asOf: '2031-03-15' }).expenses.items.filter((x) => stock.costItems.find((c) => c.id === x.costItemId)?.key === 'meter')
+  assert.deepEqual(items.map((x) => [x.amountCents, x.privateCents]), [[100000, 86999], [50000, 43499]])
 })
