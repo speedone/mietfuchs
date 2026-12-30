@@ -258,7 +258,9 @@ export function paymentChangeBody(p: Pick<Payment, 'kind' | 'designatedMonth' | 
 // Die Hilfe am Feld (Entwurf E3).
 export const DESIGNATED_MONTH_HINT =
   'Nennt der Mieter in der Überweisung einen Monat, tragen Sie ihn hier ein. Sonst verteilt Mietfuchs die Zahlung nach § 366 BGB: ' +
-  'zuerst offene Vorauszahlungen, dann die Miete, jeweils die ältesten zuerst.'
+  'zuerst offene Vorauszahlungen, dann die Miete, jeweils die ältesten zuerst. ' +
+  'Ging eine Miete zurück oder erstatten Sie zu viel Gezahltes (Betrag mit Minus), tragen Sie den Monat ein, für den die Zahlung kam: Mietfuchs rechnet dann, als wäre sie um diesen Betrag nie gekommen. ' +
+  'Ohne Monat sind die zuletzt bezahlten Monate wieder offen.'
 
 // ---------- Berichtigen (#764): Datum, Betrag und Notiz einer erfassten Zahlung ----------
 

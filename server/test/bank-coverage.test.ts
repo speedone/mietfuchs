@@ -610,3 +610,75 @@ test('#1546 Invariante: „lückenlos“ und die Lücke stimmen mit den Tagen de
   }
   assert.ok(Object.values(seen).every((n) => n > 100) || process.env.INV_TO !== undefined, JSON.stringify(seen))
 })
+
+// #1555: Nach der Rücknahme eines Auszugs fehlen die Umsätze, die nur er gebracht hatte. Wo die übrigen Auszüge sich überlappen,
+// ging deren Saldo dann nicht mehr auf, und gemeldet wurde eine Lücke zwischen Auszügen, die jeden Tag abdecken. Von Hand:
+// A 01.06. bis 11.06. (zuerst eingelesen, bringt −3,00 € am 10.06.), B 08.06. bis 13.06. (16,00 € − 3,00 € + 1,00 € am 12.06. =
+// 14,00 €), C 11.06. bis 16.06. (13,00 € + 1,00 € − 3,00 € am 14.06. = 11,00 €). A wird zurückgenommen.
+test('#1555 nach der Rücknahme eines Auszugs: fehlende Tage werden genannt, keine Lücke zwischen Auszügen, die alle Tage abdecken', () => {
+  const a = { ...imp('2025-06-01', '2025-06-11', 1600, 1300), id: 'a' }
+  const b = { ...imp('2025-06-08', '2025-06-13', 1600, 1400), id: 'b', fileName: 'b.xml', skippedDays: [{ day: '2025-06-10', known: true as const }] }
+  const c = { ...imp('2025-06-11', '2025-06-16', 1300, 1100), id: 'c', skippedDays: [{ day: '2025-06-12', known: true as const }] }
+  const [fromA, fromB, fromC] = [daySum('a', '2025-06-10', -300), daySum('b', '2025-06-12', 100), daySum('c', '2025-06-14', -300)]
+  assert.deepEqual(coverageOf([a, b, c], [fromA, fromB, fromC]), { from: '2025-06-01', to: '2025-06-16' })
+  assert.deepEqual(coverageOf([b, c], [fromB, fromC]), { lost: { days: ['2025-06-10'], fileName: 'b.xml' } })
+  // Eine wirkliche Lücke davor geht vor: Sie sagt, welcher Auszug fehlt
+  const early = { ...imp('2025-05-20', '2025-06-05', 1600, 1600), id: 'früh' }
+  assert.deepEqual(coverageOf([early, b, c], [fromB, fromC]), { gapAfter: '2025-06-05', gapBefore: '2025-06-08' })
+  // Ein Auszug, der nach der Rücknahme nichts Eigenes mehr hat, zählt mit seinen Tagen: 02.06. bis 12.06. neben 07.06. bis 13.06.
+  const silent = { ...imp('2025-06-02', '2025-06-12', 1000, 1500), id: 'still', fileName: 'still.xml', skippedDays: [{ day: '2025-06-02', known: true as const }, { day: '2025-06-10', known: true as const }] }
+  const later = { ...imp('2025-06-07', '2025-06-13', 1300, 1500), id: 'später' }
+  assert.deepEqual(coverageOf([later, silent], [daySum('später', '2025-06-10', 200)]), { lost: { days: ['2025-06-02'], fileName: 'still.xml' } })
+})
+
+test('#1555 Invariante: nach der Rücknahme eines Auszugs lückenlos, die wirkliche Lücke oder die fehlenden Tage, nie eine andere Lücke', () => {
+  const seen = { whole: 0, gap: 0, lost: 0, lostBesideGap: 0 }
+  for (let seed = Number(process.env.INV_FROM ?? 1); seed <= Number(process.env.INV_TO ?? 4000); seed++) {
+    const dice = makeDice(seed * 7919 + 5)
+    const day = (n: number): string => addIsoDays('2025-06-01', n)
+    const length = 8 + dice(30)
+    const amounts = Array.from({ length }, () => (dice(3) === 0 ? (dice(3) - 1 || 1) * (1 + dice(3)) * 100 : 0))
+    const before = (n: number): number => 1000 + amounts.slice(0, n).reduce((x, y) => x + y, 0)
+    const owner = new Map<number, string>()
+    const spans = Array.from({ length: 2 + dice(6) }, (_, k) => {
+      const from = dice(length)
+      return { id: `i${k}`, from, to: Math.min(length - 1, from + dice(12)) }
+    })
+    const imports = spans.map(({ id, from, to }): BankImport => {
+      const known: { day: string; known: true }[] = []
+      for (let n = from; n <= to; n++) {
+        if (amounts[n] === 0) continue
+        if (owner.has(n)) known.push({ day: day(n), known: true })
+        else owner.set(n, id)
+      }
+      return { ...imp(day(from), day(to), before(from), before(to + 1)), id, skippedDays: known.length > 0 ? known : null }
+    })
+    // Einer wird zurückgenommen: Seine Umsätze sind fort, die anderen kennen deren Tage nur noch aus `skippedDays`
+    const undone = spans[dice(spans.length)] ?? assert.fail('kein Auszug')
+    const rest = spans.filter((s) => s !== undone)
+    const days = [...owner].filter(([, id]) => id !== undone.id).map(([n, id]) => daySum(id, day(n), amounts[n] ?? 0))
+    const covers = (n: number): boolean => rest.some((s) => s.from <= n && n <= s.to)
+    const to = Math.max(...rest.map((s) => s.to))
+    let from = to
+    while (covers(from - 1)) from--
+    const earlier = Math.max(...rest.filter((s) => s.to < from).map((s) => s.to))
+    // Tage in der lückenlosen Strecke, deren Umsatz nur der zurückgenommene gespeichert hatte
+    const lost = [...owner].filter(([n, id]) => id === undone.id && n >= from && n <= to).map(([n]) => day(n)).sort()
+    const got = coverageOf(imports.filter((i) => i.id !== undone.id), days)
+    const where = `Startwert ${seed}, ohne ${undone.id}: ${JSON.stringify(imports.map((i) => [i.id, i.fromDate, i.toDate, i.openingBalanceCents, i.closingBalanceCents, i.skippedDays?.map((s) => s.day)]))}, ${JSON.stringify(days.map((d) => [d.date, d.importId, d.creditCents - d.debitCents]))}`
+    if (earlier !== -Infinity) {
+      assert.deepEqual(got, { gapAfter: day(earlier), gapBefore: day(from) }, where)
+      seen.gap++
+      if (lost.length > 0) seen.lostBesideGap++
+    } else if (lost.length === 0) {
+      assert.deepEqual(got, { from: day(from), to: day(to) }, where)
+      seen.whole++
+    } else {
+      // Genannt werden die fehlenden Tage einer Datei, die sie enthält; alle sind wirklich fort
+      if (got === null || !('lost' in got)) assert.fail(`${where}: ${JSON.stringify(got)} statt fehlender Tage ${lost.join(', ')}`)
+      assert.ok(got.lost.days.length > 0 && got.lost.days.every((d) => lost.includes(d)), `${where}: ${JSON.stringify(got)}`)
+      seen.lost++
+    }
+  }
+  assert.ok(Object.values(seen).every((n) => n > 100) || process.env.INV_TO !== undefined, JSON.stringify(seen))
+})

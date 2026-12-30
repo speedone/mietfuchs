@@ -186,6 +186,14 @@ test('Auszug eines vergangenen Jahres: Teilzahlung nach dem 31.12. mit Tag und Z
   ])
 })
 
+// #1532: Nach einer Rückgabe mit Monat zählt eine spätere Miete für andere Monate. An dem Tag ging nichts ein.
+test('Auszug: Ein nach einer Rückgabe neu verrechneter Teil sagt es', () => {
+  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({
+    months: [{ month: '2026-01', sollCents: 60000, paidCents: 15000, openCents: 45000, status: 'partial', payments: [{ date: '2026-02-15', cents: 15000, paymentId: 'r', rebooked: true }], laterPayments: [] }],
+  }) } })
+  expect(v.rows[0]?.payments.map(flat)).toEqual(['15.02.2026: 150,00 € (nach Rückgabe neu verrechnet)'])
+})
+
 // #1013, Durchsicht D-S1: Eine Buchung aus der Aufrechnung im Anschreiben sagt es im Auszug und in der Erinnerung.
 test('Auszug: Zahlung aus der Aufrechnung trägt den Vermerk mit dem Zeitraum der Abrechnung', () => {
   const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({

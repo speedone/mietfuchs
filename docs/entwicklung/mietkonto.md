@@ -171,7 +171,12 @@ Monat anteilig (`rateInMonth`, die Zeile trägt `share`; das Soll je Bestandteil
 **Tilgung nach § 366 BGB aus [rentAllocation.ts](../../server/src/rentAllocation.ts), fortlaufend ab Beginn des Mietverhältnisses**
 (#281, Entwurf docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md): Monat laut Verwendungszweck
 (`payments.designated_month`), sonst zuerst offene Vorauszahlungen, dann Kaltmiete und Pauschale, je die ältesten
-zuerst (BGH VIII ZR 84/17 Rn. 56/57); Rücklastschrift nimmt die jüngste Zuordnung zurück. calc.ts liest Status und
+zuerst (BGH VIII ZR 84/17 Rn. 56/57); Rücklastschrift nimmt die jüngste Zuordnung zurück. Mit Monat
+(#1532) macht sie eine Zahlung ungeschehen, am selben Tag nach den Zahlungen: Ab ihrem Tag gilt die Verteilung ohne diese,
+davor bleibt alles stehen, und ihre Teile sind der Unterschied. Welche: der genau gleiche Betrag (zuerst eine noch ganze Zahlung), sonst eine, die
+den Monat nennt, sonst eine, die ihn getilgt hat, je die jüngste (`returnedPart`; nach einer abgeschlossenen Abrechnung selten auch ein
+positiver Teil). Beispiel mit 150 € Vorauszahlung und 700 € Kaltmiete, Juni und Juli ohne Monat bezahlt, die Junimiete geht danach
+zurück: Juni 700 €, Juli 150 €, wie bei einer Junimiete, die nie kam; nennt die Julimiete den Juli, ist genau der Juni offen. calc.ts liest Status und
 Salden nur über `monthCoverage` und `openingBalance` (`tenancyAccount`), keine zweite Regel; rentAllocation.ts
 importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die Steuer liest dieselben Teile mit demselben
 `ledgerTenancy` (`income.received`, siehe Steuer; Kreuz-Invariante X9 a in invariant-steuer-zufluss.test.ts).

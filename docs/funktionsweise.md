@@ -718,7 +718,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietverhältnis mit dieser IBAN gehören kann (auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder
    Rückstand, auch bei einem, das erst beginnt oder eben endete); genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
    demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Geht eine Miete zurück (Rücklastschrift), schlägt die Seite gelb vor, sie
-   zurückzunehmen; ein Entgelt der Bank im selben Betrag bleibt als Rest stehen. Passt keine erfasste Miete eindeutig oder keine zum genannten
+   zurückzunehmen, mit dem Monat der Miete, wo er sicher ist: Dann rechnet das Mietkonto, als wäre diese Miete nie gekommen. Eine spätere Miete ohne Monat zählt
+   dabei zuerst für ältere Forderungen: Bei 150 € Vorauszahlung und 700 € Kaltmiete sind nach der Rückgabe der Junimiete im Juni 700 € und im Juli 150 € bezahlt; nennt die
+   Julimiete den Juli, ist genau der Juni offen. Ohne Monat sind die zuletzt bezahlten Monate wieder offen; kennst du ihn, wähle ihn vor dem Buchen. Ein Entgelt der Bank im selben Betrag bleibt als Rest stehen. Passt keine erfasste Miete eindeutig oder keine zum genannten
    Monat, fragt sie nach, statt ein Guthaben vorzuschlagen. Auf einem Mischkonto speichert Mietfuchs eine Rückgabe an eine IBAN, die bei
    keinem Mietverhältnis steht, nur, wenn von ihr ein Eingang gleicher Höhe eingelesen ist; sonst nennt die Vorschau sie mit Tag, Betrag
    und Gegenseite, und war es eine Miete, erfasst du sie im Mietkonto mit Minus. Ebenso nennt die Vorschau eine Auszahlung an eine

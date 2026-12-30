@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DepositEntry, Payment, RentLedger, RentLedgerRow, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { DepositEntry, Payment, RentLedger, RentLedgerRow, RentStatementView, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { eq } from 'drizzle-orm'
 import { bankDays, bankTransactions } from '../src/db/schema.ts'
 import { besideServer, errorFrom, restore, startServer, withEnv, type Server } from '../testing/api.ts'
@@ -1385,17 +1385,41 @@ test('#1522: nach Lösen und erneutem Verknüpfen stimmt der Satz beim Löschen,
   assert.deepEqual((await payments(s)).map((p) => p.id).sort(), before)
 }))
 
-// Fachliche Durchsicht zu #1512: Der Satz nennt die Miete desselben Tages, auch wenn sie in der Datei danach steht. Der Rechenkern
-// nimmt am selben Tag zuerst zurück: offen ist ein früherer Monat, insgesamt genau eine Miete.
-for (const order of [[0, 1], [1, 0]] as const) test(`#1512: Miete und Rückgabe am selben Tag, ${order[0] === 0 ? 'Miete' : 'Rückgabe'} zuerst in der Datei: genannt ist diese Miete, insgesamt bleibt eine offen`, () => withEnv({ NKA_TEST_TODAY: '2025-06-25' }, async (s) => {
+// Fachliche Durchsicht zu #1512: Der Satz nennt die Miete desselben Tages, auch wenn sie in der Datei danach steht.
+// #1532: Die Rückgabe nennt den Monat ihrer Miete, und das Mietkonto nimmt genau ihn zurück: offen ist der Juni, nicht der Mai.
+const paidByMonth = async (s: Server) => (await s.api<RentLedger>('/api/rentledger/2025')).rows[0]?.months.slice(0, 7).map((m) => m.paidCents)
+for (const order of [[0, 1], [1, 0]] as const) test(`#1512, #1532: Miete und Rückgabe am selben Tag, ${order[0] === 0 ? 'Miete' : 'Rückgabe'} zuerst in der Datei: genannt ist diese Miete, offen bleibt ihr Monat`, () => withEnv({ NKA_TEST_TODAY: '2025-06-25' }, async (s) => {
   const t = await tenancy(s)
   await payRent(s, t.id, '2025-01', '2025-05')
   const both = [{ date: '2025-06-02', cents: 85000, purpose: 'Miete Juni' }, { date: '2025-06-02', cents: -85000, purpose: 'Ruecklastschrift Miete Juni' }] as const
   await importEntries(s, order.map((i) => both[i]))
   const open = await transactions(s)
-  assert.match(open.find((x) => x.amountCents < 0)?.suggestion?.reason ?? '', /^Rückgabe der Miete vom 02\.06\.2025.* am selben Tag /)
+  const back = open.find((x) => x.amountCents < 0)?.suggestion
+  assert.equal(back?.reason, 'Rückgabe der Miete vom 02.06.2025 (Juni 2025): Diese Zahlung zählt danach im Mietkonto nicht mehr, der Betrag ist wieder offen. Bitte prüfen Sie.')
+  assert.deepEqual(back?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-06' })
   await book(s, asSuggested(open))
-  assert.deepEqual((await s.api<RentLedger>('/api/rentledger/2025')).rows[0]?.months.reduce((a, m) => a + m.paidCents, 0), 5 * 85000)
+  assert.deepEqual(await paidByMonth(s), [85000, 85000, 85000, 85000, 85000, 0, 0])
+}))
+
+// #1532, das Beispiel des Issues: Die Junimiete trägt ihren Monat (von Hand erfasst), die Rückgabe kommt am selben Tag mit dem
+// Kontoauszug. Vorher war danach der Mai offen und der Juni bezahlt.
+test('#1532: Miete mit Monat erfasst, Rückgabe am selben Tag aus dem Kontoauszug: offen ist der Juni, der Mai bleibt bezahlt', () => withEnv({ NKA_TEST_TODAY: '2025-06-25' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2025-05')
+  assert.equal((await json(s, 'POST', '/api/payments', { tenancyId: t.id, date: '2025-06-02', amountCents: 85000, kind: 'rent', designatedMonth: '2025-06' })).status, 201)
+  await importEntries(s, [{ date: '2025-06-02', cents: -85000, purpose: 'Ruecklastschrift, Lastschrift vom 02.06.2025' }])
+  await book(s, asSuggested(await transactions(s)))
+  assert.deepEqual((await payments(s)).filter((p) => p.amountCents < 0).map((p) => p.designatedMonth), ['2025-06'])
+  assert.deepEqual(await paidByMonth(s), [85000, 85000, 85000, 85000, 85000, 0, 0])
+}))
+
+// #1532: Der Zweck der Rückgabe nennt den Juni. Die Julimiete tilgt dann 150 € Vorauszahlung Juni und Juli und 550 € Kaltmiete Juni.
+test('#1532: Rückgabe der Junimiete nach der Julimiete, beide ohne Monat: wie eine Junimiete, die nie kam', () => withEnv({ NKA_TEST_TODAY: '2025-07-25' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2025-07')
+  await importEntries(s, [{ date: '2025-07-08', cents: -85000, purpose: 'Ruecklastschrift Miete Juni' }])
+  await book(s, asSuggested(await transactions(s)))
+  assert.deepEqual(await paidByMonth(s), [85000, 85000, 85000, 85000, 85000, 70000, 15000])
 }))
 
 test('#1517: zwei Eingänge nennen die Kaution: Kaution und Miete je 850 €, zusammen nie 1.700 € Kaution', () => withServer(async (s) => {
@@ -1416,3 +1440,22 @@ test('#1517: Miete und Kaution in einer Überweisung werden wie vorgeschlagen al
   assert.deepEqual((await payments(s)).map((p) => [p.amountCents, p.kind]), [[85000, 'rent']])
   assert.deepEqual((await s.api<{ amountCents: number; kind: string }[]>('/api/deposit-entries')).map((d) => [d.amountCents, d.kind]), [[85000, 'received']])
 }))
+
+// Im Jahr fehlt der Oktober, dann wird es abgeschlossen. Die Dezembermiete geht im Februar danach zurück: Der Auszug zeigt beim
+// Oktober einen Teil mit Plus an einem Tag, an dem nichts einging. Der Abschluss trägt den wirklichen Tag, daher das laufende Jahr.
+test('Auszug: Ein Teil mit Plus aus einer Rückgabe mit Monat ist als neu verrechnet gekennzeichnet (#1532)', () => {
+  const year = new Date().getUTCFullYear()
+  return withEnv({ NKA_TEST_TODAY: `${year + 1}-02-20` }, async (s) => {
+    const t = await tenancy(s, 'EG', TENANT, { start: `${year}-01-01`, prepayments: [{ from: `${year}-01`, monthlyCents: 15000 }], baseRents: [{ from: `${year}-01`, monthlyCents: 70000 }], prepaymentOverrides: { [`${year}-01`]: 165000 } })
+    const pay = async (date: string, amountCents: number, designatedMonth?: string): Promise<string> =>
+      (await s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date, amountCents, kind: 'rent', ...(designatedMonth ? { designatedMonth } : {}) }) })).id
+    for (let m = 1; m <= 12; m++) if (m !== 10) await pay(`${year}-${String(m).padStart(2, '0')}-03`, 85000, `${year}-${String(m).padStart(2, '0')}`)
+    await settle(s, year, 210000, `${year + 1}-01-15`)
+    await pay(`${year + 1}-02-10`, 150000)
+    const back = await pay(`${year + 1}-02-15`, -85000, `${year}-12`)
+    const months = (await Promise.all([year, year + 1].map((y) => s.api<RentStatementView>(`/api/rentledger/${y}/statement/${t.id}`)))).flatMap((v) => v.statement.months)
+    const parts = months.flatMap((m) => [...m.payments, ...m.laterPayments])
+    assert.ok(parts.some((p) => p.paymentId === back && p.cents > 0), JSON.stringify(parts.filter((p) => p.paymentId === back)))
+    for (const p of parts) assert.equal(p.rebooked, p.paymentId === back && p.cents > 0 ? true : undefined, `${p.date}: ${p.cents}`)
+  })
+})

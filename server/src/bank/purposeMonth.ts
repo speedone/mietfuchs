@@ -28,6 +28,7 @@ const WEAK_NAMES: Readonly<Record<string, number>> = {
   april: 4, mai: 5, juli: 7, august: 8,
   jan: 1, feb: 2, maer: 3, mrz: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, okt: 10, nov: 11, dez: 12,
 }
+const FULL_WEAK = new Set(['april', 'mai', 'juli', 'august'])
 export const NAMES: Readonly<Record<string, number>> = { ...SAFE_NAMES, ...WEAK_NAMES }
 // Längere Namen zuerst, damit „sept“ nicht als „sep“ mit Rest gelesen wird.
 const NAME = new RegExp(`(?<![a-z])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![a-z])`, 'g')
@@ -44,6 +45,7 @@ const BEFORE_WITH_YEAR = 24
 const AFTER_WITH_YEAR = 3
 const BEFORE_WITHOUT_YEAR = 2
 const AFTER_WITHOUT_YEAR = 1
+const BEFORE_RETURNED = 10 // mit dem einen voraus kommt jeder Name genau einmal vor
 
 const fold = (text: string): string => text.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
 const keyOf = (index: number): string => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
@@ -52,8 +54,38 @@ const LABELS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 // „November 2026“ aus '2026-11'.
 export const purposeMonthLabel = (month: string): string => `${LABELS[Number(month.slice(5, 7)) - 1] ?? month.slice(5, 7)} ${month.slice(0, 4)}`
 
-// 'JJJJ-MM' oder null. `bookingDate` ist der Buchungstag ('JJJJ-MM-TT').
-export function monthInPurpose(purpose: string, bookingDate: string): string | null {
+// Hinter „Miete Mai“ ohne Jahr darf bei einer Rückgabe nur das Ende, ein Satzzeichen oder das Datum der Lastschrift stehen
+const WEAK_END = /^\s*(?:$|[,;:/|+]|(?:vom|v\.)\s*\d)/
+const DAY = /(?<![\d./-])(\d{1,2})\.(\d{1,2})\.(20\d{2}|\d{2})?(?!\d)|(?<![\d./-])(20\d{2})-(\d{2})-(\d{2})(?![\d-])/g
+// Der Zweck nennt den Tag als den der Lastschrift. „Ruecklastschrift vom“ meint den der Rückgabe.
+const DEBIT_DAY = /(?<!(?:rueck|ruck)[- ]?)(?:lastschr(?:ift|\.)?|einzugs?|abbuchung)(?:einzug|tag|datum)?[\s:]*(?:vom|v\.|am)?\s*$/
+const isoDay = (year: number, month: number, day: number): string => new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10)
+
+// Worauf sich eine Rückgabe laut Zweck bezieht (#1532). `month`: der Monat der Miete, nur wo er sicher dasteht. `paidOn`: der eine
+// genannte Tag, `debit`: als Tag der Lastschrift. `silent`: weder Monat noch Tag im Zweck; steht einer da, den die Regeln nicht lesen, ist es falsch.
+export type ReturnReference = { month: string | null; paidOn: string | null; debit: boolean; silent: boolean }
+export function returnReference(purpose: string, bookingDate: string): ReturnReference {
+  const text = fold(purpose)
+  let debit = false
+  const days = [...text.matchAll(DAY)].flatMap((m) => {
+    const month = Number(m[2] ?? m[5])
+    const day = Number(m[1] ?? m[6])
+    if (month < 1 || month > 12 || day < 1 || day > 31) return []
+    if (DEBIT_DAY.test(text.slice(0, m.index))) debit = true
+    const given = m[3] ?? m[4]
+    // Ohne Jahr der letzte solche Tag bis zur Buchung
+    const year = Number(given ?? bookingDate.slice(0, 4))
+    const read = isoDay(year < 100 ? 2000 + year : year, month, day)
+    return [given === undefined && read > bookingDate ? isoDay(year - 1, month, day) : read]
+  })
+  const [first] = days
+  const names = [NAME, MONTH_YEAR, YEAR_MONTH].some((pattern) => text.search(pattern) >= 0)
+  return { month: monthInPurpose(purpose, bookingDate, true), paidOn: days.length === 1 ? first ?? null : null, debit, silent: days.length === 0 && !names }
+}
+
+// 'JJJJ-MM' oder null. `returned` (#1532): der Zweck einer Rückgabe. Dort gilt auch „Miete Mai“ ohne Jahr, und ohne Jahr der
+// letzte solche Monat: Ob dafür eine Miete da ist, prüft der Aufrufer. `bookingDate` ist der Buchungstag ('JJJJ-MM-TT').
+export function monthInPurpose(purpose: string, bookingDate: string, returned = false): string | null {
   const text = fold(purpose)
   if (!text.includes('miet') || NOT_RENT.test(text)) return null
   const booked = Number(bookingDate.slice(0, 4)) * 12 + Number(bookingDate.slice(5, 7)) - 1
@@ -89,10 +121,10 @@ export function monthInPurpose(purpose: string, bookingDate: string): string | n
     if (year) withYear(Number(year[1]), month)
     // Ohne Jahr nur der ausgeschriebene, unverwechselbare Name unmittelbar hinter der Miete, ohne Zahl oder
     // Bindestrich-Wort dahinter („November 26“, „Oktober-Str.“).
-    else if (!(name in SAFE_NAMES) || !AFTER_RENT.test(before) || /^\.?\s*\d/.test(after) || /^\s*-\s*[a-z]/.test(after)) refused = true
+    else if (!(name in SAFE_NAMES || (returned && FULL_WEAK.has(name) && WEAK_END.test(after))) || !AFTER_RENT.test(before) || /^\.?\s*\d/.test(after) || /^\s*-\s*[a-z]/.test(after)) refused = true
     else {
       const near = [-12, 0, 12].map((shift) => booked - (((booked % 12) - (month - 1) + 12) % 12) + shift)
-        .find((index) => index >= booked - BEFORE_WITHOUT_YEAR && index <= booked + AFTER_WITHOUT_YEAR)
+        .find((index) => index >= booked - (returned ? BEFORE_RETURNED : BEFORE_WITHOUT_YEAR) && index <= booked + AFTER_WITHOUT_YEAR)
       if (near === undefined) refused = true
       else found.push(near)
     }

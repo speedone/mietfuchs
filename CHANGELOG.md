@@ -190,6 +190,33 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   der Bank: Nennt auch der Verwendungszweck sie nicht, legt „Alle Ausgänge ohne Vorschlag beiseitelegen“ sie mit beiseite. Prüfen
   Sie vorher die offenen Ausgänge
   ([#1512](https://github.com/speedone/mietfuchs/issues/1512)).
+- **Mietkonto: Eine zurückgegangene Miete öffnete den falschen Monat**, auch wenn die Rückgabe ihren Monat nannte. Mietfuchs
+  nahm immer die zuletzt bezahlten Monate zurück und buchte die Rückgabe am selben Tag vor der Miete. Beispiel: Januar bis Mai
+  sind bezahlt, am 02.06. kommen 850,00 € für Juni und gehen am selben Tag zurück. Offen war danach der Mai, bezahlt der
+  Juni; richtig ist der Juni offen. Jetzt rechnet das Mietkonto ab einer Rückgabe mit Monat, als wäre die Zahlung für diesen
+  Monat nie gekommen. War sie zu viel oder doppelt, bleibt der Monat bezahlt. Kommen mehrere Zahlungen infrage,
+  gilt die mit genau demselben Betrag, sonst zuerst eine, die den Monat nennt. Eine spätere Miete ohne Monat zählt dann zuerst
+  für ältere Forderungen: Ging die Junimiete (150,00 € Vorauszahlung, 700,00 € Kaltmiete) nach der Julimiete zurück, sind im Juni
+  700,00 € und im Juli 150,00 € bezahlt; nennt die Julimiete den Juli, ist genau der Juni offen. Der Vorschlag im Kontoauszug
+  trägt den Monat nur ein, wo er sicher ist, sonst wählen Sie ihn selbst. Betroffen sind nur negative Mietzahlungen, an
+  denen bei „Für Monat (laut Verwendungszweck)“ ein Monat steht. Bei ihnen kann sich ändern, welcher Monat offen ist und damit,
+  ab wann der Rückstand gilt, was die Mahnung nennt und was eine Ratenvereinbarung als gestundet zeigt. Auch Beträge können sich
+  ändern: die gezahlten Vorauszahlungen einer noch nicht abgeschlossenen Abrechnung, das Jahr, zu dem die Einnahme in der Steuer
+  zählt, und auch im selben Steuerjahr die Aufteilung auf Miete und Umlagen (geht die Dezembermiete am 15.02. des nächsten
+  Jahres zurück, etwa 550,00 € Miete und 300,00 € Umlagen statt 700,00 € und 150,00 €; die Summe von 850,00 € bleibt). Ist eine
+  Abrechnung abgeschlossen, kann der Rückstand, den die Mahnung nennt, sinken (etwa 700,00 € statt 850,00 €, weil 150,00 €
+  Vorauszahlung schon in der Abrechnung stecken) oder steigen, während die offene Nachzahlung sinkt (etwa 1.700,00 € statt
+  1.550,00 € Rückstand und 300,00 € statt 450,00 € Nachzahlung; zusammen bleiben es 2.000,00 €). Im Auszug für den Mieter steht
+  an einem so verschobenen Teil „nach Rückgabe neu verrechnet“. Rückgaben ohne Monat bleiben, wie sie waren; tragen Sie den Monat
+  der Miete an der Zahlung nach, wenn ein falscher Monat offen steht
+  ([#1532](https://github.com/speedone/mietfuchs/issues/1532)).
+- **Kontoauszug: Nach der Rücknahme eines Auszugs stand manchmal eine Lücke da, die es nicht gibt.** Überlappen sich die
+  übrigen Auszüge und hatte nur der zurückgenommene einen Umsatz dieser Tage gebracht, meldete die Übersicht eine Lücke
+  zwischen zwei Auszügen oder einen zu späten Beginn, obwohl die Auszüge jeden Tag abdecken. Beispiel: Auszüge 01.06. bis
+  11.06., 08.06. bis 13.06. und 11.06. bis 16.06.; nach der Rücknahme des ersten stand „Lücke“ in den Tagen 11.06. bis 13.06.
+  Jetzt nennt die Übersicht stattdessen den Tag, dessen Umsatz fehlt (hier den 10.06.), und die Datei, die ihn enthält: Lesen
+  Sie diese noch einmal ein. Umsätze und Beträge waren nicht betroffen
+  ([#1555](https://github.com/speedone/mietfuchs/issues/1555)).
 - **Kontoauszug auf einem Mischkonto: Eine zurückgegangene Miete galt als privat, wenn die IBAN des Zahlers bei keinem
   Mietverhältnis stand**, auch wenn der Eingang von genau dieser IBAN kurz vorher eingelesen war. Beispiel: 650 € Miete am
   02.01., in der Rückfrage als Mieteingang beantwortet, ohne das Konto als Zahler zu merken; am 12.01. gehen 650 € als

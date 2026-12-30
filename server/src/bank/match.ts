@@ -26,8 +26,8 @@
 //    auch wenn er sonst grün wäre: Der Monat ändert, welche Forderung die Zahlung tilgt (§ 366 Abs. 1 BGB), und ob der
 //    Zweck eine Bestimmung ist, entscheidet der Vermieter. Träfe die Zahlung ohne Monat ohnehin dieselben Forderungen
 //    (nichts sonst offen), bleibt die Zeile, wie sie ohne Erkennung wäre: Wer jeden Monat „Miete 11/2026“ schreibt,
-//    steht weiter grün. Nur am letzten Schritt (sonst Miete); alles davor (erfasste Zahlung, Kaution, Rücklastschrift,
-//    Nachzahlung) bleibt ohne Monat.
+//    steht weiter grün. Nur am letzten Schritt (sonst Miete); alles davor (erfasste Zahlung, Kaution, Nachzahlung)
+//    bleibt ohne Monat, nur die Rückgabe nennt den ihrer Miete (Regel 9).
 // 7. Teil der Monatsmiete (#890): Hängt ein Stellplatz als eigener Posten am Mietverhältnis, überweisen manche Mieter
 //    ihn getrennt. Grün ist dann auch ein Betrag genau wie die Stellplatzmiete oder wie das Soll ohne sie
 //    (`sollParts`), sonst keine Teilsumme: Je mehr Teile zählten, desto öfter träfe ein zufälliger Betrag. Gebucht wird
@@ -39,8 +39,9 @@
 //    der nur im Betrag passt (db/bank.ts). Steht im Zweck auch die Miete und geht es nicht auf, gilt Regel 3.
 
 // 9. Rückgabe (#1512, bank/returns.ts): Sagt die Bank, dass ein Ausgang eine Rückgabe ist, nimmt er die passende frühere Miete
-//    zurück, gelb, als negative Mietzahlung; ein Mehrbetrag (Entgelt der Banken) bleibt offen. Passt keine Miete eindeutig, gibt
-//    es keinen Vorschlag, nur die Rückfrage `returned`, nie ein Guthaben. Steht es nur im Zweck, zählt es ebenso, außer der
+//    zurück, gelb, als negative Mietzahlung, mit dem Monat der Miete nur, wo er sicher ist (#1532): Der
+//    Zweck nennt ihn oder den Tag der Lastschrift, oder er nennt nichts und nur eine Miete kommt infrage; nie bei zwei
+//    Zahlungen für denselben Monat. Ein Mehrbetrag (Entgelt der Banken) bleibt offen. Passt keine Miete, gibt es keinen Vorschlag, nur die Rückfrage `returned`, nie ein Guthaben. Steht es nur im Zweck, zählt es ebenso, außer der
 //    Betrag oder der Zweck spricht für eine Auszahlung: dann mit passender Miete die Rückfrage, ohne sie die Auszahlung.
 //    Ein Eingang als Rückgabe ist die eigene Überweisung, die zurückkam, nie eine Miete.
 // 10. Kaution in Höhe der Miete (#1517): Nennt der Zweck die Kaution und ist sie vereinbart und offen, ist der Eingang gelb die
@@ -52,7 +53,7 @@ import { germanDate } from '../../../shared/law/register.ts'
 import type { BankLinkTarget, BankNoSuggestion, BankSuggestion, DepositEntry, Payment, Tenancy } from '../../../shared/types.ts'
 import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
-import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
+import { monthInPurpose, purposeMonthLabel, returnReference } from './purposeMonth.ts'
 import { creditNamesReturn, isRecent, namesPayout, namesReturn, returnedPayment, RETURN_FEE_CENTS, type EarlierPayment } from './returns.ts'
 import { claimsInPurpose } from './purposeClaims.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
@@ -647,17 +648,27 @@ function returnSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTenanc
     return { tenancyId: t.id, target, light: 'yellow', parts: [{ amountCents: known.amountCents, target }],
       reason: `Rückgabe vom ${germanDate(known.date)} über ${euro(-known.amountCents)} schon erfasst. Die übrigen ${euro(known.amountCents - tx.amountCents)} sind vermutlich das Entgelt der Bank und bleiben offen. Bitte prüfen Sie.` }
   }
-  const found = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, monthInPurpose(tx.purpose ?? '', tx.bookingDate))
+  const found = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, returnReference(tx.purpose ?? '', tx.bookingDate))
   if (payout && !tx.reversal) return found === null ? undefined : null
   if (found === null || /kaution/i.test(tx.purpose ?? '')) return null
-  const { payment, feeCents, laterRent } = found
-  const target: LinkTarget = { type: 'newPayment', kind: 'rent' }
-  // Der Rechenkern bucht am selben Tag die Rücknahme zuerst (rentAllocation.ts), sie trifft also einen früheren Monat
+  const { payment, feeCents, laterRent, sure, twice } = found
+  // #1532: Der Monat der Miete, nur wo er sicher ist (returns.ts). Mit ihm macht das Mietkonto genau diese Zahlung ungeschehen
+  // (rentAllocation.ts), auch am selben Tag und nach späteren Mieten. Nur im Mietverhältnis, sonst lehnte das Buchen ihn ab.
+  const named = found.month
+  const month = named !== null && named >= t.start.slice(0, 7) && (t.end === null || named <= t.end.slice(0, 7)) ? named : null
+  const target: LinkTarget = { type: 'newPayment', kind: 'rent', ...(month === null ? {} : { designatedMonth: month }) }
+  // Ohne Monat bucht der Rechenkern am selben Tag die Rücknahme zuerst, sie trifft also einen früheren Monat
   const sameDay = payment.date === tx.bookingDate
   const byHand = ctx.payments.find((p) => p.tenancyId === t.id && p.kind === 'rent' && p.amountCents === -payment.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= RECORDED_RETURN_DAYS)
   const hint = byHand ? ` Am ${germanDate(byHand.date)} ist schon eine Rückgabe über denselben Betrag erfasst; ist es dieselbe, buchen Sie diese nicht noch einmal.` : ''
-  const reopened = sameDay ? '. Weil Miete und Rückgabe am selben Tag stehen, kann er dort bei einem früheren Monat offen sein; die Summe stimmt' : laterRent ? ', und zwar bei den zuletzt bezahlten Monaten' : ''
-  const reason = `Rückgabe der Miete vom ${germanDate(payment.date)}${payment.month === null ? '' : ` (${purposeMonthLabel(payment.month)})`}: Der Betrag ist danach im Mietkonto wieder offen${reopened}.${hint}`
+  // Mit Monat ohne Aussage, welcher danach offen ist: Eine spätere Miete ohne Monat rückt auf ihn nach.
+  const reopened = month !== null ? `Diese Zahlung zählt danach im Mietkonto nicht mehr, der Betrag ist wieder offen.${laterRent ? ' Spätere Mieten, die keinen Monat nennen, zählen dann zuerst für ältere Monate.' : ''}`
+    : `Der Betrag ist danach im Mietkonto wieder offen${sure && sameDay ? '. Weil Miete und Rückgabe am selben Tag stehen, kann er dort bei einem früheren Monat offen sein; die Summe stimmt' : laterRent || !sure ? ', und zwar bei den zuletzt bezahlten Monaten' : ''}.`
+  const which = sure ? `Rückgabe der Miete vom ${germanDate(payment.date)}${named === null ? '' : ` (${purposeMonthLabel(named)})`}:`
+    : `Rückgabe einer Miete über ${euro(payment.amountCents)}. Für welchen Monat, ist nicht sicher: Es passen mehrere Mieten, oder der Verwendungszweck ist nicht eindeutig.`
+  const why = sure ? (twice ? ' Für denselben Monat ist eine weitere Zahlung erfasst.' : ' Für welchen Monat sie war, ist nicht zu erkennen.') : ''
+  const choose = named !== null ? '' : `${why} Wählen Sie den Monat der zurückgegangenen Miete bei „Für Monat (laut Verwendungszweck)“, sonst steht womöglich ein falscher Monat offen.`
+  const reason = `${which} ${reopened}${choose}${hint}`
   return {
     tenancyId: t.id, target, light: 'yellow',
     reason: feeCents === 0 ? `${reason} Bitte prüfen Sie.` : `${reason} Die übrigen ${euro(feeCents)} sind vermutlich das Entgelt der Bank und bleiben offen. Bitte prüfen Sie.`,
@@ -822,7 +833,7 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     if (refundsDeposit) return yellow({ type: 'deposit', kind: 'refunded' }, '„Kaution“ im Verwendungszweck')
     // Nennt weder Bank noch Zweck die Rückgabe (auch Umsätze, die vor #1512 eingelesen sind), bleibt der Betrag als Hinweis
-    const likeRent = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, null)
+    const likeRent = returnedPayment(earlierPayments(ctx, t.id), -tx.amountCents, tx.bookingDate, { month: null, paidOn: null, debit: false, silent: true })
     const fee = likeRent === null ? 0 : likeRent.feeCents
     // Mit Entgelt passt der Betrag nur ungefähr: Nennt der Zweck ein Guthaben oder ist die Miete länger als acht Wochen her, sagt er nichts
     const unlikely = likeRent === null || (fee > 0 && (namesPayout(tx.purpose ?? '') || !isRecent(likeRent.payment.date, tx.bookingDate)))

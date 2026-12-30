@@ -97,3 +97,28 @@ test('Stundung: eine Zahlung am Tag des Anlegens gilt als vor der Vereinbarung, 
   const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-20', 80000)])
   assert.deepEqual(byMonth(slices, 'dez'), { '2025-11': 60000, '2025-12': 20000 })
 })
+
+// #1532 (aus der Durchsicht von #1552): Eine Rückgabe, die den gestundeten Monat nennt, nimmt dessen Zahlung zurück und nicht
+// die jüngste Miete. Von Hand: 800 € Miete ab März 2026, im April nur 500 €; am 02.05. die übrigen 300 € in Raten zu 50 €,
+// 100 € und 150 € vereinbart (15.06., 15.07., 17.08.). Mieten Mai bis August pünktlich, die Raten vom 15.06. und 15.07. gezahlt;
+// die 500 € für April gehen am 20.06. zurück und kommen am 02.07. neu. Im April liegen dann 500 + 50 + 100 = 650 €, offen
+// sind nur die gestundeten 150 €; jeder andere Monat ist bezahlt. Vorher nahm die Rückgabe die Junimiete zurück.
+test('#1532, Stundung: die Rückgabe der Aprilzahlung trifft den April, nicht die Junimiete; offen bleibt nur das Gestundete', () => {
+  const t = rentTenancy({
+    start: '2026-03-01', baseRents: [{ from: '2026-03', monthlyCents: 80000 }], prepayments: [],
+    deferredRent: [{ from: '2026-05-02', parts: [{ month: '2026-04', cents: 5000, dueOn: '2026-06-15' }, { month: '2026-04', cents: 10000, dueOn: '2026-07-15' }, { month: '2026-04', cents: 15000, dueOn: '2026-08-17' }] }],
+  })
+  const payments = [
+    rentPayment('m03', '2026-03-03', 80000, { designatedMonth: '2026-03' }), rentPayment('m04', '2026-04-03', 50000, { designatedMonth: '2026-04' }),
+    rentPayment('m05', '2026-05-04', 80000, { designatedMonth: '2026-05' }), rentPayment('m06', '2026-06-03', 80000, { designatedMonth: '2026-06' }), rentPayment('r1', '2026-06-15', 5000),
+    rentPayment('rl', '2026-06-20', -50000, { designatedMonth: '2026-04' }), rentPayment('neu', '2026-07-02', 50000, { designatedMonth: '2026-04' }),
+    rentPayment('m07', '2026-07-03', 80000), rentPayment('r2', '2026-07-15', 10000), rentPayment('m08', '2026-08-03', 80000),
+  ]
+  const slices = allocateRentPayments(t, payments)
+  assert.deepEqual(byMonth(slices, 'rl'), { '2026-04': -50000 })
+  const paid = (month: string): number => slices.filter((s) => s.month === month).reduce((a, s) => a + s.cents, 0)
+  assert.deepEqual(['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08'].map(paid), [80000, 65000, 80000, 80000, 80000, 80000])
+  // Ohne Monat an der Rückgabe wie bisher: Sie nimmt die jüngsten Zuordnungen, die Rate und die Junimiete
+  const unnamed = allocateRentPayments(t, payments.map((p) => (p.id === 'rl' ? rentPayment('rl', p.date, p.amountCents) : p)))
+  assert.deepEqual(byMonth(unnamed, 'rl'), { '2026-04': -5000, '2026-06': -45000 })
+})
