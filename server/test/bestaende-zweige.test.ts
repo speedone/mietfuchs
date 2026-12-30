@@ -288,8 +288,8 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
       const affected = snapshot.units.filter((u) => !only || only.includes(u.id))
       // Ebenso, was vereinbarte Anteile oder die Wohnungszähler keiner Wohnung zuordnen: nach Fläche an alle (#1509).
       const unassigned = item.key === 'custom' || Math.abs(own.exact.get('mainMeterRest') ?? 0) > 1e-9
-      // Vorwegabzug, und eine Einheit wechselt im Jahr zwischen Wohnung und Laden: Im Kaufjahr zählt jeder Tag für sich, mit den Seiten von
-      // diesem Tag (#1528). Nach Fläche und Einheiten steht der Wert hier, sonst gilt nur die Schranke des Abziehbaren.
+      // Vorwegabzug, und eine Einheit wechselt im Jahr zwischen Wohnung und Laden: Der Betrag jeder Seite liegt gleichmäßig auf den Tagen des Jahres,
+      // an denen es sie gibt; in der Besitzzeit zählen ihre Tage darin, gemessen an höchstens so vielen, wie die Besitzzeit hat, und auf der Seite teilen die Mengen dieser Tage (#1528). Nach Fläche und Einheiten steht der Wert hier, sonst gilt nur die Schranke des Abziehbaren.
       // Ebenso, wenn auf einer Seite niemand Personen hat: Ihr Teil geht nach Fläche an diese Seite (#1508).
       const personsIn = (u: (typeof affected)[number], d: string): number => {
         const t = snapshot.tenancies.find((x) => x.unitId === u.id && x.start <= d && (x.end === null || d <= x.end))
@@ -304,19 +304,24 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
         const part = item.commercialShare.mode === 'percent' ? item.commercialShare.basisPoints / 10000 : item.commercialShare.amountCents / item.amountCents
         const isShop = (u: (typeof affected)[number], d: string): boolean => ((u.kindChanges ?? []).filter((k) => k.from <= d).sort((a, b) => (a.from < b.from ? -1 : 1)).at(-1)?.kind ?? u.kind) === 'gewerbe'
         const list = eachDay(window.from, window.to)
+        const sides = [true, false].map((shop) => {
+          const on = (d: string): typeof affected => affected.filter((u) => isShop(u, d) === shop)
+          const own = list.filter((d) => on(d).length > 0)
+          // Die Gewerbeseite teilt nie nach Personen, sondern nach Fläche; ohne eine einzige Person auch die andere.
+          const lives = (u: (typeof affected)[number], d: string): boolean => usageOn(u, d) === 'eigen' || snapshot.tenancies.some((x) => x.unitId === u.id && x.start <= d && (x.end === null || d <= x.end))
+          const idle = item.key === 'persons' && (shop || !own.some((d) => on(d).some((u) => lives(u, d) && personsIn(u, d) > 0)))
+          const size = (u: (typeof affected)[number], d: string): number => (item.key === 'area' || idle ? u.areaM2 : item.key === 'persons' ? personsIn(u, d) : 1)
+          const all = eachDay(period.from, period.to).filter((d) => on(d).length > 0).length
+          return { shop, size, weight: all === 0 ? 0 : ((shop ? part : 1 - part) * own.length) / Math.min(all, list.length), base: own.reduce((x, d) => x + on(d).reduce((y, u) => y + size(u, d), 0), 0) }
+        })
+        const weights = sides.reduce((x, side) => x + side.weight, 0)
         let want = 0
         for (const d of list) for (const t of split) {
           const s = source.tenancies.find((x) => x.id === t.tenancyId)
           const flat = affected.find((u) => u.id === s?.unitId)
           if (!s || !flat || s.start > d || (s.end !== null && s.end < d)) continue
-          const [side, other] = [affected.filter((u) => isShop(u, d) === isShop(flat, d)), affected.filter((u) => isShop(u, d) !== isShop(flat, d))]
-          const pot = other.length === 0 ? 1 : isShop(flat, d) ? part : 1 - part
-          // Die Gewerbeseite teilt nie nach Personen, sondern nach Fläche.
-          const idle = item.key === 'persons' && (isShop(flat, d) || !measured(side))
-          const size = (u: (typeof affected)[number]): number => (item.key === 'area' || idle ? u.areaM2 : item.key === 'persons' ? personsIn(u, d) : 1)
-          // Nach Personen zählen die Personentage der ganzen Besitzzeit, sonst wiegt jeder Tag gleich viel.
-          const base = item.key === 'persons' && !idle ? list.reduce((a, day) => a + side.reduce((b, u) => b + personsIn(u, day), 0), 0) : side.reduce((a, u) => a + size(u), 0) * list.length
-          want += (item.amountCents * pot * size(flat) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100)) / base
+          const side = sides.find((x) => x.shop === isShop(flat, d))
+          if (side) want += (item.amountCents * (side.weight / weights) * side.size(flat, d) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100)) / side.base
         }
         if (nobody || ['area', 'units'].includes(item.key) ? Math.abs(got - want) > slack : Math.abs(got) > Math.abs(limit)) failures.push(`Startwert ${seed}, ${item.id} (${item.key}), Umbau mit Vorwegabzug: gekürzt ${got} ct statt ${want} ct`)
         continue

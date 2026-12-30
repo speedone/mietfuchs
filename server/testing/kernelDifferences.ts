@@ -2993,8 +2993,19 @@ function settledShares(stock: CompareStock, snapshot: Snapshot, item: SnapshotCo
   const all = sum([...own.exact.values()])
   return all === 0 ? null : { privateShare: (own.exact.get('selfUse') ?? 0) / all, shares: new Map([...own.exact].map(([recipient, x]) => [recipient, x / all])) }
 }
-// Vorwegabzug, und an jedem Tag liegt eine Einheit außerhalb: erst die Seiten, dann in jeder die Fläche, Tag für Tag (#1442). `null`, wo auf einer
-// Seite mehrere Einheiten der Abrechnung, auch eigene, nach etwas anderem als der Fläche teilen, bei Zimmern und ohne Fläche.
+// Was eine Seite des Vorwegabzugs an einem ihrer Tage in der Besitzzeit trägt, als Teil der Position (#1528): Ihr Betrag liegt auf ihren Tagen im Jahr,
+// gemessen an höchstens so vielen, wie die Besitzzeit hat, und beide Seiten zusammen sind die ganze Position.
+function sidePerDay(snapshot: Snapshot, units: readonly SnapshotUnit[], deducted: number, days: readonly string[]): (shop: boolean) => number {
+  const daysWith = (list: readonly string[], shop: boolean): number => list.filter((d) => units.some((u) => (kindOn(u, d) === 'gewerbe') === shop)).length
+  const pots = [true, false].map((shop) => {
+    const mine = daysWith(days, shop)
+    return { mine, pot: mine === 0 ? 0 : ((shop ? deducted : 1 - deducted) * mine) / Math.min(days.length, daysWith(eachDay(snapshot.period.from, snapshot.period.to), shop)) }
+  })
+  const all = sum(pots.map((x) => x.pot))
+  return (shop) => { const x = pots[shop ? 0 : 1]; return x === undefined || x.mine === 0 ? 0 : (all === 0 ? 1 : x.pot / all) / x.mine }
+}
+// Vorwegabzug, und an jedem Tag liegt eine Einheit außerhalb: erst die Seiten, dann in jeder Tag für Tag der Teil der Einheiten außerhalb nach Fläche; den Rest
+// teilen die übrigen im Verhältnis ihrer Tage, solange dieselben Einheiten außerhalb sind (#1442, #1528). `null`, wo auf einer Seite mehrere Einheiten der Abrechnung, auch eigene, nach etwas anderem als der Fläche teilen, bei Zimmern und ohne Fläche.
 function sidedShares(snapshot: Snapshot, item: SnapshotCostItem, splits: readonly Loose[], owned: { from: string; to: string }): { privateShare: number; shares: Map<string, number> } | null {
   const share = item.commercialShare
   const units = snapshot.units.filter((u) => !item.participantUnitIds || item.participantUnitIds.includes(u.id))
@@ -3003,22 +3014,39 @@ function sidedShares(snapshot: Snapshot, item: SnapshotCostItem, splits: readonl
   const deducted = (share.mode === 'percent' ? Math.round((item.amountCents * share.basisPoints) / 10000) : share.amountCents) / item.amountCents
   const shares = new Map(splits.map((t) => [String(t.tenancyId), 0]))
   let own = 0
-  for (const d of days) for (const shop of [true, false]) {
-    const [side, other] = [units.filter((u) => (kindOn(u, d) === 'gewerbe') === shop), units.filter((u) => (kindOn(u, d) === 'gewerbe') !== shop)]
-    if (item.key !== 'area' && side.filter((u) => usageOn(u, d) !== 'ausgenommen').length > 1) return null
-    const pot = (other.length === 0 ? 1 : shop ? deducted : 1 - deducted) / days.length
-    for (const u of side) {
-      const part = (pot * u.areaM2) / sum(side.map((x) => x.areaM2))
-      const [t, second] = tenanciesOn(snapshot, u.id, d)
-      if (second) return null
-      if (usageOn(u, d) === 'eigen') own += part
-      else if (t && shares.has(t.id)) shares.set(t.id, (shares.get(t.id) ?? 0) + part)
+  const perDay = sidePerDay(snapshot, units, deducted, days)
+  if (units.some((u) => days.some((d) => tenanciesOn(snapshot, u.id, d).length > 1))) return null
+  const give = (u: SnapshotUnit, d: string, part: number): void => {
+    const [t] = tenanciesOn(snapshot, u.id, d)
+    if (usageOn(u, d) === 'eigen') own += part
+    else if (t && shares.has(t.id)) shares.set(t.id, (shares.get(t.id) ?? 0) + part)
+  }
+  const awayOn = (d: string): string => units.flatMap((u) => (usageOn(u, d) === 'ausgenommen' ? [u.id] : [])).join('|')
+  const runs: string[][] = []
+  for (const d of days) { const last = runs.at(-1); if (last?.[0] !== undefined && awayOn(last[0]) === awayOn(d)) last.push(d); else runs.push([d]) }
+  // Wechselt daneben im Jahr, auch vor dem Kauf, wer außerhalb ist, wiegen die Tage in der Abrechnung verschieden; das rechnet dieser Weg nicht.
+  if (new Set(eachDay(snapshot.period.from, snapshot.period.to).map(awayOn)).size > 1 && units.some((u) => days.some((d) => kindOn(u, d) !== kindOn(u, days[0] ?? d)))) return null
+  for (const run of runs) for (const shop of [true, false]) {
+    const inside: { u: SnapshotUnit; d: string }[] = []
+    let left = 0
+    for (const d of run) {
+      const side = units.filter((u) => (kindOn(u, d) === 'gewerbe') === shop)
+      if (side.length === 0) continue
+      left += perDay(shop)
+      for (const u of side) {
+        if (usageOn(u, d) !== 'ausgenommen') { inside.push({ u, d }); continue }
+        const part = (perDay(shop) * u.areaM2) / sum(side.map((x) => x.areaM2))
+        left -= part
+        give(u, d, part)
+      }
     }
+    if (item.key !== 'area' && new Set(inside.map((x) => x.u.id)).size > 1) return null
+    for (const { u, d } of inside) give(u, d, (left * u.areaM2) / sum(inside.map((x) => x.u.areaM2)))
   }
   return { privateShare: own, shares }
 }
-// Vorwegabzug, und eine Einheit wechselt im Jahr des Kaufs oder Verkaufs zwischen Wohnung und Laden: Jeder Tag der Besitzzeit wiegt gleich viel, mit den
-// Seiten von diesem Tag (#1528); nach Personen zählen die Personentage jedes Abschnitts mit gleichen Seiten. `undefined`, wo die Lage nicht vorliegt,
+// Vorwegabzug, und eine Einheit wechselt im Jahr des Kaufs oder Verkaufs zwischen Wohnung und Laden: Der Betrag jeder Seite liegt wie in der Abrechnung
+// auf ihren Tagen im Jahr, davon zählen die der Besitzzeit (#1528); in der Seite teilen die Mengen dieser Tage. `undefined`, wo die Lage nicht vorliegt,
 // `null`, wo er sie nicht rechnet (Geräte, Zimmer, eine Einheit außerhalb, eine Seite ohne Personen, eine eigene Wohnung ohne Personenzahl).
 function rebuiltShares(snapshot: Snapshot, item: SnapshotCostItem, splits: readonly Loose[], owned: { from: string; to: string }): { privateShare: number; shares: Map<string, number> } | null | undefined {
   const share = item.commercialShare
@@ -3029,31 +3057,26 @@ function rebuiltShares(snapshot: Snapshot, item: SnapshotCostItem, splits: reado
   const deducted = (share.mode === 'percent' ? Math.round((item.amountCents * share.basisPoints) / 10000) : share.amountCents) / item.amountCents
   const shares = new Map(splits.map((t) => [String(t.tenancyId), 0]))
   let own = 0
-  const sections = new Map<string, string[]>()
-  let [last, count] = ['', 0]
-  for (const d of days) {
-    const sides = units.map((u) => (kindOn(u, d) === 'gewerbe' ? 'g' : 'w')).join('')
-    if (sides !== last) count++
-    last = sides
-    sections.set(`${count}`, [...(sections.get(`${count}`) ?? []), d])
-  }
-  for (const list of sections.values()) for (const shop of [true, false]) {
-    const [first] = list
-    if (first === undefined) return null
-    const [side, other] = [units.filter((u) => (kindOn(u, first) === 'gewerbe') === shop), units.filter((u) => (kindOn(u, first) === 'gewerbe') !== shop)]
-    if (side.length === 0) continue
+  const perDay = sidePerDay(snapshot, units, deducted, days)
+  const sides = [true, false].map((shop) => {
+    const on = (d: string): SnapshotUnit[] => units.filter((u) => (kindOn(u, d) === 'gewerbe') === shop)
+    const mine = days.filter((d) => on(d).length > 0)
+    return { shop, on, mine, pot: perDay(shop) * mine.length }
+  })
+  for (const { shop, on, mine, pot } of sides) {
+    if (pot === 0) continue
     const weight = (u: SnapshotUnit, d: string): number => {
       // Nach Personen teilt nur die Wohnseite, die Gewerbeseite immer nach Fläche.
       if (item.key !== 'persons' || shop) return item.key === 'units' ? 1 : u.areaM2
       const t = tenanciesOn(snapshot, u.id, d)[0]
       return usageOn(u, d) === 'eigen' ? u.selfPersons ?? 0 : t ? personsOn(t, d) : 1
     }
-    if (item.key === 'persons' && !shop && !side.some((u) => list.some((d) => (usageOn(u, d) === 'eigen' || tenanciesOn(snapshot, u.id, d).length > 0) && weight(u, d) > 0))) return null
-    const pot = ((other.length === 0 ? 1 : shop ? deducted : 1 - deducted) * list.length) / days.length / sum(side.flatMap((u) => list.map((d) => weight(u, d))))
-    for (const u of side) for (const d of list) {
+    if (item.key === 'persons' && !shop && !mine.some((d) => on(d).some((u) => (usageOn(u, d) === 'eigen' || tenanciesOn(snapshot, u.id, d).length > 0) && weight(u, d) > 0))) return null
+    const per = pot / sum(mine.flatMap((d) => on(d).map((u) => weight(u, d))))
+    for (const d of mine) for (const u of on(d)) {
       const t = tenanciesOn(snapshot, u.id, d)[0]
-      if (usageOn(u, d) === 'eigen') own += pot * weight(u, d)
-      else if (t && shares.has(t.id)) shares.set(t.id, (shares.get(t.id) ?? 0) + pot * weight(u, d))
+      if (usageOn(u, d) === 'eigen') own += per * weight(u, d)
+      else if (t && shares.has(t.id)) shares.set(t.id, (shares.get(t.id) ?? 0) + per * weight(u, d))
     }
   }
   return { privateShare: own, shares }

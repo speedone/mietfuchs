@@ -102,8 +102,8 @@ type WorkUnit = CheapRentUnit & { unpaid: number; averaged?: string; splits: { t
 // Der Teil eines Mietverhältnisses. `said`: sein Anteil laut Abrechnung, `share`: was davon zählt (meist dasselbe); `aside`: was die Abrechnung
 // für diese Wohnung beim Vermieter führt, `asideKind` sagt, warum: `carried` trägt der Mieter nicht, `later` die Tage nach einer Zeit außerhalb,
 // `measured` dort gemessen, `aloof` eine Wohnung oder ein Zimmer, das nicht teilnimmt, `idle` die Zeit, in der auf seiner Seite des Vorwegabzugs niemand eine Menge hat, `nobody` dasselbe ohne Vorwegabzug, `side` die andere Seite, wenn die Abrechnung deshalb nichts verteilt. `area`: was nach Fläche geht, als Bruchteil der Position, `nominal` nach
-// Fläche und Tagen allein. `rest`: sein Teil am nicht umgelegten Rest in Cent (#1509). `missing`: Ihm fehlt eine Angabe. `silent`: Seine Abrechnung nennt die Position ohnehin nicht.
-export type Placed = { said: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'idle' | 'side' | 'nobody'; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
+// Fläche und Tagen allein. `idle`: was von `aside` auf eine Zeit entfällt, in der niemand eine Menge hat; `asideKind` gilt dann nur dem Übrigen (#1589). `rest`: sein Teil am nicht umgelegten Rest in Cent (#1509). `missing`: Ihm fehlt eine Angabe. `silent`: Seine Abrechnung nennt die Position ohnehin nicht.
+export type Placed = { said: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'side'; idle?: { cents: number; kind: 'idle' | 'nobody' }; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
 // `all`: Alles geht nach Fläche, weil die Abrechnung die Position nicht verteilt hat oder ihr Schlüssel in der Besitzzeit nichts misst; Karte
 // und Rechenweg sagen es (#1441). `agreed`: nach dem vereinbarten Anteil statt der Fläche, `sided`: nach Fläche auf der Seite der Einheit beim Vorwegabzug. `reason`: warum `share` sonst abweicht.
 export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
@@ -351,7 +351,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
 
 const averagedText = (names: readonly string[], owned: boolean): string => `Die Miete oder die ortsübliche Miete hat sich im Jahr geändert (${names.join(', ')}). Die Quote ist der Durchschnitt der vermieteten Zeit ${owned ? 'in Ihrer Besitzzeit' : 'im Jahr'}, nicht der einzelnen Zeiträume. Das ist eine Auslegung.`
 
-const ASIDE_TEXT: Record<Placed['asideKind'], (name: string) => string> = {
+type AsideKind = Placed['asideKind'] | NonNullable<Placed['idle']>['kind']
+const ASIDE_TEXT: Record<AsideKind, (name: string) => string> = {
   carried: (name) => `Anteil ${name}, den laut Abrechnung Sie tragen,`,
   later: (name) => `nach demselben Schlüssel für die übrige Zeit von ${name}`,
   aloof: (name) => `Anteil ${name}, dessen Wohnung oder Zimmer an der Position nicht teilnimmt,`,
@@ -360,7 +361,7 @@ const ASIDE_TEXT: Record<Placed['asideKind'], (name: string) => string> = {
   side: (name) => `Anteil ${name} nach dem Vorwegabzug für Gewerbe,`,
   measured: (name) => `gemessener Verbrauch in der übrigen Zeit von ${name}`,
 }
-const asideText = (cents: number, t: { tenantName: string; rate: number }, kind: Placed['asideKind']): string => `${fmtCents(roundShare(cents))} ${ASIDE_TEXT[kind](t.tenantName)} × ${fmtPct(t.rate)}`
+const asideText = (cents: number, t: { tenantName: string; rate: number }, kind: AsideKind): string => `${fmtCents(roundShare(cents))} ${ASIDE_TEXT[kind](t.tenantName)} × ${fmtPct(t.rate)}`
 
 function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: number, cuts: Map<string, CheapRentCut>, notes: (item: CheapItem) => CalcStep[]): void {
   // Die Kürzung je Position. Umlagefähiges, das die Abrechnung dem Mietverhältnis zubucht: sein Anteil laut Abrechnung ×
@@ -395,11 +396,12 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
           raws.push({ unit: u, raw: (same ? p.said : p.share) * t.rate, why: `${fmtCents(roundShare(p.share))}${same ? '' : ` statt ${fmtCents(roundShare(p.said))}`} Anteil ${t.tenantName} laut Abrechnung × ${fmtPct(t.rate)}`, leer: false, settled: true })
           if (!same) reasons.set(u, placed.reason ?? 'shifted')
         }
-        if (roundShare(p.aside) !== 0) {
-          raws.push({ unit: u, raw: p.aside * t.rate, why: asideText(p.aside, t, p.asideKind), leer: false, settled: true })
-          if (p.asideKind === 'carried') carried.add(u)
-          if (p.asideKind === 'idle') reasons.set(u, 'idle')
-          if (p.asideKind === 'side' || p.asideKind === 'nobody') reasons.set(u, p.asideKind)
+        // Was auf eine Zeit ohne Menge entfällt, steht für sich, damit gemessener Verbrauch nicht so heißt (#1589).
+        for (const [cents, kind] of [[p.aside - (p.idle?.cents ?? 0), p.asideKind], ...(p.idle ? [[p.idle.cents, p.idle.kind] as const] : [])] as const) {
+          if (roundShare(cents) === 0) continue
+          raws.push({ unit: u, raw: cents * t.rate, why: asideText(cents, t, kind), leer: false, settled: true })
+          if (kind === 'carried') carried.add(u)
+          if (kind === 'idle' || kind === 'side' || kind === 'nobody') reasons.set(u, kind)
         }
         if (p.rest !== undefined && roundShare(p.rest) !== 0) {
           raws.push({ unit: u, raw: p.rest * t.rate, why: `${fmtCents(roundShare(p.rest))} Anteil ${t.tenantName} am nicht umgelegten Rest, nach Wohnfläche und Tagen, × ${fmtPct(t.rate)}`, leer: false, settled: true })

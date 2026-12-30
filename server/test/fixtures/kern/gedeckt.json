@@ -97,7 +97,7 @@
    "rueckgabe-nennt-zahlung": 6,
    "rueckstand-evtl-mehr": 7,
    "tage-ohne-personen-nach-flaeche": 19,
-   "umlagen-der-gebuchten-tage": 115,
+   "umlagen-der-gebuchten-tage": 125,
    "vorrat-position-ohne-angabe": 4,
    "vorrat-schluessel-aus-vorjahr": 2,
    "vorschlag-anlage-endet": 22,
@@ -160,7 +160,7 @@
    "hinweis-zimmer-ohne-personenzahl": 1,
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 13,
    "leeres-zimmer-leerstand": 6,
-   "privater-teil-vorwegabzug-ohne-menge": 42,
+   "privater-teil-vorwegabzug-ohne-menge": 38,
    "rest-nach-flaeche-an-alle": 13,
    "vorwegabzug-umbau-niemand-traegt": 60,
    "zaehler-luecke-eigene-wohnung": 8,
@@ -171,7 +171,7 @@
    "leeres-zimmer-leerstand": 12,
    "privater-teil-der-besitzzeit": 60,
    "privater-teil-ohne-einzelbetrag": 18,
-   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "privater-teil-vorwegabzug-ohne-menge": 19,
    "vorwegabzug-umbau-niemand-traegt": 30,
    "zaehler-luecke-eigene-wohnung": 8,
    "zimmer-nicht-ausserhalb": 2
@@ -180,7 +180,7 @@
    "hinweis-zimmer-ohne-personenzahl": 2,
    "leeres-zimmer-leerstand": 12,
    "privater-teil-der-besitzzeit": 67,
-   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "privater-teil-vorwegabzug-ohne-menge": 19,
    "rest-nach-flaeche-an-alle": 26,
    "vorwegabzug-umbau-niemand-traegt": 30,
    "zaehler-luecke-eigene-wohnung": 16,
@@ -191,7 +191,7 @@
    "leeres-zimmer-leerstand": 8,
    "privater-teil-der-besitzzeit": 33,
    "privater-teil-ohne-einzelbetrag": 36,
-   "privater-teil-vorwegabzug-ohne-menge": 42,
+   "privater-teil-vorwegabzug-ohne-menge": 38,
    "vorwegabzug-umbau-niemand-traegt": 60,
    "zaehler-luecke-eigene-wohnung": 16,
    "zimmer-nicht-ausserhalb": 1
@@ -200,7 +200,7 @@
    "hinweis-zimmer-ohne-personenzahl": 2,
    "leeres-zimmer-leerstand": 14,
    "privater-teil-der-besitzzeit": 71,
-   "privater-teil-vorwegabzug-ohne-menge": 42,
+   "privater-teil-vorwegabzug-ohne-menge": 38,
    "rest-nach-flaeche-an-alle": 13,
    "vorwegabzug-umbau-niemand-traegt": 60,
    "zaehler-luecke-eigene-wohnung": 8,
@@ -211,7 +211,7 @@
    "leeres-zimmer-leerstand": 14,
    "privater-teil-der-besitzzeit": 71,
    "privater-teil-ohne-einzelbetrag": 36,
-   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "privater-teil-vorwegabzug-ohne-menge": 19,
    "vorwegabzug-umbau-niemand-traegt": 30,
    "zaehler-luecke-eigene-wohnung": 16,
    "zimmer-nicht-ausserhalb": 2
@@ -220,7 +220,7 @@
    "hinweis-zimmer-ohne-personenzahl": 1,
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 13,
    "leeres-zimmer-leerstand": 6,
-   "privater-teil-vorwegabzug-ohne-menge": 42,
+   "privater-teil-vorwegabzug-ohne-menge": 38,
    "rest-nach-flaeche-an-alle": 26,
    "vorwegabzug-umbau-niemand-traegt": 60,
    "zaehler-luecke-eigene-wohnung": 16,
@@ -231,7 +231,7 @@
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 13,
    "leeres-zimmer-leerstand": 6,
    "privater-teil-ohne-einzelbetrag": 36,
-   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "privater-teil-vorwegabzug-ohne-menge": 19,
    "vorwegabzug-umbau-niemand-traegt": 30,
    "zaehler-luecke-eigene-wohnung": 16,
    "zimmer-nicht-ausserhalb": 1
@@ -476,50 +476,50 @@
    "vorwegabzug-umbau-und-laden": 3
   },
   "2": {
-   "anlage-v-besitzzeit": 86,
-   "kuerzung-nach-flaeche-und-tagen": 175,
-   "quote-ohne-umlagen-ausserhalb": 415,
+   "anlage-v-besitzzeit": 126,
+   "kuerzung-nach-flaeche-und-tagen": 178,
+   "quote-ohne-umlagen-ausserhalb": 385,
    "vorschlag-leerstand-vor-einzug": 6,
    "vorwegabzug-umbau-und-laden": 398
   },
   "3": {
    "anlage-v-besitzzeit": 343,
-   "kuerzung-nach-flaeche-und-tagen": 176,
+   "kuerzung-nach-flaeche-und-tagen": 175,
    "privater-teil-der-besitzzeit": 7,
    "vorwegabzug-umbau-und-laden": 3
   },
   "4": {
-   "anlage-v-besitzzeit": 162,
+   "anlage-v-besitzzeit": 235,
    "kaltmiete-fehlt": 4,
-   "quote-ohne-umlagen-ausserhalb": 275,
+   "quote-ohne-umlagen-ausserhalb": 245,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 279
   },
   "5": {
-   "anlage-v-besitzzeit": 350,
+   "anlage-v-besitzzeit": 383,
    "kaltmiete-fehlt": 2,
    "kuerzung-nach-flaeche-und-tagen": 7,
    "vorwegabzug-umbau-und-laden": 3
   },
   "6": {
-   "anlage-v-besitzzeit": 170,
+   "anlage-v-besitzzeit": 242,
    "kaltmiete-fehlt": 2,
-   "kuerzung-nach-flaeche-und-tagen": 352,
+   "kuerzung-nach-flaeche-und-tagen": 355,
    "privater-teil-der-besitzzeit": 2,
-   "quote-ohne-umlagen-ausserhalb": 146,
+   "quote-ohne-umlagen-ausserhalb": 131,
    "vorschlag-leerstand-vor-einzug": 2,
    "vorwegabzug-umbau-und-laden": 105
   },
   "7": {
    "anlage-v-besitzzeit": 247,
-   "kuerzung-nach-flaeche-und-tagen": 176,
+   "kuerzung-nach-flaeche-und-tagen": 172,
    "privater-teil-der-besitzzeit": 7,
    "vorwegabzug-umbau-und-laden": 2
   },
   "8": {
-   "anlage-v-besitzzeit": 167,
-   "kuerzung-nach-flaeche-und-tagen": 176,
-   "quote-ohne-umlagen-ausserhalb": 339,
+   "anlage-v-besitzzeit": 246,
+   "kuerzung-nach-flaeche-und-tagen": 179,
+   "quote-ohne-umlagen-ausserhalb": 323,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 204
   }
@@ -859,84 +859,84 @@
  },
  "Umbau neben einer Wohnung mit Zimmern außerhalb": {
   "1": {
-   "privater-teil-tage-ausserhalb": 40,
+   "privater-teil-tage-ausserhalb": 32,
    "vorwegabzug-umbau-und-laden": 259
   },
   "2": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 314
   },
   "3": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 320
   },
   "4": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 292
   },
   "5": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 309
   },
   "6": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 295
   },
   "7": {
-   "privater-teil-tage-ausserhalb": 50,
+   "privater-teil-tage-ausserhalb": 40,
    "vorwegabzug-umbau-und-laden": 327
   },
   "8": {
-   "privater-teil-tage-ausserhalb": 40,
+   "privater-teil-tage-ausserhalb": 32,
    "vorwegabzug-umbau-und-laden": 211
   }
  },
  "Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb": {
   "1": {
-   "kuerzung-nach-flaeche-und-tagen": 85,
+   "kuerzung-nach-flaeche-und-tagen": 89,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 70,
-   "privater-teil-der-besitzzeit": 95,
+   "privater-teil-der-besitzzeit": 99,
    "privater-teil-vorwegabzug-ohne-menge": 32
   },
   "2": {
-   "privater-teil-tage-ausserhalb": 120,
+   "privater-teil-tage-ausserhalb": 144,
    "vorschlag-leerstand-vor-einzug": 8,
    "vorwegabzug-umbau-und-laden": 203
   },
   "3": {
    "personen-tage-ohne-einheit": 44,
-   "privater-teil-tage-ausserhalb": 135,
+   "privater-teil-tage-ausserhalb": 184,
    "vorschlag-leerstand-vor-einzug": 8,
    "vorwegabzug-umbau-und-laden": 231
   },
   "4": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
-   "privater-teil-tage-ausserhalb": 181,
+   "privater-teil-tage-ausserhalb": 262,
    "vorschlag-leerstand-vor-einzug": 6,
    "vorwegabzug-umbau-und-laden": 267
   },
   "5": {
-   "kuerzung-nach-flaeche-und-tagen": 245,
+   "kuerzung-nach-flaeche-und-tagen": 256,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 15,
-   "privater-teil-der-besitzzeit": 87,
+   "privater-teil-der-besitzzeit": 91,
    "privater-teil-vorwegabzug-ohne-menge": 16
   },
   "6": {
    "personen-tage-ohne-einheit": 36,
-   "privater-teil-tage-ausserhalb": 118,
+   "privater-teil-tage-ausserhalb": 173,
    "vorschlag-leerstand-vor-einzug": 10,
    "vorwegabzug-umbau-und-laden": 165
   },
   "7": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
    "personen-tage-ohne-einheit": 34,
-   "privater-teil-tage-ausserhalb": 140,
+   "privater-teil-tage-ausserhalb": 197,
    "vorschlag-leerstand-vor-einzug": 8,
    "vorwegabzug-umbau-und-laden": 157
   },
   "8": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
-   "privater-teil-tage-ausserhalb": 118,
+   "privater-teil-tage-ausserhalb": 164,
    "vorschlag-leerstand-vor-einzug": 6,
    "vorwegabzug-umbau-und-laden": 149
   }

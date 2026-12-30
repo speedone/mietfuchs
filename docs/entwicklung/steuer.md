@@ -99,7 +99,8 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Abrechnungseinheit: dann bei Schlüsseln über Wohnungen die Gebäudefläche, Hinweis mit Richtung des
   Abstands (`excludedAreaDifference`, Auslegung; `areaPrivateCents` zum Vergleich). Leerstand
   (`vacancy`) ist nicht privat. Nicht verteilt (`noBasis`): Fläche; nach Personen mit fehlender
-  Personenzahl der eigenen Wohnung die Tage der Eigennutzung ganz privat (#1424). Bei Abschluss kommen die
+  Personenzahl der eigenen Wohnung die Tage der Eigennutzung ganz privat (#1424), neben einer Einheit
+  außerhalb erst nach Abzug ihres Teils nach Fläche (`ownPersonsOf`, #1585). Bei Abschluss kommen die
   Eigenanteile aus dem eingefrorenen Stand, nur für Positionen mit unverändertem Betrag
   (`closedItemsChanged`). `abziehbar = Betrag − privat`; **der Überschuss rechnet mit
   `deductibleCents`**. Ohne Eigennutzung ändert sich keine Zahl (Invariante). „Nicht umlagefähig“
@@ -179,7 +180,10 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   ganzen Jahr, verteilt die Abrechnung nichts; dann bildet `sidesOf` ihre Zeilen aus dem Vorwegabzug, damit es keinen Sprung zum Umbau am 31.12. gibt. Nach Personen gilt das auch, wenn dort jemand mit 0 Personen wohnt und daneben
   eine Wohnung leer steht oder die eigene 0 Personen hat. Nur eine Zeit, in der
   auf der Seite alle außerhalb sind, teilen sich die übrigen (#1490). **Liegt eine Einheit außerhalb, kommt erst der Vorwegabzug, dann die Fläche in der Seite**
-  (`KeyUsage.sides`, #1442); im Kauf- oder Verkaufsjahr behält jede Seite ihren Betrag, auch wenn sich ihre Menge im Jahr ändert (#1519). Tage, an denen niemand
+  (`KeyUsage.sides`, #1442); im Kauf- oder Verkaufsjahr behält jede Seite ihren Betrag, auch wenn sich ihre Menge im Jahr ändert (#1519). **Wird ein Laden im Jahr zur Wohnung
+  oder umgekehrt**, liegt der Betrag jeder Seite wie in der Abrechnung gleichmäßig auf den Tagen des Jahres, an denen es sie gibt; in der Besitzzeit zählen ihre Tage darin,
+  gemessen an höchstens so vielen, wie die Besitzzeit hat, und zusammen auf die ganze Position gerechnet (`perDay` in `distribute`, #1528, Auslegung). Gibt es beide Seiten an jedem
+  Tag der Besitzzeit, trägt so jede genau ihren Betrag, und mehr nur, wenn die andere zeitweise fehlt. Das gilt auch an Tagen mit einer Einheit außerhalb: erst der Betrag der Seite, darin Tag für Tag deren Teil nach Fläche. Den Rest teilt die Seite über den Umbau hinweg wie in der Abrechnung (`settleSide`); geteilt wird nur, wo eine Einheit hinein- oder hinausgeht. Tag für Tag wäre nicht vertretbar: Der Mieter des Ladens zahlt den Vorwegabzug, die Zahlung ist Einnahme. Tage, an denen niemand
   Personen hat, gehen auch neben einer eigenen Wohnung mit eingetragenen 0 Personen nach Fläche an alle (`KeyUsage.empty`, #1508); fehlt ihre Personenzahl, gelten sie weiter
   ganz als privat (#1424). **Überschneiden sich Mietverhältnisse**, zählt die Wohnung je Tag einmal, für das früher begonnene (`withoutOverlaps`, #1514); nach Personen
   zählen beide Haushalte wie in der Abrechnung. „Nur Heizung“ nach Personen geht nach Tagen und nicht nach Gradtagen, weil die Abrechnung es so verteilt. **Ohne Vorwegabzug gilt dasselbe für alle Einheiten der Position** (#1502, Auslegung): Tage, an denen

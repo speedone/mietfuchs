@@ -1208,6 +1208,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   die vermietete Wohnung hat erst seit diesem Tag einen: 478,69 € statt 360,00 € privat. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler
   steckt auch in Version 0.29.0. Haben Sie einen Vorwegabzug eingetragen und lag eine Einheit außerhalb der Abrechnung, oder haben Sie in diesem Jahr
   gekauft oder verkauft, sehen Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1442](https://github.com/speedone/mietfuchs/issues/1442), [#1519](https://github.com/speedone/mietfuchs/issues/1519)).
+- **Anlage V: Mit Vorwegabzug für Gewerbe war der private Teil falsch, wenn im selben Jahr ein Laden zur Wohnung wurde oder umgekehrt und eine Einheit
+  außerhalb der Abrechnung lag, auch nur an einem Tag.** Beispiel: 1.200 €, 40 % Vorwegabzug, drei gleich große Einheiten, eine davon selbst genutzt, eine bis
+  31.01. ein Laden, dazu eine leere Garage mit 1 m², die nur am 31.12. nicht zur Abrechnung gehört: 397,35 € statt 245,31 € privat. War der umgebaute Laden
+  Ihr eigener und die Garage das ganze Jahr außerhalb, war es umgekehrt: 397,35 € statt 704,46 € privat, Sie haben also zu viel abgezogen. Jetzt liegt der Vorwegabzug
+  wie in der Abrechnung auf den Tagen mit einem Laden, auch im Jahr eines Kaufs oder Verkaufs; der Rechenweg sagt es. Die Abrechnungen der Mieter ändern sich
+  nicht. Der Fehler steckt auch in Version 0.29.0. Hatten Sie in einem Jahr einen Umbau, einen Vorwegabzug und eine Einheit außerhalb der Abrechnung, sehen
+  Sie sich die Anlage V auf der Seite *Steuer* neu an ([#1528](https://github.com/speedone/mietfuchs/issues/1528)).
+- **Anlage V bei Eigennutzung: Bei Kosten nach Personen war zu wenig privat, wenn für Ihre eigene Wohnung die Personenzahl fehlt, alle Mieter 0 Personen haben
+  und eine Einheit außerhalb der Abrechnung liegt.** Beispiel: 180 €, eine vermietete und Ihre eigene Wohnung mit je 60 m², eine Einheit außerhalb mit 40 m²:
+  67,50 € statt 135,00 € privat. Jetzt geht zuerst der Teil der Einheit außerhalb ab, 45,00 €, der Rest gilt als privat, solange die Angabe fehlt. Sie haben
+  dadurch möglicherweise zu viel abgezogen. Die Abrechnungen der Mieter ändern sich nicht. Der Fehler steckt auch in Version 0.29.0. Was zu tun ist: Tragen
+  Sie unter *Stammdaten* bei Ihrer Wohnung die Personenzahl ein, auch eine 0, und sehen Sie sich die Anlage V auf der Seite *Steuer* neu an
+  ([#1585](https://github.com/speedone/mietfuchs/issues/1585)).
+- Anlage V, verbilligte Vermietung nach Verbrauch: Der Rechenweg trennt jetzt den gemessenen Verbrauch von dem Teil am Rest des Hauptzählers, für den der
+  Schlüssel niemanden misst, etwa weil niemand mit Personen eingetragen ist. Bisher stand beides unter einer Bezeichnung. Die Beträge ändern sich nicht
+  ([#1589](https://github.com/speedone/mietfuchs/issues/1589)).
 - **Anlage V bei Eigennutzung: Tage, an denen niemand mit Personen eingetragen ist, galten ganz als privat, wenn für Ihre eigene Wohnung 0 Personen
   eingetragen sind.** Beispiel: 1.200 € Müllabfuhr, zwei gleich große Wohnungen, der Mieter mit einer Person zieht am 30.06. aus, danach wohnt dort niemand
   mit Personen: Von den 604,93 € der zweiten Jahreshälfte gehört Ihnen nach Wohnfläche die Hälfte, 302,47 €. Mit Vorwegabzug für Gewerbe gilt dasselbe auf

@@ -896,6 +896,17 @@ export function looseStock(kind: LooseCase): CompareStock {
   if (kind === 'ohne Personen') return builtHouse({ units: [unit('a'), unit('eigen', { ...own, selfPersons: 0 })], tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-06-30' }, { ...builtTenancy('tb', 'a', 0), start: '2025-07-01' }], costItems: item({ key: 'persons' }) })
   return builtHouse({ units: two, tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-07-31' }, { ...builtTenancy('tb', 'a', 1), start: '2025-07-01' }], costItems: item({}) })
 }
+// Kauf am 23.02., 40 % vorweg: Der Laden u0 liegt schon ab 27.01. außerhalb, die eigene Wohnung u1 wird am 24.05. zum Laden (#1528).
+export function rebuiltAfterPurchaseStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, participates: true, ...over })
+  return builtHouse({
+    properties: [{ id: 'h', name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: '2025-02-23' }],
+    units: [unit('u0', { areaM2: 40, kind: 'gewerbe', usageChanges: [{ from: '2025-01-27', usage: 'ausgenommen' }] }), unit('u1', { areaM2: 70, participates: false, selfUsed: true, kindChanges: [{ from: '2025-05-24', kind: 'gewerbe' }] }),
+      unit('u2', { areaM2: 80, kind: 'gewerbe' }), unit('b', { areaM2: 50 })],
+    tenancies: [builtTenancy('t2', 'u2', 1), builtTenancy('tb', 'b', 1)],
+    costItems: [{ id: 'müll', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 120000, key: 'area', commercialShare: { mode: 'percent', basisPoints: 4000 } }],
+  })
+}
 export function unsplitRoomsStock(): CompareStock {
   const stock = ownRoomStock()
   return {
