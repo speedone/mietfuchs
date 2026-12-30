@@ -157,6 +157,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Anlage V, Kosten nach Verbrauch: Nimmt die Wohnung mit Ihrem eigenen Zimmer an der Position nicht teil, sagt der Rechenweg
+  nicht mehr, der Teil dieses Zimmers sei privat mitgezählt. Der Betrag war schon richtig
+  ([#1600](https://github.com/speedone/mietfuchs/issues/1600)).
 - Ratenvereinbarung über einen Mietrückstand: Kam nach dem Anlegen eine frühere Teilzahlung zurück, etwa als Rücklastschrift, zählten
   pünktlich gezahlte Raten nicht mehr. Das Fenster nannte sie überfällig, und mit Verfallklausel hieß es, der ganze Rest könne verlangt
   werden. Dasselbe geschah, wenn Sie danach eine ältere Zahlung löschten oder die Miete für den Monat erhöhten. Jetzt bleiben

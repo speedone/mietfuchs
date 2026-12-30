@@ -4211,6 +4211,12 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
     // Ebenso der gemessene Verbrauch einer eigenen Wohnung, die nicht teilnimmt, aber hinter dem Bezugszähler hängt.
     const ownBeside = participants === null || !allocable ? [] : units.filter((u) => !participants.includes(u.id) && usageRanges(u, 'eigen', window).length > 0)
     const ownRoom = ownBeside.some((u) => snapshot.rooms?.flatOf.has(u.id))
+    // Der Satz zum eigenen Zimmer gilt nur, wenn die Wohnung an der Position teilnimmt: Dann steckt sein Teil
+    // am Zähler der Wohnung in der Rechnung. Nimmt kein Zimmer der Wohnung teil, ist nichts davon privat (#1600).
+    const ownRoomCounted = participants !== null && ownBeside.some((u) => {
+      const flat = snapshot.rooms?.flatOf.get(u.id)
+      return flat !== undefined && (snapshot.rooms?.roomsOf.get(flat.id) ?? []).some((room) => participants.includes(room.id))
+    })
     const ownFlat = !ownRoom && item.key === 'meter' && ownBeside.length > 0 && (() => { const { outside: of } = keyUsageOf(snapshot, item, period); return ownBeside.some((u) => of(window, u) > 0) })()
     const asked = allocable && !direct && !fromBill.noBasis && !outsideAffected(item)
       && (ownedItem !== null || ownOpen || ownRoom || ownFlat || ((item.commercialShare || ['persons', 'meter', 'custom', 'amounts'].includes(item.key)) && units.some((u) => usageRanges(u, 'eigen', window).length > 0))) ? settledPrivate(item, fromBill) : null
@@ -4346,7 +4352,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
       privateCents = inWindow?.privateCents ?? fromBill.selfCents
       steps.push({ label: 'Zuordnung', value: `verhältnismäßig laut Betriebskostenabrechnung ${periodLabel(snapshot.period)}, verteilt nach ${keyLabelOf(item)}${frozen ? ' (abgeschlossene Abrechnung)' : ''}`, term: 'allocationKey' })
       if (inWindow && fromBill.selfCents !== privateCents) steps.push({ label: 'Zum Vergleich Eigenanteil laut Abrechnung', value: fmtCents(fromBill.selfCents), term: 'ownShare' })
-      if (inWindow && ownRoom) steps.push({ label: 'Hinweis', value: 'Ihr eigenes Zimmer nimmt an dieser Position nicht teil. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt.' })
+      if (inWindow && ownRoomCounted) steps.push({ label: 'Hinweis', value: 'Ihr eigenes Zimmer nimmt an dieser Position nicht teil. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt.' })
       if (inWindow && ownOpen && inWindow.byArea !== 0) steps.push({ label: 'Hinweis', value: `Für Ihre eigene Wohnung ist kein Einzelbetrag eingetragen. Was die Einzelbeträge vom Rechnungsbetrag offen lassen, verteilt Mietfuchs ${ownOpenUnits.some((u) => areaOf(u) > 0) ? 'nach Wohnfläche und Tagen auf alle Wohnungen und Zeiten ohne Betrag' : 'zu gleichen Teilen und nach Tagen auf alle Wohnungen und Zeiten ohne Betrag, weil für keine davon eine Fläche eingetragen ist'}; der Teil Ihrer Wohnung ist privat. Das ist eine Auslegung.` })
       if (inWindow && inWindow.rest !== 0) steps.push({ label: 'Hinweis', value: `Ein Teil dieser Kosten ist in der Betriebskostenabrechnung keiner Wohnung zugeordnet und bleibt dort bei Ihnen. Angefallen ist er für alle beteiligten Einheiten; Mietfuchs teilt ihn nach Wohnfläche und Tagen auf. Auf Ihre eigene Wohnung entfallen ${fmtCents(roundHalfAway(inWindow.rest))}, sie sind privat. Das ist eine Auslegung.` })
       if (inWindow && item.key === 'meter' && (inWindow.byArea !== 0 || (inWindow.restMoved && inWindow.rest === 0))) steps.push({ label: 'Hinweis', value: 'Was der Hauptzähler über die Wohnungszähler hinaus misst, ist der Verbrauch der Wohnungen ohne Messwert. Für die Steuer teilt Mietfuchs ihn nach Wohnfläche und bewohnten Tagen auf sie auf. Der private Teil kann deshalb vom Eigenanteil laut Abrechnung abweichen. Das ist eine Auslegung.' })

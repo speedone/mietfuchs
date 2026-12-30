@@ -572,6 +572,31 @@ test('Ein Zimmer, das an der Position nicht teilnimmt, zählt in der Steuer wie 
   }
 })
 
+test('Hinweis zum eigenen Zimmer entfällt, wenn die Wohnung an der Position nicht teilnimmt (#1600)', () => {
+  // Wasser 1.200 € hinter dem Hauptzähler. Dem Zähler der Wohnung F fehlen die Messwerte ab 01.07.
+  // Z2 ist eigen und nimmt nicht teil. Nimmt die Wohnung F gar nicht teil, bleibt privat 0 €, und der Satz
+  // zum eigenen Zimmer wäre falsch. Nimmt Zimmer Z1 teil, bleibt der Teil von Z2 privat und der Satz gilt.
+  const units = (roomsTakePart: boolean): SnapshotUnit[] => [
+    unit('A'),
+    unit('F', { participates: false }),
+    unit('Z1', { areaM2: 25, parentUnitId: 'F', ...(roomsTakePart ? {} : { participates: false }) }),
+    unit('Z2', { areaM2: 25, parentUnitId: 'F', ...OWN }),
+  ]
+  const gap: Stands = ['mF', 'F', ['2024-12-31', 0], ['2025-06-30', 20]]
+  const run = (roomsTakePart: boolean) => house(
+    units(roomsTakePart),
+    roomsTakePart ? [tenancy('A'), tenancy('Z1')] : [tenancy('A')],
+    cost({ ...WATER, participantUnitIds: roomsTakePart ? ['A', 'Z1'] : ['A'] }),
+    [yearly('H', null, 100), yearly('mA', 'A', 40), gap],
+  )
+  const outside = run(false)
+  near(split(outside, []), [0, 0, 120000], 'Wohnung nimmt nicht teil')
+  assert.doesNotMatch(stepsOf(outside), /Ihr eigenes Zimmer nimmt an dieser Position nicht teil/)
+  const beside = run(true)
+  near(split(beside, []), [20000, 0, 100000], 'Zimmer Z1 nimmt teil')
+  assert.match(stepsOf(beside), /Ihr eigenes Zimmer nimmt an dieser Position nicht teil\. Sein Teil an der Wohnung ist trotzdem privat und hier mitgezählt\./)
+})
+
 test('Nach Einheiten, ein Zimmer außerhalb: Es zählt nach Fläche und nicht zusätzlich mit seinem Teil der Wohnung (#1489)', () => {
   const s = (z2: Partial<SnapshotUnit>): SnapshotSource => house([unit('A', { areaM2: 100 }), unit('F'), unit('Z1', { areaM2: 25, parentUnitId: 'F' }), unit('Z2', { areaM2: 25, parentUnitId: 'F', ...z2 })],
     ['A', 'Z1', 'Z2'].map((id) => tenancy(id)), cost({ key: 'units' }))
