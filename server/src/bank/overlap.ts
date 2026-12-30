@@ -452,13 +452,14 @@ function groupSums(a: readonly Line[], b: readonly Line[]): { groups: [total: Li
 
 // Löst die Sammelbuchungen in `lines` auf, von denen `other`, ein Auszug in einem anderen Format, einen Posten einzeln zeigt und nicht
 // die ganze. Nie im selben Format: Dort nennt eine Bank sie immer gleich, und ein gleich hoher Umsatz daneben ist ein anderer
-function split(lines: readonly Line[], other: readonly Line[]): Line[] {
+// `known`: Zeilen, die diese Datei schon selbst brachte; sie bleiben ganz, und eine gleiche daneben kann die einzelnen Posten sein (#1578)
+function split(lines: readonly Line[], other: readonly Line[], known: ReadonlyMap<Line, Line> = new Map()): Line[] {
   if (!lines.some((l) => l.parts.length > 0)) return [...lines]
-  const whole = match(lines, other, 'format')
+  const whole = match(lines.filter((l) => !known.has(l)), other, 'format')
   const taken = new Set(whole.values())
   let singles = other.filter((l) => l.parts.length === 0 && !taken.has(l))
   return lines.flatMap((l) => {
-    if (l.parts.length === 0 || whole.has(l)) return [l]
+    if (l.parts.length === 0 || known.has(l) || whole.has(l)) return [l]
     const pairs = match(l.parts, singles, 'format')
     // Passt nur ein Teil, kann es ein anderer Umsatz über denselben Betrag sein, solange der Zahler nicht feststeht
     if (pairs.size < l.parts.length && ![...pairs].some(([a, b]) => samePayer(a, b))) return [l]
@@ -833,7 +834,7 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
     }
     const place = (given: DaySeg<T>): void => {
       const near = segs.filter((x) => !x.own && x.format !== given.format && !['next', 'apart'].includes(relate(x, given)))
-      const apart = split(given.lines, near.flatMap((x) => x.lines)).flatMap((l) => (!ownPairs.has(l) && l.parts.some((p) => ownPairs.has(p)) ? l.parts : [l]))
+      const apart = split(given.lines, near.flatMap((x) => x.lines), ownPairs).flatMap((l) => (!ownPairs.has(l) && l.parts.some((p) => ownPairs.has(p)) ? l.parts : [l]))
       const y = apart.length === given.lines.length ? given : { ...given, lines: apart }
       if (y !== given) regrouped = true
       let rest = y.lines

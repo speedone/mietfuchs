@@ -368,13 +368,12 @@ export function planBankImport(
     const importOf = new Map<Line, string | Taken>()
     const showing = list.map((p) => ({ p, lines: named(linesOn(p, date), takenOf(p), groupOf, importOf) }))
     const formatIn = new Map(showing.flatMap(({ p, lines }) => withParts(lines).map((l) => [l, p.s.format] as const)))
-    const { added, open, differs, proven, inSum } = decideDay<StatementPart | null>(
+    const { added: decided, open, differs, proven, inSum } = decideDay<StatementPart | null>(
       storedSegs(account, date, rows, importOf, showing.flatMap((x) => x.lines).filter((l) => l.parts.length > 0)), showing.map(({ p, lines }) => segOf(p, date, lines, amongPages.has(p))), rows.length === 0 ? [] : [rows.map(countedSums).reduce(addSums), rows.map(rawSums).reduce(addSums)],
       (l) => isPrivate(account, l),
       (a, b) => (a && b ? compareParts(a, b) : 0),
       (l) => unknownPayer(account, l),
       (l) => l.iban !== null && ownIbans.has(l.iban))
-    const news = [...added]
     // Was zu dieser Datei schon beantwortet ist, je Stelle und Import der anderen Zeile
     const before = storedOpen.get(dk) ?? []
     const known = new Map<string, number>()
@@ -402,6 +401,13 @@ export function planBankImport(
       }
       asked.push(o)
     }
+    // Hieß es zu einer Zeile dieses Tages in dieser Datei schon „Nein“, war damals über alle entschieden. Soll jetzt eine neu sein,
+    // widerspricht der Abgleich den Antworten, oder ein anderer Import ist zurückgenommen: Es fragt, statt still zu buchen (#1578)
+    const denied = before.some((o) => o.fileSha256 === file.sha256 && o.sameAsImportId !== null)
+    const doubted = denied ? decided.filter(({ line }) => line.cents !== 0) : []
+    const added = decided.filter((a) => !doubted.includes(a))
+    asked.push(...doubted.map((a) => ({ ...a, other: null })))
+    const news = [...added]
     const counting = [...importOf].filter(([, i]) => typeof i === 'string').map(([l]) => l).concat(withParts(added.map((a) => a.line)))
     const formatOf = (l: Line): string | undefined => {
       const owner = importOf.get(l)
