@@ -984,7 +984,9 @@ bis zur Umlage, zu Unterlagen für den Steuerberater und zum Backup, und ein Lex
   Den **Allgemeinverbrauch**, also was der Hauptzähler oder ein anderer Bezugszähler mehr misst als
   die Zähler dahinter, kannst du an der Kostenposition selbst verteilen: im Verhältnis der Zähler
   oder nach Fläche, Personen oder Einheiten, auch nur auf bestimmte Wohnungen. Zwischenzähler ohne
-  Wohnung (etwa für den Garten) gehen vorher ab und an ein eigenes Ziel. Liegt der Rest bei ganz
+  Wohnung (etwa für den Garten) gehen vorher ab und an ein eigenes Ziel. Hast du einen getauscht,
+  wähle alten und neuen mit demselben Ziel; der erste Stand des neuen gehört auf den Tag des
+  letzten Stands des alten. Liegt der Rest bei ganz
   gemessenen Wohnungen über 20 % des Bezugsverbrauchs, warnt Mietfuchs; gemessene und ungemessene
   Wohnungen in einer Gruppe verteilt es nicht. Ohne Wahl bleibt alles wie bisher.
   Verteilst du Wasser nach Personen oder Fläche, obwohl jede bewohnte Wohnung einen Kaltwasserzähler

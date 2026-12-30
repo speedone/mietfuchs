@@ -119,8 +119,8 @@ function featuresOf(snapshot: Snapshot, item: SnapshotCostItem, exact: ReadonlyM
 // bis zu 366 Tage). Bei Beträgen bis 4.000 € bleibt das weit unter einem Millionstel Cent; die Schranke wächst mit dem Betrag.
 const noise = (amountCents: number): number => 1e-6 * Math.max(1, Math.abs(amountCents) / 100)
 
-type Counts = { items: number, lines: number, roundedExactly: number, skipped: number, known1351: number, known1351Cent: number, knownFlatVacancy: number, overlapping: number, labor: number, laborExactly: number, amounts: number, coverage: Map<string, number>, marks: Map<string, number> }
-const newCounts = (): Counts => ({ items: 0, lines: 0, roundedExactly: 0, skipped: 0, known1351: 0, known1351Cent: 0, knownFlatVacancy: 0, overlapping: 0, labor: 0, laborExactly: 0, amounts: 0, coverage: new Map(), marks: new Map() })
+type Counts = { items: number, lines: number, roundedExactly: number, skipped: number, known1351: number, known1351Cent: number, knownFlatVacancy: number, overlapping: number, labor: number, laborExactly: number, amounts: number, notAgreed: number, coverage: Map<string, number>, marks: Map<string, number> }
+const newCounts = (): Counts => ({ items: 0, lines: 0, roundedExactly: 0, skipped: 0, known1351: 0, known1351Cent: 0, knownFlatVacancy: 0, overlapping: 0, labor: 0, laborExactly: 0, amounts: 0, notAgreed: 0, coverage: new Map(), marks: new Map() })
 
 function compare(stock: Stock, seed: number, counts: Counts): void {
   const { snapshot } = stock
@@ -177,6 +177,23 @@ function compare(stock: Stock, seed: number, counts: Counts): void {
     const kernel = fold<Line>(new Map(trace.lines.map((l) => [l.recipient, l])), (a, b) => (a ? { landlord: true, exact: a.exact + b.exact, cents: a.cents + b.cents, laborExact: a.laborExact + b.laborExact, laborCents: a.laborCents + b.laborCents } : b))
     const expectedOf = fold<number>(expectedExact, (a, b) => (a ?? 0) + b)
     const rounded = roundDayByDay(item.amountCents, expectedOf)
+    // Unter „nicht vereinbart“ stehen gerundete Anteile mehrerer Mieter, bei Pauschale und Inklusivmiete der Teil einer gerundeten Zeile.
+    const listed = (item.notAgreedTenancyIds ?? []).length
+    const slackOf = (recipient: string): number => (listed === 0 || isTenant(recipient) ? 1 : recipient === 'notAgreed' ? listed + 2 : ['flatRate', 'inclusive'].includes(recipient) ? 2 : 1)
+    // „Nicht vereinbart“ (verteilung.md, #1547): Jeder übrige Mieter und jeder andere Grund des Vermieters bekommt den Cent, den er ohne den Eintrag
+    // bekäme; der Rest steht unter „nicht vereinbart“. Pauschale und Inklusivmiete geben ihren Teil des Eingetragenen ab, dort gilt nur ein Cent Spielraum.
+    const loose = new Set<string>()
+    if (listed > 0 && !overlapping) {
+      const plain = dayByDay(snapshot, { ...item, notAgreedTenancyIds: null })
+      if (plain.kind !== 'shares') assert.fail(`${where}: ohne den Eintrag keine Verteilbasis`)
+      const without = roundDayByDay(item.amountCents, plain.exact)
+      const models = ['flatRate', 'inclusive'].filter((k) => Math.abs((plain.exact.get(k) ?? 0) - (expectedOf.get(k) ?? 0)) > 1e-7)
+      rounded.ambiguous = without.ambiguous
+      if (models.length > 0) for (const recipient of [...models, 'notAgreed']) loose.add(recipient)
+      for (const recipient of expectedOf.keys()) if (recipient !== 'notAgreed') rounded.cents.set(recipient, without.cents.get(recipient) ?? 0)
+      if (expectedOf.has('notAgreed')) rounded.cents.set('notAgreed', item.amountCents - [...rounded.cents].reduce((a, [k, c]) => (k === 'notAgreed' ? a : a + c), 0))
+      counts.notAgreed++
+    }
     if (RESTS.length > 0) rounded.ambiguous = true
     const isTenant = (recipient: string): boolean => snapshot.tenancies.some((t) => t.id === recipient)
     for (const recipient of new Set([...expectedOf.keys(), ...kernel.keys()])) {
@@ -195,7 +212,7 @@ function compare(stock: Stock, seed: number, counts: Counts): void {
       if (known1351) {
         assert.ok(Math.abs(cents - (rounded.cents.get(recipient) ?? 0)) <= 1, `${where}: ${recipient} bekommt ${cents} ct, nach der Regel ${rounded.cents.get(recipient) ?? 0} ct (#1351 erklärt nur einen Cent)`)
         if (!rounded.ambiguous && cents !== (rounded.cents.get(recipient) ?? 0)) counts.known1351Cent++
-      } else if (rounded.ambiguous) assert.ok(Math.abs(cents - expected) < (recipient === 'Reste des Vermieters' ? RESTS.length : 1) + noise(item.amountCents), `${where}: ${recipient} bekommt ${cents} ct bei genau ${expected} ct`)
+      } else if (rounded.ambiguous || loose.has(recipient)) assert.ok(Math.abs(cents - expected) < (recipient === 'Reste des Vermieters' ? RESTS.length : slackOf(recipient)) + noise(item.amountCents), `${where}: ${recipient} bekommt ${cents} ct bei genau ${expected} ct`)
       else { assert.equal(cents, rounded.cents.get(recipient) ?? 0, `${where}: ${recipient} bekommt den falschen Cent`); counts.roundedExactly++ }
       // Die Abrechnung des Mieters weist genau diese Zeile aus.
       const row = settlement.statements.find((s) => s.tenancyId === recipient)?.rows.find((r) => r.costItemId === item.id)
@@ -277,7 +294,7 @@ test('Gegenprobe: Jede Position ergibt im Kern, was Tag für Tag aus dem Bestand
   assert.deepEqual(missing, [], `Das kommt in ${SEEDS} Beständen nie vor:\n${table}\n${marks}`)
   assert.equal(counts.skipped, 0, 'Der Erzeuger baut nur Positionen, die der Rechner rechnet und die eine Verteilbasis haben')
   assert.ok(counts.roundedExactly >= counts.lines * 0.97, `Der Cent ist nur bei ${counts.roundedExactly} von ${counts.lines} Zeilen bestimmt`)
-  assert.ok(counts.amounts > 0 && counts.laborExactly >= counts.labor * 0.9 && counts.overlapping > 0, `Einzelbeträge ${counts.amounts}, Lohn auf den Cent ${counts.laborExactly} von ${counts.labor}`)
+  assert.ok(counts.amounts > 0 && counts.notAgreed > 0 && counts.laborExactly >= counts.labor * 0.9 && counts.overlapping > 0, `Einzelbeträge ${counts.amounts}, Lohn auf den Cent ${counts.laborExactly} von ${counts.labor}`)
 })
 
 // ---------- Vorauszahlung ----------

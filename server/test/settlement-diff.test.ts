@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareWithFrozen } from '../src/settlementDiff.ts'
+import { compareWithFrozen, onlyRounded } from '../src/settlementDiff.ts'
 
 const statement = (tenancyId: string, balanceCents: number) => ({ tenancyId, tenantName: tenancyId, unitName: 'EG', balanceCents })
 
@@ -136,6 +136,34 @@ test('#691: ein neu hinzugekommenes beschreibendes Feld macht keine Abweichung',
     '2026-12-31', '2026-10-01',
   )
   assert.deepEqual(r, { comparable: true, deviations: [], valueChanges: [], deadline: '2026-12-31', deadlinePassed: false })
+})
+
+// #1547: Seitdem kann jede Position, die bei einem anderen Mieter nicht vereinbart ist, einen Cent anders gerundet sein.
+test('#1547: Je Position mit „nicht vereinbart“ zählt ein Cent als Runden, an anderen bleibt es bei einem insgesamt', () => {
+  const st = (shares: number[]) => ({
+    ...statement('t', 0 - shares.reduce((a, x) => a + x, 0)), prepaymentCents: 0,
+    rows: shares.map((shareCents, i) => ({ costItemId: `p${i}`, totalCents: 10001, shareCents })),
+  })
+  // `agreed`: an welchen Positionen beim Vermieter heute ein Teil „nicht vereinbart“ steht.
+  const rounding = (now: number[], agreed: number[], reason = 'notAgreed', balance = 0) => compareWithFrozen({ statements: [st([5000, 5000, 5000, 5000])] },
+    { statements: [{ ...st(now), balanceCents: st(now).balanceCents - balance }], landlord: { rows: agreed.map((i) => ({ costItemId: `p${i}`, landlordParts: [{ reason, cents: 5000 }] })) } }, '2026-12-31', '2026-10-01').deviations.map((d) => d.rounding === true)
+  assert.deepEqual(rounding([5001, 5001, 5000, 5000], [0, 1]), [true])
+  assert.deepEqual(rounding([5001, 5001, 5001, 5001], [0, 1, 2, 3]), [true])
+  assert.deepEqual(rounding([5001, 5001, 5000, 5000], []), [false], 'zwei gewöhnliche Positionen')
+  assert.deepEqual(rounding([5001, 5001, 5000, 5000], [2, 3]), [false], 'die Cent liegen an anderen Positionen')
+  assert.deepEqual(rounding([5001, 5001, 5001, 5000], [0]), [false], 'zwei von drei an anderen')
+  assert.deepEqual(rounding([5002, 5000, 5000, 5000], [0, 1]), [false], 'zwei Cent an einer Position')
+  assert.deepEqual(rounding([5001, 5001, 5000, 5000], [0, 1], 'vacancy'), [false], 'Leerstand')
+  assert.deepEqual(rounding([5001, 5001, 5000, 5000], [0, 1], 'notAgreed', 2), [false], 'der Saldo weicht weiter ab als die Positionen')
+})
+
+// Die Nachberechnung fragt `onlyRounded` ohne den Saldo: Die Grenze über alle Positionen muss es selbst ziehen.
+test('#1547: Zwei gewöhnliche Positionen mit je einem Cent sind nicht nur gerundet', () => {
+  const parts = (...shares: number[]) => new Map(shares.map((shareCents, i) => [`p${i}`, { totalCents: 10001, shareCents, laborCents: 0 }]))
+  assert.equal(onlyRounded(parts(5000, 5000), parts(5001, 5001)), false)
+  assert.equal(onlyRounded(parts(5000, 5000), parts(4999, 4999)), false)
+  assert.equal(onlyRounded(parts(5000, 5000), parts(5001, 5001), new Set(['p0'])), true, 'einer davon nicht vereinbart')
+  assert.equal(onlyRounded(parts(5000, 5000), parts(5001, 4999)), true, 'hebt sich auf')
 })
 
 // #1373: Runden heißt höchstens ein Cent an jeder Position und insgesamt, bei Anteil und Lohnanteil

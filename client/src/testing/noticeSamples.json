@@ -673,7 +673,7 @@
  },
  {
   "code": "meter.sub-incomplete",
-  "text": "„Wasser“: Der Zwischenzähler „zgarten“ deckt 2025 nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. Die Position wird nicht verteilt, der Betrag steht beim Vermieter. Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen."
+  "text": "„Wasser“: Der Zwischenzähler „zgarten“ deckt 2025 nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. Die Position wird nicht verteilt, der Betrag steht beim Vermieter. Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen. Wurde der Zwischenzähler getauscht, wählen Sie den alten und den neuen mit demselben Ziel aus und tragen Sie den ersten Stand des neuen zum Tag des letzten Stands des alten ein."
  },
  {
   "code": "meter.unit-partial",

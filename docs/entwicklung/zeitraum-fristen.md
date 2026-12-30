@@ -378,7 +378,7 @@ von dort bis heute der Anteil geänderter Angaben.
   gescheiterter Versuch ist für den Tag gemerkt.
 - **Mit Nachberechnung** misst sich jede Position an den Angaben von deren Anlegen.
 - **Runden** (`rounding`): höchstens ein Cent je Position (auch am Lohnanteil) und insgesamt, bei denselben Vorauszahlungen und Gesamtbeträgen, und keine geänderte
-  Angabe als Ursache. Keine Warnung. Eine Nachberechnung lässt solche Cent nur weg, wenn es bei allen Mietern nichts anderes gibt.
+  Angabe als Ursache. An einer Position, die bei einem Mieter nicht vereinbart ist, zählt der Cent nicht zur Summe (`agreedItems`, #1547). Keine Warnung. Eine Nachberechnung lässt solche Cent nur weg, wenn es bei allen Mietern nichts anderes gibt.
 - **Recht**: Innerhalb der Frist darf eine Berichtigung zulasten des Mieters ausfallen (BGH VIII ZR 115/04, II 1), danach weder
   in den Einzelpositionen noch insgesamt (ebenda II 2; VIII ZR 190/06, Rn. 13). Zugunsten des Mieters geht sie auch danach;
   verlangen kann er sie in der Regel nur bis zum Ende der Einwendungsfrist (§ 556 Abs. 3 Satz 5 und 6 BGB).

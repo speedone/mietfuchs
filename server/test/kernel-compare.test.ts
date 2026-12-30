@@ -652,8 +652,8 @@ test('Hausverbrauch nach einem Hauptzählertausch (#1545): Ein falscher Verbrauc
   }) ?? null)
 })
 
-test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1483, #1495, #1539, #1545): Ein falscher Eigenanteil ist nicht gedeckt, auch wenn alles zusammenpasst, ebenso ein Cent beim Mieter', () => {
-  const issues = [1424, 1429, 1448, 1450, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545]
+test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1483, #1495, #1539, #1545, #1580): Ein falscher Eigenanteil ist nicht gedeckt, auch wenn alles zusammenpasst, ebenso ein Cent beim Mieter', () => {
+  const issues = [1424, 1429, 1448, 1450, 1469, 1471, 1473, 1474, 1475, 1483, 1495, 1539, 1545, 1580]
   // Der weitere Zähler ohne Messwert ändert keinen Betrag; er hat einen eigenen Test.
   const entries = ALLOWED_DIFFERENCES.filter((x) => issues.includes(x.issue) && !['weiterer-zaehler-misst-noch-nicht', 'verbrauch-vergessener-zaehler', 'hausverbrauch-nach-hauptzaehlertausch', 'teilnehmer-ohne-messwert-hinter-dem-hauptzaehler'].includes(x.id))
   assert.deepEqual([...new Set(entries.map((x) => x.issue))].sort((a, b) => a - b), issues)
@@ -662,6 +662,22 @@ test('Hauptzähler und Personen (#1424, #1429, #1448, #1450, #1469 bis #1475, #1
     if (![1473, 1539].includes(entry.issue)) for (const cents of [1000, -1000]) mustNotCover(entry.id, entry.example(), moreSelfUse(cents))
     // Bei #1424 wandert nur der Grund beim Vermieter; die Mieter prüft der nächste Test. Im Bestand zu #1448 wohnt kein Mieter.
     if (![1424, 1448].includes(entry.issue)) mustNotCover(entry.id, entry.example(), moreForTenant(1, () => true))
+  }
+})
+
+test('Getauschter Zwischenzähler und „nicht vereinbart“ (#1554, #1547): Ein Cent beim Mieter ist nicht gedeckt, auch nicht vom Vermieter genommen', () => {
+  for (const id of ['zwischenzaehler-ohne-luecke-getauscht', 'nicht-vereinbart-ohne-restcent']) {
+    for (const cents of [1, -1]) mustNotCover(id, allowed(id).example(), moreForTenant(cents, () => true))
+    // Stimmig in Rohwerten und Abrechnung: ein Cent vom Mieter zum Vermieter oder zurück.
+    for (const cents of [1, -1]) mustNotCover(id, allowed(id).example(), (now) => {
+      const key = Object.keys(now).find((k) => k.startsWith('rohwerte/') && k.endsWith('/2025-01')) ?? assert.fail('keine Rohwerte')
+      const lines = records(records(now[key])[0]?.lines)
+      const [tenant, landlord] = [lines.find((l) => !l.landlord), lines.find((l) => l.landlord)]
+      if (!tenant || !landlord) return null
+      tenant.cents = numberOf(tenant, 'cents') + cents
+      landlord.cents = numberOf(landlord, 'cents') - cents
+      return `${cents} Cent zwischen Mieter und Vermieter`
+    })
   }
 })
 

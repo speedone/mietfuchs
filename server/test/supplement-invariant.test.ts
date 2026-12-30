@@ -21,7 +21,8 @@ import type { BillingPeriod, CostItem, SupplementPreview, SupplementStand } from
 import { randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
 import { makeRng } from '../../shared/testing/random.ts'
 import { INTEGRATION_PROPERTY, integrationStock } from '../testing/integration013.ts'
-import { CALENDAR_RULES } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod } from '../../shared/period.ts'
+import { notAgreedCentStock } from '../testing/kernelStocks.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)
@@ -92,6 +93,27 @@ test('Abrechnung + Nachberechnungen = vollständige Abrechnung, auf den Cent', (
     }
   }
   assert.ok(changed > 150 && two > 20, `zu wenige Fälle: ${changed} mit Unterschied, ${two} mit zwei Nachberechnungen, ${skipped} übergangen`)
+})
+
+test('Mehrere Positionen mit „nicht vereinbart“, abgeschlossen vor #1547: Ein Cent je Position ergibt keine Nachberechnung', () => {
+  const stock = notAgreedCentStock()
+  const [item] = stock.costItems
+  const period = calendarYearPeriod(2025)
+  for (const count of [1, 2, 4]) {
+    const source = { ...stock, costItems: Array.from({ length: count }, (_, i) => ({ ...item, id: `p${i}` })) } as unknown as TaxSource
+    const current = computeSettlement(snapshotFor(source, 'h', period))
+    const category = item?.category ?? ''
+    // Der Stand davor: dieselben Kosten, der Anteil an `off` Positionen um `by` Cent anders.
+    const frozen = (off: number, by: number) => ({
+      reservations: [category], statements: current.statements.map((s) => ({
+        ...s, rows: s.rows.map((r, i) => (i < off ? { ...r, shareCents: r.shareCents + by } : r)), totalShareCents: s.totalShareCents + Math.min(off, s.rows.length) * by, balanceCents: s.balanceCents - Math.min(off, s.rows.length) * by,
+      })),
+    })
+    const due = (off: number, by: number) => supplement(frozen(off, by), [], current, [category]).stand.statements.map((s) => s.balanceCents).filter((c) => c !== 0)
+    assert.ok(current.statements.some((s) => s.rows.length === count))
+    assert.deepEqual([due(count, -1), due(count, 1)], [[], []], `${count} Positionen`)
+    assert.equal(due(1, -2).length, 1, 'zwei Cent an einer Position sind kein Runden')
+  }
 })
 
 test('Nach Ablauf der Frist: keine Position der Abrechnung steigt, der Mieter steht nie schlechter; trotzdem gefordert gilt die Gleichung', () => {

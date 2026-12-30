@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import type { LandlordPart, Notice } from '../../shared/types.ts'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { exampled } from '../testing/glossaryText.ts'
 
@@ -43,6 +44,33 @@ test('nicht vereinbart: Fläche, der Anteil von t1 geht an den Vermieter, t2 tr�
   // Die Position fehlt in der Abrechnung von t1 (BGH VIII ZR 93/15): keine Zeile, auch keine mit 0 €.
   const st = s.statements.find((x) => x.tenancyId === 't1') ?? assert.fail('keine Abrechnung für t1')
   assert.equal(st.rows.some((r) => r.costItemId === 'k'), false)
+})
+
+test('nicht vereinbart: Der Rest-Cent bleibt beim anderen Mieter wie ohne Eintrag (#1547)', () => {
+  // 100,01 € auf zwei gleiche Mieter: je 5.000,5 ct. Den Cent bekommt nach der Kennung t1; mit einem Eintrag beim anderen bleibt es dabei.
+  const of = (amountCents: number, notAgreedTenancyIds: string[]) => {
+    const s = settle({ costItems: [garden({ amountCents, key: 'units', notAgreedTenancyIds })] })
+    return [shareOf(s, 't1'), shareOf(s, 't2'), s.landlord.totalCents]
+  }
+  assert.deepEqual(of(10001, []), [5001, 5000, 0])
+  assert.deepEqual(of(10001, ['t2']), [5001, 0, 5000])
+  assert.deepEqual(of(10001, ['t1']), [0, 5000, 5001])
+  assert.deepEqual(of(10001, ['t1', 't2']), [0, 0, 10001])
+  assert.deepEqual(of(-10001, ['t2']), [-5001, 0, -5000])
+})
+
+test('nicht vereinbart und „nur Gewerbe“: Der Teil des Eingetragenen steht ganz unter „nicht vereinbart“ (#1547)', () => {
+  // Beide Läden sind ab 01.07. Wohnung: Von je 500 € tragen die Mieter 181 von 365 Tagen, 24.794,52 ct, der Vermieter zusammen 50.410,96 ct. Von den
+  // zwei Rest-Cent bekommt er einen (0,96) und t1 den anderen.
+  const shop = (id: string) => unit(id, { kind: 'gewerbe', kindChanges: [{ from: '2025-07-01', kind: 'wohnung' }] })
+  const run = (notAgreedTenancyIds: string[]) => settle({ units: [shop('u1'), shop('u2')], costItems: [garden({ category: GEWERBE_ONLY_CATEGORY, notAgreedTenancyIds })] })
+  assert.deepEqual([shareOf(run([]), 't2'), partsOf(run([]))], [24794, [{ reason: 'notCommercial', cents: 50411 }]])
+  // Mit dem Eintrag bei t1 sind seine ganzen 500 € „nicht vereinbart“, unter „nur Gewerbe“ bleibt der Teil von t2.
+  const parts = partsOf(run(['t1']))
+  assert.equal(shareOf(run(['t1']), 't2'), 24794)
+  const of = (reason: string) => parts.find((p) => p.reason === reason)?.cents ?? 0
+  assert.ok(Math.abs(of('notAgreed') - 50000) <= 1 && Math.abs(of('notCommercial') - 25205.48) < 1, JSON.stringify(parts))
+  assert.equal(of('notAgreed') + of('notCommercial'), 100000 - 24794)
 })
 
 test('nicht vereinbart gegen den heutigen Behelf: ohne u1 in den Teilnehmern trägt t2 alles, und das ist der gewollte Unterschied', () => {

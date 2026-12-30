@@ -18,7 +18,8 @@ import { openFrozen } from './frozenStand.ts'
 type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, vat?: { netCents: number, vatCents: number }, invoiceNumber?: string }
 type CurrentSaldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, charge?: { balance: { netCents: number, vatCents: number } } }
 type RoundingRow = { costItemId: string, totalCents: number, shareCents: number, labor35aCents?: number }
-type Current = { statements: readonly (CurrentSaldo & { prepaymentCents?: number, rows?: readonly RoundingRow[] })[], legalBasis?: { values?: readonly AppliedValue[] } }
+type LandlordSide = { rows: readonly { costItemId: string, landlordParts?: readonly { reason: string }[] }[] }
+type Current = { statements: readonly (CurrentSaldo & { prepaymentCents?: number, rows?: readonly RoundingRow[] })[], landlord?: LandlordSide, legalBasis?: { values?: readonly AppliedValue[] } }
 type FrozenValue = { id: string, title: string, text: string, value: unknown, validFrom: string | undefined, checkOnly: boolean | undefined }
 
 // Die eingefrorenen Rechtswerte (Heizung PR 1). Fehlt das Feld, wurde vor 0.11.0 abgeschlossen;
@@ -63,8 +64,9 @@ function valueChanges(frozen: FrozenValue[], current: readonly AppliedValue[]): 
 export type RoundedPart = { totalCents: number, shareCents: number, laborCents: number, laborKind?: string }
 // Nur gerundet: dieselben Kosten hinter jeder Position, und weder an einer Position noch insgesamt mehr als ein Cent Unterschied,
 // beim Anteil wie beim Lohnanteil nach § 35a EStG. Verschiebt sich zwischen zwei Positionen mehr, ist es kein Runden, auch wenn
-// der Saldo gleich bleibt.
-export function onlyRounded(was: ReadonlyMap<string, RoundedPart>, is: ReadonlyMap<string, RoundedPart>): boolean {
+// der Saldo gleich bleibt. `agreed` (`agreedItems`): An diesen Positionen zählt der eine Cent nicht zur Summe, denn seit #1547 ist er an jeder für sich
+// möglich. Für alle übrigen bleibt es bei einem Cent zusammen.
+export function onlyRounded(was: ReadonlyMap<string, RoundedPart>, is: ReadonlyMap<string, RoundedPart>, agreed: ReadonlySet<string> = new Set()): boolean {
   let total = 0
   for (const id of new Set([...was.keys(), ...is.keys()])) {
     const a = was.get(id)
@@ -74,10 +76,14 @@ export function onlyRounded(was: ReadonlyMap<string, RoundedPart>, is: ReadonlyM
     if (![a?.shareCents, b?.shareCents, a?.laborCents, b?.laborCents].some(Boolean)) continue
     if ((a?.totalCents ?? 0) !== (b?.totalCents ?? 0) || Math.abs(share) > 1 || Math.abs(labor) > 1) return false
     if ((a?.laborCents || b?.laborCents) && a?.laborKind !== b?.laborKind) return false
-    total += share
+    if (!agreed.has(id)) total += share
   }
   return Math.abs(total) <= 1
 }
+
+// Positionen, die heute bei einem Mieter nicht vereinbart sind: Seit #1547 sind die Anteile der übrigen dort gerundet wie ohne den Eintrag.
+export const agreedItems = (landlord: LandlordSide | undefined): ReadonlySet<string> =>
+  new Set((landlord?.rows ?? []).filter((r) => (r.landlordParts ?? []).some((p) => p.reason === 'notAgreed')).map((r) => r.costItemId))
 
 // Was hinter dem Saldo eines Mieters steht: Vorauszahlung und Positionen. Null, wenn der Stand es nicht nennt.
 type Basis = { prepaymentCents: number, parts: Map<string, RoundedPart> }
@@ -157,6 +163,7 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
   const then = new Map(before.map((s) => [s.tenancyId, s]))
   const bases = frozenBases(frozen, billedParts)
   const currentBases = new Map(current.statements.map((s) => [s.tenancyId, basisOf(s)]))
+  const agreed = agreedItems(current.landlord)
   const ids = [...new Set([...then.keys(), ...now.keys()])]
   const deviations: SettlementDeviation[] = []
   for (const id of ids) {
@@ -173,8 +180,10 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
     if (!who) continue
     const basis = bases.get(id) ?? null
     const nowBasis = currentBases.get(id) ?? null
-    const rounding = a !== undefined && b !== undefined && Math.abs(difference) <= 1 && (vat === null || Math.abs(vat.frozenVatCents - vat.currentVatCents) <= 1) &&
-      basis !== null && nowBasis !== null && basis.prepaymentCents === nowBasis.prepaymentCents && onlyRounded(basis.parts, nowBasis.parts)
+    // Ein Cent insgesamt, dazu je einer an den Positionen, die ein anderer nicht vereinbart hat (#1547).
+    const cents = 1 + [...nowBasis?.parts ?? []].filter(([key, p]) => agreed.has(key) && p.shareCents !== basis?.parts.get(key)?.shareCents).length
+    const rounding = a !== undefined && b !== undefined && Math.abs(difference) <= cents && (vat === null || Math.abs(vat.frozenVatCents - vat.currentVatCents) <= 1) &&
+      basis !== null && nowBasis !== null && basis.prepaymentCents === nowBasis.prepaymentCents && onlyRounded(basis.parts, nowBasis.parts, agreed)
     deviations.push({
       tenancyId: id,
       tenantName: who.tenantName,

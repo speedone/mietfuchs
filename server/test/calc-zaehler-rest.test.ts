@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { consumptionOverview, taxReport } from '../src/calc.ts'
+import { swappedCoverage } from '../src/kernel/readings.ts'
 import type { MeterRest } from '../../shared/types.ts'
 import { makeRng } from '../../shared/testing/random.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
@@ -341,6 +342,158 @@ test('Zwischenzähler ohne ganzen Zeitraum: sub-incomplete, nichts verteilt', ()
     [water(100000, rest({ subMeters: [{ meterId: 'zgarten', target: 'landlord' }] }))])
   assert.ok(codes(s).includes('meter.sub-incomplete'))
   assert.equal(s.landlord.totalCents, 100000)
+})
+
+// ---------- Getauschter Zwischenzähler (#1554) ----------
+
+const read = (meterId: string, ...stands: [string, number][]): SnapshotReading[] => stands.map(([date, value]) => ({ meterId, date, value }))
+// Hauptzähler 1.200 m³, Wohnungen 400 und 600 m³, Garten 200 m³ über `garden`; 1.000 €, der Garten zählt nicht mit.
+const gardenHouse = (garden: SnapshotReading[], over: Partial<MeterRest> = {}, cents = 100000): ComputedSettlement => {
+  const p = pair(1200)
+  const ids = [...new Set(garden.map((r) => r.meterId))]
+  return run({ ...p, meters: [...(p.meters ?? []), ...ids.map((id) => gauge(id, null, 'kaltwasser', 'common'))], readings: [...(p.readings ?? []), ...garden] },
+    [water(cents, rest({ subMeters: ids.map((meterId) => ({ meterId, target: 'excluded' as const })), ...over }))])
+}
+
+test('Zwischenzähler ohne Lücke getauscht (#1554): zählt wie ein durchgehender', () => {
+  // Durchgehend: 1.200 − 200 = 1.000 m³ für 1.000 €, also 400 und 600 €. Getauscht am 30.06. (120 + 80 m³) dasselbe.
+  const whole = gardenHouse(used('g1', 200))
+  const swapped = gardenHouse([...read('g1', ['2024-12-31', 0], ['2025-06-30', 120]), ...read('g2', ['2025-06-30', 0], ['2025-12-31', 80])])
+  for (const s of [whole, swapped]) {
+    assert.deepEqual([share(s, 't-a'), share(s, 't-b'), s.landlord.totalCents], [40000, 60000, 0])
+    assert.ok(!codes(s).includes('meter.sub-incomplete'))
+  }
+  // Im Jahr danach steht der alte noch an der Position: Er misst nichts mehr, der neue das ganze Jahr.
+  const after = gardenHouse([...read('g1', ['2023-12-31', 0], ['2024-06-30', 120]), ...read('g2', ['2024-06-30', 0], ['2024-12-31', 80], ['2025-12-31', 280])])
+  assert.deepEqual([share(after, 't-a'), share(after, 't-b'), codes(after).includes('meter.sub-incomplete')], [40000, 60000, false])
+  // Dreimal getauscht, und als Zwischenzähler an einen Empfänger: 200 von 1.200 m³ für 1.200 € sind 200 € für „a“ dazu.
+  const twice = gardenHouse([...read('g1', ['2024-12-31', 0], ['2025-03-31', 50]), ...read('g2', ['2025-03-31', 7], ['2025-06-30', 77]), ...read('g3', ['2025-06-30', 0], ['2025-12-31', 80])],
+    { subMeters: ['g3', 'g1', 'g2'].map((meterId) => ({ meterId, target: { key: 'direct', unitIds: ['a'] } })) }, 120000)
+  assert.deepEqual([share(twice, 't-a'), share(twice, 't-b'), twice.landlord.totalCents], [60000, 60000, 0])
+})
+
+test('Zwischenzähler mit Lücke, gemeinsamen Tagen oder anderem Ziel (#1554): kein Tausch, weiter sub-incomplete', () => {
+  const first = read('g1', ['2024-12-31', 0], ['2025-06-30', 120])
+  const none = (s: ComputedSettlement, names: RegExp) => {
+    assert.match(notice(s, 'meter.sub-incomplete')?.text ?? assert.fail(codes(s).join(', ')), names)
+    assert.equal(s.landlord.totalCents, 100000)
+  }
+  none(gardenHouse([...first, ...read('g2', ['2025-07-01', 0], ['2025-12-31', 80])]), /„g1“ und „g2“/)
+  // Zehn gemeinsame Tage: Ob beide nebeneinander messen (zwei Zapfstellen) oder ein Stand den falschen Tag trägt, steht nirgends.
+  none(gardenHouse([...first, ...read('g2', ['2025-06-20', 0], ['2025-12-31', 80])]), /„g1“ und „g2“/)
+  none(gardenHouse([...first, ...read('g2', ['2025-06-30', 0], ['2025-11-30', 80])]), /„g1“ und „g2“/)
+  const other = [...first, ...read('g2', ['2025-06-30', 0], ['2025-12-31', 80])]
+  none(gardenHouse(other, { subMeters: [{ meterId: 'g1', target: 'excluded' }, { meterId: 'g2', target: 'landlord' }] }), /„g1“ und „g2“/)
+  // Nur einer an der Position gewählt, oder zwei neue nach einem alten: Einer löst nur einen ab.
+  none(gardenHouse(other, { subMeters: [{ meterId: 'g1', target: 'excluded' }] }), /„g1“ deckt/)
+  none(gardenHouse([...other, ...read('g3', ['2025-06-30', 0], ['2025-12-31', 80])]), /Der Zwischenzähler „g3“ deckt/)
+})
+
+test('Zwischenzähler verschiedener Art lösen einander nicht ab (#1554)', () => {
+  // Der Warmwasserzähler beginnt am Tag, an dem der Kaltwasserzähler endet: Das ist kein Tausch.
+  const p = pair(1200)
+  const garden = [...read('g1', ['2024-12-31', 0], ['2025-06-30', 120]), ...read('g2', ['2025-06-30', 0], ['2025-12-31', 80])]
+  const s = run({ ...p, meters: [...(p.meters ?? []), gauge('g1', null, 'kaltwasser', 'common'), gauge('g2', null, 'warmwasser', 'common')], readings: [...(p.readings ?? []), ...garden] },
+    [water(100000, rest({ subMeters: ['g1', 'g2'].map((meterId) => ({ meterId, target: 'excluded' as const })) }))])
+  assert.ok(codes(s).includes('meter.sub-incomplete'))
+  assert.equal(s.landlord.totalCents, 100000)
+})
+
+test('Welche Zwischenzähler zusammen decken (#1554): ein einzelner Stand und eine Lücke im Vorjahr ergeben keinen Tausch', () => {
+  const year = { from: '2025-01-01', to: '2025-12-31' }
+  const [old, fresh] = [read('g1', ['2024-12-31', 0], ['2025-06-30', 120]), read('g2', ['2025-06-30', 0], ['2025-12-31', 80])]
+  // Ein dritter mit nur einem Stand am Tauschtag misst nichts und gehört nicht dazu, in keiner Reihenfolge.
+  const single = read('g0', ['2025-06-30', 5])
+  assert.deepEqual(swappedCoverage([old, single, fresh], year), [true, false, true])
+  assert.deepEqual(swappedCoverage([fresh, single, old], year), [true, false, true])
+  // Der alte hörte im Vorjahr auf, der neue begann erst einen Monat später: Er deckt 2025 allein, der alte nicht.
+  assert.deepEqual(swappedCoverage([read('g1', ['2023-12-31', 0], ['2024-06-30', 9]), read('g2', ['2024-07-31', 0], ['2025-12-31', 80])], year), [false, true])
+  assert.deepEqual(swappedCoverage([read('g1', ['2023-12-31', 0], ['2024-06-30', 9]), read('g2', ['2024-06-30', 0], ['2025-12-31', 80])], year), [true, true])
+})
+
+// Maßstab: derselbe Bestand mit einem Zähler, der durchläuft und an den Tauschtagen abgelesen ist.
+test('Invariante (#1554): Ein Zwischenzähler, beliebig oft ohne Lücke getauscht, ergibt jeden Betrag wie ein durchgehender', () => {
+  const r = makeRng(1554)
+  const int = (n: number): number => Math.floor(r() * n)
+  const targets: MeterRest['subMeters'][number]['target'][] = ['excluded', 'landlord', 'selfUse', { key: 'direct', unitIds: ['a'] }, { key: 'area', unitIds: ['b', 'a'] }]
+  let gaps = 0
+  for (let k = 0; k < 300; k++) {
+    const days = [...new Set(Array.from({ length: 1 + int(3) }, () => `2025-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`))].sort()
+    const dates = ['2024-12-31', ...days, '2025-12-31']
+    const amounts = dates.slice(1).map(() => int(80))
+    const target = targets[int(targets.length)] ?? 'excluded'
+    const key = (['area', 'units', 'meter', 'standard', 'landlord'] as const)[int(5)] ?? 'area'
+    const cents = (r() < 0.2 ? -1 : 1) * (10000 + int(200000))
+    let stand = 0
+    const through = read('g', ...dates.map((d, i): [string, number] => [d, stand += i === 0 ? 0 : amounts[i - 1] ?? 0]))
+    // Die Kennungen in zufälliger Folge: Wer wen ablöst, sagen die Tage, nicht die Namen.
+    const names = amounts.map((_, i) => `g${(i * 7 + int(3)) % 100}${i}`)
+    const parts = names.flatMap((id, i) => { const start = int(500); return read(id, [dates[i] ?? '', start], [dates[i + 1] ?? '', start + (amounts[i] ?? 0)]) })
+    const over = (ids: string[]): Partial<MeterRest> => ({ key, subMeters: [...ids].sort(() => r() - 0.5).map((meterId) => ({ meterId, target })) })
+    const money = (s: ComputedSettlement) => [share(s, 't-a'), share(s, 't-b'), part(s, 'selfUse'), part(s, 'mainMeterRest'), s.landlord.totalCents]
+    const [one, many] = [gardenHouse(through, over(['g']), cents), gardenHouse(parts, over(names), cents)]
+    assert.deepEqual(money(many), money(one), `Fall ${k}: ${JSON.stringify({ dates, amounts, target, key, cents })}`)
+    // Gegenprobe: Beginnt der letzte einen Tag später, fehlt ein Tag, und nichts wird verteilt.
+    const late = parts.map((x, i) => (i === parts.length - 2 ? { ...x, date: new Date(Date.parse(`${x.date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) } : x))
+    if (names.length < 2 || late[late.length - 2]?.date === '2025-12-31') continue
+    const s = gardenHouse(late, over(names), cents)
+    assert.deepEqual([codes(s).includes('meter.sub-incomplete'), s.landlord.totalCents], [true, cents], `Fall ${k}`)
+    gaps++
+  }
+  assert.ok(gaps > 200, String(gaps))
+})
+
+// Hauptzähler 1.000 m³, „g“ vermietet mit Zähler (300), „e“ gleich groß, selbst bewohnt und ohne Zähler; dazu die Zwischenzähler aus `subs`.
+const taxOf = (subs: SnapshotReading[], over: Partial<MeterRest>, ownership?: { from?: string, transferMonth?: string }, cents = 100000) => {
+  const ids = [...new Set(subs.map((r) => r.meterId))]
+  const src: SnapshotSource = { units: [room('g', 80), ownUnit], tenancies: [lease('t-g', 'g')], meters: [gauge('zg', 'g', 'kaltwasser'), gauge('zm', null, 'kaltwasser'), ...ids.map((id) => gauge(id, null, 'kaltwasser', 'common'))],
+    readings: [...used('zg', 300), ...used('zm', 1000), ...subs], costItems: [water(cents, rest(over))], payments: [], closedSettlements: [] }
+  return taxReport({ ...snapshotOf(src, 2025), ...(ownership ? { ownership } : {}) })
+}
+
+test('Getauschter Zwischenzähler in der Anlage V (#1554): derselbe private Teil wie durchgehend', () => {
+  // Der Zwischenzähler (200 m³) gehört zur Hälfte zu „e“: 100 m³. Dazu der Rest, 1.000 − 300 − 200 = 500 m³, den nur „e“ verbraucht: 600 von 1.000 €.
+  const over = (...ids: string[]): Partial<MeterRest> => ({ key: 'landlord', subMeters: ids.map((meterId) => ({ meterId, target: 'landlord' as const })) })
+  const privateCents = (t: ReturnType<typeof taxOf>) => t.expenses.items.map((x) => x.privateCents)
+  assert.deepEqual(privateCents(taxOf(used('g1', 200), over('g1'))), [60000])
+  assert.deepEqual(privateCents(taxOf([...read('g1', ['2024-12-31', 0], ['2025-06-30', 120]), ...read('g2', ['2025-06-30', 0], ['2025-12-31', 80])], over('g1', 'g2'))), [60000])
+})
+
+test('Invariante (#1554): Ein ohne Lücke getauschter Zwischenzähler ergibt in der Anlage V jeden Betrag wie ein durchgehender, auch mit Kauf', () => {
+  const r = makeRng(15542)
+  const int = (n: number): number => Math.floor(r() * n)
+  const targets: MeterRest['subMeters'][number]['target'][] = ['excluded', 'landlord', 'selfUse', { key: 'direct', unitIds: ['g'] }, { key: 'direct', unitIds: ['e'] }, { key: 'area', unitIds: ['g', 'e'] }, { key: 'units', unitIds: ['g', 'e'] }, { key: 'persons', unitIds: ['g', 'e'] }]
+  const keys = ['area', 'units', 'persons', 'meter', 'standard', 'landlord', 'selfUse'] as const
+  const day = (): string => `2025-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+  let bought = 0
+  for (let k = 0; k < 280; k++) {
+    const dates = ['2024-12-31', ...[...new Set(Array.from({ length: 1 + int(3) }, day))].sort(), '2025-12-31']
+    const amounts = dates.slice(1).map(() => int(80))
+    const target = targets[k % targets.length] ?? 'excluded'
+    const key = keys[k % keys.length] ?? 'area'
+    const from = day()
+    const ownership = [undefined, { from }, { transferMonth: from.slice(0, 7) }][int(3)]
+    if (ownership) bought++
+    let stand = 0
+    const through = read('g0', ...dates.map((d, i): [string, number] => [d, stand += i === 0 ? 0 : amounts[i - 1] ?? 0]))
+    const names = amounts.map((_, i) => `s${(i * 7 + int(3)) % 100}${i}`)
+    const parts = names.flatMap((id, i) => read(id, [dates[i] ?? '', 5], [dates[i + 1] ?? '', 5 + (amounts[i] ?? 0)]))
+    const items = (subs: SnapshotReading[], ids: string[]) => taxOf(subs, { key, subMeters: ids.map((meterId) => ({ meterId, target })) }, ownership, 10000 + 137 * k).expenses
+    assert.deepEqual(items(parts, names), items(through, ['g0']), `Fall ${k}: ${JSON.stringify({ dates, amounts, target, key, ownership })}`)
+  }
+  assert.ok(bought > 100, String(bought))
+})
+
+// Küche und Bad können nebeneinander messen, und bei einem Tausch zeigen beide zusammen den Verbrauch, auch wenn der Endstand des alten zu spät
+// datiert ist. Welche der beiden Lagen es ist, steht nirgends, auch nicht in der Marktlokation (HT und NT haben dieselbe): Betrag und Frage bleiben.
+test('Zwei Zähler einer Wohnung mit gemeinsamen Tagen (#1554): Beide zählen, und die Abrechnung fragt nach', () => {
+  // „a“: alt 190 m³ bis 10.07., neu 180 m³ ab 30.06., zusammen 370; „b“ 370: je die Hälfte von 1.000 €.
+  const s = run({ units: [room('a', 50), room('b', 50)], tenancies: [lease('t-a', 'a'), lease('t-b', 'b')],
+    meters: [gauge('alt', 'a', 'strom'), gauge('neu', 'a', 'strom'), gauge('zb', 'b', 'strom')],
+    readings: [...read('alt', ['2024-12-31', 0], ['2025-07-10', 190]), ...read('neu', ['2025-06-30', 0], ['2025-12-31', 180]), ...used('zb', 370)] },
+  [{ ...strom, amountCents: 100000 }])
+  assert.deepEqual([share(s, 't-a'), share(s, 't-b')], [50000, 50000])
+  assert.ok(codes(s).includes('meter.replaced-assumed'), codes(s).join(', '))
 })
 
 test('Mieterwechsel mit Personen: der Rest über den Zeitraum, nach Personentagen', () => {

@@ -959,13 +959,15 @@
    "nicht-vereinbart-trotzdem-gekuerzt": 64
   },
   "3": {
-   "nicht-vereinbart-trotzdem-gekuerzt": 74
+   "nicht-vereinbart-ohne-restcent": 40,
+   "nicht-vereinbart-trotzdem-gekuerzt": 80
   },
   "4": {
    "nicht-vereinbart-trotzdem-gekuerzt": 88
   },
   "5": {
-   "nicht-vereinbart-trotzdem-gekuerzt": 77
+   "nicht-vereinbart-ohne-restcent": 20,
+   "nicht-vereinbart-trotzdem-gekuerzt": 79
   },
   "6": {
    "nicht-vereinbart-trotzdem-gekuerzt": 78
@@ -1069,7 +1071,8 @@
  },
  "Verteilung": {
   "1": {
-   "personentage-vor-einzug": 1345,
+   "nicht-vereinbart-ohne-restcent": 4,
+   "personentage-vor-einzug": 1344,
    "rest-nach-flaeche-und-tagen": 25,
    "vorschlag-gradtage": 10,
    "vorschlag-leerstand-vor-einzug": 137,
@@ -1080,15 +1083,19 @@
   },
   "2": {
    "leerstand-statt-rest-des-hauptzaehlers": 6,
+   "nicht-vereinbart-ohne-restcent": 20,
    "personentage-vor-einzug": 1620,
+   "rest-nach-flaeche-und-tagen": 8,
    "vorschlag-gradtage": 17,
    "vorschlag-leerstand-vor-einzug": 116,
    "vorschlag-nicht-verteilt": 7,
+   "zaehler-lueckenlos-bei-ueberschneidung": 18,
    "zaehlerluecke-nach-lage": 2,
    "zwei-tarife-verbrauch": 19
   },
   "3": {
    "leerstand-statt-rest-des-hauptzaehlers": 4,
+   "nicht-vereinbart-ohne-restcent": 53,
    "personentage-vor-einzug": 1530,
    "vorschlag-gradtage": 22,
    "vorschlag-leerstand-vor-einzug": 89,
@@ -1096,23 +1103,29 @@
    "zwei-tarife-verbrauch": 17
   },
   "4": {
-   "personentage-vor-einzug": 1610,
+   "nicht-vereinbart-ohne-restcent": 16,
+   "personentage-vor-einzug": 1611,
+   "rest-nach-flaeche-und-tagen": 5,
    "vorschlag-leerstand-vor-einzug": 83,
    "vorschlag-nicht-verteilt": 7,
    "zaehler-luecke-eigene-wohnung": 17,
-   "zaehler-lueckenlos-bei-ueberschneidung": 8,
+   "zaehler-lueckenlos-bei-ueberschneidung": 22,
    "zaehlerluecke-nach-lage": 6,
    "zwei-tarife-verbrauch": 19
   },
   "5": {
-   "personentage-vor-einzug": 1369,
+   "nicht-vereinbart-ohne-restcent": 21,
+   "personentage-vor-einzug": 1370,
+   "rest-nach-flaeche-und-tagen": 18,
    "vorschlag-leerstand-vor-einzug": 63,
    "vorschlag-nicht-verteilt": 4,
+   "zaehler-lueckenlos-bei-ueberschneidung": 22,
    "zaehlerluecke-nach-lage": 4,
    "zwei-tarife-verbrauch": 19
   },
   "6": {
    "leerstand-statt-rest-des-hauptzaehlers": 12,
+   "nicht-vereinbart-ohne-restcent": 12,
    "personentage-vor-einzug": 731,
    "restcent-genau-halber-cent": 1,
    "vorschlag-gradtage": 6,
@@ -1124,15 +1137,18 @@
    "zwei-tarife-verbrauch": 23
   },
   "7": {
+   "nicht-vereinbart-ohne-restcent": 60,
    "personentage-vor-einzug": 849,
    "vorschlag-gradtage": 6,
    "vorschlag-leerstand-vor-einzug": 84,
    "vorschlag-nicht-verteilt": 16,
    "zaehler-luecke-eigene-wohnung": 42,
+   "zaehler-lueckenlos-bei-ueberschneidung": 14,
    "zaehlerluecke-nach-lage": 6,
    "zwei-tarife-verbrauch": 12
   },
   "8": {
+   "nicht-vereinbart-ohne-restcent": 30,
    "personentage-vor-einzug": 1202,
    "rest-nach-den-zaehlern": 112,
    "vorschlag-leerstand-vor-einzug": 78,
@@ -1322,6 +1338,106 @@
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-keine-heizkosten-erfasst": 2,
    "vorschlag-leerstand-vor-einzug": 9
+  }
+ },
+ "Zwei Hausanschlüsse, an einem getauscht": {
+  "1": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 5,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
+   "rest-nach-flaeche-an-alle": 65,
+   "weiterer-zaehler-misst-noch-nicht": 5,
+   "zaehler-luecke-eigene-wohnung": 5,
+   "zaehlertausch-in-der-uebersicht": 42,
+   "zwei-anschluesse-einer-getauscht": 115
+  },
+  "2": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 5,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
+   "rest-nach-flaeche-an-alle": 65,
+   "weiterer-zaehler-misst-noch-nicht": 5,
+   "zaehler-luecke-eigene-wohnung": 5,
+   "zaehlertausch-in-der-uebersicht": 40,
+   "zwei-anschluesse-einer-getauscht": 115
+  },
+  "3": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 5,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
+   "rest-nach-flaeche-an-alle": 65,
+   "weiterer-zaehler-misst-noch-nicht": 5,
+   "zaehler-luecke-eigene-wohnung": 5,
+   "zaehlertausch-in-der-uebersicht": 43,
+   "zwei-anschluesse-einer-getauscht": 115
+  },
+  "4": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 5,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
+   "rest-nach-flaeche-an-alle": 65,
+   "weiterer-zaehler-misst-noch-nicht": 5,
+   "zaehler-luecke-eigene-wohnung": 5,
+   "zaehlertausch-in-der-uebersicht": 42,
+   "zwei-anschluesse-einer-getauscht": 115
+  },
+  "5": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 4,
+   "hausverbrauch-nach-hauptzaehlertausch": 4,
+   "rest-nach-flaeche-an-alle": 52,
+   "weiterer-zaehler-misst-noch-nicht": 4,
+   "zaehler-luecke-eigene-wohnung": 4,
+   "zaehlertausch-in-der-uebersicht": 32,
+   "zwei-anschluesse-einer-getauscht": 92
+  },
+  "6": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 4,
+   "hausverbrauch-nach-hauptzaehlertausch": 4,
+   "rest-nach-flaeche-an-alle": 52,
+   "weiterer-zaehler-misst-noch-nicht": 4,
+   "zaehler-luecke-eigene-wohnung": 4,
+   "zaehlertausch-in-der-uebersicht": 33,
+   "zwei-anschluesse-einer-getauscht": 92
+  },
+  "7": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 4,
+   "hausverbrauch-nach-hauptzaehlertausch": 4,
+   "rest-nach-flaeche-an-alle": 52,
+   "weiterer-zaehler-misst-noch-nicht": 4,
+   "zaehler-luecke-eigene-wohnung": 4,
+   "zaehlertausch-in-der-uebersicht": 35,
+   "zwei-anschluesse-einer-getauscht": 92
+  },
+  "8": {
+   "hauptzaehlertausch-mit-gemeinsamen-tagen": 5,
+   "hausverbrauch-nach-hauptzaehlertausch": 5,
+   "rest-nach-flaeche-an-alle": 65,
+   "weiterer-zaehler-misst-noch-nicht": 5,
+   "zaehler-luecke-eigene-wohnung": 5,
+   "zaehlertausch-in-der-uebersicht": 43,
+   "zwei-anschluesse-einer-getauscht": 115
+  }
+ },
+ "Zwischenzähler ohne Lücke getauscht": {
+  "1": {
+   "zwischenzaehler-ohne-luecke-getauscht": 309
+  },
+  "2": {
+   "zwischenzaehler-ohne-luecke-getauscht": 310
+  },
+  "3": {
+   "zwischenzaehler-ohne-luecke-getauscht": 309
+  },
+  "4": {
+   "zwischenzaehler-ohne-luecke-getauscht": 310
+  },
+  "5": {
+   "zwischenzaehler-ohne-luecke-getauscht": 310
+  },
+  "6": {
+   "zwischenzaehler-ohne-luecke-getauscht": 309
+  },
+  "7": {
+   "zwischenzaehler-ohne-luecke-getauscht": 248
+  },
+  "8": {
+   "zwischenzaehler-ohne-luecke-getauscht": 246
   }
  },
  "Zählerwechsel am selben Tag": {
