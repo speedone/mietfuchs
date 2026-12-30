@@ -6,7 +6,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
-import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import type { LandlordPart, Notice, SettlementRow } from '../../shared/types.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
 import { commercialDeductionCents } from '../../shared/commercialShare.ts'
@@ -257,6 +257,8 @@ const flatUntil = (day: string): Partial<SnapshotUnit> => ({ kind: 'wohnung', ki
 const H1: { start: string, end: string | null } = { start: '2020-01-01', end: '2025-06-30' }
 const cents = (s: ComputedSettlement, ...ids: string[]): number[] => ids.map((id) => shareOf(s, id))
 const reasons = (s: ComputedSettlement): Record<string, number> => Object.fromEntries(partsOf(s).map((p) => [p.reason, p.cents]))
+// Auf den Restcent genau (von Hand gerechnet, der Rundungscent kann beim Mieter oder beim Vermieter liegen).
+const near = (got: number[], want: number[], what = ''): void => assert.ok(got.length === want.length && got.every((x, i) => Math.abs(x - (want[i] ?? NaN)) <= 1), `${what}: ${got.join(', ')} statt ${want.join(', ')}`)
 // 365 €, 1 € je Tag, 40 % vorweg: 146 € Gewerbe, 219 € Rest.
 const day365 = (over: Partial<SnapshotCostItem> = {}) => item({ amountCents: 36500, commercialShare: { mode: 'percent', basisPoints: 4000 }, ...over })
 
@@ -282,10 +284,10 @@ test('Umbau und Zeit außerhalb: Leer durch Auszug aus der Abrechnung ist nicht 
   const run = (a: Partial<SnapshotUnit>, g: Partial<SnapshotUnit>, more: Partial<SnapshotSource> = {}, tg = H1) => settle({
     units: [unit('a', a), unit('g', g), ...(more.units ?? [])], tenancies: [tenancy('ta', 'a', a === GONE ? H1 : {}), tenancy('tg', 'g', tg), ...(more.tenancies ?? [])], costItems: [day365()],
   })
-  // Nur g geht (Wohnung bis 31.01., dann Laden): 184 Tage ohne Gewerbe, 73,60 €; tg 72,40 €. Rest 219 €: a 365, g 31 von 396 Tagen,
-  // 201,86 € und 17,14 €. Dass g am Jahresanfang Wohnung war, nimmt dem Vorwegabzug keinen Tag.
+  // Nur g geht (Wohnung bis 31.01., dann Laden): Einen Laden gibt es an 334 Tagen, an 184 davon außerhalb: 146 × 184/334 = 80,43 €; tg
+  // 65,57 €. Rest 219 €: a 365, g 31 von 396 Tagen, 201,86 € und 17,14 €. Bisher (#1591) 73,60 € beim Vermieter.
   const shopLeaves = run({}, { ...GONE, ...flatUntil('2025-02-01') })
-  assert.deepEqual([cents(shopLeaves, 'ta', 'tg'), reasons(shopLeaves)], [[20186, 8954], { vacancy: 7360 }])
+  assert.deepEqual([cents(shopLeaves, 'ta', 'tg'), reasons(shopLeaves)], [[20186, 8271], { vacancy: 8043 }])
   // Nur a geht: Der Vorwegabzug (146 €) ist ganz bei tg, der Januar ohne Gewerbe ist Umbau. Rest: 184 Tage ohne Wohnung,
   // 110,40 €; 108,60 € teilen a 181 und g 31 Tage: 92,72 € und 15,88 €.
   const flatLeaves = run(GONE, flatUntil('2025-02-01'), {}, { start: '2020-01-01', end: null })
@@ -316,9 +318,9 @@ test('Umbau an einem einzigen Tag ändert jeden Betrag nur um die Größe eines 
   const lastDay: Partial<SnapshotUnit> = { kindChanges: [{ from: '2025-12-31', kind: 'wohnung' }] }
   // Ohne Umbau: 181 Tage ohne Gewerbe, 600 × 181/365 = 297,53 €; tb 302,47 €, tc 600 €.
   assert.deepEqual([cents(run({}, false), 'tb', 'tc'), reasons(run({}, false))], [[30247, 60000], { vacancy: 29753 }])
-  // b am 31.12. Wohnung: Der 31.12. fehlt dem Gewerbe durch Umbau, tb trägt die 302,47 € in 183 Tagen, dazu 600 × 1/366 = 1,64 € vom
-  // Rest; tc 598,36 €. (Bisher tb 601,64 €, Vermieter 0 €.)
-  assert.deepEqual([cents(run(lastDay, false), 'tb', 'tc'), reasons(run(lastDay, false))], [[30411, 59836], { vacancy: 29753 }])
+  // b am 31.12. Wohnung: Einen Laden gibt es an 364 Tagen, 181 davon außerhalb: 600 × 181/364 = 298,35 €; tb 301,65 €, dazu 600 × 1/366 =
+  // 1,64 € vom Rest; tc 598,36 €. (0.29.0: tb 601,64 €, Vermieter 0 €.)
+  assert.deepEqual([cents(run(lastDay, false), 'tb', 'tc'), reasons(run(lastDay, false))], [[30329, 59836], { vacancy: 29835 }])
   // Dazu ein Laden l das ganze Jahr. Ohne Umbau: l 600 × (181 + 92)/365 = 448,77 €, tb 151,23 €.
   assert.deepEqual([cents(run({}, true), 'tb', 'tc', 'tl'), reasons(run({}, true))], [[15123, 60000, 44877], {}])
   // Mit Umbau am 31.12.: Jeder Tag zählt mit allen Läden, auch dem ausgenommenen: 364 × 2 + 1 = 729. l 181 × 2 + 183 + 1 = 546:
@@ -367,6 +369,114 @@ test('Umbau: Trägt auf einer Seite an einem Tag niemand etwas, obwohl es dort e
   const noArea = run('area', [unit('a', flatUntil('2025-02-01')), unit('x', { areaM2: 0 })], [tenancy('ta', 'a'), tenancy('tx', 'x')])
   assert.deepEqual([cents(noArea, 'ta', 'tx'), reasons(noArea)], [[16460, 0], { vacancy: 20040 }])
   assert.match(noticesOf(noArea, 'commercial-share.kind-changed')[0]?.text ?? '', /Im Zeitraum 01\.02\.–31\.12\.2025 gehört keine der übrigen Einheiten mit eingetragener Fläche zur Abrechnung; der Teil des Rests für diese Zeit, 200,40 €, bleibt beim Vermieter\./)
+})
+
+test('Umbau: Jede Seite liegt auf den Tagen, an denen es eine Einheit dieser Art gibt, und der Vermieter trägt davon die ohne Träger (#1591)', () => {
+  // 1.200 €, 40 % vorweg, je 50 m², eine Person und ein Gerät. B wechselt am 01.07. die Art und liegt ab da außerhalb, L wechselt später.
+  const flipping = (first: 'gewerbe' | 'wohnung', from: string, over: Partial<SnapshotUnit> = {}): Partial<SnapshotUnit> =>
+    ({ kind: first, kindChanges: [{ from, kind: first === 'gewerbe' ? 'wohnung' : 'gewerbe' }], ...over })
+  const equipment: NonNullable<Snapshot['equipment']> = ['B', 'L'].map((unitId) => ({ id: `r-${unitId}`, unitId, kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1, installedOn: '2015-01-01', removedOn: null, ownership: 'owned', responsible: 'landlord' }))
+  for (const key of ['area', 'units', 'persons', 'devices'] as const) {
+    const run = (first: 'gewerbe' | 'wohnung', from: string | null, amountCents = 120000, ofB: Partial<SnapshotUnit> = GONE) => computeSettlement({ ...snapshotOf(source({
+      units: [unit('B', flipping(first, '2025-07-01', ofB)), unit('L', from === null ? { kind: first } : flipping(first, from))], tenancies: [tenancy('tB', 'B', H1), tenancy('tL', 'L')],
+      costItems: [item({ amountCents, key, ...(key === 'devices' ? { deviceKind: 'smokeAlarm' as const } : {}), commercialShare: { mode: 'percent', basisPoints: 4000 } })],
+    }), 2025), equipment })
+    // Laden, dann Wohnung. Vorweg 480 €: Ladentage B 181, L 334, zusammen 515: 168,70 € und 311,30 €. Rest 720 € auf den 184 Tagen ab
+    // 01.07.: L im Dezember 31 Tage, 121,30 €; 153 Tage hat niemand, 598,70 €. Bisher L 729,49 €, Vermieter 301,81 €.
+    const shops = run('gewerbe', '2025-12-01')
+    near(cents(shops, 'tB', 'tL'), [16870, 43260], key)
+    near([landlordOf(shops)], [59870], key)
+    assert.match(rowOf(shops, 'tL').basisText ?? '', /, für 31 von 184 Tagen mit einer Einheit ohne Gewerbe$/, key)
+    assert.match(noticesOf(shops, 'commercial-share.kind-changed')[0]?.text ?? '', /Der Rest liegt auf den 184 Tagen, an denen es eine Einheit ohne Gewerbe gibt\./, key)
+    // Umbau erst am 31.12.: Vorweg L 364 von 545, 320,59 €; vom Rest einen von 184 Tagen, 3,91 €; Vermieter 716,09 €. Bisher L 679,60 €.
+    const last = run('gewerbe', '2025-12-31')
+    near(cents(last, 'tB', 'tL'), [15941, 32450], key)
+    near([landlordOf(last)], [71609], key)
+    // Umgekehrt: Wohnung, dann Laden. Vorweg 480 € auf den 184 Ladentagen ab 01.07.: L 31, 80,87 €; 153 Tage 399,13 €. Rest 720 €:
+    // B 181, L 334 von 515, 253,05 € und 466,95 €. Bisher L 745,74 €. Nach Geräten zwei Zeiten, weil Wohnung B am 01.07. geht:
+    // 720 € auf den 334 Tagen mit einer Wohnung, 181 davon zu zweit, 720 × 181/334 / 2 = 195,09 € je Wohnung, die 153 Tage danach L allein,
+    // 329,82 €; L 80,87 + 524,91 = 605,78 €. Nach Fläche zählen m² × Tage über das ganze Jahr, ein Tag zu zweit also doppelt; nach Geräten jeder Tag gleich.
+    const flats = run('wohnung', '2025-12-01')
+    near(cents(flats, 'tB', 'tL'), key === 'devices' ? [19509, 60578] : [25305, 54782], key)
+    near([landlordOf(flats)], [39913], key)
+    assert.match(rowOf(flats, 'tL').commercialShare?.side === 'both' ? noticesOf(flats, 'commercial-share.kind-changed')[0]?.text ?? '' : '', /Der Vorwegabzug liegt auf den 184 Tagen, an denen es eine Gewerbeeinheit gibt\./, key)
+    // L bleibt das ganze Jahr Laden: Eine Wohnung gibt es nur ab 01.07., immer außerhalb. Vorweg L 365 von 546, 320,88 €, und B 159,12 €;
+    // die 720 € trägt der Vermieter. In 0.29.0 zahlte niemand etwas, und der Hinweis fragte nach einer Fläche.
+    const never = run('gewerbe', null)
+    near(cents(never, 'tB', 'tL'), [15912, 32088], key)
+    near([landlordOf(never)], [72000], key)
+    assert.deepEqual([...noticesOf(never, 'item.no-basis'), ...noticesOf(never, 'devices.none')], [], key)
+    // Umgekehrt bleibt L das ganze Jahr Wohnung, und den Laden gibt es nur außerhalb: 720 € auf B 181 und L 365 von 546, 238,68 € und 481,32 €
+    // (nach Geräten zwei Zeiten: B 178,52 €, L 541,48 €), die 480 € trägt der Vermieter. In 0.29.0 zahlte auch hier niemand etwas.
+    const noShop = run('wohnung', null)
+    near(cents(noShop, 'tB', 'tL'), key === 'devices' ? [17852, 54148] : [23868, 48132], key)
+    near([landlordOf(noShop)], [48000], key)
+    assert.deepEqual([...noticesOf(noShop, 'item.no-basis'), ...noticesOf(noShop, 'devices.none')], [], key)
+    // Eine Gutschrift teilt sich genauso, der Mieter bekommt weniger als bisher.
+    const credit = run('gewerbe', '2025-12-01', -120000)
+    near(cents(credit, 'tB', 'tL'), [-16870, -43260], key)
+    near([landlordOf(credit)], [-59870], key)
+    // Eine Einheit, die an keinem Tag zur Abrechnung gehört, zählt nicht als Seite: L trägt alles.
+    const outsider = run('gewerbe', '2025-12-31', 120000, { participates: false })
+    near(cents(outsider, 'tL'), [120000], key)
+    for (const s of [shops, last, flats, never, noShop, outsider]) balanced(s, 120000)
+    balanced(credit, -120000)
+  }
+})
+
+test('Umbau nach Geräten: Tage ohne Wohnung zählen in keiner Zeit, ein Umbau einen Tag später verschiebt nur einen Tag (#1591)', () => {
+  // 1.200 €, 40 % vorweg, je ein Gerät das ganze Jahr. B ist erst Wohnung, dann Laden außerhalb, L wird später Laden.
+  const equipment: NonNullable<Snapshot['equipment']> = ['B', 'L'].map((unitId) => ({ id: `r-${unitId}`, unitId, kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1, installedOn: '2015-01-01', removedOn: null, ownership: 'owned', responsible: 'landlord' }))
+  const run = (b: string, l: string, end: string | null, usage: Partial<SnapshotUnit> = { usageChanges: [{ from: b, usage: 'ausgenommen' }] }, start = '2020-01-01') => computeSettlement({ ...snapshotOf(source({
+    units: [unit('B', { kindChanges: [{ from: b, kind: 'gewerbe' }], ...usage }), unit('L', { kindChanges: [{ from: l, kind: 'gewerbe' }] })],
+    tenancies: [tenancy('tB', 'B', { start, end }), tenancy('tL', 'L')], costItems: [item({ amountCents: 120000, key: 'devices', deviceKind: 'smokeAlarm', commercialShare: { mode: 'percent', basisPoints: 4000 } })],
+  }), 2025), equipment })
+  // Beide am 01.07.: 720 € auf 181 Wohnungstage zu zweit, je 360 €; die 480 € auf 184 Ladentage trägt L.
+  const same = run('2025-07-01', '2025-07-01', '2025-06-30')
+  near([...cents(same, 'tB', 'tL'), landlordOf(same)], [36000, 84000, 0])
+  // L einen Tag später: 182 Wohnungstage, 181 zu zweit (je 358,02 €), einer L allein (3,96 €); Ladentage 183 von 184, 477,39 €. Bisher tB 178,52 €, tL 1.018,87 €.
+  const later = run('2025-07-01', '2025-07-02', '2025-06-30')
+  near([...cents(later, 'tB', 'tL'), landlordOf(later)], [35802, 83937, 261])
+  // Ebenso am 01.02. und 02.02.: 32 Wohnungstage, 31 zu zweit (je 348,75 €), einer allein (22,50 €); Ladentage 333 von 334, 478,56 €. Bisher tL 1.167,98 €.
+  const early = run('2025-02-01', '2025-02-02', '2025-01-31')
+  near([...cents(early, 'tB', 'tL'), landlordOf(early)], [34875, 84981, 144])
+  // Auch ohne einen Tag ohne Träger: B gehört erst ab 01.02. dazu, beide werden am 01.07. Laden. 720 € auf 181 Wohnungstage, 150 zu zweit (je
+  // 298,34 €), 31 L allein (123,31 €); dazu je 240 € vorweg. Bisher tB 569,42 €, tL 630,58 €.
+  const joining = run('2025-07-01', '2025-07-01', null, { participates: false, usageChanges: [{ from: '2025-02-01', usage: 'vermietet' }] }, '2025-02-01')
+  near([...cents(joining, 'tB', 'tL'), landlordOf(joining)], [53834, 66166, 0])
+  for (const s of [same, later, early, joining]) balanced(s, 120000)
+
+  // Der Rechenweg reicht zum Nachrechnen: je Zeit die Gerätetage und für wie viele Tage sie steht.
+  const told = (s: ComputedSettlement, id: string, amount: number): number => [...(rowOf(s, id).basisText ?? '').matchAll(/\((\d+) von (\d+) Gerätetagen, für (\d+) von (\d+) Tagen\)/g)]
+    .reduce((a, [, n, all, days, of]) => a + amount * (Number(n) / Number(all)) * (Number(days) / Number(of)), 0)
+  const december = run('2025-07-01', '2025-12-01', '2025-06-30')
+  assert.equal(rowOf(december, 'tB').basisText, '1 von 2 Rauchwarnmeldern 01.01.–30.06.2025 (181 von 362 Gerätetagen, für 181 von 334 Tagen)')
+  near([Math.round(told(december, 'tB', 72000))], cents(december, 'tB'))
+  near([Math.round(told(december, 'tL', 72000) + 48000 * 31 / 184)], cents(december, 'tL'))
+  // Ohne Vorwegabzug teilen sich die Zeiten das ganze Jahr: B bis 30.06., danach L allein.
+  const plain = computeSettlement({ ...snapshotOf(source({ units: [unit('B', { usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] }), unit('L')],
+    tenancies: [tenancy('tB', 'B', { end: '2025-06-30' }), tenancy('tL', 'L')], costItems: [item({ amountCents: 120000, key: 'devices', deviceKind: 'smokeAlarm' })] }), 2025), equipment })
+  assert.equal(rowOf(plain, 'tB').basisText, '1 von 2 Rauchwarnmeldern 01.01.–30.06.2025 (181 von 362 Gerätetagen, für 181 von 365 Tagen)')
+  near([Math.round(told(plain, 'tB', 120000)), Math.round(told(plain, 'tL', 120000))], cents(plain, 'tB', 'tL'))
+  // Eine einzige Zeit: der Text wie bisher.
+  assert.doesNotMatch(rowOf(same, 'tB').basisText ?? '', /Gerätetagen, für/)
+})
+
+test('Umbau: Tage ganz ohne Einheit in der Abrechnung zählen weiter nach Tagen des Jahres, die übrigen nach denen der Seite (#1591)', () => {
+  // 365 €, 146 € vorweg, 219 € Rest.
+  const until = (from: string): Partial<SnapshotUnit> => ({ usageChanges: [{ from, usage: 'ausgenommen' }] })
+  // L ist bis 28.02. Laden, dann Wohnung, ab 01.05. außerhalb; der Laden g liegt ab 01.11. außerhalb.
+  const s = settle({
+    units: [unit('L', { kind: 'gewerbe', kindChanges: [{ from: '2025-03-01', kind: 'wohnung' }], ...until('2025-05-01') }), unit('g', { kind: 'gewerbe', ...until('2025-11-01') })],
+    tenancies: [tenancy('tL', 'L', { end: '2025-04-30' }), tenancy('tg', 'g', { end: '2025-10-31' })], costItems: [day365()],
+  })
+  // Rest: Niemand ab 01.11., 61 Tage, 36,60 €. 182,40 € auf den 245 Tagen vom 01.03. bis 31.10.: tL 61 Tage, 45,41 €, Vermieter 184 Tage,
+  // 136,99 €. Vorweg, ein Laden an jedem Tag: 61 Tage beim Vermieter, 24,40 €; 121,60 € nach Ladentagen L 59, g 304: 19,76 € und 101,84 €.
+  near(cents(s, 'tL', 'tg'), [6517, 10184])
+  near([landlordOf(s)], [19799])
+  assert.match(rowOf(s, 'tL').basisText ?? '', /, für 304 von 365 Tagen, davon für 61 von 245 Tagen mit einer Einheit ohne Gewerbe$/)
+  assert.match(noticesOf(s, 'commercial-share.kind-changed')[0]?.text ?? '', /Der Rest liegt auf den 245 Tagen, an denen es eine Einheit ohne Gewerbe gibt, und auf den 61 Tagen, an denen keine Einheit zur Abrechnung gehört\./)
+  balanced(s, 36500)
 })
 
 test('Vorwegabzug, Rest nach Personen: Die Hinweise zur fehlenden Personenzahl fragen die Seite, die nach Personen teilt (#1422)', () => {

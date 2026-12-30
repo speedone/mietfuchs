@@ -123,9 +123,9 @@ Abrechnung gehörte, und ein Umbau an einem einzigen Tag konnte einen Betrag ver
 einem Tag leer ist:
 
 - **Umgebaut** (es gibt an dem Tag keine Einheit dieser Art): Es bleibt bei der Entscheidung oben, die übrigen Tage der Gruppe
-  tragen den Betrag.
+  tragen den Betrag, der Vermieter seinen Teil davon (#1591, Nachtrag unten).
 - **Außerhalb** (eine Einheit dieser Art liegt an dem Tag außerhalb der Abrechnung, oder gar keine Einheit der Position gehört
-  dazu): Der Teil des Gruppenbetrags für diese Tage, nach Tagen, bleibt beim Vermieter, wie ohne Umbau (#1406, #1421).
+  dazu): Der Teil des Gruppenbetrags für diese Tage bleibt beim Vermieter, wie ohne Umbau (#1406, #1421).
 - **Nur ein Teil der Einheiten dieser Art außerhalb:** Der Tag zählt mit der Fläche (oder Zahl) aller Einheiten der Gruppe, auch
   der ausgenommenen, und die anwesenden tragen sie. Ohne Umbau ist das genau „je Abschnitt nach Tagen“ (#259). Nach Personen
   gilt das nicht, dieser Schlüssel kennt keine Abschnitte.
@@ -136,7 +136,7 @@ Drei Fälle, 2025, je 50 m², Fläche:
 | Lage | bisher | jetzt |
 | --- | --- | --- |
 | 365 €, 40 % vorweg, a und g ab 01.07. außerhalb, g bis 31.01. Wohnung | a 186,98, g 178,02, Vermieter 0 | a 92,72, g 88,28, Vermieter 184,00 |
-| 1.200 €, 600 € vorweg, Laden b bis 30.06. außerhalb, am 31.12. Wohnung; Wohnung c | b 601,64, c 598,36, Vermieter 0 | b 304,11, c 598,36, Vermieter 297,53 (ohne Umbau 302,47, 600,00, 297,53) |
+| 1.200 €, 600 € vorweg, Laden b bis 30.06. außerhalb, am 31.12. Wohnung; Wohnung c | b 601,64, c 598,36, Vermieter 0 | b 303,29, c 598,36, Vermieter 298,35 (ohne Umbau 302,47, 600,00, 297,53) |
 | dasselbe mit einem zweiten Laden l, ganzjährig | l 399,64 | l 449,38 (ohne Umbau 448,77) |
 
 Grenze: Eine Einheit, die im ganzen Zeitraum außerhalb liegt, gehört nicht zur Basis und zählt auch hier nicht mit. Geprüft Tag
@@ -153,10 +153,45 @@ solchen Abschnitts zählen wie immer nur Gerätetage, ein Abschnitt ganz ohne Ge
 Gerätetagen. Geschnitten wurde dafür an jedem Tag, an dem irgendeine Einheit in die Abrechnung kam oder sie verließ, auch wenn es
 nur ein Laden war. Wohnung a mit Gerät bis 30.06., Laden g ab 01.07. dabei und am 31.12. Wohnung: Der Topf ab 01.07. hatte beim Rest
 einen einzigen Gerätetag, und g trug dessen ganze Hälfte des Jahres (365 €, 40 %: a 108,60 €, g 184,00 €). Jetzt schneidet
-`deviceSide` nur, wo eine Einheit kommt oder geht **und** dadurch zur Seite gehört oder nicht mehr: a 217,80 €, g 74,80 €. Leer ist ein
+`deviceSide` nur, wo eine Einheit kommt oder geht **und** dadurch zur Seite gehört oder nicht mehr: a 217,80 €, g 74,60 €. Leer ist ein
 Abschnitt, wenn keine seiner anwesenden Einheiten im Topf je ein Gerät hat, nicht schon ohne Gerät in dem Abschnitt selbst; sonst
 hinge derselbe Sprung am Tag des Umbaus. Ein Stetigkeitstest prüft für alle Schlüssel, dass ein Umbau einen Tag später
 jeden Betrag nur um die Größe eines Tages ändert.
+
+**Nachtrag (#1591, ändert die Entscheidung aus #1422 und #1447): Der Betrag jeder Seite liegt gleichmäßig auf den Tagen, an denen es
+eine Einheit dieser Art gibt.** Davon trägt der Vermieter die Tage ohne Träger. Bis dahin behielt der Vermieter nur Tage ÷ Tage des
+Zeitraums, und die Tage, denen die Art durch den Umbau fehlt, fielen allein auf die Mieter. Tage ganz ohne Einheit in der Abrechnung zählen
+weiter nach Tagen des Zeitraums, der übrige Betrag liegt auf den Tagen der Seite (`weighSide`, eine Stelle für alle vier Schlüssel, die
+Abrechnung und die Besitzzeit). 1.200 €, 40 % vorweg, je 50 m², B bis 30.06. Laden, danach Wohnung außerhalb, L daneben:
+
+| L | bisher L / Vermieter | jetzt L / Vermieter |
+| --- | --- | --- |
+| Laden bis 30.11., dann Wohnung | 729,49 / 301,81 | 432,60 / 598,70 |
+| Laden bis 30.12., dann Wohnung | 679,60 / 360,99 | 324,50 / 716,09 |
+| das ganze Jahr Laden | 0,00 / 1.200,00 (nach Personen 320,88 / 720,00, in 0.29.0 ebenfalls 0,00 / 1.200,00) | 320,88 / 720,00 |
+
+Ebenso umgekehrt: L das ganze Jahr Wohnung, B bis 30.06. Wohnung, danach Laden außerhalb. In 0.29.0 zahlte niemand etwas, jetzt B
+238,68, L 481,32 und der Vermieter 480,00 (nach Geräten B 178,52, L 541,48). Beide Fälle, die letzte Zeile und der umgekehrte, gehören
+zur selben Regel: Liegt eine Seite an jedem ihrer Tage außerhalb, fehlt keine Angabe. Nach Fläche, Einheiten und Geräten galt das als
+„keine Verteilbasis“, und die ganze Position blieb beim Vermieter. **Unverändert** ist der Betrag ohne Umbau und ohne Vorwegabzug, nach
+Fläche, Einheiten und Personen auch ohne Tage ohne Träger (nach Geräten siehe unten). **Eine Einheit, die an keinem Tag zur Abrechnung
+gehört, zählt nicht als Seite:** Ist B das ganze Jahr außerhalb und L bis 30.12. Laden, zahlt L die ganzen 1.200,00, wie bisher.
+
+**Nach Geräten** teilen sich die Töpfe den Betrag nach ihren Tagen, und dabei zählen nur die, an denen es eine Einheit der Seite gibt,
+oder an denen keine Einheit zur Abrechnung gehört. Bis dahin zählten alle, und ein Topf nach dem Umbau bekam mit einem einzigen
+Wohnungstag den Teil seines ganzen Rests: B Wohnung bis 30.06., danach Laden außerhalb, L Laden ab 02.07. (je ein Gerät das ganze Jahr)
+ergab B 178,52, L 1.018,87, Vermieter 2,61. Jetzt B 358,02, L 839,37, Vermieter 2,61 (720 auf 182 Wohnungstage, 181 zu zweit; 480 auf
+184 Ladentage, L 183), mit L ab 01.07. B 360,00 und L 840,00. Für die übrigen Mieter kann der Anteil dadurch steigen, hier für B. Mit L
+Laden ab 01.12. zahlt L 605,78, nach Fläche 547,82: Nach Geräten wiegt jeder Wohnungstag gleich, egal wie viele Wohnungen da sind, nach
+Fläche zählen Quadratmeter mal Tage über den ganzen Zeitraum. Die Regel wirkt auch ohne einen Tag ohne Träger, sobald es mehrere Töpfe
+und Tage ohne Wohnung gibt: B ab 01.02. dabei, beide am 01.07. Laden, bisher B 569,42 und L 630,58, jetzt 538,34 und 661,66 (720 auf 181
+Wohnungstage, 31 davon L allein), wie nach Fläche. Der Rechenweg nennt bei mehreren Töpfen je Zeit deren Tage („für 181 von 334 Tagen“),
+sonst ließe sich der Betrag nicht nachrechnen.
+
+Ein Sprung bleibt aus der Schnittregel von #1468 (#1596): Geht eine Wohnung an demselben Tag aus der Abrechnung, an dem sie Laden wird, beginnt
+ein neuer Topf; wird sie einen Tag vorher Laden, nicht (L immer Wohnung, B ab 01.07. außerhalb: B 178,52, mit Umbau am 30.06. 240,39).
+Zwei Sprünge kommen aus fehlenden Angaben: Hat auf einer Seite niemand eine Fläche, Personen oder Geräte, wird die Position nicht
+verteilt (Hinweis), mit einem Tag Umbau schon; und ein Laden ohne Fläche zählt nach Einheiten, bis ein zweiter mit Fläche dazukommt.
 
 Geprüft mit einem unabhängigen Orakel nach Tagen in der Invariante „#1015“ (calc.test.ts, Startwert 1015): kein Mieter trägt
 aus einer Gruppe, zu der seine Einheit an keinem seiner Tage gehört, und nach Fläche und Einheiten rechnet das Orakel jeden

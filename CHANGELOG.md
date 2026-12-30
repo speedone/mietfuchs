@@ -796,12 +796,35 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kostenpositionen mit Vorwegabzug nach Geräten, wenn im Zeitraum eine Einheit in die Abrechnung kommt oder sie verlässt und eine
   Einheit zwischen Wohnen und Gewerbe wechselt. Beispiel: Wartung 365,00 € mit 40 % Vorwegabzug, eine Wohnung mit einem
   Rauchwarnmelder bis 30.06., ein Laden mit einem Rauchwarnmelder, der ab 01.07. zur Abrechnung gehört und am 31.12. zur Wohnung
-  wird. In Version 0.29.0 zahlte der Mieter der Wohnung 108,60 € und der des Ladens 256,40 €, jetzt 217,80 € und 74,80 €, und
-  72,40 € für die Zeit vor dem 01.07. bleiben bei Ihnen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an.
+  wird. In Version 0.29.0 zahlte der Mieter der Wohnung 108,60 € und der des Ladens 256,40 €, jetzt 217,80 € und 74,60 €, und
+  72,60 € für die Zeit vor dem 01.07. bleiben bei Ihnen. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an.
   Abgeschlossene bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu
   wenig berechnet haben. Was ein Mieter jetzt mehr zahlt, können Sie dort in der Regel nicht mehr nachfordern, wenn seit dem Ende
   des Zeitraums mehr als zwölf Monate vergangen sind (§ 556 Abs. 3 BGB)
   ([#1468](https://github.com/speedone/mietfuchs/issues/1468)).
+- **Vorwegabzug für Gewerbe: Ein Mieter zahlte zu viel, wenn es im Zeitraum eine Weile gar keine Wohnung oder
+  keinen Laden gab und an anderen Tagen niemand für sie zahlte.**
+  Betroffen sind Kostenpositionen mit Vorwegabzug, wenn eine Einheit zwischen Wohnen und Gewerbe wechselt und an anderen Tagen eine
+  Wohnung (oder ein Laden) zwar da ist, aber niemand für sie zahlt, etwa weil sie außerhalb der Abrechnung liegt. Beispiel: Müll
+  1.200,00 € nach Fläche mit 40 % Vorwegabzug, zwei gleich große Einheiten. Die eine ist bis 30.06. ein Laden und danach eine
+  Wohnung außerhalb der Abrechnung, die andere bis 30.11. ein Laden und im Dezember eine Wohnung. Ihr Mieter zahlte in Version
+  0.29.0 1.031,30 €, jetzt 432,60 €; 598,70 € tragen Sie. Die 720,00 € für die Wohnungen liegen jetzt gleichmäßig auf den 184
+  Tagen, an denen es eine Wohnung gibt. Bei einer Gutschrift ist es umgekehrt: Der
+  Mieter bekommt weniger, und mehr davon bleibt bei Ihnen. Außerdem verteilt Mietfuchs eine Position mit einem solchen Wechsel jetzt auch,
+  wenn es Wohnungen (oder Läden) nur außerhalb der Abrechnung gab. In Version 0.29.0 zahlte dann niemand etwas. Bleibt die zweite
+  Einheit im Beispiel das ganze Jahr ein Laden, zahlen die Mieter der Läden jetzt den Vorwegabzug, 159,12 € und 320,88 €, und 720,00 €
+  tragen Sie. Sind beide zuerst Wohnungen und wird nur die erste am 01.07. zum Laden außerhalb der Abrechnung, zahlen die Mieter der
+  Wohnungen 238,68 € und 481,32 €, und 480,00 € tragen Sie. Beim Schlüssel nach Anzahl der Geräte
+  zahlte außerdem ein Mieter zu viel, dessen Wohnung kurz nach einer anderen zum Laden wurde: Wird die erste Wohnung am 01.07. ein
+  Laden außerhalb der Abrechnung und die zweite am 02.07. ein Laden, zahlte deren Mieter in Version 0.29.0 1.021,48 €, jetzt 839,37 €.
+  Dafür kann ein anderer Mieter mehr zahlen, hier der der ersten Wohnung 358,02 € statt 178,52 €.
+  Nach Anzahl der Geräte ändert sich der Betrag auch dann, wenn eine Einheit im Zeitraum in die Abrechnung kommt oder sie verlässt und
+  es an anderen Tagen keine Wohnung gab: Kommt die erste Wohnung am 01.02. dazu und werden beide am 01.07. Läden, zahlen ihre Mieter
+  538,34 € und 661,66 € statt 569,42 € und 630,58 €. Der Rechenweg nennt bei Geräten jetzt außerdem, für wie viele Tage jede Zeit
+  zählt, zum Beispiel „181 von 362 Gerätetagen, für 181 von 334 Tagen“. Was zu tun ist: Sehen Sie offene Abrechnungen mit dieser Lage neu an. Abgeschlossene bleiben, wie sie
+  sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie einem Mieter zu viel oder zu wenig berechnet haben. Was ein Mieter jetzt mehr
+  zahlt, können Sie dort in der Regel nicht mehr nachfordern, wenn seit dem Ende des Zeitraums mehr als zwölf Monate vergangen
+  sind (§ 556 Abs. 3 BGB) ([#1591](https://github.com/speedone/mietfuchs/issues/1591)).
 - **Anlage V: Fehlt bei Ihrer selbst genutzten Wohnung die Personenzahl, war bei Kosten nach Personen zu viel abziehbar.**
   Betroffen ist, wer im Haus selbst wohnt, dort keine „Personen im eigenen Haushalt“ eingetragen hat und nach Personen umlegt,
   während eine andere Wohnung leer steht oder für alle Mieter 0 Personen eingetragen sind. Beispiel: Müll 365,00 €, die zweite

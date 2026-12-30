@@ -857,6 +857,17 @@ test('Einträge zu #1428, #1422, #1447, #1424, #1429, #1448 und #1450: falsche C
   if (!nobody) return assert.fail('Eintrag fehlt')
   mustNotCover(nobody.id, nobody.example(), moreForTenant(1, () => true))
   mustNotCover(nobody.id, nobody.example(), moveReason(100, 'selfUse', 'vacancy'))
+  // Eine Seite ganz außerhalb (#1591): kein Cent mehr für einen Mieter, und der Hinweis „nicht verteilt“ entfällt nicht neben einer Position, die heute niemand trägt.
+  const outside = allowed('vorwegabzug-seite-ganz-ausserhalb')
+  if (!outside) return assert.fail('Eintrag fehlt')
+  mustNotCover(outside.id, outside.example(), moreForTenant(1, () => true))
+  mustNotCover(outside.id, outside.example(), moveReason(1, 'vacancy', 'selfUse'))
+  mustNotCover(outside.id, outside.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const st = (value.statements as Loose[])[0]
+    if (!st) return undefined
+    st.rows = []
+    return `${key}: Dem ersten Mieter fehlen seine Zeilen`
+  }) ?? null)
   // Bei fehlender Personenzahl wandert genau der Leerstand der eigenen Tage, kein Euro mehr oder weniger, und kein Mieterbetrag.
   mustNotCover(own.id, own.example(), moveReason(100, 'selfUse', 'vacancy'))
   mustNotCover(own.id, own.example(), moreForTenant(1, persons))

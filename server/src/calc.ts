@@ -370,7 +370,8 @@ type UsageOptions = {
   // Vorwegabzug mit Umbau: Eine Einheit zählt nur an den Tagen, an denen sie zu dieser Gruppe gehört (`dayKeyRaws`, `deviceRaws`).
   // `cuts`: die Tage, an denen eine Einheit der Position die Art wechselt oder hinein- oder hinausgeht. `keeps`: die Zeit, deren Teil
   // beim Vermieter bleibt, wenn niemand etwas trägt (`awayWhere` dort); die übrige tragen die anderen Tage mit (#1422, #1447).
-  side?: { of: (u: SnapshotUnit) => readonly Span[]; cuts: readonly string[]; keeps: readonly Span[] }
+  // `days`: was ein solcher Tag wiegt (`weighSide`, #1591).
+  side?: { of: (u: SnapshotUnit) => readonly Span[]; cuts: readonly string[]; keeps: readonly Span[]; days: SideDays }
   // Verteilter Rest: die Zähler hinter dem Bezugszähler und was jeder in einer Spanne zählt, statt der Zähler der Teilnehmer.
   behind?: { meters: SnapshotMeter[]; use: (m: SnapshotMeter, r: Span) => number }
   // Kein Bewohner hat Personen, und die Personenzahl der eigenen Wohnung fehlt (`ownPersonsOf`): Dann verteilt die Abrechnung nichts, auch nicht nach der
@@ -556,7 +557,7 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
   const sections = sectionsFrom([year.from, ...changes], year.to)
   // **Mit Umbau beim Vorwegabzug (`dayKeyRaws`, `deviceSide` in der Verteilung, #1422, #1447).** Fläche und Einheiten: Das ganze Jahr ist ein
   // Topf; liegt an einem Tag ein Teil der Seite außerhalb, tragen die anwesenden dessen Gewicht mit (`factor`). Geräte: Töpfe gleicher
-  // Basis nach ihren übrigen Tagen. Ein Tag, an dem niemand etwas trägt, zählt beim Vermieter so viel wie im Durchschnitt ein anderer.
+  // Basis nach ihren übrigen Tagen. Ein Tag, an dem niemand etwas trägt, zählt beim Vermieter mit seinem Teil am Betrag der Seite (`weighSide`).
   function sidePools(s: NonNullable<UsageOptions['side']>): Pool[] | null {
     if (item.key === 'persons') return null
     const kept = (span: Span): boolean => s.keeps.some((k) => cutSpan(k, span) !== null)
@@ -569,18 +570,18 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
         out: members.reduce((a, u) => a + (inBasis(u, span) || besideAnother(u) ? 0 : plain(u, [span], 'outside')), 0) }
     })
     if (item.key !== 'devices') {
-      const idleDays = weighed.reduce((a, x) => a + (x.here > 0 || !kept(x.span) ? 0 : daysOf(x.span)), 0)
+      const idleDays = s.days.weight(weighed.flatMap((x) => (x.here > 0 || !kept(x.span) ? [] : [x.span])))
       const all = weighed.reduce((a, x) => a + (x.here > 0 ? x.here + x.out : 0), 0)
       const rate = all > 0 ? all / (daysOf(year) - idleDays) : 1
-      return weighed.map((x) => ({ pool: x.span, factor: x.here > 0 ? (x.here + x.out) / x.here : 0, rest: x.here > 0 || !kept(x.span) ? null : 'vacancy', rate }))
+      return weighed.map((x) => ({ pool: x.span, factor: x.here > 0 ? (x.here + x.out) / x.here : 0, rest: x.here > 0 || !kept(x.span) ? null : 'vacancy', rate: rate * s.days.perDay(x.span) }))
     }
     const at = new Map(weighed.map((x) => [x.span, x]))
-    const { pools, gaps, away, shareOfPool } = deviceSide({ segs: weighed.map((x) => x.span), units: members, sideOn: ofSide, present: inBasis, keeps: kept, weight: (u, x) => plain(u, inside(u, x), 'outside'), totalOf: (x) => at.get(x)?.here ?? 0 })
+    const { pools, gaps, away, shareOfPool } = deviceSide({ segs: weighed.map((x) => x.span), units: members, sideOn: ofSide, present: inBasis, keeps: kept, sideDays: s.days, weight: (u, x) => plain(u, inside(u, x), 'outside'), totalOf: (x) => at.get(x)?.here ?? 0 })
     return weighed.map((x) => {
       const pool = pools.find((p) => cutSpan(p, x.span) !== null) ?? x.span
       const basis = weighed.reduce((a, y) => a + (cutSpan(pool, y.span) !== null ? y.here : 0), 0)
       const isIn = (list: readonly Span[]): boolean => list.some((y) => cutSpan(y, x.span) !== null)
-      return { pool: x.span, factor: basis > 0 ? (daysOf(year) * shareOfPool(pool)) / basis : 0, rest: isIn(gaps) ? 'noDevices' : isIn(away) ? 'vacancy' : null, rate: 1 }
+      return { pool: x.span, factor: basis > 0 ? (daysOf(year) * shareOfPool(pool)) / basis : 0, rest: isIn(gaps) ? 'noDevices' : isIn(away) ? 'vacancy' : null, rate: s.days.perDay(x.span) }
     })
   }
   // `rate`: was ein Tag eines Abschnitts zählt, der nichts verteilt.
@@ -615,11 +616,11 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
     if (side) {
       const cover = coverOf((id) => { const u = unitById.get(id); return u ? side.of(u) : [] })
       const away = minus(union([...side.keeps]), cover.carrying)
-      const awayDays = away.reduce((a, x) => a + daysOf(x), 0)
+      const awayDays = side.days.weight(away)
       const all = members.reduce((a, u) => a + plain(u, usageRanges(u, 'eigen', year), 'self') + plain(u, vacantRanges(u, snapshot.tenancies, year, year), 'vacant')
         + snapshot.tenancies.filter((t) => t.unitId === u.id).reduce((b, t) => { const own = costDays(t, u, year); return b + (own === null ? 0 : plain(u, [own], t)) }, 0), 0)
       const selfOnly = cover.selfOnly.flatMap((x) => away.flatMap((o) => { const span = cutSpan(x.span, o); return span === null ? [] : [{ ...x, span }] }))
-      return { ...cover, selfOnly, away, perDay: awayDays === 0 ? 0 : all > 0 ? all / (daysOf(year) - awayDays) : 1 }
+      return { ...cover, selfOnly, away, weight: side.days.weight, perDay: awayDays === 0 ? 0 : all > 0 ? all / (daysOf(year) - awayDays) : 1 }
     }
     const cover = coverOf()
     const away = minus(year, cover.carrying)
@@ -628,24 +629,24 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
       + ctx.units.self.reduce((a, u) => a + (takes(u.id) ? selfPersonsOf(u) * ctx.units.selfDays(u) : 0), 0)
       + ctx.persons().vacancies.reduce((a, v) => a + (takes(v.unit.id) ? v.personDays : 0), 0)
     // Trägt im ganzen Jahr niemand Personen, gibt es keinen Durchschnitt; dann zählt jeder solche Tag als ein Tag.
-    return { ...cover, away, perDay: days === 0 ? 1 : days < daysOf(year) ? personDays / days : 0 }
+    return { ...cover, away, weight: (spans: readonly Span[]) => sumOf(spans, daysOf), perDay: days === 0 ? 1 : days < daysOf(year) ? personDays / days : 0 }
   })
   // Der Teil einer selbstgenutzten Einheit ohne Personenzahl an den Tagen, an denen sonst niemand Personen trägt (bei mehreren
   // zu gleichen Teilen), als Menge in Personentagen.
   const selfOnlyAmount = (u: SnapshotUnit, ranges: readonly Span[]): number => {
     if (item.key !== 'persons') return 0
-    const { selfOnly, perDay, vacantOwn } = personGapDays()
-    const partOf = (x: { span: Span, unitIds: string[] }): number => (x.unitIds.includes(u.id) ? sumOf(ranges, (r) => daysWithin(x.span, r)) / x.unitIds.length : 0)
-    return (perDay === 0 ? 0 : perDay * selfOnly.reduce((a, x) => a + partOf(x), 0)) + vacantOwn.reduce((a, x) => a + x.persons * partOf(x), 0)
+    const { selfOnly, perDay, vacantOwn, weight: weigh } = personGapDays()
+    const partOf = (x: { span: Span, unitIds: string[] }, of: (spans: readonly Span[]) => number): number => (x.unitIds.includes(u.id) ? of(ranges.flatMap((r) => cutSpan(x.span, r) ?? [])) / x.unitIds.length : 0)
+    return (perDay === 0 ? 0 : perDay * selfOnly.reduce((a, x) => a + partOf(x, weigh), 0)) + vacantOwn.reduce((a, x) => a + x.persons * partOf(x, (spans) => sumOf(spans, daysOf)), 0)
   }
   // Davon die Tage, an denen für jede dieser Wohnungen eine 0 eingetragen ist (#1508); fehlt die Angabe, bleiben sie Eigenanteil (#1424).
   const empty = (r: Span, u?: SnapshotUnit): number => {
     if (item.key !== 'persons') return 0
-    const { selfOnly, missing, perDay } = personGapDays()
+    const { selfOnly, missing, perDay, weight: weigh } = personGapDays()
     const unasked = union(missing.map((m) => m.span))
     return perDay * selfOnly.reduce((a, x) => {
       const days = u !== undefined && !x.unitIds.includes(u.id) ? null : cutSpan(x.span, r)
-      return days === null ? a : a + minus(days, unasked).reduce((b, d) => b + daysOf(d), 0) / (u === undefined ? 1 : x.unitIds.length)
+      return days === null ? a : a + weigh(minus(days, unasked)) / (u === undefined ? 1 : x.unitIds.length)
     }, 0)
   }
   // Der Leerstand an Tagen, an denen die Personenzahl der eigenen Wohnung fehlt, ist Eigenanteil (#1424, `selfOnlyAmount`) und zählt
@@ -653,8 +654,8 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
   const vacantRest = (ranges: readonly Span[]): readonly Span[] => (item.key === 'persons' ? minus(union(ranges.filter((r) => !isEmptyWindow(r))), union(personGapDays().missing.map((x) => x.span))) : ranges)
   const unassigned = item.key === 'persons'
     ? (r: Span): number => {
-      const { away, selfOnly, perDay } = personGapDays()
-      return perDay === 0 ? 0 : perDay * (away.reduce((a, x) => a + daysWithin(x, r), 0) - selfOnly.reduce((a, x) => a + daysWithin(x.span, r), 0))
+      const { away, selfOnly, perDay, weight: weigh } = personGapDays()
+      return perDay === 0 ? 0 : perDay * (weigh(away.flatMap((x) => cutSpan(x, r) ?? [])) - weigh(selfOnly.flatMap((x) => cutSpan(x.span, r) ?? [])))
     }
     : restOf('vacancy')
   const noDevices = restOf('noDevices')
@@ -739,22 +740,49 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
   }
 }
 
+// **Vorwegabzug mit Umbau: was ein Tag ohne Träger vom Betrag seiner Seite wiegt (#1591).** Der Betrag einer Seite liegt gleichmäßig auf den
+// Tagen, an denen es eine Einheit dieser Art gibt (`onSide`), auch wenn sie außerhalb der Abrechnung liegt. Ein Tag, dem sie durch den Umbau
+// fehlt, trägt nichts, also wiegt jeder andere mehr. Tage ganz ohne Einheit in der Abrechnung (`nobody`) zählen weiter nach Tagen des
+// Zeitraums. Gemessen in Tagen des Zeitraums: Zusammen ergeben beide Arten genau ihn. Eine Stelle für die Abrechnung und die Besitzzeit.
+type SideDays = { weight: (spans: readonly Span[]) => number; perDay: (span: Span) => number; note: (idle: readonly Span[], shops: boolean) => string; spread: (idle: readonly Span[]) => Spread }
+type Spread = { side: number, off: number } | null
+function weighSide(days: number, onSide: readonly Span[], nobody: readonly Span[]): SideDays {
+  const count = (spans: readonly Span[]): number => spans.reduce((a, x) => a + spanDays(x), 0)
+  const none = union([...nobody])
+  const side = count(minus(union([...onSide]), none))
+  const rate = side > 0 ? (days - count(none)) / side : 1
+  const split = (spans: readonly Span[]): { off: number, idle: number } => { const idle = count(minus(union([...spans]), none)); return { off: count(union([...spans])) - idle, idle } }
+  const weight = (spans: readonly Span[]): number => { const x = split(spans); return x.off + x.idle * rate }
+  // Fehlt die Art an keinem Tag durch den Umbau, oder trägt sie an jedem ihrer Tage jemand, sind es die Tage des Zeitraums.
+  const plain = (spans: readonly Span[]): boolean => rate === 1 || split(spans).idle === 0
+  return {
+    weight, perDay: (span) => weight([span]) / spanDays(span),
+    spread: (spans) => (plain(spans) ? null : { side, off: split(spans).off }),
+    note: (spans, shops) => {
+      const { off, idle } = split(spans)
+      if (off + idle === 0) return ''
+      if (plain(spans)) return `, für ${fmtNum(days - off - idle)} von ${fmtNum(days)} Tagen`
+      return `${off > 0 ? `, für ${fmtNum(days - off)} von ${fmtNum(days)} Tagen, davon` : ','} für ${fmtNum(side - idle)} von ${fmtNum(side)} Tagen mit einer ${shops ? 'Gewerbeeinheit' : 'Einheit ohne Gewerbe'}`
+    },
+  }
+}
+
 // Beim Vorwegabzug mit Umbau gilt für die übrigen Einheiten dieselbe Regel wie bei Fläche, Einheiten und Personen (`dayKeyRaws`,
 // #1422, #1447), und die Töpfe sind die ihrer Seite (#1468): Geschnitten wird nur, wo eine Einheit in die Abrechnung kommt oder sie
 // verlässt und dadurch zur Seite gehört oder nicht mehr. Kommt nur ein Laden hinzu, oder wechselt eine Einheit nur die Art, bleibt
 // es ein Topf; sonst trüge ein einziger Gerätetag nach dem Schnitt den Betrag des ganzen Rests des Jahres.
 // Leer ist ein Abschnitt, in dem dieselben Einheiten zur Seite gehören, wenn keine der anwesenden im Topf je ein Gerät hat: Sein
-// Teil bleibt nach Tagen beim Vermieter (in der Abrechnung: `gaps`; alle außerhalb oder gar keine Einheit in der Abrechnung:
-// `away`). Nur wo es wegen des Umbaus keine Einheit dieser Art gibt, tragen die übrigen Tage den Betrag. `shareOfPool`: was
-// danach auf jeden Topf entfällt, nach seinen übrigen Tagen; ein Topf ganz ohne Seite gibt seinen Teil an die anderen.
+// Teil bleibt beim Vermieter, gewogen mit `weighSide` (in der Abrechnung: `gaps`; alle außerhalb oder gar keine Einheit in der Abrechnung:
+// `away`). Ein Tag, dem wegen des Umbaus die Einheit dieser Art fehlt, trägt nichts, und jeder andere wiegt entsprechend mehr. `shareOfPool`: was
+// danach auf jeden Topf entfällt, nach seinen übrigen Tagen, an denen es die Seite gibt (`keeps`, #1591); ein Topf ganz ohne Seite gibt seinen Teil an die anderen.
 // Eine Rechnung für die Abrechnung und die Besitzzeit (`sidePools`). `segs`: Abschnitte, in denen sich nichts ändert; `keeps`: Tage, an denen
 // es diese Art gibt oder gar keine Einheit in der Abrechnung ist.
 type DeviceSideInput = {
   segs: readonly Span[]; units: readonly SnapshotUnit[]
-  sideOn: (u: SnapshotUnit, seg: Span) => boolean; present: (u: SnapshotUnit, seg: Span) => boolean; keeps: (seg: Span) => boolean
+  sideOn: (u: SnapshotUnit, seg: Span) => boolean; present: (u: SnapshotUnit, seg: Span) => boolean; keeps: (seg: Span) => boolean; sideDays: SideDays
   weight: (u: SnapshotUnit, seg: Span) => number; totalOf: (seg: Span) => number
 }
-function deviceSide({ segs, units, sideOn, present, keeps, weight, totalOf }: DeviceSideInput): { pools: Span[]; idleDays: number; gaps: readonly Span[]; away: readonly Span[]; shareOfPool: (p: Span) => number } {
+function deviceSide({ segs, units, sideOn, present, keeps, sideDays: weighed, weight, totalOf }: DeviceSideInput): { pools: Span[]; gaps: readonly Span[]; away: readonly Span[]; shareOfPool: (p: Span) => number; daysOfPool: (p: Span) => number } {
   const onSide = (u: SnapshotUnit, seg: Span): boolean => sideOn(u, seg) && present(u, seg)
   const starts = segs.flatMap((seg, i) => {
     const before = segs[i - 1]
@@ -773,14 +801,15 @@ function deviceSide({ segs, units, sideOn, present, keeps, weight, totalOf }: De
       ;(here.length > 0 ? gaps : away).push(seg)
       return true
     })
-    return [p, own.some((seg) => totalOf(seg) > 0) ? spanDays(p) - idle.reduce((a, x) => a + spanDays(x), 0) : 0] as const
+    return [p, own.some((seg) => totalOf(seg) > 0) ? own.reduce((a, x) => a + (idle.includes(x) || !keeps(x) ? 0 : spanDays(x)), 0) : 0] as const
   }))
   const days = segs.reduce((a, x) => a + spanDays(x), 0)
-  const idleDays = [...gaps, ...away].reduce((a, x) => a + spanDays(x), 0)
+  const idleDays = weighed.weight([...gaps, ...away])
   const all = [...left.values()].reduce((a, n) => a + n, 0)
   return {
-    pools, idleDays, gaps: union(gaps), away: union(away),
+    pools, gaps: union(gaps), away: union(away),
     shareOfPool: (p: Span): number => ((days - idleDays) / days) * ((left.get(p) ?? 0) / Math.max(1, all)),
+    daysOfPool: (p: Span): number => left.get(p) ?? 0,
   }
 }
 
@@ -810,11 +839,16 @@ function commercialUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span)
   const present = (u: SnapshotUnit, r: Span): boolean => usageRanges(u, 'vermietet', r).length + usageRanges(u, 'eigen', r).length > 0
   const cuts = [...new Set(units.flatMap((u) => [...kindSpans(u), ...usageRanges(u, 'ausgenommen', year)].flatMap((r) => [r.from, dayAfter(r.to)])))].filter((d) => d > year.from && d <= year.to).sort(compareText)
   const keepsOf = (shop: boolean): Span[] => sectionsFrom([year.from, ...cuts], year.to).filter((r) => units.every((u) => !present(u, r)) || units.some((u) => side(shop)(u).some((x) => cutSpan(x, r) !== null)))
+  const daysOnSide = (shop: boolean): SideDays => {
+    const kept = keepsOf(shop)
+    const nobody = kept.filter((r) => units.every((u) => !present(u, r)))
+    return weighSide(spanDays(year), kept.filter((r) => !nobody.includes(r)), nobody)
+  }
   const area = shops.reduce((a, u) => a + Math.max(0, u.areaM2 || 0), 0)
   const beside = everyone.some((u) => usageRanges(u, 'ausgenommen', year).length > 0)
   const part = (key: CostKey, members: SnapshotUnit[], cents: number, shop: boolean) => {
     const { commercialShare: _share, operatingPower: _power, ...plain } = item
-    const usageWith = (more: UsageOptions): PartUsage => keyUsageOf(snapshot, { ...plain, key, participantUnitIds: members.map((u) => u.id) }, year, { ...more, ...(changing ? { side: { of: side(shop), cuts, keeps: keepsOf(shop) } } : {}) })
+    const usageWith = (more: UsageOptions): PartUsage => keyUsageOf(snapshot, { ...plain, key, participantUnitIds: members.map((u) => u.id) }, year, { ...more, ...(changing ? { side: { of: side(shop), cuts, keeps: keepsOf(shop), days: daysOnSide(shop) } } : {}) })
     const usage = usageWith({})
     const all = usage.total(year)
     // Wohnt auf dieser Seite jemand, und hat dort niemand Personen, verteilt die Abrechnung nichts (`dayKeyRaws`). Die Person einer leeren und die
@@ -8245,7 +8279,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // `extraCuts` sind die Tage, an denen eine Art wechselt.
     type SideAway = { spans: readonly Span[], raw: number, noArea: boolean }
     const deviceRaws = (kind: EquipmentKind, amountRaw: number, basis: typeof fullBasis, only?: (u: SnapshotUnit, day: string) => boolean, extraCuts: string[] = []):
-      { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps: { from: string, to: string, raw: number }[]; away?: SideAway } | { none: true } => {
+      { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps: { from: string, to: string, raw: number }[]; away?: SideAway; spread: Spread } | { none: true } => {
       const rows = deviceRows(kind)
       const countOn = (unitId: string, day: string): number =>
         rows.reduce((a, r) => a + (r.e.unitId === unitId && (r.from === null || r.from <= day) && (r.to === null || day <= r.to) ? r.e.quantity : 0), 0)
@@ -8272,18 +8306,34 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const extra = roomsOfFlat.size > 0 ? roomsBeside(members) : []
         segTotal.set(seg.from, members.reduce((a, u) => a + weight(u, seg, false), 0) + extra.reduce((a, u) => a + weight(u, seg, true), 0))
       }
-      if (!segs.some((seg) => (segTotal.get(seg.from) ?? 0) > 0)) return { none: true }
       // Töpfe sind die Abschnitte gleicher Basis (`segmentsOf`), mit Umbau die der Seite (`deviceSide`), ohne Wechsel der ganze Zeitraum; darin zählen Gerätetage.
       const presentIn = (u: SnapshotUnit, seg: Span): boolean => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && cutSpan(seg, x) !== null)
-      const side = only ? deviceSide({ segs, units: basis.basisUnits, sideOn: (u, seg) => only(u, seg.from), present: presentIn, weight: (u, seg) => weight(u, seg, false), totalOf: (seg) => segTotal.get(seg.from) ?? 0,
-        keeps: (seg) => basis.basisUnits.some((u) => only(u, seg.from)) || !b.basisUnits.some((u) => presentIn(u, seg)) }) : null
+      const nobodyIn = (seg: Span): boolean => !b.basisUnits.some((u) => presentIn(u, seg))
+      const kept = only ? segs.filter((seg) => nobodyIn(seg) || basis.basisUnits.some((u) => only(u, seg.from))) : []
+      const onSide = only ? weighSide(diy, kept.filter((seg) => !nobodyIn(seg)), kept.filter(nobodyIn)) : null
+      if (!segs.some((seg) => (segTotal.get(seg.from) ?? 0) > 0)) {
+        // Liegt die Seite an jedem ihrer Tage außerhalb der Abrechnung, fehlt kein Gerät, siehe `dayKeyRaws` (#1591).
+        if (!only || kept.length === 0 || segs.some((seg) => basis.basisUnits.some((u) => only(u, seg.from) && presentIn(u, seg)))) return { none: true }
+        return { targets: [], selfRaw: 0, outsideRooms: [], gaps: [], away: { spans: union(kept), raw: amountRaw, noArea: false }, spread: onSide?.spread(kept) ?? null }
+      }
+      const side = only && onSide ? deviceSide({ segs, units: basis.basisUnits, sideOn: (u, seg) => only(u, seg.from), present: presentIn, weight: (u, seg) => weight(u, seg, false), totalOf: (seg) => segTotal.get(seg.from) ?? 0,
+        keeps: (seg) => kept.includes(seg), sideDays: onSide }) : null
+      const idle = side ? [...side.gaps, ...side.away] : []
       const pools = side?.pools ?? segmentsOf(basis.basisUnits) ?? [{ from: yFrom, to: yTo }]
       const poolDays = (seg: Span) => {
         const p = pools.find((x) => x.from <= seg.from && seg.to <= x.to)
         return p ? segs.filter((g) => p.from <= g.from && g.to <= p.to).reduce((a, g) => a + (segTotal.get(g.from) ?? 0) * daysOf(g), 0) : 0
       }
       const r = segmented(segs, basis.basisUnits, weight, true, amountRaw, basis.partTenancies, roomsOfFlat.size > 0 ? roomsBeside : undefined, pools, side?.shareOfPool)
-      const sideNote = side && side.idleDays > 0 ? `, für ${fmtNum(diy - side.idleDays)} von ${fmtNum(diy)} Tagen` : ''
+      const sideNote = onSide?.note(idle, false) ?? ''
+      // Bei mehreren Töpfen gehört zu jedem nur ein Teil des Betrags: Ohne seine Tage ließe sich der Anteil aus den Gerätetagen nicht nachrechnen (#1591).
+      // Teilt die Heizung nach Gradtagen, gelten dafür nicht die Tage, und der Zusatz fehlt.
+      const poolSpan = (p: Span): number => side?.daysOfPool(p) ?? daysOf(p)
+      const poolDaysAll = pools.reduce((a, p) => a + poolSpan(p), 0)
+      const poolNote = (seg: Span): string => {
+        const p = side || !(degreeTable && fullDegree > 0) ? pools.find((x) => x.from <= seg.from && seg.to <= x.to) : undefined
+        return p && poolSpan(p) < poolDaysAll ? `, für ${fmtNum(poolSpan(p))} von ${fmtNum(poolDaysAll)} Tagen` : ''
+      }
       const dative = deviceDative(kind)
       const num = (n: number) => fmtNum(Math.round(n * 100) / 100)
       const targets: { t: TenancyWithUnit; raw: number; basisText: string }[] = []
@@ -8293,14 +8343,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const basisText = e.parts.map((x) => {
           const seg = segs.find((g) => g.from <= x.from && x.to <= g.to) ?? { from: x.from, to: x.to }
           const range = segs.length > 1 ? ` ${formatDayRange(x.from, x.to)}` : ''
-          return `${num(x.w)} von ${num(x.total)} ${dative}${range} (${num(x.w * daysOf(x))} von ${num(poolDays(seg))} Gerätetagen)`
+          return `${num(x.w)} von ${num(x.total)} ${dative}${range} (${num(x.w * daysOf(x))} von ${num(poolDays(seg))} Gerätetagen${poolNote(seg)})`
         }).join('; ')
         targets.push({ t, raw: e.raw, basisText: `${basisText}${sideNote}` })
       }
-      const rawOf = (x: Span): number => amountRaw * (daysOf(x) / diy)
+      const rawOf = (x: Span): number => amountRaw * ((onSide?.weight([x]) ?? daysOf(x)) / diy)
       return {
         targets, selfRaw: r.self, outsideRooms: [...r.outside.values()], gaps: side ? side.gaps.map((x) => ({ ...x, raw: rawOf(x) })) : r.gaps,
         ...(side && side.away.length > 0 ? { away: { spans: union(side.away), raw: side.away.reduce((a, x) => a + rawOf(x), 0), noArea: false } } : {}),
+        spread: onSide?.spread(idle) ?? null,
       }
     }
     // Die Hinweise des Schlüssels nach Geräten (#801, Entwurf 7.3), nach der Verteilung (`shareOf` sind die gerundeten
@@ -8575,15 +8626,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
         .reduce((a, seg) => a + tenancyDaysIn(t, { from: seg.from, to: seg.to }), 0)
       const sideText = (side: CommercialSide) => (side === 'commercial' ? 'Tage als Gewerbe' : 'Tage ohne Gewerbe')
-      type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[]; away?: SideAway } | { noBasis: string, own?: OwnPart } | { none: true }
+      type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[]; away?: SideAway; spread?: Spread } | { noBasis: string, own?: OwnPart } | { none: true }
       // Fläche, Einheiten oder Personen nach Tagen der Gruppe: Eine Einheit zählt in jedem Abschnitt nur, wenn sie dort zur
       // Gruppe gehört; der Betrag geht nach Fläche mal Tagen (Flächentage), Einheiten mal Tagen oder Personentagen.
       // **Tage, an denen in der Gruppe niemand etwas trägt (#1422), nach dem Grund unterschieden:**
-      //   - Es ist umgebaut worden, an dem Tag gibt es keine Einheit dieser Art: Die übrigen Tage tragen den Betrag (Entwurf 3.1).
+      //   - Es ist umgebaut worden, an dem Tag gibt es keine Einheit dieser Art: Er trägt nichts, der Betrag liegt auf den übrigen Tagen (Entwurf 3.1).
       //     Sonst bliebe bei einem Laden, der nur im Januar Gewerbe ist, der Vorwegabzug von elf Monaten liegen.
       //   - Es gibt eine Einheit dieser Art, aber sie liegt außerhalb der Abrechnung oder trägt nichts (Mieter mit 0 Personen,
       //     Eigennutzung ohne Personenzahl, keine Fläche), oder an dem Tag gehört gar keine Einheit der Position dazu (`awayWhere`):
-      //     Der Teil des Betrags für diese Tage (nach Tagen) bleibt beim Vermieter, wie ohne Umbau (#1406, #1421, #1447).
+      //     Der Teil des Betrags für diese Tage bleibt beim Vermieter, wie ohne Umbau (#1406, #1421, #1447). Gemessen wird er an den
+      //     Tagen, an denen es eine Einheit dieser Art gibt (`weighSide`, #1591): Sonst fiele die Zeit davor allein auf die Mieter.
       // Ist nur ein Teil der Einheiten dieser Art außerhalb, tragen die anwesenden an diesen Tagen deren Fläche mit, wie ohne
       // Umbau je Abschnitt (#259): Das Gewicht des Abschnitts ist das aller Einheiten der Art, geteilt unter den anwesenden
       // (`scale`). Ohne Zeit außerhalb und ohne solche Tage ist `scale` genau 1 und kein Tag `away`, und die Rechnung ist die alte. So ändert ein Umbau
@@ -8594,16 +8646,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Span) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + daysWithin({ from: x.from, to: x.to }, { from: seg.from, to: seg.to }), 0)
         const present = (u: SnapshotUnit, seg: Span): boolean => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && cutSpan(seg, x) !== null)
         // Abschnitte, an deren Grenzen irgendeine Einheit der Position die Art wechselt oder hinein- oder hinausgeht.
-        const awayWhere = kindSegs(b.basisUnits).filter((seg) => b.basisUnits.every((u) => !present(u, seg)) || basis.basisUnits.some((u) => inSide(side, u, seg.from)))
-        const daysNote = (away: number): string => (away > 0 ? `, für ${fmtNum(diy - away)} von ${fmtNum(diy)} Tagen` : '')
+        const nobody = kindSegs(b.basisUnits).filter((seg) => b.basisUnits.every((u) => !present(u, seg)))
+        const onSide = kindSegs(b.basisUnits).filter((seg) => basis.basisUnits.some((u) => inSide(side, u, seg.from)))
+        const awayWhere = [...nobody, ...onSide]
+        const weighed = weighSide(diy, onSide, nobody)
         if (key === 'persons') {
           const cover = personDaySpans(ctx, new Set(basis.basisUnits.map((u) => u.id)), undefined, (id) => { const u = unitById.get(id); return u ? segsOf(u) : [] })
           const open = minus(union(awayWhere), cover.carrying)
           // Steht an einem solchen Tag nur eine selbstgenutzte Einheit ohne Personenzahl da, ist sein Teil Eigenanteil (#1421).
           const selfOnlyPieces = cover.selfOnly.flatMap((x) => open.flatMap((o) => { const span = cutSpan(x.span, o); return span ? [{ span, unitIds: x.unitIds }] : [] }))
           const selfOnly = selfOnlyPieces.map((x) => x.span)
-          const awayDays = open.reduce((a, x) => a + spanDays(x), 0)
-          const selfOnlyRaw = amount * (selfOnly.reduce((a, x) => a + spanDays(x), 0) / diy)
+          const awayDays = weighed.weight(open)
+          const selfOnlyRaw = amount * (weighed.weight(selfOnly) / diy)
           const carried = awayDays > 0 ? amount * ((diy - awayDays) / diy) : amount
           const pd = new Map(basis.partTenancies.map((t) => [t.id, segsOf(t.unit).reduce((a, seg) => a + personDaysInPeriod(t, seg.from, seg.to), 0)]))
           const selfPD = basis.selfUnits.reduce((a, u) => a + selfPersonsOf(u) * segsOf(u).reduce((x, seg) => x + daysIn(u, 'eigen', seg), 0), 0)
@@ -8622,7 +8676,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             // Auf dieser Seite trägt niemand Personen, und es wohnt dort auch kein Mieter: Alles bleibt beim Vermieter, je Tag als
             // Eigenanteil oder Leerstand, wie ohne Umbau (#1421). Tage, an denen es die Seite nicht gibt, tragen die übrigen mit.
             if (awayDays === 0) return { noBasis: 'für die vermieteten Wohnungen sind keine Personen hinterlegt' }
-            const selfRaw = amount * (selfOnly.reduce((a, x) => a + spanDays(x), 0) / awayDays)
+            const selfRaw = amount * (weighed.weight(selfOnly) / awayDays)
             if (selfRaw !== 0) personsGap.push({ gaps: minus(open, union(selfOnly)), gapRaw: amount - selfRaw, selfOnly, selfOnlyRaw: selfRaw, selfOnlyPieces, alone: true })
             return { targets: [], selfRaw, outsideRooms: [], vacancies }
           }
@@ -8635,10 +8689,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           }
           const vacancyNote = vacancies.length > 0 ? ` (davon ${fmtNum(vacancies.reduce((a, v) => a + v.personDays, 0))} Leerstand)` : ''
           return {
-            targets: basis.partTenancies.map((t) => ({ t, raw: carried * ((pd.get(t.id) ?? 0) / total), basisText: `${fmtNum(pd.get(t.id) ?? 0)} von ${fmtNum(total)} Personentagen (${sideText(side)})${vacancyNote}${daysNote(awayDays)}` })),
+            targets: basis.partTenancies.map((t) => ({ t, raw: carried * ((pd.get(t.id) ?? 0) / total), basisText: `${fmtNum(pd.get(t.id) ?? 0)} von ${fmtNum(total)} Personentagen (${sideText(side)})${vacancyNote}${weighed.note(open, side === 'commercial')}` })),
             selfRaw: carried * (selfPD / total) + selfOnlyRaw,
             outsideRooms: [],
             vacancies,
+            spread: weighed.spread(open),
           }
         }
         const base = key === 'area' ? (u: SnapshotUnit) => u.areaM2 || 0 : unitWeight
@@ -8659,10 +8714,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const scale = (seg: Span): number => { const w = weights.get(seg.from); return w && w.out > 0 && w.here > 0 ? (w.here + w.out) / w.here : 1 }
         const idle = union(segs.filter((seg) => !((weights.get(seg.from)?.here ?? 0) > 0)))
         const away = minus(idle, minus({ from: yFrom, to: yTo }, union(awayWhere)))
-        const awayDays = away.reduce((a, x) => a + spanDays(x), 0)
+        const awayDays = weighed.weight(away)
         const carried = awayDays > 0 ? amount * ((diy - awayDays) / diy) : amount
         const r = segmented(segs, basis.basisUnits, (u, seg) => own(u, seg) * scale(seg), false, carried, basis.partTenancies, fill, [{ from: yFrom, to: yTo }])
         const w = [...r.poolWeight.values()].reduce((a, x) => a + x, 0)
+        // Liegt die Seite an jedem ihrer Tage außerhalb der Abrechnung, fehlt keine Angabe: Der Vermieter trägt sie ganz, wie nach Personen (#1591).
+        if (!(w > 0) && away.length > 0 && !segs.some((seg) => basis.basisUnits.some((u) => inSide(side, u, seg.from) && present(u, seg)))) {
+          return { targets: [], selfRaw: 0, outsideRooms: [], away: { spans: away, raw: amount, noArea: false }, spread: weighed.spread(away) }
+        }
         if (!(w > 0)) return { noBasis: key === 'area' ? 'für keine teilnehmende Wohnung ist eine Wohnfläche hinterlegt' : 'keine teilnehmende Wohnung gehört zur Abrechnungseinheit' }
         const num = (n: number) => fmtNum(Math.round(n * 100) / 100)
         const shared = segs.some((seg) => scale(seg) !== 1) ? ', samt dem Teil der Einheiten außerhalb der Abrechnung' : ''
@@ -8672,11 +8731,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             const e = r.tenants.get(t.id)
             if (!e) return []
             const own = e.parts.reduce((a, x) => a + x.w * spanDays({ from: x.from, to: x.to }), 0)
-            return [{ t, raw: e.raw, basisText: `${num(own)} von ${num(w)} ${word}${daysNote(awayDays)}` }]
+            return [{ t, raw: e.raw, basisText: `${num(own)} von ${num(w)} ${word}${weighed.note(away, side === 'commercial')}` }]
           }),
           selfRaw: r.self,
           outsideRooms: [...r.outside.values()],
           ...(awayDays > 0 ? { away: { spans: away, raw: amount - carried, noArea: away.some((x) => basis.basisUnits.some((u) => inSide(side, u, x.from) && present(u, x))) } } : {}),
+          spread: weighed.spread(away),
         }
       }
       const groups: { side: CommercialSide, cents: number, key: CostKey, keyLabel: string, basis: typeof fullBasis, before: CalcStep[], raws: () => GroupRaws }[] = [
@@ -8706,6 +8766,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const ranges = r.away.spans.map((x) => formatDayRange(x.from, x.to))
           awayParts.push(`${ranges.length === 1 ? 'Im Zeitraum' : 'In den Zeiträumen'} ${andList(ranges)} gehört keine ${g.side === 'commercial' ? 'Gewerbeeinheit' : 'der übrigen Einheiten'}${r.away.noArea ? ' mit eingetragener Fläche' : ''} zur Abrechnung; der Teil des ${g.side === 'commercial' ? 'Vorwegabzugs' : 'Rests'}${item.amountCents < 0 ? ' an der Gutschrift' : ''} für diese Zeit, ${fmtCents(Math.abs(roundHalfAway(r.away.raw)))}, bleibt beim Vermieter.`)
         }
+        // Warum der Teil dieser Zeit größer ist als nach Tagen des Zeitraums (#1591)
+        if (r.spread) awayParts.push(`Der ${g.side === 'commercial' ? 'Vorwegabzug' : 'Rest'} liegt auf den ${fmtNum(r.spread.side)} Tagen, an denen es eine ${g.side === 'commercial' ? 'Gewerbeeinheit' : 'Einheit ohne Gewerbe'} gibt${r.spread.off > 0 ? `, und auf den ${fmtNum(r.spread.off)} Tagen, an denen keine Einheit zur Abrechnung gehört` : ''}.`)
         const vacancies = r.vacancies ?? (g.key === 'persons' ? g.basis.vacancies : [])
         const vacancy = g.key === 'persons' && vacancies.length > 0 ? { label: 'davon Leerstand', value: vacancyText(vacancies), term: 'vacancy' as const } : null
         // Ein Mieter, dessen Einheit an keinem seiner Tage zur Gruppe gehört, trägt aus ihr nichts und bekommt keinen Teil.

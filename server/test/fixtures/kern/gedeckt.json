@@ -907,7 +907,7 @@
    "personen-tage-ohne-einheit": 44,
    "privater-teil-tage-ausserhalb": 184,
    "vorschlag-leerstand-vor-einzug": 8,
-   "vorwegabzug-umbau-und-laden": 231
+   "vorwegabzug-umbau-und-laden": 233
   },
   "4": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
@@ -923,22 +923,25 @@
   },
   "6": {
    "personen-tage-ohne-einheit": 36,
-   "privater-teil-tage-ausserhalb": 173,
+   "privater-teil-tage-ausserhalb": 165,
    "vorschlag-leerstand-vor-einzug": 10,
-   "vorwegabzug-umbau-und-laden": 165
+   "vorwegabzug-seite-ganz-ausserhalb": 22,
+   "vorwegabzug-umbau-und-laden": 320
   },
   "7": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
-   "personen-tage-ohne-einheit": 34,
-   "privater-teil-tage-ausserhalb": 197,
+   "personen-tage-ohne-einheit": 43,
+   "privater-teil-tage-ausserhalb": 191,
    "vorschlag-leerstand-vor-einzug": 8,
-   "vorwegabzug-umbau-und-laden": 157
+   "vorwegabzug-seite-ganz-ausserhalb": 10,
+   "vorwegabzug-umbau-und-laden": 257
   },
   "8": {
    "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
-   "privater-teil-tage-ausserhalb": 164,
+   "privater-teil-tage-ausserhalb": 158,
    "vorschlag-leerstand-vor-einzug": 6,
-   "vorwegabzug-umbau-und-laden": 149
+   "vorwegabzug-seite-ganz-ausserhalb": 10,
+   "vorwegabzug-umbau-und-laden": 282
   }
  },
  "Umsatzsteuer auf die Miete": {

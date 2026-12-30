@@ -321,8 +321,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   **Die Tage stehen an einer Stelle**, `personDaySpans` in
   [kernel/context.ts](../../server/src/kernel/context.ts), für `keyRaws`, den Mehrbetrag einer Überschneidung und die
   Besitzzeit (`keyUsageOf`). Trägt an jedem Tag jemand Personen, ist der Faktor genau 1 und kein Cent ändert sich. Beim
-  Vorwegabzug mit Umbau im Zeitraum (`dayKeyRaws`) gilt dasselbe je Seite (#1422, #1447); nur wo es an dem Tag wegen des
-  Umbaus keine Einheit dieser Seite gibt, tragen ihn die übrigen Tage der Seite. Das gilt für Fläche, Einheiten, Personen und
+  Vorwegabzug mit Umbau im Zeitraum (`dayKeyRaws`) gilt dasselbe je Seite (#1422, #1447); ein Tag, an dem es wegen des
+  Umbaus keine Einheit dieser Seite gibt, trägt nichts, und jeder ihrer übrigen Tage wiegt mehr, auch die des Vermieters (`weighSide`, #1591); nach Geräten zählt er auch im Topf nicht (`deviceSide`). Das gilt für Fläche, Einheiten, Personen und
   Geräte, siehe Entwurf zum Vorwegabzug, 3.1.
 - **Überschneidende Mietverhältnisse einer Wohnung** (#204): Die Regel (ein gemeinsamer Tag) steht
   einmal in [shared/tenancyOverlap.ts](../../shared/tenancyOverlap.ts). Gerechnet wird wie erfasst,
