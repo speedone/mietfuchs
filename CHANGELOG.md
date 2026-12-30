@@ -423,11 +423,47 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag neben einer eigenen Heizvorauszahlung übernommen,
   zahlt Ihr Mieter die Heizung womöglich doppelt voraus; prüfen Sie beide
   ([#1506](https://github.com/speedone/mietfuchs/issues/1506)).
+- **Neue Vorauszahlung in die Staffel übernehmen: Nach einem Tausch der Heizanlage galt die alte Anlage an einer Stelle weiter als getrennt
+  abgerechnet.** Über die Oberfläche entsteht die Lage nicht, denn Mietfuchs lehnt den Tausch einer getrennt abgerechneten Heizung ab; betroffen
+  ist nur ein Bestand, in dem an der stillgelegten Anlage noch „getrennt abgerechnet“ ohne Ende steht. Beispiel: Vorschlag „ohne Heizung“ von
+  30 €, bisherige Vorauszahlung 40 € für alles, die neue Anlage rechnet mit dem Haus ab: Die Übernahme hätte die ganze Vorauszahlung auf 30 €
+  gesetzt, und für die Heizung wäre nichts geblieben. Jetzt sperrt sie und sagt, was einzutragen ist; ebenso nennt das Schreiben zur
+  Mieterhöhung für die Zeit nach dem Tausch keine Heizvorauszahlung mehr, die noch die Abrechnung der alten Anlage angekündigt hat. Keine
+  Abrechnung ändert sich
+  ([#1538](https://github.com/speedone/mietfuchs/issues/1538)).
 - **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum falsch, wenn nur bei einem Teil der Heizkosten steht, was Brennstoff ist.** Beispiel:
   zwei Etagenheizungen, Januar bis Juni, nur das Gas der anderen Wohnung ist als „Brennstoff/Energie“ gekennzeichnet: vorgeschlagen waren 223 € im
   Monat, richtig sind 190 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis nennt die Position, an der die Angabe fehlt. Die Abrechnung
   selbst ändert sich nicht. Was zu tun ist: Geben Sie bei der Position an, ob sie Brennstoff oder eine Wartung ist; haben Sie einen solchen Vorschlag übernommen, vergleichen
   Sie ihn mit dem neuen ([#1504](https://github.com/speedone/mietfuchs/issues/1504)).
+- **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum fehlte der Hinweis, wenn nur ein Teil der Brennstoffrechnungen gekennzeichnet ist.**
+  Eine Heizposition ohne Angabe rechnet Mietfuchs dort wie eine Wartung nach Tagen auf ein Jahr hoch und sagte es nicht. Beispiel: Januar bis Juni,
+  zwei gleich große Wohnungen, 3.300 € Gas ohne Angabe und 100 € als „Brennstoff/Energie“ gekennzeichnet: vorgeschlagen sind 284 € im Monat je
+  Wohnung, mit der Angabe wären es 243 €. Der Betrag bleibt, denn ob die Position Brennstoff oder eine Wartung ist, wissen nur Sie; jetzt nennt
+  ein Hinweis die Position und den Weg. Fehlt einer Heizposition auch der Leistungszeitraum, steckt sie im Vorschlag gar nicht oder nur mit dem
+  Betrag der vorigen Abrechnung; auch das steht jetzt da, ebenso bei einer gekennzeichneten Wartung, die deshalb fehlt. Die Abrechnung selbst
+  ändert sich nicht. Was zu tun ist: Wählen Sie an der Position unter „Weitere Angaben“ den Teil der Heizkosten und tragen Sie den
+  Leistungszeitraum ein; haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn danach mit dem neuen
+  ([#1551](https://github.com/speedone/mietfuchs/issues/1551)).
+- **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum konnte er zu niedrig sein, wenn am Brennstoff der Leistungszeitraum fehlt.** Mietfuchs nimmt
+  dann den Brennstoff der vorigen Abrechnung. Das tat es auch, wenn dort nur ein Teil des Jahres stand: nach einem Heizungstausch zur Jahresmitte nur
+  die Kosten der neuen Heizung, bei zwei Heizungen nur die der anderen. Beispiel: Tausch am 30.06., in der vorigen Abrechnung stehen nur 600 € der neuen
+  Heizung, danach Januar bis Juni ohne Leistungszeitraum: vorgeschlagen waren 80 € im Monat, davon nur 50 € für die Heizung. Jetzt gibt es dort keinen
+  Vorschlag, und ein Hinweis nennt die Position und den Grund, auch in der getrennten Heizkostenabrechnung der neuen Heizung. Eine Lücke bis zu einer
+  Woche zählt nicht. Haben beide Heizungen ein Vorjahr, ersetzt es nur den Brennstoff der Heizung, der der Zeitraum fehlt; steht im Vorjahr an einer
+  Brennstoffrechnung keine Heizung, gilt die Summe für alle. Mit eigener Heizperiode fehlte der Vorschlag nach einem Tausch bisher ganz; sind die
+  Kosten aller Heizungen des Vorjahrs erfasst, steht er jetzt da. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Tragen Sie den Leistungszeitraum ein;
+  haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen ([#1571](https://github.com/speedone/mietfuchs/issues/1571),
+  [#1572](https://github.com/speedone/mietfuchs/issues/1572), [#1575](https://github.com/speedone/mietfuchs/issues/1575)).
+- **Vorschlag für die Vorauszahlung: Nach einem verkürzten Zeitraum zählte eine verknüpfte Lieferung nicht als Brennstoff.** Ist eine Lieferung in der Karte der
+  Heizung mit ihrer Rechnung verknüpft und an der Position kein „Teil der Heizkosten“ gewählt, erkannte die Abrechnung den Brennstoff, der Vorschlag nicht.
+  Beispiel: Pellets, Januar bis Juni, Anfangsbestand 1.000 €, Lieferung 800 €, Endbestand 600 €, Wohnungen mit 60 und 40 m²: Es gab keinen Vorschlag, richtig sind
+  103 und 69 € im Monat. Auch der Hinweis, es fehle die Angabe, steht dort nicht mehr. Die Abrechnung selbst ändert sich nicht; haben Sie einen Vorschlag
+  übernommen, vergleichen Sie ihn mit dem neuen ([#1576](https://github.com/speedone/mietfuchs/issues/1576)).
+- **Vorschlag für die Vorauszahlung: Bei eigener Heizperiode nach einem Heizungstausch etwa doppelt so hoch wie richtig.** Das betraf einen verkürzten Zeitraum,
+  wenn an der neuen Heizung nicht eingetragen ist, welche sie ersetzt, oder nur eine der beiden eine eigene Heizperiode hat. Beispiel: Januar bis Juni, 800 € Brennstoff
+  bis 15.03. und 600 € danach, Wohnungen mit 60 und 40 m²: vorgeschlagen waren 254 und 170 € im Monat, richtig sind 120 und 80 €. Die Abrechnung selbst ändert sich
+  nicht; haben Sie einen solchen Vorschlag übernommen, prüfen Sie die Vorauszahlung ([#1577](https://github.com/speedone/mietfuchs/issues/1577)).
 - **CO₂-Kosten und Netzentgelte: Der Abzug für Ihren Anteil fehlte, wenn nur eine Gutschrift als Brennstoff gekennzeichnet war.** Bei einer Heizung
   für das ganze Haus fehlte der Abzug für die CO₂-Kosten und, ab 2028 bei einer neuen Gasheizung (§ 5a CO2KostAufG), auch der für die Netzentgelte; bei Etagenheizungen nur
   der für die Netzentgelte, dort auch, wenn an einer Rechnung die CO₂-Angaben fehlen. Beispiel: 2.000 € Gas mit 400 € Netzentgelten und
@@ -441,6 +477,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Was zu tun ist: Haben Sie trotz des Fehlers „CO₂-Kosten höher als die Brennstoffkosten“ abgeschlossen, kennzeichnen
   Sie die Rechnungen und rechnen Sie neu ab ([#1540](https://github.com/speedone/mietfuchs/issues/1540),
   [#1550](https://github.com/speedone/mietfuchs/issues/1550)).
+- **Heizöl mit Vorrat: Fehlt an der Ölrechnung die Angabe „Brennstoff/Energie“, sagt die Abrechnung das jetzt als Fehler.** Betroffen
+  sind Sie, wenn Sie Heizöl, Flüssiggas oder Pellets mit Anfangs- und Endbestand erfassen, die Heizkosten selbst nach Fläche, Personen
+  oder Einheiten verteilen und die Rechnung bei den Kosten ohne Teil der Heizkosten steht. Dann rechnet der Vorrat nicht mit, und verteilt
+  wird die Rechnung statt des Verbrauchs. Beispiel: Anfangsbestand 1.000 l zu 950 €, Rechnung 2.400 € über 2.000 l, Endbestand 500 l.
+  Verbraucht sind 2.750 €, verteilt werden 2.400 €. Bisher stand dort eine Warnung, die verlangte, den Bestand einzutragen, obwohl er
+  eingetragen war. Jetzt nennt ein Fehler die Position und was zu wählen ist. Der Betrag ändert sich erst, wenn Sie die Angabe machen:
+  Mietfuchs rät nicht, ob eine Position ohne Angabe Öl oder eine Wartung ist. Was zu tun ist: Wählen Sie bei der Rechnung unter „Teil der
+  Heizkosten“ „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung; haben Sie so schon abgerechnet,
+  prüfen Sie die Beträge der Mieter. Ist nur im Vorjahr eine Rechnung als Brennstoff gekennzeichnet, rechnet der Vorrat zwar, aber ohne die
+  neue Rechnung (im Beispiel 2.875 €); auch das sagt jetzt eine Warnung. Nur eine Warnung gibt es auch, wenn der Tank am Anfang und am Ende leer
+  ist, denn dann stimmt der Betrag. Betroffen ist auch Version 0.29.0
+  ([#1557](https://github.com/speedone/mietfuchs/issues/1557)).
 - **Vorschlag für die Vorauszahlung: zu niedrig, wenn die Heizanlage im Jahr endete und danach keine Kosten erfasst sind.** Das kommt vor, wenn
   die neue Anlage noch keine Kosten hat oder noch gar nicht angelegt ist. Beispiel: alte Anlage bis 30.06. mit 851 €, Grundsteuer 365 €: vorgeschlagen
   waren 101 € im Monat, mit einem ganzen Jahr Heizung wären es 152 €. Jetzt gibt es dort keinen Vorschlag, und ein Hinweis nennt den Tag,
@@ -1004,7 +1052,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   jetzt „lückenlos vom 01.07. bis 02.08.“. Umsätze und Beträge waren nicht betroffen
   ([#1546](https://github.com/speedone/mietfuchs/issues/1546)).
 - Brennstoffvorrat: Steht dort eine Gutschrift ohne die Lieferung, die sie berichtigt, nennt der Hinweis in der Abrechnung jetzt
-  getrennt, was nicht stimmt und was zu tun ist ([#1548](https://github.com/speedone/mietfuchs/issues/1548)).
+  getrennt, was nicht stimmt und was zu tun ist, ebenso bei einer Lieferung ohne Betrag ([#1548](https://github.com/speedone/mietfuchs/issues/1548)).
 
 ## [0.29.0] – 2026-12-24
 

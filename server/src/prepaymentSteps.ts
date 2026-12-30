@@ -6,7 +6,8 @@
 // Rein und ohne Datenbank: Der Plan sagt je Mieter, in welche Staffel die Stufe gehört, ob sie dort schon steht und was
 // vorher zu fragen ist; die Route (index.ts) liest den eingefrorenen Stand und schreibt mit der Marke des Plans.
 import { createHash } from 'node:crypto'
-import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, MonthVat, Tenancy } from '../../shared/types.ts'
+import type { PeriodRules, PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, MonthVat, Tenancy, Unit } from '../../shared/types.ts'
+import { separateOwner, servesUnit, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, afterNextPeriodHint, endsBefore, isMonthKey } from '../../shared/letter.ts'
@@ -101,6 +102,27 @@ function monthNotes(from: string, announced: string | null, sentAt: string | nul
 export function otherPlantOnly(separateAt: NonNullable<StepInput['heatingSeparateAt']>, periodTo: string, from: string, tenancyId: string): boolean {
   const around = [periodTo.slice(0, 7), addMonths(periodTo.slice(0, 7), 1)]
   return around.some((m) => separateAt(m)) && !around.some((m) => separateAt(m, tenancyId)) && !separateAt(from, tenancyId)
+}
+
+// Ob im Monat eine Heizanlage des Objekts getrennt abrechnet; mit Mietverhältnis nur die Anlagen, die seine Wohnung
+// versorgen (zwei Anlagen, von denen eine getrennt abrechnet). Für die Übernahme in die Staffel und das Schreiben zur
+// Mieterhöhung (Durchsicht 3 zu #1041). `plants`: die Anlagen dieses Objekts.
+// #1538: Nach einem Kesseltausch heizt die Nachfolgerin. Die beendete Anlage zählt nach dem Monat ihres letzten Betriebstags
+// nicht mehr, auch wenn ihre Angabe „getrennt abgerechnet“ kein Ende trägt; sonst gälte ein Betrag „ohne Heizung“ als ganze
+// Vorauszahlung. Dieselbe Grenze wie beim Vorschlag der Abrechnung (`endedBefore` in calc.ts): Ohne Nachfolgerin heizt danach
+// niemand, und der Betrag ohne Heizung stimmt.
+export function heatingSeparateAtFor(i: {
+  rules: PeriodRules
+  plants: readonly (PlantWay & { id: string; units: readonly { unitId: string }[] | null; endsOn?: string | null; replacesPlantId?: string | null })[]
+  units: readonly (Pick<Unit, 'id' | 'noConnection'> & { parentUnitId?: string | null })[]
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId'>[]
+}): NonNullable<StepInput['heatingSeparateAt']> {
+  const replaced = new Set(i.plants.flatMap((p) => p.replacesPlantId != null ? [p.replacesPlantId] : []))
+  const endedBefore = (p: { id: string; endsOn?: string | null }, month: string): boolean => p.endsOn != null && compareText(p.endsOn, `${month}-01`) < 0 && replaced.has(p.id)
+  return (month, tenancyId) => {
+    const unit = tenancyId === undefined ? undefined : i.units.find((u) => u.id === i.tenancies.find((t) => t.id === tenancyId)?.unitId)
+    return i.plants.some((p) => (unit === undefined || servesUnit(p, unit)) && !endedBefore(p, month) && separateOwner(p, i.rules, month) !== null)
+  }
 }
 
 export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'token'> {

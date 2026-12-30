@@ -48,6 +48,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'fuel.before-2023': step('costs'),
   'fuel.stock-date-differs': step('costs'),
   'fuel.manual-by-delivery': FREE_KEYS,
+  'fuel.stock-unmarked': FREE_KEYS,
   'fuel.stock-remaining': step('costs'),
   'fuel.stock-not-taken-over': step('costs'),
   'fuel.opening-settled': step('costs'),

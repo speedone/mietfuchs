@@ -13,7 +13,8 @@
 //   Genau zwölf Monate ergeben 1.000 ‰ und damit den Jahresbetrag. Mehrere Rechnungen werden nicht
 //   einzeln hochgerechnet und addiert.
 // - Brennstoff ohne Leistungszeitraum ist eine Lieferung (Öl, Flüssiggas, Pellets) und kein
-//   Verbrauch: dann gilt die letzte volle Periode, sonst gibt es keinen Vorschlag (B4).
+//   Verbrauch: dann gilt die letzte volle Periode, sonst gibt es keinen Vorschlag (B4). Das gilt je Heizung, einer Anlage samt ihren
+//   Nachfolgern: Das Vorjahr ersetzt nur den Brennstoff der Heizung, der der Zeitraum fehlt; die andere bleibt bei ihrer Hochrechnung (#1572).
 // - Feste Heizpositionen (Wartung, Messdienst, Grundpreis) nach den Tagen ihres Leistungszeitraums
 //   auf zwölf Monate; Positionen derselben Art über die Vereinigung ihrer Leistungszeiträume (A11,
 //   D3). Ohne Leistungszeitraum die letzte volle Periode, sonst kein Vorschlag für diese Position.
@@ -34,13 +35,18 @@ import { union as unionSpans, type Span } from '../../shared/time/span.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import type { BillingPeriod } from '../../shared/types.ts'
+import { isFuelMarked } from './fuelStock.ts'
 import type { SnapshotCostItem } from './snapshot.ts'
 
+export type Undated = { ids: string[]; missing: string[]; counted: boolean }
 export type AnnualBasis =
   // `annualAssumed`: kalte Positionen ohne Leistungszeitraum, als Jahresbetrag genommen (M3).
   // `scarce`: Brennstoff aus zu wenig Heizzeit, je Position die Promille. Wer ihn trägt, bekommt keinen Vorschlag.
-  | { ok: true; factors: Map<string, number>; annualAssumed: string[]; scarce: Map<string, number> }
-  | { ok: false; reason: 'unmarked' | 'delivery'; costItemId: string }
+  // `undated`: feste Heizpositionen derselben Art, von denen `missing` keinen Leistungszeitraum hat. Alle zählen mit dem Betrag der
+  // letzten vollen Periode, ohne sie (`counted: false`) gar nicht (#1551).
+  | { ok: true; factors: Map<string, number>; annualAssumed: string[]; scarce: Map<string, number>; undated: Undated[] }
+  // `partialYear`: Ein Vorjahr gibt es, aber nach einem Tausch nur für einen Teil des Jahres.
+  | { ok: false; reason: 'unmarked' | 'delivery'; costItemId: string; partialYear?: boolean }
 
 // Die Übertragszeilen einer Heizanlage: `plantIds` ihre Folge (nach einem Kesseltausch heizen sie nacheinander), `spans` die Tage
 // der Heizperiode, für die Rechnungen und Übertrag zusammen gelten.
@@ -49,7 +55,8 @@ export type Carried = { plantIds: ReadonlySet<string>; ids: readonly string[]; s
 // Festlegung, kein Recht: Juni bis August haben zusammen 40 von 1.000 Promille der Gradtage.
 const LEAST_FUEL_PERMILLE = 40
 
-type Previous = { period: BillingPeriod; items: readonly SnapshotCostItem[] }
+// `partial`: Anlagen, deren Brennstoff daraus nicht zählt, weil er nach einem Tausch nur für einen Teil des Jahres steht (#1571).
+export type Previous = { period: BillingPeriod; items: readonly SnapshotCostItem[]; partial?: ReadonlySet<string> }
 
 const rangeOf = (c: SnapshotCostItem): Span | null =>
   c.serviceFrom !== undefined && c.serviceTo !== undefined ? { from: c.serviceFrom, to: c.serviceTo } : null
@@ -76,7 +83,11 @@ export function annualFactors(
   previous: Previous | null,
   degreeDays: () => DegreeDayTable,
   carried: readonly Carried[] = [],
+  // Die Heizung einer Anlage (sie und ihre Nachfolger). Ohne Angabe zählt aller Brennstoff als eine.
+  lineOfPlant: (plantId: string) => string = () => '',
 ): AnnualBasis {
+  // Brennstoff wie in der Abrechnung: gekennzeichnet oder mit einer Lieferung verknüpft (#1576).
+  const isFuel = (c: SnapshotCostItem): boolean => c.category === HEATING_CATEGORY && isFuelMarked(c)
   const factors = new Map<string, number>()
   const scarce = new Map<string, number>()
   const heating = items.filter((c) => c.category === HEATING_CATEGORY)
@@ -86,6 +97,7 @@ export function annualFactors(
   // zusammen für 120 Tage und nicht je für ein Jahr. Ohne Leistungszeitraum weiß Mietfuchs nicht,
   // welchen Teil des Jahres die Rechnung abdeckt, und nimmt sie als Jahresbetrag (Hinweis in calc.ts).
   const annualAssumed: string[] = []
+  const undated: Undated[] = []
   const coldGroups = new Map<string, { item: SnapshotCostItem; range: Span }[]>()
   for (const c of items) {
     if (c.category === HEATING_CATEGORY) continue
@@ -113,35 +125,43 @@ export function annualFactors(
   }
   const settled = new Set<string>()
   for (const group of carried) {
-    const mine = heating.filter((c) => c.heatingPart === 'fuel' && c.heatingPlantId != null && group.plantIds.has(c.heatingPlantId)).map((c) => c.id)
+    const mine = heating.filter((c) => isFuel(c) && c.heatingPlantId != null && group.plantIds.has(c.heatingPlantId)).map((c) => c.id)
     byDegreeDays([...mine, ...group.ids], degreeDayPermille(group.spans, degreeDays()))
     for (const id of mine) settled.add(id)
   }
-  if (heating.length === 0) return { ok: true, factors, annualAssumed, scarce }
+  if (heating.length === 0) return { ok: true, factors, annualAssumed, scarce, undated }
 
-  const fuel = heating.filter((c) => c.heatingPart === 'fuel' && !settled.has(c.id))
+  const fuel = heating.filter((c) => isFuel(c) && !settled.has(c.id))
   const first = heating[0]
   if (fuel.length === 0 && carried.length === 0) return { ok: false, reason: 'unmarked', costItemId: first?.id ?? '' }
-  const ranges = fuel.map(rangeOf)
-  let fuelFactor: number | null = null
-  if (fuel.length === 0) {
-    // Aller Brennstoff steht schon oben.
-  } else if (ranges.every((r): r is Span => r !== null)) {
-    const permille = degreeDayPermille(ranges, degreeDays())
-    byDegreeDays(fuel.map((c) => c.id), permille)
-    if (permille > 0) fuelFactor = 1000 / permille
-  } else {
-    fuelFactor = fromPrevious(fuel, previous, (c) => c.category === HEATING_CATEGORY && c.heatingPart === 'fuel')
+  // Steht im Vorjahr oder an einer Lieferung ohne Zeitraum keine Anlage (abgeschlossene Zeiträume bekommen keine), lässt sich das Vorjahr nicht auf
+  // die Heizungen teilen: Dann steht seine Summe für allen Brennstoff. Hat eine Heizung darin nichts und ist alles andere zugeordnet, fehlte sie.
+  const before = (previous?.items ?? []).filter(isFuel)
+  const bare = before.some((c) => c.heatingPlantId == null)
+  const together = bare || (fuel.some((c) => c.heatingPlantId == null && rangeOf(c) === null)
+    && fuel.every((c) => c.heatingPlantId == null || before.some((b) => lineOfPlant(b.heatingPlantId ?? '') === lineOfPlant(c.heatingPlantId ?? ''))))
+  const lineOf = (c: SnapshotCostItem): string => (together ? '' : lineOfPlant(c.heatingPlantId ?? ''))
+  const byLine = new Map<string, SnapshotCostItem[]>()
+  for (const c of fuel) byLine.set(lineOf(c), [...(byLine.get(lineOf(c)) ?? []), c])
+  const dated: { item: SnapshotCostItem; range: Span }[] = []
+  for (const [line, list] of byLine) {
+    const ranges = list.flatMap((item) => { const range = rangeOf(item); return range === null ? [] : [{ item, range }] })
+    if (ranges.length === list.length) { dated.push(...ranges); continue }
+    // Steckt von dieser Heizung schon ein gemessener Verbrauch in der Hochrechnung, zählte das Vorjahr ihn ein zweites Mal.
+    const twice = carried.some((x) => together || [...x.plantIds].some((id) => lineOfPlant(id) === line))
+    const factor = twice ? null : fromPrevious(list, previous, (c) => isFuel(c) && lineOf(c) === line)
+    if (factor === null) {
+      const partialYear = list.some((c) => previous?.partial?.has(c.heatingPlantId ?? '') === true)
+      return { ok: false, reason: 'delivery', costItemId: list.find((c) => rangeOf(c) === null)?.id ?? '', ...(partialYear ? { partialYear } : {}) }
+    }
+    for (const c of list) factors.set(c.id, factor)
   }
-  if (fuel.length > 0 && fuelFactor === null) {
-    const delivery = fuel.find((c) => rangeOf(c) === null) ?? fuel[0]
-    return { ok: false, reason: 'delivery', costItemId: delivery?.id ?? '' }
-  }
-  for (const c of fuel) factors.set(c.id, fuelFactor ?? 0)
+  // Datierte Rechnungen aller Heizungen gelten zusammen für ihre Zeit: Zwei Anlagen können einander auch ablösen, ohne dass es dasteht.
+  if (dated.length > 0) byDegreeDays(dated.map((x) => x.item.id), degreeDayPermille(dated.map((x) => x.range), degreeDays()))
 
   const groups = new Map<string, SnapshotCostItem[]>()
   for (const c of heating) {
-    if (c.heatingPart === 'fuel') continue
+    if (isFuel(c)) continue
     groups.set(kindOf(c), [...(groups.get(kindOf(c)) ?? []), c])
   }
   for (const [kind, group] of groups) {
@@ -151,9 +171,11 @@ export function annualFactors(
       const union = unionSpans(groupRanges)
       factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     } else {
-      factor = fromPrevious(group, previous, (c) => c.category === HEATING_CATEGORY && kindOf(c) === kind) ?? 0
+      const last = fromPrevious(group, previous, (c) => c.category === HEATING_CATEGORY && !isFuel(c) && kindOf(c) === kind)
+      factor = last ?? 0
+      undated.push({ ids: group.map((c) => c.id), missing: group.filter((c) => rangeOf(c) === null).map((c) => c.id), counted: last !== null })
     }
     for (const c of group) factors.set(c.id, factor)
   }
-  return { ok: true, factors, annualAssumed, scarce }
+  return { ok: true, factors, annualAssumed, scarce, undated }
 }

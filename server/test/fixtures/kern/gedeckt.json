@@ -31,19 +31,24 @@
    "rest-nach-den-zaehlern": 68,
    "rest-nach-flaeche-und-tagen": 9,
    "rueckstand-evtl-mehr": 7,
-   "vorschlag-anlage-endet": 19,
-   "vorschlag-eigene-heizperiode": 14,
+   "vorrat-position-ohne-angabe": 4,
+   "vorrat-schluessel-aus-vorjahr": 2,
+   "vorschlag-anlage-endet": 22,
+   "vorschlag-eigene-heizperiode": 17,
    "vorschlag-gradtage": 177,
-   "vorschlag-gradtage-grundlage": 7,
+   "vorschlag-gradtage-grundlage": 8,
    "vorschlag-heizkosten-unvollstaendig": 39,
    "vorschlag-keine-heizkosten-erfasst": 5,
-   "vorschlag-kesseltausch": 6,
+   "vorschlag-kesseltausch": 10,
    "vorschlag-leerstand-vor-einzug": 18,
    "vorschlag-nicht-verteilt": 27,
-   "vorschlag-ohne-heizung": 3,
-   "vorschlag-rumpf-ohne-kennzeichen": 3,
+   "vorschlag-ohne-heizung": 6,
+   "vorschlag-rumpf-ohne-kennzeichen": 6,
+   "vorschlag-rumpf-tausch-eigene-heizperiode": 2,
+   "vorschlag-rumpf-teils-gekennzeichnet": 6,
    "vorschlag-rumpf-vorrat": 1,
    "vorschlag-tausch-alte-getrennt": 2,
+   "vorschlag-tausch-getrennt": 12,
    "vorschlag-tausch-neue-getrennt": 1,
    "vorschlag-zwei-heizperioden": 1,
    "weiterer-zaehler-misst-noch-nicht": 20,
@@ -458,6 +463,50 @@
   "6": {},
   "7": {},
   "8": {}
+ },
+ "Rumpf nach einem Heizungstausch oder mit zwei Heizungen": {
+  "1": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-gradtage-grundlage": 5,
+   "vorschlag-rumpf-zwei-heizungen": 10
+  },
+  "2": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-rumpf-vorjahr-eigene-heizperiode": 25,
+   "vorschlag-tausch-getrennt": 40
+  },
+  "3": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-rumpf-vorjahr-nach-tausch": 20,
+   "vorschlag-tausch-alte-getrennt": 10,
+   "vorschlag-tausch-getrennt": 20,
+   "vorschlag-tausch-neue-getrennt": 20
+  },
+  "4": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-kesseltausch": 20,
+   "vorschlag-rumpf-vorjahr-nach-tausch": 45,
+   "vorschlag-tausch-getrennt": 20
+  },
+  "5": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-heizkosten-unvollstaendig": 20,
+   "vorschlag-rumpf-vorjahr-nach-tausch": 45,
+   "vorschlag-tausch-getrennt": 20
+  },
+  "6": {
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-rumpf-tausch-eigene-heizperiode": 8,
+   "vorschlag-tausch-getrennt": 16
+  },
+  "7": {
+   "rueckstand-evtl-mehr": 16,
+   "vorschlag-rumpf-lieferung-verknuepft": 60
+  },
+  "8": {
+   "rueckstand-evtl-mehr": 15,
+   "vorschlag-rumpf-zwei-heizungen": 25
+  }
  },
  "Umbau neben einer Wohnung mit Zimmern außerhalb": {
   "1": {

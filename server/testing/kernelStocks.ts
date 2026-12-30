@@ -104,6 +104,14 @@ export function shortUnmarkedStock(): CompareStock {
     tenancies: [...stock.tenancies, { ...stock.tenancies[0], id: 'M', unitId: 'b', tenantName: 'M' }], heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null, supply: 'perUnit' })),
     costItems: [...stock.costItems.filter((c) => c.id !== 'heizung'), { ...heating, directUnitId: 'a', heatingPart: undefined }, { ...heating, id: 'heizung-b', directUnitId: 'b', heatingPart: 'fuel' }] } as unknown as CompareStock
 }
+// Zentrale Heizung im Rumpf Januar bis Juni 2025, zwei Wohnungen: 3.300 € Gas ohne Angabe neben 100 € gekennzeichnetem Brennstoff (#1551).
+// `undated`: Der Position fehlt der Leistungszeitraum, ohne Angabe oder als Wartung.
+export function partlyMarkedStock(undated?: 'open' | 'operating'): CompareStock {
+  const stock = shortUnmarkedStock() as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const heating = { ...stock.costItems.find((c) => c.id === 'heizung-b'), key: 'area', directUnitId: undefined }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, supply: undefined })),
+    costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), { ...heating, id: 'gas', description: 'gas', amountCents: 330000, heatingPart: undefined, ...(undated ? { serviceFrom: undefined, serviceTo: undefined } : {}), ...(undated === 'operating' ? { heatingPart: 'operating' } : {}) }, { ...heating, id: 'abschlag', description: 'abschlag', amountCents: 10000 }] } as unknown as CompareStock
+}
 // Heizung nach § 43 GModG, gekennzeichnet nur eine Gutschrift von 50 € (#1505).
 export function creditOnlyStock(): CompareStock {
   const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', 1)
@@ -171,6 +179,97 @@ export function shortStockCase(): CompareStock {
     plantId: 'hp', period: periodKey('2025-05'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 1000, openingCostCents: 95000, openingEmissionsKg: 2676, openingCo2Cents: 0,
     openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 400, closingMeasuredOn: '2025-12-31',
   }] } as unknown as CompareStock
+}
+// Heizöl mit Bestandsrechnung im Kalenderjahr 2025: Anfang 1.000 l zu 950 €, Rechnung 2.400 €, Ende 500 l (#1557). An der Rechnung fehlt
+// die Angabe „Brennstoff/Energie“ (`open`), auch mit einer gekennzeichneten im Vorjahr (`previous`), oder sie ist eine Wartung (`operating`);
+// `empty`: Am Anfang und am Ende ist der Tank leer.
+export function unmarkedOilStock(kind: 'open' | 'previous' | 'operating' | 'empty'): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const empty = kind === 'empty' ? { openingQuantity: 0, openingCostCents: 0, openingEmissionsKg: 0, openingCo2Cents: 0, closingQuantity: 0 } : {}
+  const oil = { ...stock.costItems.find((c) => c.id === 'heizung'), id: 'oel', description: 'Heizöl 15.03.2025', period: periodKey('2025-01'), taxYear: undefined, serviceFrom: undefined, serviceTo: undefined, amountCents: 240000, key: 'area',
+    heatingPart: kind === 'operating' ? 'operating' : undefined }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, energy: 'oil', method: 'manual', periodStartMonth: null })),
+    costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), oil, ...(kind === 'previous' ? [{ ...oil, id: 'vorjahr', description: 'Heizöl 2024', period: periodKey('2024-01'), amountCents: 100000, heatingPart: 'fuel' }] : [])],
+    heatingPeriodRows: [{ plantId: 'hp', period: periodKey('2025-01'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 1000, openingCostCents: 95000, openingEmissionsKg: 2676, openingCo2Cents: 14000,
+      openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 500, closingMeasuredOn: '2025-12-31', ...empty }] } as unknown as CompareStock
+}
+// Kesseltausch im Kalenderjahr. `year`: alte Anlage bis 30.06.2025 mit 851 €, die neue hat erst 2026 Kosten (#1485). `short`: Rumpf Januar bis Juni 2025,
+// Tausch am 15.03., je eine Rechnung mit Leistungszeitraum; die eigene Heizkostenabrechnung jeder Anlage enthält nur ihren Teil (#1500).
+export function calendarSwapStock(kind: 'year' | 'short'): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'properties' | 'heatingPlants' | 'costItems', Loose[]>
+  const short = kind === 'short'
+  const gas = { ...stock.costItems.find((c) => c.id === 'heizung'), period: periodKey('2025-01'), taxYear: undefined, heatingPart: 'fuel', amountCents: 85100, serviceFrom: undefined, serviceTo: undefined }
+  return { ...stock, properties: stock.properties.map((p) => (short ? { ...p, periodRules: { startMonth: 1, changes: ['2025-07'] } } : p)),
+    heatingPlants: stock.heatingPlants.flatMap((p) => [{ ...p, periodStartMonth: null, endsOn: short ? '2025-03-15' : '2025-06-30' }, { ...p, periodStartMonth: null, id: 'hp2', endsOn: null, replacesPlantId: p.id }]),
+    costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), { ...gas, ...(short ? { serviceFrom: '2025-01-01', serviceTo: '2025-03-15' } : {}) },
+      { ...gas, id: 'heizung-neu', description: 'heizung-neu', heatingPlantId: 'hp2', ...(short ? { amountCents: 30000, serviceFrom: '2025-03-16', serviceTo: '2025-06-30' } : { amountCents: 146000, period: periodKey('2026-01') }) }] } as unknown as CompareStock
+}
+// Öl und Pellets nebeneinander im Rumpf Januar bis Juni 2025, am Öl fehlt der Leistungszeitraum (#1572); `known`: Auch das Öl hat ein Vorjahr.
+export function twoLinesStock(known: boolean): CompareStock {
+  const stock = calendarSwapStock('short') as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const oil = { ...stock.costItems.find((c) => c.id === 'heizung'), id: 'oel', description: 'oel', amountCents: 116660, serviceFrom: undefined, serviceTo: undefined }
+  const pellets = { ...oil, id: 'pellets', description: 'pellets', heatingPlantId: 'hp2', amountCents: 80000, serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }
+  const last = { period: periodKey('2024-01'), serviceFrom: undefined, serviceTo: undefined }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, energy: p.id === 'hp2' ? 'pellets' : 'oil', endsOn: null, replacesPlantId: null })),
+    costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), oil, pellets, { ...pellets, ...last, id: 'pellets24', amountCents: 120000 }, ...(known ? [{ ...oil, ...last, id: 'oel24', amountCents: 200000 }] : [])] } as unknown as CompareStock
+}
+// Dasselbe, und die Pellets sind gemessen: 2.000 kg zu 1.000 € am Anfang, 600 kg am Ende, dazu eine Rechnung über 800 €.
+export function twoLinesTankStock(): CompareStock {
+  const stock = twoLinesStock(true) as unknown as Loose & Record<'costItems', Loose[]>
+  return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'pellets' ? { ...c, serviceFrom: undefined, serviceTo: undefined } : c)), heatingPeriodRows: [{ plantId: 'hp2', period: periodKey('2025-01'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'kg',
+    openingQuantity: 2000, openingCostCents: 100000, openingEmissionsKg: 0, openingCo2Cents: 0, openingInvoicedBefore2023: false, openingAlreadySettled: false, closingQuantity: 600, closingMeasuredOn: '2025-06-30' }] } as unknown as CompareStock
+}
+// Kesseltausch am 30.06.2024, danach der Rumpf Januar bis Juni 2025: Am Brennstoff fehlt der Leistungszeitraum, und im Vorjahr stehen nur die Kosten der neuen Anlage (#1571).
+export function halfLastYearStock(): CompareStock {
+  const stock = calendarSwapStock('short') as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const fuel = { ...stock.costItems.find((c) => c.id === 'heizung-neu'), id: 'neu', description: 'neu', amountCents: 100000, serviceFrom: undefined, serviceTo: undefined }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => (p.endsOn == null ? p : { ...p, endsOn: '2024-06-30' })),
+    costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), fuel, { ...fuel, id: 'neu24', period: periodKey('2024-01'), amountCents: 60000 }] } as unknown as CompareStock
+}
+// Dasselbe mit eigener Heizperiode über dieselben Tage.
+export function halfLastYearOwnStock(): CompareStock {
+  const stock = halfLastYearStock() as unknown as Loose & { heatingPlants: Loose[] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: 1, periodChanges: ['2025-07'] })) } as unknown as CompareStock
+}
+// Eigene Heizperiode über dieselben Tage, zwei Tausche im Vorjahr (30.06. und 31.12.2024), alle Kosten des Vorjahrs sind da (#1571).
+export function twoSwapsOwnStock(): CompareStock {
+  const stock = halfLastYearOwnStock() as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const [first, last] = [stock.heatingPlants.find((p) => p.endsOn != null), stock.heatingPlants.find((p) => p.endsOn == null)]
+  const before = stock.costItems.find((c) => c.id === 'neu24')
+  return { ...stock, heatingPlants: [first, { ...last, id: 'mitte', replacesPlantId: first?.id, endsOn: '2024-12-31' }, { ...last, replacesPlantId: 'mitte' }],
+    costItems: [...stock.costItems.map((c) => (c === before ? { ...c, heatingPlantId: 'mitte' } : c)), { ...before, id: 'alt24', heatingPlantId: first?.id, amountCents: 30000 }] } as unknown as CompareStock
+}
+// Getrennte Heizkostenabrechnung im Rumpf Mai bis Dezember 2025 nach einem Tausch am 31.10.2024: Im Vorjahr stehen nur die sechs Monate der neuen Anlage (#1575).
+export function halfLastYearApartStock(): CompareStock {
+  const stock = separateSwapStock('2024-10-31') as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodChanges: ['2026-01'] })),
+    costItems: [...stock.costItems.filter((c) => c.id !== 'heizung').map((c) => (c.id === 'heizung-neu' ? { ...c, heatingPart: 'fuel', amountCents: 100000 } : c)), { ...stock.costItems.find((c) => c.id === 'heizung-neu'), id: 'neu24', heatingPart: 'fuel', period: periodKey('2024-05') }] } as unknown as CompareStock
+}
+// Tausch im Rumpf mit eigener Heizperiode, an der neuen Anlage steht nicht, welche sie ersetzt (#1577).
+export function looseSwapStock(): CompareStock {
+  const stock = calendarSwapStock('short') as unknown as Loose & { heatingPlants: Loose[] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: 1, periodChanges: ['2025-07'], replacesPlantId: null })) } as unknown as CompareStock
+}
+// Gas im Rumpf Januar bis Juni 2025, mit seiner Rechnung verknüpft und ohne „Teil der Heizkosten“ (#1576).
+export function linkedShortStock(): CompareStock {
+  const stock = partlyMarkedStock() as unknown as Loose & { costItems: Loose[]; heatingPlants: Loose[] }
+  return { ...stock, costItems: stock.costItems.filter((c) => c.category !== HEATING_CATEGORY || c.id === 'gas').map((c) => (c.id === 'gas' ? { ...c, fuelDeliveryId: 'd1' } : c)),
+    fuelDeliveries: [{ ...smallLinkedOilStock().fuelDeliveries?.[0], id: 'd1', plantId: stock.heatingPlants[0]?.id, label: 'Gas', invoiceFrom: '2025-01-01', invoiceTo: '2025-06-30', deliveredAt: null, quantity: 30000, quantityUnit: 'kWh', emissionsKg: 0, co2CostCents: 0 }] } as unknown as CompareStock
+}
+// Heizöl im Rumpf Januar bis Juni 2025: Verbraucht wird nur aus dem Vorrat, 1.000 l zu 950 € am Anfang und 500 l am Ende. Daneben steht eine Wartung, und
+// als Brennstoff gekennzeichnet ist nur die Rechnung des Vorjahrs (#1478). Ohne CO₂-Kosten, denn dafür hat der Vergleich kein Maß.
+export function shortTankStock(): CompareStock {
+  const stock = unmarkedOilStock('previous') as unknown as Loose & Record<'properties' | 'costItems' | 'heatingPeriodRows', Loose[]>
+  return { ...stock, properties: stock.properties.map((p) => ({ ...p, periodRules: { startMonth: 1, changes: ['2025-07'] } })),
+    costItems: stock.costItems.map((c) => (c.id === 'oel' ? { ...c, description: 'Wartung', heatingPart: 'operating', amountCents: 18100, serviceFrom: '2025-01-01', serviceTo: '2025-06-30' } : c)),
+    heatingPeriodRows: stock.heatingPeriodRows.map((r) => ({ ...r, openingEmissionsKg: 0, openingCo2Cents: 0, closingMeasuredOn: '2025-06-30' })) } as unknown as CompareStock
+}
+// Heizöl ohne Bestandsrechnung im Kalenderjahr 2025, 2.400 € ohne Angabe; mit der Lieferung verknüpft ist nur eine Gutschrift von 50 € (#1505).
+export function linkedCreditStock(): CompareStock {
+  const stock = unmarkedOilStock('open') as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
+  const oil = stock.costItems.find((c) => c.id === 'oel') ?? {}
+  return { ...stock, costItems: [...stock.costItems, { ...oil, id: 'gut', description: 'Gutschrift', amountCents: -5000, fuelDeliveryId: 'd1' }], heatingPeriodRows: [],
+    fuelDeliveries: [{ ...smallLinkedOilStock().fuelDeliveries?.[0], id: 'd1', plantId: 'hp', label: 'Heizöl', deliveredAt: '2025-03-15', quantity: 1000, emissionsKg: 2676, co2CostCents: 14000 }] } as unknown as CompareStock
 }
 // Heizkosten nach Einzelbeträgen, die zusammen über der Rechnung liegen: Sie werden nicht verteilt (#1480).
 export function undistributedHeatingStock(): CompareStock {
@@ -681,6 +780,9 @@ export function overlappingRoomStock(): CompareStock {
   }
 }
 
+export const SHORT_SWAP_LABEL = 'Rumpf nach einem Heizungstausch oder mit zwei Heizungen'
+export const SHORT_SWAP_STOCKS: readonly (() => CompareStock)[] = [halfLastYearStock, halfLastYearOwnStock, halfLastYearApartStock, twoSwapsOwnStock, () => twoLinesStock(true), () => twoLinesStock(false), linkedShortStock, looseSwapStock]
+
 // Alle Bestände, die ein Startwert durch den Vergleich schickt:
 //   - der Zufallsbestand dieses Laufs (Mietkonto, Steuer, Abschlüsse, offene Posten), ein Kalenderjahr im Umlauf;
 //   - der Bestand der Gegenprobe der Verteilung (jeder zweite Startwert) und die Wohnung mit Zimmern (#1338, #1340), je ihr eigener Zeitraum
@@ -705,6 +807,11 @@ export function compareCases(seed: number): CompareCase[] {
   for (const make of [otherPotMissingCase, overThresholdCase]) {
     const made = make(seed, Math.floor(seed / 8) % 2 === 0 ? null : 'imprecise')
     if (runsBranch(made.label, seed)) cases.push(made)
+  }
+  // Vorschlag im Rumpf nach einem Tausch (#1571 bis #1577): feste Bestände der Reihe nach. Auch ihre Einträge brauchen einen ganzen Bestand.
+  if (runsBranch(SHORT_SWAP_LABEL, seed)) {
+    const make = SHORT_SWAP_STOCKS[Math.floor(seed / 8) % SHORT_SWAP_STOCKS.length]
+    if (make) cases.push({ label: SHORT_SWAP_LABEL, stock: make(), options: { asOf: COMPARE_TODAY } })
   }
   return cases
 }

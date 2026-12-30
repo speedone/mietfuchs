@@ -66,7 +66,7 @@ import { changeRoundLetters, createGroupRound, createRound, dissolveRound, dropR
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
+import { frozenStepLetters, frozenWithoutHeating, heatingSeparateAtFor, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText, tenantSentAt } from '../../shared/sentAt.ts'
@@ -4540,18 +4540,14 @@ function stepMonthsOf(req: Request, periodTo: string): Record<string, string> {
   return out
 }
 
-// Ob im Monat eine Heizanlage des Objekts getrennt abrechnet; mit Mietverhältnis nur die Anlagen, die seine Wohnung
-// versorgen (zwei Anlagen, von denen eine getrennt abrechnet). Für die Übernahme in die Staffel und das Schreiben zur
-// Mieterhöhung (Durchsicht 3 zu #1041).
+// Ob im Monat eine Heizanlage des Objekts getrennt abrechnet (`heatingSeparateAtFor`, dort die Regel).
 async function heatingSeparateAtOf(db: Executor, property: string): Promise<NonNullable<StepInput['heatingSeparateAt']>> {
-  const rules = rulesOf((await listProperties(db)).find((p) => p.id === property))
-  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === property)
-  const units = await readUnits(db)
-  const tenancies = await readTenancies(db)
-  return (month, tenancyId) => {
-    const unit = tenancyId === undefined ? undefined : units.find((u) => u.id === tenancies.find((t) => t.id === tenancyId)?.unitId)
-    return plants.filter((p) => unit === undefined || servesUnit(p, unit)).some((p) => separateOwner(p, rules, month) !== null)
-  }
+  return heatingSeparateAtFor({
+    rules: rulesOf((await listProperties(db)).find((p) => p.id === property)),
+    plants: (await readHeatingPlants(db)).filter((p) => p.propertyId === property),
+    units: await readUnits(db),
+    tenancies: await readTenancies(db),
+  })
 }
 
 // `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).

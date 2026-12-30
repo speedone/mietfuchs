@@ -21,7 +21,7 @@ import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { createLawLog, germanDate, valueAt, versionsIn } from '../../shared/law/register.ts'
 import type { BillingPeriod, Co2Sheet, Co2SheetBilling, Co2SheetHalfSplit, Co2SheetDelivery, Co2SheetOpening, Co2SheetStock, FuelDelivery, HeatingEnergy, HeatingPlant, HeatingRules, HeatingStatement, LawOverride, Unit } from '../../shared/types.ts'
 import { computeSettlement, plantStockOf } from './calc.ts'
-import type { StockResult } from './fuelStock.ts'
+import { problemTodo, type StockResult } from './fuelStock.ts'
 import { heatingSnapshotFor, snapshotFor, wayOf } from './snapshot.ts'
 import { etsExempt } from './co2Plausibility.ts'
 import { co2ExemptionOf } from './co2Exemption.ts'
@@ -147,7 +147,7 @@ export function co2SheetOf(i: Co2SheetInput): Co2Sheet {
             note: r.problem.kind === 'missing'
               ? `Nicht berücksichtigt: Für die Bestandsrechnung des Vorrats${where(r.problem.period)} ${r.problem.what.length === 1 ? 'fehlt' : 'fehlen'} ${count(r.problem.what.length)} (${r.problem.what.join('; ')}). Ohne sie rechnet auch die Abrechnung den Vorrat nicht.`
               : `Nicht berücksichtigt: Die Bestandsrechnung des Vorrats${where(r.problem.period)} geht nicht auf.`,
-            adminNote: r.problem.kind === 'invalid' ? `Die Bestandsrechnung geht nicht auf: ${r.problem.reasons.join('; ')}.` : null,
+            adminNote: r.problem.kind === 'invalid' ? `Die Bestandsrechnung geht nicht auf: ${r.problem.reasons.join('; ')}. ${problemTodo(r.problem)}`.trimEnd() : null,
           }
         : null
   // Was die Abrechnung der Heizperiode daraus macht (Runde 3, S-W1), gelesen aus ihrem Ergebnis: Endbestand

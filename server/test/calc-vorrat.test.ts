@@ -100,9 +100,11 @@ test('#1548 Gutschrift ohne Rechnung im Vorrat: Befund und Aufforderung stehen g
   ]
   for (const [way, r] of ways) {
     const n = r.notices.find((x) => x.code === 'fuel.stock-invalid') ?? assert.fail(`${way}: ${codes(r).join(', ')}`)
-    assert.match(n.finding ?? '', /geht nicht auf: die Lieferung „Gutschrift November“ ergibt zusammen -100,00 €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt\./, way)
-    assert.doesNotMatch(n.finding ?? '', /Ordnen Sie/, way)
-    assert.match(n.todo ?? '', /^Ordnen Sie die Gutschrift „Gutschrift November“ auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge\. /, way)
+    assert.match(n.finding ?? '', /geht nicht auf: die Lieferung „Gutschrift November“ ergibt zusammen -100,00 €; eine Gutschrift gehört zu der Lieferung, die sie berichtigt, und ist nicht höher als deren Rechnung\./, way)
+    assert.doesNotMatch(n.finding ?? '', /[Oo]rdnen Sie/, way)
+    // Beide Bestände sind eingetragen
+    assert.match(n.todo ?? '', /Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten\.$/, way)
+    assert.match(n.todo ?? '', /^Ist „Gutschrift November“ selbst die Gutschrift, ordnen Sie sie auf der Seite Heizkosten der Lieferung zu, die sie berichtigt, und berichtigen Sie dort, falls Brennstoff zurückgenommen wurde, auch die Menge\. Ist „Gutschrift November“ eine Lieferung, prüfen Sie den Betrag der Gutschrift, die ihr zugeordnet ist\. /, way)
   }
 })
 

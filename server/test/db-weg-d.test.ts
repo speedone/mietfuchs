@@ -586,6 +586,11 @@ test('Abdeckung V26: Kesseltausch bei getrennter Heizkostenabrechnung; gesperrt 
     // Ein Tausch in 2026/2027 geht jetzt; vorher sperrte jede getrennte Spanne, auch eine vergangene.
     const r = await opened.write((db) => replaceHeatingPlant(db, 'hp1', 'hp2', { date: '2026-10-01', energy: 'heatPump' })) ?? assert.fail('keine Anlage')
     assert.deepEqual([r.previous.endsOn, r.previous.separateSpans, r.plant.separateSpans, r.plant.periodStartMonth], ['2026-09-30', [{ from: '2025-05', until: '2026-05' }], [], 5])
+    // #1538: Nach dem Tausch schaltet weder die neue noch die beendete Anlage die getrennte Abrechnung ein. Darauf verlassen sich Berechnung,
+    // Mietkonto und Fristen: Sie fragen je Wohnung eine Anlage und sehen den letzten Betriebstag nicht.
+    for (const id of ['hp1', 'hp2']) {
+      await assert.rejects(opened.read((db) => previewSeparate(db, id, { separate: true, month: '2027-05' }, '2027-06-01')), /Nach einem Kesseltausch rechnet Mietfuchs die Heizkosten noch nicht getrennt ab/)
+    }
     // Die getrennte Heizkostenabrechnung 2025/2026 der alten Anlage bleibt, wie sie war.
     assert.equal(mieter(await heizkosten(opened, '2025-05')).prepaymentCents, 12 * 12300)
     // Die Abrechnung 2026 rechnet die Heizperiode 2026/2027 nicht, sie endet erst 2027; 2027 enthält beide Anlagen.

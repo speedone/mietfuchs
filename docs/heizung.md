@@ -458,6 +458,8 @@ Gradtage des Orts in `degree_day_values`. CO₂-Merkmale an der Anlage (`non_res
     Etagenheizung, Weg d, mitten in oder vor einer abgeschlossenen Heizperiode, mit Angaben der alten
     Anlage für die Zeit danach. Entfernen der neuen macht den Tausch rückgängig; verwaiste Verweise im
     Archiv rückt `straightenHeatingPlants` gerade.
+  - Ob im Monat getrennt abgerechnet wird (Übernahme in die Staffel, Schreiben zur Mieterhöhung), sagt `heatingSeparateAtFor`
+    (prepaymentSteps.ts): Eine ersetzte Anlage zählt nach dem Monat ihres letzten Betriebstags nicht mehr, auch mit offener Spanne (#1538).
 
 ## Eigene Heizkostenabrechnung (`method = 'self'`)
 
@@ -962,6 +964,21 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Gesamtkosten und Steuer). Ohne Bestand oder Schlüssel `fuel.manual-by-delivery` (eine Abrechnung
   nach Lieferungen ist unzulässig, VIII ZR 156/11). Eine Brennstoffposition ohne Lieferung neben dem
   Vorrat: `fuel.stock-unlinked`.
+- **Position ohne Angabe neben dem Vorrat** (#1557): Geht der Bestand auf und fehlt nur der Schlüssel, weil an Positionen
+  der Anlage mit Umlageschlüssel und Betrag über 0 € nicht steht, ob sie Brennstoff sind, ist das der Fehler
+  `fuel.stock-unmarked` statt der Warnung. Er nennt die Positionen und den Weg („Brennstoff/Energie“ und Lieferung
+  verknüpfen, sonst „Betrieb“ oder „Messdienst“). **Kein Betrag ändert sich, und Mietfuchs ordnet die Rechnung keiner
+  Lieferung zu**: Bei freien Schlüsseln trägt eine Lieferung keinen eigenen Betrag (`db/fuel.ts` lehnt ihn ab), also gibt es
+  nichts, woran sich eine Rechnung eindeutig erkennen ließe, und eine Wartung ohne Angabe sähe genauso aus. Steht die
+  Lieferung da und die Rechnung ist nicht verknüpft, meldet schon `fuel.stock-invalid` „hat keinen Betrag“. Einzelbeträge,
+  Gutschriften und gekennzeichnete Positionen lösen den Fehler nicht aus; dann bleibt `fuel.manual-by-delivery`, dessen
+  Aufforderung in dieser Lage die Brennstoffrechnung nennt (der Bestand steht schon da) und der den Satz zur Einstufung nach
+  gelieferten kg weglässt (eingestuft ist nach dem Verbrauch laut Bestand). Kommt der Schlüssel
+  aus der Vorperiode, weil hier keine Brennstoffrechnung gekennzeichnet ist, rechnet der Vorrat ohne die Rechnung; dann nennt
+  `fuel.stock-unlinked` die Positionen ohne Angabe, als Warnung, denn ohne Zukauf stimmt der Betrag. Dieselbe Warnung statt des
+  Fehlers, wenn Anfangs- und Endbestand mit 0 zählen (leer oder schon umgelegt). Sie entfällt, wenn an der Anlage oder nach einem
+  Tausch an einer der Folge Brennstoff gekennzeichnet ist. Tests:
+  vorrat-ohne-kennzeichen.test.ts.
 - **Steuer nach Bezahltem**: Der Eigenanteil enthält den Übertrag, die Steuer nicht
   (`stockCarrySelfCents` nennt den Abstand). **Peildatum** wie gepeilt; `fuel.stock-date-differs`
   nennt Abweichungen.
@@ -1151,6 +1168,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   (Auslegung). Nachstufung des Messdienstes über `adjust` von `restage`. Etagenheizung je Wohnung.
   Ausnahme des § 5d Abs. 3 (selbst bewohnt, höchstens zwei Wohnungen) nur bei festgestellten
   Voraussetzungen. Contracting eingeschlossen; ob Gas, entscheidet `generatorEnergy`.
+  Den Härtefall des § 5d Abs. 1 rechnet Mietfuchs nicht; der Hinweis `co2.half-split` und das Lexikon sagen es.
 - **Teils gekennzeichnete Positionen** (#1505, #1540, #1550): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
   als die CO₂-Kosten, während eine Lieferung an keiner Position hängt und eine Position ohne Angabe danebensteht, zählt
   der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.

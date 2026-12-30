@@ -145,7 +145,7 @@ import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measured
 import { isStockEnergy, STOCK_FUEL_NAMES, STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
 import { claimDeadline, nextSettlement, prepaymentAgreed, refundDueDate, refundLawAt, refundProposal, refundSteps, type LawAsk } from './co2Refund.ts'
-import { annualFactors, type AnnualBasis, type Carried } from './prepaymentSuggestion.ts'
+import { annualFactors, type AnnualBasis, type Carried, type Previous, type Undated } from './prepaymentSuggestion.ts'
 import {
   boundaryReadingsOf, consumptionSharesOf, estimateDeviceType, estimateKey, estimateProposals, heatPumpStatus, heatPumpWithoutMonthlyInfo, lineShareRows, OIL_OR_GAS, hotWaterShareOf, measuredBetween, planSelf, sharedWeightsOf, sortReadings, targetProblem, usersOf, weightsOf, yearScaleOf,
   type Alpha, type ConsumptionShares, type HeatPumpVerdict, type OverlapEdge, type SelfInput, type SelfPlan, type SelfProblem, type SelfReading, type SelfTenancy, type SelfUnit, type SelfUnitPlan, type SelfUserPlan, type SelfWeights,
@@ -5164,7 +5164,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Der Schlüssel (Festlegung 5 des Plans): die Brennstoffposition dieser Heizperiode mit dem größten
   // Betrag, sonst die jüngste der Vorperiode; Einzelbeträge und „laut Gemeinschaftsabrechnung“ taugen
   // nicht, denn sie nennen feste Beträge. Ohne Schlüssel gilt „ohne Bestand“.
-  const stockManualNotes: { plant: SnapshotHeatingPlant; text: string; todo: string; invalid: boolean }[] = []
+  // `noKey`: Der Bestand geht auf, nur der Schlüssel fehlt. `unmarked`: die Positionen der Anlage, an denen dann die Angabe fehlt,
+  // ob sie Brennstoff sind (#1557).
+  const stockManualNotes: { plant: SnapshotHeatingPlant; text: string; todo: string; invalid: boolean; noKey?: boolean; unmarked?: SnapshotCostItem[] }[] = []
   // Weitere Hinweise zum Vorrat je Anlage (Durchsicht von #237): Verlust beim Vermieter (`lost`), ein
   // schon umgelegter Anfangsbestand (`settled`), Brennstoffpositionen ohne Lieferung (`unlinked`).
   const stockNotes: { plant: SnapshotHeatingPlant; code: 'fuel.stock-remaining' | 'fuel.stock-not-taken-over' | 'fuel.opening-settled' | 'fuel.opening-settled-assumed' | 'fuel.opening-check-loose' | 'fuel.opening-not-settled' | 'fuel.stock-unlinked'; text: string }[] = []
@@ -5269,11 +5271,30 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       notTaken('es hier keine Brennstoffposition nach Heizkostenverordnung gibt')
       continue
     }
+    // #1557: Steht an der Anlage eine Position mit Schlüssel, aber ohne die Angabe, ob sie Brennstoff ist, kann es die Ölrechnung sein
+    // oder eine Wartung. Mietfuchs rät nicht: Der Betrag bleibt, und ein Hinweis nennt die Position und das Kennzeichen, das ihn löst.
+    // Einzelbeträge und Gutschriften taugen nicht als Schlüssel und stehen deshalb nicht darin.
+    const unmarked = ownSettlement ? [] : mine.filter((c) => !isFuelMarked(c) && c.heatingPart == null && c.amountCents > 0 && stockKeysOf(entry.plant.method).includes(c.key))
+    // Nur eine Warnung: Ohne Zukauf und mit einer Wartung ohne Angabe stimmt der Betrag. Keine, wenn an der Anlage oder nach einem Tausch an
+    // der davor oder danach Brennstoff gekennzeichnet ist: Dann ist die Position gewöhnlich eine Wartung.
+    const warnUnmarked = (): void => {
+      if (unmarked.length === 0 || items.some((c) => c.category === HEATING_CATEGORY && isFuelMarked(c) && plants.some((p) => p.id === c.heatingPlantId && lineRoot(p, plants) === lineRoot(entry.plant, plants)))) return
+      stockNotes.push({ plant: entry.plant, code: 'fuel.stock-unlinked', text: `An ${andList(unmarked.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist, und in dieser Heizperiode ist keine Brennstoffrechnung gekennzeichnet. ` +
+        `Die Bestandsrechnung kennt eine solche Rechnung nicht: Weder ihre Menge noch ihr CO₂-Ausstoß zählen, und der Endbestand ist ohne sie bewertet. ${TODO}Ist es die Brennstoffrechnung, wählen Sie bei der Position unter „Teil der Heizkosten“ „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung; bei einer Wartung „Betrieb, Wartung, Strom der Heizung“, beim Messdienst „Messdienst, Ablesung, Geräte“.` })
+    }
     if (!template) {
-      stockManualNotes.push({ plant: entry.plant, text: 'Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt.', todo: '', invalid: false })
+      // Ist am Anfang und am Ende nichts im Vorrat, was zählt, sind die Rechnungen der Verbrauch: Der Betrag stimmt, und eine Warnung genügt.
+      const { openingCents, closingCents } = stockCarryOf(entry)
+      if (unmarked.length > 0 && openingCents === 0 && closingCents === 0 && stmt.closing.quantity === 0) {
+        warnUnmarked()
+        continue
+      }
+      stockManualNotes.push({ plant: entry.plant, text: 'Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt.', todo: '', invalid: false, noKey: true, unmarked })
       notTaken('es hier keinen Schlüssel für den Übertrag gibt')
       continue
     }
+    // Der Schlüssel kommt aus der Vorperiode oder von der Anlage vor einem Tausch.
+    warnUnmarked()
     const st = entry.result.statement
     const { openingCents: opening, closingCents: closing } = stockCarryOf(entry)
     const q = (n: number): string => `${fmtQuantity(n)} ${STOCK_UNIT_TEXT[st.unit]}`
@@ -5857,7 +5878,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const kind = stocked.result.problem.kind
       blocked.push({
         code: kind === 'missing' ? 'fuel.stock-missing-self' : 'fuel.stock-invalid',
-        text: `${problemText(stocked.result.problem)} ${REASON}Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. ${TODO}${problemTodo(stocked.result.problem)}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
+        text: `${problemText(stocked.result.problem)} ${REASON}Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. ${TODO}${problemTodo(stocked.result.problem)}${kind === 'missing' ? 'Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.' : 'Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.'}`,
       })
     }
     if (stockWithoutTemplate.has(plant.id)) {
@@ -12083,11 +12104,26 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // HeizkostenV auszugleichen. Im selbstbewohnten Zweifamilienhaus gilt die HeizkostenV nicht (§ 2),
       // die Kosten „der verbrauchten Brennstoffe und ihrer Lieferung“ nennt dann § 2 Nr. 4a BetrKV.
       const norm = heatingAgreeable ? '§ 2 Nr. 4a BetrKV' : '§ 7 Abs. 2 HeizkostenV'
+      if (n.unmarked !== undefined && n.unmarked.length > 0) {
+        const one = n.unmarked.length === 1
+        warn('fuel.stock-unmarked',
+          `${where}: An ${andList(n.unmarked.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist. ${FINDING}Solange sie fehlt, verteilt Mietfuchs ${one ? 'die Rechnung, wie sie ist' : 'die Rechnungen, wie sie sind'}, und rechnet den Vorrat nicht an: Weder der Anfangsbestand noch der Endbestand ändern, was die Mieter tragen, und der Endbestand geht mit 0 € in die nächste Heizperiode. ` +
+            `${REASON}Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (${norm}; BGH VIII ZR 156/11). ` +
+            `${TODO}Ist es die Brennstoffrechnung, wählen Sie bei der Position unter „Teil der Heizkosten“ „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung; bei einer Wartung „Betrieb, Wartung, Strom der Heizung“, beim Messdienst „Messdienst, Ablesung, Geräte“.`,
+          subject)
+        continue
+      }
       const cut = heatingAgreeable ? '' : `, und das lässt sich nicht durch eine Kürzung um ${law(hkvCutNotByConsumption, { period: lawPeriod }, lawLog)} % ausgleichen`
+      // #1557: Geht der Bestand auf und fehlt nur der Schlüssel, ist nach dem Verbrauch laut Bestand eingestuft, und der Bestand steht
+      // schon da: Der Schritt ist dann die Brennstoffrechnung.
+      const stage = n.noKey ? '' : co2
+      const todo = n.noKey
+        ? 'Erfassen Sie die Brennstoffrechnung bei den Kosten mit einem Umlageschlüssel, kennzeichnen Sie sie als „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung. Gab es keinen Zukauf, kennzeichnen Sie die Brennstoffrechnung der vorigen Heizperiode.'
+        : 'Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.'
       warn('fuel.manual-by-delivery',
         `${where}: ${n.text} Mietfuchs verteilt die Brennstoffrechnungen deshalb, wie sie sind, nach ihrem Schlüssel. Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (${norm}). ` +
-          `Eine Abrechnung nach Lieferungen statt nach dem verbrauchten Brennstoff ist nach BGH VIII ZR 156/11 nicht zulässig; die Abrechnung ist insoweit falsch${cut}.${co2} ` +
-          `${TODO}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
+          `Eine Abrechnung nach Lieferungen statt nach dem verbrauchten Brennstoff ist nach BGH VIII ZR 156/11 nicht zulässig; die Abrechnung ist insoweit falsch${cut}.${stage} ` +
+          `${TODO}${todo}`,
         subject)
     }
   }
@@ -13315,7 +13351,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const spans: (Span | null)[] = [
       ...line.filter((p) => stocked.has(p.id)).map((p) => { const s = plantSpan(p, plants); return cutSpan({ from: s.from ?? period.from, to: s.to ?? period.to }, within) }),
       ...own.filter((c) => !stocked.has(c.heatingPlantId ?? '')).map((c) => spanOf(fuelCarryOf.get(c.id)?.carry?.deliveryId)),
-      ...items.filter((c) => c.category === HEATING_CATEGORY && c.heatingPart === 'fuel' && plantIds.has(c.heatingPlantId ?? '') && !stocked.has(c.heatingPlantId ?? ''))
+      ...items.filter((c) => c.category === HEATING_CATEGORY && isFuelMarked(c) && plantIds.has(c.heatingPlantId ?? '') && !stocked.has(c.heatingPlantId ?? ''))
         .map((c) => (c.fuelDeliveryId != null ? spanOf(c.fuelDeliveryId) : c.serviceFrom !== undefined && c.serviceTo !== undefined ? cutSpan({ from: c.serviceFrom, to: c.serviceTo }, within) : null)),
     ]
     if (spans.length > 0 && spans.every((x): x is Span => x !== null)) carriedSpans.push({ plantIds, ids: own.map((c) => c.id), spans })
@@ -13351,14 +13387,21 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }).filter((x) => x.active.length > 0 || x.items.length > 0),
     }
   })
-  // Nach einem Tausch gelten die Kosten eines Zeitraums nur für die Tage, an denen eine Anlage der Folge in ihm heizt, wenn die übrigen
+  // Die Heizung einer Anlage für den Vorschlag (`annualFactors`): sie und ihre Folge. Endet eine Anlage im Zeitraum oder in dem davor ohne
+  // Nachfolger, kann jede andere sie ersetzt haben, auch wenn es nicht dasteht; dann zählt aller Brennstoff zusammen (#1577). Bei nur einer
+  // Heizung gehört auch zu ihr, was an keiner Anlage steht.
+  const roots = new Set(plants.map((p) => lineRoot(p, plants)))
+  const orphanIn = (within: Span, before: Previous | null): boolean => plants.some((p) => p.endsOn != null && !plants.some((q) => q.replacesPlantId === p.id)
+    && ((p.endsOn >= within.from && p.endsOn < within.to)
+      || (before !== null && p.endsOn >= before.period.from && p.endsOn <= before.period.to && before.items.some((c) => c.heatingPlantId === p.id && isFuelMarked(c)))))
+  const lineOfPlant = (together: boolean) => (plantId: string): string => { const p = plants.find((x) => x.id === plantId); return together || roots.size <= 1 || !p ? '' : lineRoot(p, plants) }
+  // Nach einem Tausch gelten die Kosten eines vollen Zeitraums nur für die Tage, an denen eine Anlage der Folge in ihm heizt, wenn die übrigen
   // Tage in einem anderen Zeitraum abgerechnet sind (#1481). Je Position der Faktor aufs Jahr, wie in einem Rumpf dieser Tage; ohne
-  // eigenen Leistungszeitraum gilt die Betriebszeit. Ebenso, wenn sich zwei Anlagen denselben Rumpf teilen: Zusammen sind sie ein Jahr,
-  // nicht jede für sich. Für wen der Faktor gilt, sagt `heatVerdict`.
+  // eigenen Leistungszeitraum gilt die Betriebszeit. Für wen der Faktor gilt, sagt `heatVerdict`. Im Rumpf gilt nach einem Tausch
+  // dieselbe Regel wie ohne (#1571, `shortGroups`).
   const partlyActive = (degreeDays: () => DegreeDayTable): AnnualBasis[] => heatingLines.filter((x) => x.plants.length > 1).flatMap((line) => line.sources.flatMap((x) => {
     const [first, last] = [x.active[0], x.active.at(-1)]
-    const shared = x.period.short && new Set(x.items.map((c) => c.heatingPlantId)).size > 1
-    if (!first || !last || x.items.length === 0 || (x.whole && !shared)) return []
+    if (!first || !last || x.items.length === 0 || x.whole || x.period.short) return []
     const span = { from: first.from, to: last.to }
     const carried = [...(sameSpan(x.period, period) ? carriedSpans : []), ...x.parts.flatMap((p) => carriedInPart.get(p)?.spans ?? [])].filter((c) => [...c.plantIds].some((id) => line.ids.has(id)))
     const basis = annualFactors({ ...x.period, ...span, short: true }, x.items.map((c) => ({
@@ -13367,22 +13410,63 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     return basis.ok ? [basis] : []
   }))
   const partly = scope === 'all' ? partlyActive(degreeDays) : []
+  // Das Vorjahr einer Folge steht für ein Jahr Heizung, auch wenn es nur die alte Anlage gab, aber nur, wenn an jedem Tag eine heizte, die darin
+  // Brennstoff hat; bis zu einer Woche darf fehlen (Tausch kurz vor dem Jahresende). Sonst zählt er nicht, und eine Wartung nur, wenn die Anlagen mit
+  // Kosten zusammen das Jahr heizten. Die getrennte Heizkostenabrechnung kennt nur ihre Anlage (#1575). Steht Brennstoff ohne Anlage darin, lässt sich
+  // das nicht prüfen, und die Summe zählt.
+  const wholeYear = (items: readonly SnapshotCostItem[], before: BillingPeriod): Previous => {
+    const own = scope === 'heating' ? snapshot.scope?.plant : undefined
+    if (items.some((c) => c.category === HEATING_CATEGORY && isFuelMarked(c) && c.heatingPlantId == null)) return { period: before, items }
+    const partial = new Set<string>()
+    const dropped = new Set<string>()
+    for (const line of own ? [[own]] : heatingLines.filter((x) => x.plants.length > 1).map((x) => x.plants)) {
+      const ofLine = items.filter((c) => line.some((p) => p.id === c.heatingPlantId))
+      const covers = (list: readonly SnapshotCostItem[]): boolean =>
+        activeSpans(line.filter((p) => list.some((c) => c.heatingPlantId === p.id)), before).reduce((a, x) => a + spanDays(x), 0) + 7 >= spanDays(before)
+      const fuel = ofLine.filter(isFuelMarked)
+      if (fuel.length > 0 && !covers(fuel)) { for (const c of fuel) dropped.add(c.id); for (const p of line) partial.add(p.id) }
+      if (!covers(ofLine)) for (const c of ofLine) dropped.add(c.id)
+    }
+    return { period: before, items: items.filter((c) => !dropped.has(c.id)), partial }
+  }
+  // Der Rumpf eigener Heizperioden: Die Anlagen einer Folge sind nach einem Tausch zusammen eine Heizung und nicht jede für sich ein Jahr, ebenso
+  // alle, wenn eine darin ohne Nachfolger endet (`orphanIn`).
+  const ownParts = (snapshot.heatingParts ?? []).filter((p) => !p.separate)
+  const shortGroups: { parts: SnapshotHeatingPart[], last: Previous, together: boolean }[] = []
+  for (const part of mergedParts.filter((p) => p.period.short)) {
+    if (shortGroups.some((x) => x.parts.includes(part))) continue
+    const alike = ownParts.filter((p) => sameSpan(p.period, part.period) && sameSpan(p.previous, part.previous))
+    const before = ownParts.filter((p) => sameSpan(p.period, part.previous) && !alike.some((q) => q.plantId === p.plantId))
+    const lastItems = (list: readonly SnapshotHeatingPart[], others: readonly SnapshotHeatingPart[]) => [...list.flatMap((p) => p.previousItems), ...others.flatMap((p) => p.items)]
+    const together = orphanIn(part.period, { period: part.previous, items: lastItems(alike, before) })
+    const root = (id: string): string => { const p = plants.find((x) => x.id === id); return p ? lineRoot(p, plants) : id }
+    const mine = (p: SnapshotHeatingPart): boolean => together || root(p.plantId) === root(part.plantId)
+    shortGroups.push({ parts: alike.filter(mine), last: { period: part.previous, items: lastItems(alike.filter(mine), before.filter(mine)) }, together })
+  }
+  // Rechnet eine Anlage der Folge im Kalenderjahr ab und die andere in einer eigenen Heizperiode über dieselben Tage, zählen auch sie zusammen.
+  const lastHere: Previous | null = snapshot.previousCostItems ? { period: snapshot.previousPeriod, items: snapshot.previousCostItems } : null
+  const joined = !period.short || lastHere === null ? [] : shortGroups.filter((x) => x.parts.every((p) => sameSpan(p.period, period)) && sameSpan(x.last.period, lastHere.period)
+    && (orphanIn(period, { ...lastHere, items: [...lastHere.items, ...x.last.items] }) || heatingLines.some((l) => l.sources.some((y) => sameSpan(y.period, period) && y.billing.some((p) => p.periodStartMonth == null)) && x.parts.some((p) => l.ids.has(p.plantId)))))
   // Der Rumpf einer Heizperiode, an dem der Vorschlag scheitert, wenn P selbst voll ist (Durchsicht von #231).
   let failedShort: BillingPeriod | null = null
   if (period.short || mergedParts.some((p) => p.period.short) || partly.length > 0) {
-    const ones = (list: readonly SnapshotCostItem[]): AnnualBasis => ({ ok: true, factors: new Map(list.map((c) => [c.id, 1])), annualAssumed: [], scarce: new Map() })
+    const ones = (list: readonly SnapshotCostItem[]): AnnualBasis => ({ ok: true, factors: new Map(list.map((c) => [c.id, 1])), annualAssumed: [], scarce: new Map(), undated: [] })
+    const joinedParts = joined.flatMap((x) => x.parts)
+    const last = lastHere && { ...lastHere, items: [...lastHere.items, ...joined.flatMap((x) => x.last.items)] }
+    const carriedOf = (list: readonly SnapshotHeatingPart[]): Carried[] => list.flatMap((p) => carriedInPart.get(p)?.spans ?? [])
     // Je Basis, woher sie kommt: `null` ist P selbst, sonst der Rumpf einer Heizperiode (für den Text).
     const sources: { basis: AnnualBasis, short: BillingPeriod | null }[] = [
       {
         basis: period.short
-          ? annualFactors(period, items, snapshot.previousCostItems ? { period: snapshot.previousPeriod, items: snapshot.previousCostItems } : null, degreeDays, carriedSpans)
+          ? annualFactors(period, [...items, ...joinedParts.flatMap((p) => p.items)], last && wholeYear(last.items, last.period), degreeDays, [...carriedSpans, ...carriedOf(joinedParts)], lineOfPlant(orphanIn(period, last)))
           : ones([...items, ...fuelSynthetic]),
         short: null,
       },
-      ...mergedParts.map((p) => ({
-        basis: p.period.short ? annualFactors(p.period, p.items, { period: p.previous, items: p.previousItems }, degreeDays, carriedInPart.get(p)?.spans) : ones([...p.items, ...(carriedInPart.get(p)?.items ?? [])]),
-        short: p.period.short ? p.period : null,
+      ...shortGroups.filter((x) => !joined.includes(x)).map((x) => ({
+        basis: annualFactors(x.parts[0]?.period ?? period, x.parts.flatMap((p) => p.items), wholeYear(x.last.items, x.last.period), degreeDays, carriedOf(x.parts), lineOfPlant(x.together)),
+        short: x.parts[0]?.period ?? null,
       })),
+      ...mergedParts.filter((p) => !p.period.short).map((p) => ({ basis: ones([...p.items, ...(carriedInPart.get(p)?.items ?? [])]), short: null })),
     ]
     const bases = [...sources.map((x) => x.basis), ...partly]
     failedShort = sources.find((x) => !x.basis.ok)?.short ?? null
@@ -13390,13 +13474,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const factors = new Map<string, number>()
     const annualAssumed: string[] = []
     const scarce = new Map<string, number>()
+    let undated: Undated[] = []
     for (const b of bases) {
       if (!b.ok) continue
+      undated = [...undated.filter((x) => !x.ids.some((id) => b.factors.has(id))), ...b.undated]
       for (const [id, f] of b.factors) { factors.set(id, f); scarce.delete(id) }
       annualAssumed.push(...b.annualAssumed)
       for (const [id, permille] of b.scarce) scarce.set(id, permille)
     }
-    shortBasis = failed ?? { ok: true, factors, annualAssumed, scarce }
+    shortBasis = failed ?? { ok: true, factors, annualAssumed, scarce, undated }
   }
   const continuing = partTenancies.some((t) => !(t.end != null && t.end <= yTo))
   const basis = shortBasis
@@ -13415,15 +13501,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   if (scope !== 'heatingPart' && basis && !basis.ok && continuing) {
     const which = allItems.find((c) => c.id === basis.costItemId)
+    // Nach einem Tausch steht das Vorjahr nur für einen Teil des Jahres (`wholeYear`): Der Hinweis sagt, warum es nicht hilft.
+    const delivery = `„${which?.description ?? ''}“ ist eine Lieferung ohne Leistungszeitraum${basis.partialYear ? ', und die Brennstoffkosten der vorigen Abrechnung gelten nach dem Heizungstausch nur für einen Teil des Jahres' : ''}`
     const heizRumpf = !period.short && failedShort !== null ? failedShort : null
     if (heizRumpf) {
       warn('prepayment.no-suggestion', basis.reason === 'unmarked'
         ? `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und keine Position der Heizkosten ist als Brennstoff gekennzeichnet. ${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
-        : `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und „${which?.description ?? ''}“ ist eine Lieferung ohne Leistungszeitraum. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
+        : `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und ${delivery}. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
       which ? itemSubject(which) : undefined)
     } else warn('prepayment.no-suggestion', basis.reason === 'unmarked'
       ? `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Keine Position der Heizkosten ist als Brennstoff gekennzeichnet. ${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
-      : `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: „${which?.description ?? ''}“ ist eine Lieferung ohne Leistungszeitraum. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
+      : `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: ${delivery}. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
     which ? itemSubject(which) : undefined)
   }
   const result: ComputedSettlement = {
@@ -14145,6 +14233,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (p.endsOn == null || own.to <= p.endsOn) continue
       const from = dayAfter(p.endsOn)
       const next = plants.find((q) => q.replacesPlantId === p.id) ?? null
+      // Endete auch der Nachfolger schon vor dem Zeitraum, hat hier dessen Nachfolger die Kosten: Er selbst kommt in dieser Schleife noch dran (#1571).
+      if (next?.endsOn != null && next.endsOn < source.period.from) continue
       const until = p.endsOn
       if (next !== null && until >= source.period.from
         && !costs.some((c) => c.heatingPlantId === p.id || (c.serviceFrom !== undefined && c.serviceFrom <= until))) return { until, plant: p }
@@ -14170,7 +14260,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const STATES: readonly HeatState[] = ['away', 'swapped', 'open', 'uncovered', 'yes']
   // `skip`: die Heizzeilen, die nicht zählen; `no`: der Grund, ohne den Namen des Mieters, denn er steht einmal für alle, die er trifft; `unbilled`: Es sind gar keine
   // Heizkosten erfasst. Der Vorschlag bleibt, denn vielleicht legt der Vermieter keine um; ein Hinweis sagt es.
-  type HeatVerdict = { skip: ReadonlySet<string>, no: { text: string, subject?: NoticeSubject } | null, unbilled: boolean }
+  // `assumed` (#1551): Heizpositionen ohne Angabe, die im Rumpf neben gekennzeichnetem Brennstoff stehen und deshalb nach Tagen aufs Jahr gehen.
+  type HeatVerdict = { skip: ReadonlySet<string>, no: { text: string, subject?: NoticeSubject } | null, unbilled: boolean, assumed: readonly SnapshotCostItem[] }
   const looseHeating: HeatSource = {
     period, parts: [], billing: [], active: [{ from: period.from, to: period.to }], whole: true,
     items: [...snapshot.costItems, ...fuelSynthetic].filter((c) => c.category === HEATING_CATEGORY && !heatingLines.some((x) => x.ids.has(c.heatingPlantId ?? ''))),
@@ -14184,7 +14275,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const heatVerdict = (st: Statement): HeatVerdict => {
     const skip = new Set<string>()
     const t = partTenancies.find((x) => x.id === st.tenancyId)
-    if (!t) return { skip, no: null, unbilled: false }
+    if (!t) return { skip, no: null, unbilled: false, assumed: [] }
+    const assumed: SnapshotCostItem[] = []
     const table = law(hkvDegreeDays, { period: lawPeriod }, createLawLog(snapshot.lawOverrides ?? []))
     let no: HeatVerdict['no'] = null
     let [idle, billed, fixable] = [false, false, false]
@@ -14270,16 +14362,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       } else if (state === 'yes') {
         const parts = (x: readonly number[]): string => `nach den Gradtagen nur ${fmtNum(Math.round(Math.min(...x) * 10) / 10)} von 1.000 Teilen der Heizkosten eines Jahres. Daraus lässt sich nicht auf ein ganzes Jahr schließen. ${next}`
         // Im Rumpf geht Brennstoff nach Gradtagen aufs Jahr, alles andere nach Tagen. Ohne Kennzeichen an dem, was er trägt, weiß Mietfuchs
-        // nicht, was Verbrauch ist (#1504); `annualFactors` merkt das nur, wenn in der ganzen Abrechnung keines steht. Nach einem Tausch
-        // nimmt `partlyActive` eine Position ohne Angabe schon als Brennstoff.
+        // nicht, was Verbrauch ist (#1504); `annualFactors` merkt das nur, wenn in der ganzen Abrechnung keines steht.
         const carried = plant && source.period.short ? source.items.filter((c) => sharesHeating(t, c)) : []
-        const loose = carried.filter((c) => c.heatingPart == null && c.amountCents > 0 && !partly.some((b) => b.ok && b.factors.has(c.id)))
-        if (loose.length > 0 && carried.reduce((a, c) => a + (c.heatingPart === 'fuel' ? c.amountCents : 0), 0) <= 0) {
+        const loose = carried.filter((c) => c.heatingPart == null && !isFuelMarked(c) && c.amountCents > 0)
+        if (loose.length > 0 && carried.reduce((a, c) => a + (isFuelMarked(c) ? c.amountCents : 0), 0) <= 0) {
           refuse(`Die Heizkosten gelten für einen Rumpf (${periodLabel(source.period)}), und an ${andList(loose.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist; für den Mieter ist keine Rechnung als Brennstoff gekennzeichnet. ` +
             `${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch. Bei einer Wartung oder anderen Betriebskosten der Heizung wählen Sie dort „${OPERATING_PART_LABEL}“.`,
           loose[0] && { kind: 'costItem', id: loose[0].id })
-        } else if (fuel.length > 0) refuse(`Auf die Zeit, für die der Brennstoff darin gilt, entfallen ${parts(fuel)}`)
-        else if (thin.length > 0) refuse(`Auf die Zeit, für die der Mieter Heizkosten trägt, entfallen ${parts(thin)}`)
+        } else {
+          // Daneben ist Brennstoff gekennzeichnet (#1551): Die Position kann eine Wartung sein und geht nach Tagen aufs Jahr. Geraten wird
+          // nicht; der Hinweis `prepayment.heating-part-assumed` nennt sie, solange die Angabe fehlt.
+          assumed.push(...loose)
+          if (fuel.length > 0) refuse(`Auf die Zeit, für die der Brennstoff darin gilt, entfallen ${parts(fuel)}`)
+          else if (thin.length > 0) refuse(`Auf die Zeit, für die der Mieter Heizkosten trägt, entfallen ${parts(thin)}`)
+        }
       }
     }
     // Was der Vermieter an den Heizkosten beheben kann, geht vor; danach steht hier der Tausch.
@@ -14294,11 +14390,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         subject: { kind: 'heatingPlant', id: plant.id },
       }
     }
-    return { skip, no, unbilled: idle && !billed && !st.rows.some((r) => r.category === HEATING_CATEGORY && r.shareCents !== 0) }
+    return { skip, no, assumed, unbilled: idle && !billed && !st.rows.some((r) => r.category === HEATING_CATEGORY && r.shareCents !== 0) }
   }
   // Je Grund, wen er trifft: Trifft er mehrere, steht er einmal da.
   const refused = new Map<string, { names: string[], ids: string[], subject?: NoticeSubject }>()
   const unbilledFor: Statement[] = []
+  const assumedFor = new Map<string, { item: SnapshotCostItem, names: string[] }>()
+  // Heizpositionen ohne Leistungszeitraum, die im Rumpf nichts nach Tagen hochrechnet (`Undated`), mit denen, die sie tragen.
+  const undatedFor = new Map<Undated, string[]>()
+  const undated = shortBasis?.ok && scope !== 'heatingPart' ? shortBasis.undated : []
   for (const st of result.statements) {
     // Umsatzsteuer (#316, S1-6a, Spezifikation 6.1 Nr. 3 bis 5): Was der Mieter trägt, steht in `charge`; der Saldo ist
     // Vorauszahlung (Soll) minus `charge.costsCents`. Ohne Monat mit Steuerstaffel fehlt das Feld, und es gilt wie bisher
@@ -14422,6 +14522,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       refused.set(verdict.no.text, entry)
     }
     if (verdict?.unbilled && st.suggestedMonthlyCents > 0) unbilledFor.push(st)
+    if (verdict && st.suggestedMonthlyCents > 0) {
+      for (const x of undated) {
+        if (st.rows.some((row) => x.ids.includes(row.costItemId) && row.shareCents !== 0 && !laterSeparate(row) && !verdict.skip.has(rowKeyOf(st.tenancyId, row.costItemId)))) undatedFor.set(x, [...(undatedFor.get(x) ?? []), st.tenantName])
+      }
+      for (const item of verdict.assumed) if (!undated.some((x) => x.ids.includes(item.id))) assumedFor.set(item.id, { item, names: [...(assumedFor.get(item.id)?.names ?? []), st.tenantName] })
+    }
     // Mit der Tabelle gerechnet: Sie friert mit der Abrechnung ein. Die Teilabrechnung nach Weg b macht keinen Vorschlag.
     if (scope !== 'heatingPart' && st.suggestedMonthlyCents > 0 && st.rows.some((row) => row.shareCents !== 0 && (yearScales.get(rowKeyOf(st.tenancyId, row.costItemId))?.least ?? 0) > 0)) degreeDays()
   }
@@ -14431,6 +14537,31 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   if (unbilledFor.length > 0) {
     warn('prepayment.without-heating', `Der Vorschlag für die neue Vorauszahlung von ${andList(unbilledFor.map((x) => x.tenantName))} enthält keine Heizkosten, denn zur Heizungsanlage von ${andList([...new Set(unbilledFor.map((x) => x.unitName))])} sind in der Abrechnung ${label} keine erfasst. ${TODO}Legen Sie Heizkosten um, erfassen Sie sie zuerst auf der Seite „Kosten“; sonst wäre die neue Vorauszahlung zu niedrig. Legen Sie keine um, ist nichts zu tun.`)
+  }
+  // #1551: Der Betrag bleibt, wie er ist; ob die Position Brennstoff ist, sagt nur der Vermieter (#1504).
+  for (const { item, names } of assumedFor.values()) {
+    warn('prepayment.heating-part-assumed',
+      `„${item.description}“ (${fmtCents(item.amountCents)}) hat keine Angabe, ob es Brennstoff ist. Für den Vorschlag der Vorauszahlung von ${andList(names)} rechnet Mietfuchs den Betrag wie eine Wartung nach Tagen auf ein Jahr hoch. ` +
+        `Ist es Brennstoff, gehört er nach Gradtagen hochgerechnet, und der Vorschlag kann deutlich zu hoch oder zu niedrig sein. ${TODO}Wählen Sie an der Position unter „Weitere Angaben“ bei „Teil der Heizkosten“ den Teil „Brennstoff/Energie“ oder „${OPERATING_PART_LABEL}“; dann stimmt der Vorschlag.`,
+      { kind: 'costItem', id: item.id })
+  }
+  // Ohne Leistungszeitraum zählt eine Heizposition nur mit dem Betrag der letzten vollen Periode oder gar nicht. Mit der Angabe, was sie
+  // ist, und dem Betrag des Vorjahrs ist nichts zu tun; sonst ist der Vorschlag womöglich zu niedrig.
+  for (const [{ ids, missing, counted }, names] of undatedFor) {
+    const of = (list: readonly string[]): SnapshotCostItem[] => list.flatMap((id) => allItems.find((c) => c.id === id) ?? [])
+    const [bare, rest] = [of(missing), of(ids.filter((id) => !missing.includes(id)))]
+    const open = bare.some((c) => c.heatingPart == null && c.heatingPlantId != null)
+    const [first] = bare
+    if (!first || of(ids).reduce((a, c) => a + c.amountCents, 0) <= 0 || (counted && !open)) continue
+    const one = bare.length === 1
+    warn('prepayment.heating-part-assumed',
+      `An ${andList(bare.map((c) => `„${c.description}“ (${fmtCents(c.amountCents)})`))} ${open ? 'fehlen die Angabe, ob es Brennstoff ist, und der Leistungszeitraum' : 'fehlt der Leistungszeitraum'}. ` +
+        (counted
+          ? `Im Vorschlag der Vorauszahlung für ${andList(names)} steckt stattdessen der Betrag aus der vorigen Abrechnung. `
+          : `Im Vorschlag der Vorauszahlung für ${andList(names)} ${one ? 'ist der Betrag' : 'sind die Beträge'} deshalb nicht enthalten, und der Vorschlag kann zu niedrig sein. ` +
+            (rest.length > 0 ? `Auch ${andList(rest.map((c) => `„${c.description}“`))} derselben Art ${rest.length === 1 ? 'fehlt' : 'fehlen'} darin. ` : '')) +
+        `${TODO}${open ? `Wählen Sie an der Position unter „Weitere Angaben“ bei „Teil der Heizkosten“ den Teil „Brennstoff/Energie“ oder „${OPERATING_PART_LABEL}“, und tragen Sie dort den Leistungszeitraum ein` : 'Tragen Sie den Leistungszeitraum unter „Weitere Angaben“ ein'}; dann rechnet Mietfuchs den Vorschlag damit.`,
+      { kind: 'costItem', id: first.id })
   }
   // #698: Die Bescheinigung nach § 35a EStG nennt je Art eine Zwischensumme, hier gerechnet, damit sie mit einfriert.
   for (const st of result.statements) {

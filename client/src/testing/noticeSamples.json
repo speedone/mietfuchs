@@ -321,7 +321,7 @@
  },
  {
   "code": "fuel.manual-by-delivery",
-  "text": "Heizanlage „Öl neu“, Heizperiode 2026: Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt. Mietfuchs verteilt die Brennstoffrechnungen deshalb, wie sie sind, nach ihrem Schlüssel. Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (§ 7 Abs. 2 HeizkostenV). Eine Abrechnung nach Lieferungen statt nach dem verbrauchten Brennstoff ist nach BGH VIII ZR 156/11 nicht zulässig; die Abrechnung ist insoweit falsch, und das lässt sich nicht durch eine Kürzung um 15 % ausgleichen. Auch die CO₂-Einstufung beruht dann auf den gelieferten statt den verbrauchten kg (§ 5 Abs. 1 CO2KostAufG). Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein."
+  "text": "Heizanlage „Öl neu“, Heizperiode 2026: Für den Verbrauch aus dem Vorrat gibt es keinen Schlüssel: In dieser Heizperiode und der vorigen steht keine Brennstoffposition dieser Heizanlage, die nach einem Umlageschlüssel verteilt wird. Der Endbestand geht deshalb mit 0 € in die nächste Heizperiode, denn die Mieter haben ihn mit den Rechnungen schon bezahlt. Mietfuchs verteilt die Brennstoffrechnungen deshalb, wie sie sind, nach ihrem Schlüssel. Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (§ 7 Abs. 2 HeizkostenV). Eine Abrechnung nach Lieferungen statt nach dem verbrauchten Brennstoff ist nach BGH VIII ZR 156/11 nicht zulässig; die Abrechnung ist insoweit falsch, und das lässt sich nicht durch eine Kürzung um 15 % ausgleichen. Erfassen Sie die Brennstoffrechnung bei den Kosten mit einem Umlageschlüssel, kennzeichnen Sie sie als „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung. Gab es keinen Zukauf, kennzeichnen Sie die Brennstoffrechnung der vorigen Heizperiode."
  },
  {
   "code": "fuel.owner-closed-unlinked",
@@ -362,6 +362,10 @@
  {
   "code": "fuel.stock-unlinked",
   "text": "Heizanlage „Kessel“, Heizperiode 2023/2024: „Gas 2023-05“ und „Gutschrift Heizung 2023-05“ sind als Brennstoff gekennzeichnet, aber mit keiner Lieferung verknüpft. Die Bestandsrechnung kennt diese Rechnungen nicht: Weder ihre Mengen noch ihr CO₂-Ausstoß zählen, und der Endbestand ist ohne sie bewertet. Verknüpfen Sie jede auf der Seite Heizkosten als Lieferung mit Lieferdatum und Menge."
+ },
+ {
+  "code": "fuel.stock-unmarked",
+  "text": "Heizanlage, Heizperiode 2025: An „Heizöl 15.03.2025“ fehlt die Angabe, ob es Brennstoff ist. Solange sie fehlt, verteilt Mietfuchs die Rechnung, wie sie ist, und rechnet den Vorrat nicht an: Weder der Anfangsbestand noch der Endbestand ändern, was die Mieter tragen, und der Endbestand geht mit 0 € in die nächste Heizperiode. Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (§ 7 Abs. 2 HeizkostenV; BGH VIII ZR 156/11). Ist es die Brennstoffrechnung, wählen Sie bei der Position unter „Teil der Heizkosten“ „Brennstoff/Energie“ und verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung; bei einer Wartung „Betrieb, Wartung, Strom der Heizung“, beim Messdienst „Messdienst, Ablesung, Geräte“."
  },
  {
   "code": "fuel.uncovered",
