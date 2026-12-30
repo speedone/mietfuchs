@@ -167,11 +167,13 @@ function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
   const expected = i.closingBalanceCents - i.openingBalanceCents
   const rest = foreignRestOf(i)
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
-  // Sicher zum Auszug gehört nur, was er selbst zu seinen inneren Tagen gebracht hat. Am ersten und am letzten Tag kann jede Zeile
+  // Sicher zum Auszug gehört nur, was er selbst zu seinen inneren Tagen gebracht hat, oder ein zweiter Auszug desselben Zeitraums mit
+  // denselben Salden (#1570): Beide zeigen dieselben Umsätze, und was beide brachten, steht doppelt da. Am ersten und am letzten Tag kann jede Zeile
   // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag), und was ein anderer Auszug zu einem Tag
   // gebracht hat, ist entweder dasselbe (er wurde zuerst eingelesen) oder dort nachgebucht. Nur wenn keine Auswahl dieser Zeilen
   // aufgeht, fehlt sicher etwas oder steht doppelt da; bei zu vielen solchen Zeilen bleibt es ungesagt.
-  const sure = (d: DaySum): boolean => d.importId === i.id && d.date !== i.fromDate && d.date !== i.toDate
+  const same = (o: BankImport | undefined): boolean => o !== undefined && o.fromDate === i.fromDate && o.toDate === i.toDate && o.openingBalanceCents === i.openingBalanceCents && o.closingBalanceCents === i.closingBalanceCents
+  const sure = (d: DaySum): boolean => same(index.byId.get(d.importId)) && d.date !== i.fromDate && d.date !== i.toDate
   const inner = net(within.filter(sure))
   const open = within.filter((d) => !sure(d)).map((d) => d.creditCents - d.debitCents).filter((cents) => cents !== 0)
   if (open.length > 12) return null
@@ -247,7 +249,7 @@ function balancesOf(i: BankImport, within: readonly DaySum[], index: DayIndex): 
 // in keiner Lesart auf, und die Differenz ist der Betrag eines Umsatzes, der mehrfach gleich dasteht. Zwei echte gleiche, von denen die
 // Bank einen erst später gebucht hat, verrät der spätere Auszug: Er geht ohne sie nicht auf. In den letzten zwei Wochen eines Auszugs
 // wartet die Aussage deshalb, bis ein späterer da ist. **Bekannte Grenzen**: Zwei verschiedene doppelte Zahlungen im selben Auszug
-// und private eines Mischkontos (nur in der Tagessumme) bleiben ungesagt.
+// (außer allen doppelten eines Tages aus einer Datei) und private eines Mischkontos (nur in der Tagessumme) bleiben ungesagt.
 const LATE_DAYS = 14 // länger bucht eine Bank kaum nach
 function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): Off | null {
   if (!index.repeated.some((r) => compareText(i.fromDate, r.date) <= 0 && compareText(r.date, i.toDate) <= 0)) return null
@@ -257,8 +259,15 @@ function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): 
   const others = [...index.byId.values()].filter((o) => o.id !== i.id && !withoutBalances(o))
   const inside = (o: BankImport): boolean => compareText(i.fromDate, o.fromDate) <= 0 && compareText(o.toDate, i.toDate) <= 0
   for (const { from, to, off } of balances) {
-    const [found, ...more] = index.repeated.filter((r) => r.cents === off && compareText(from, r.date) <= 0 && compareText(r.date, to) <= 0)
-    if (!found || more.length > 0) continue
+    const near = index.repeated.filter((r) => compareText(from, r.date) <= 0 && compareText(r.date, to) <= 0)
+    const [single, ...more] = near.filter((r) => r.cents === off)
+    if (more.length > 0) continue
+    // Oder alle doppelten eines Tages aus einer Datei zusammen: die Posten einer Sammelbuchung, einzeln noch einmal übernommen (#1570)
+    const [group, ...moreDays] = single ? [] : [...new Set(near.map((r) => `${r.date}|${r.fileName}`))].map((key) => near.filter((r) => `${r.date}|${r.fileName}` === key))
+      .filter((list) => list.length > 1 && list.reduce((sum, r) => sum + r.cents * (r.count - 1), 0) === off)
+    const [first] = group ?? []
+    const found = single ?? (first && moreDays.length === 0 ? { ...first, importIds: (group ?? []).flatMap((r) => r.importIds) } : undefined)
+    if (!found) continue
     const settledBy = addIsoDays(found.date, LATE_DAYS)
     if (compareText(i.toDate, settledBy) < 0 && !others.some((o) => compareText(settledBy, o.toDate) <= 0)) continue
     // Der nächste Auszug geht selbst nicht auf (ihm fehlt dann oft genau dieser Betrag), oder ein anderer mit dieser Zahlung geht auf:
@@ -271,7 +280,7 @@ function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): 
       if (even.length === 0) return (compareText(o.fromDate, settledBy) <= 0 || all.some((r) => r.off === -off)) && !(((compareText(o.fromDate, found.date) < 0 && found.date !== i.fromDate) || inside(o)) && all.some((r) => r.off === off))
       return found.importIds.includes(o.id) || even.some((r) => compareText(r.from, found.date) <= 0 && compareText(found.date, r.to) <= 0)
     })) continue
-    return { differenceCents: off, candidate: { bookingDate: found.date, count: found.count, fileName: found.fileName } }
+    return single === undefined ? { differenceCents: off } : { differenceCents: off, candidate: { bookingDate: found.date, count: found.count, fileName: found.fileName } }
   }
   return null
 }

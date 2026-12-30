@@ -50,7 +50,12 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   auch dieselbe zeigen könnten, ist die dritte eine Frage (`countedTwice`, #1462): Der Vermieter hat dort mitgezählt, was er auf seinem
   Konto sieht, vielleicht auch die, die erst jetzt kommt. Was eine Datei schon brachte, bekommt sie beim erneuten Einlesen zurück, je
   Auszug mit demselben Zeitraum, auch die offenen Zeilen (`pairOwn`, #1463); sonst hinge eine Zahlung am falschen Import und käme aus dem
-  nächsten Auszug noch einmal. Die Zahlung eines Mieters gilt nur dann als Teil einer privaten Tagessumme, wenn diese genau aufgeht, und
+  nächsten Auszug noch einmal. **Sammelbuchungen** (#1570): Zeigt eine Datei die Posten einzeln, die eine andere in einem anderen Format als Sammelbuchung nennt,
+  wird diese aufgelöst (`split`), und es gelten die Regeln für einzelne Zeilen. Ohne Frage bekannt sind die Posten nur, wenn alle
+  aufgehen; kommt nur einer dazu, steht er ohne die Angaben der Sammelbuchung da. Nennt eine Datei nur die Summe (`groupSums`), ist es
+  dasselbe Geld, wenn Anfangs- und Endsaldo des Tages gleich sind, sonst nennt die Frage beide Seiten (`others`). Im selben Format
+  wird nie aufgelöst: Dort nennt eine Bank sie immer gleich, und gleich hohe Umsätze daneben sind andere. Auf dem Mischkonto
+  fehlen einer gespeicherten Sammelbuchung ihre privaten Posten (#1573); dieselbe ist sie, wenn Summe und Postenzahl gleich sind und alle übrigen auch dort stehen (`partsOf`). Fehlt ihr ein Posten, der nicht privat ist, oder nennt die Bank eine andere Kennung, ohne dass ein Saldo beide gleichsetzt, wird gefragt (`otherBatch`). Welche gespeicherten Posten zusammengehören, sagt ohne Kennung die Datei (`batchStarts`). Die Zahlung eines Mieters gilt nur dann als Teil einer privaten Tagessumme, wenn diese genau aufgeht, und
   nie, wenn schon das Private desselben Auszugs in dieser Datei sie ausfüllt (`filled`). Ein anderer Auszug derselben Datei zählt dabei
   nicht: Was nur er zeigt, ist neu. Passt von zwei gleich hohen Eingängen unbekannter Zahler nur einer in die Summe, weiß Mietfuchs nicht,
   welcher, und fragt nach beiden. Könnte sie darin stecken, fragt Mietfuchs nicht „Ist es derselbe?“,

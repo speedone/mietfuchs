@@ -17,8 +17,8 @@ import { compareText } from '../apportion.ts'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
 import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf } from './coverage.ts'
-import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, inPrivateSum, FORMAT_RANK, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
-import { linesOf, netOf, samePayment, sumsOf, textOf, type Line, type LineSums } from './lines.ts'
+import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, inPrivateSum, FORMAT_RANK, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, withParts, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
+import { linesOf, netOf, samePayment, batchStarts, partOf, sumsOf, textOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, RETURN_PARTY_VERSION, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
 import { namesReturn, RETURN_DAYS, RETURN_FEE_CENTS } from './returns.ts'
 import type { BankAccount, BankDay, BankImport, BankOpenLine, BankRefused, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
@@ -135,8 +135,8 @@ function toTransaction(e: BankEntry, id: string, accountId: string, importId: st
 type Taken = { source: StatementPart; importId: string; used: boolean; existing: boolean; opening: number | null; closing: number | null; skipped: Map<string, SkippedDay> }
 type KeptOpen = { dk: string; date: string; accountId: string; group: string; amountCents: number | null; count: number; sameAs: string | Taken | null; owner: Taken; storedImport: string | null }
 
-const linePlaceOf = (l: Line): { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string } =>
-  ({ counterpartyName: l.name, counterpartyIban: l.iban, purpose: l.purpose, parts: l.parts.length, place: l.place })
+const linePlaceOf = (l: Line): { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string; batchCents?: number } =>
+  ({ counterpartyName: l.name, counterpartyIban: l.iban, purpose: l.purpose, parts: l.parts.length === 0 ? 0 : l.partCount ?? l.parts.length, place: l.place, ...(l.batchCents === undefined ? {} : { batchCents: l.batchCents }) })
 
 // Offene Zeilen, die dieselbe Zahlung meinen: Zu ihnen gibt es eine Frage. `lookOf`: gleich aussehende vergleicht es nur einmal.
 function paymentsOf<T>(open: readonly OpenLine<T>[], lookOf: (l: Line) => string, same: (a: Line, b: Line) => boolean): OpenLine<T>[][] {
@@ -367,12 +367,13 @@ export function planBankImport(
     const groupOf = new Map<Line, string>()
     const importOf = new Map<Line, string | Taken>()
     const showing = list.map((p) => ({ p, lines: named(linesOn(p, date), takenOf(p), groupOf, importOf) }))
-    const formatIn = new Map(showing.flatMap(({ p, lines }) => lines.map((l) => [l, p.s.format] as const)))
-    const { added, open, differs, proven } = decideDay<StatementPart | null>(
-      storedSegs(account, date, rows, importOf), showing.map(({ p, lines }) => segOf(p, date, lines, amongPages.has(p))), rows.length === 0 ? [] : [rows.map(countedSums).reduce(addSums), rows.map(rawSums).reduce(addSums)],
+    const formatIn = new Map(showing.flatMap(({ p, lines }) => withParts(lines).map((l) => [l, p.s.format] as const)))
+    const { added, open, differs, proven, inSum } = decideDay<StatementPart | null>(
+      storedSegs(account, date, rows, importOf, showing.flatMap((x) => x.lines).filter((l) => l.parts.length > 0)), showing.map(({ p, lines }) => segOf(p, date, lines, amongPages.has(p))), rows.length === 0 ? [] : [rows.map(countedSums).reduce(addSums), rows.map(rawSums).reduce(addSums)],
       (l) => isPrivate(account, l),
       (a, b) => (a && b ? compareParts(a, b) : 0),
-      (l) => unknownPayer(account, l))
+      (l) => unknownPayer(account, l),
+      (l) => l.iban !== null && ownIbans.has(l.iban))
     const news = [...added]
     // Was zu dieser Datei schon beantwortet ist, je Stelle und Import der anderen Zeile
     const before = storedOpen.get(dk) ?? []
@@ -401,7 +402,7 @@ export function planBankImport(
       }
       asked.push(o)
     }
-    const counting = [...importOf].filter(([, i]) => typeof i === 'string').map(([l]) => l).concat(added.map((a) => a.line))
+    const counting = [...importOf].filter(([, i]) => typeof i === 'string').map(([l]) => l).concat(withParts(added.map((a) => a.line)))
     const formatOf = (l: Line): string | undefined => {
       const owner = importOf.get(l)
       return formatIn.get(l) ?? (typeof owner === 'string' ? importById.get(owner)?.format : undefined)
@@ -432,6 +433,7 @@ export function planBankImport(
           // Private Umsätze eines Mischkontos stehen nur in der Tagessumme: Wie oft diese Zahlung darin steckt, weiß niemand. Der Eingang
           // eines unbekannten Zahlers kann dagegen als Miete einzeln dastehen und zählt dann mit
           ...((isPrivate(account, o.line) && !unknownPayer(account, o.line)) || unlike ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
+          ...(o.sums && counted.length === 0 ? { others: o.sums.map((l) => ({ amountCents: l.cents, ...linePlaceOf(l) })) } : {}),
           ...(unlike && inPrivateSum(unlike) && (!isPrivate(account, o.line) || unknownPayer(account, o.line)) ? { privateSum: true as const } : {}),
         })
         keep(o, same.length, null)
@@ -447,6 +449,12 @@ export function planBankImport(
       settled += same.length - answer
       for (const x of inOrder.slice(answer)) keep(x, 1, (x.other && importOf.get(x.other)) ?? rows[0]?.importId ?? (added[0] && importOf.get(added[0].line)) ?? null)
     }
+    // Nannte die frühere Datei den Mieter nicht, steht seine Rückgabe nur in der Tagessumme, und die Miete gilt weiter als bezahlt (#1570)
+    for (const { e } of new Set(inSum.flatMap((l) => l.items))) {
+      if (e.amountCents >= 0 || !(e.reversal || namesReturn(e.purpose))) continue
+      if (!(e.counterpartyIban !== null && counterpartIbans.has(e.counterpartyIban)) && returnedCredit(account, e) !== 'stored') continue
+      warn(file.name, `Am ${germanDate(e.bookingDate)} ging eine Zahlung über ${euro(-e.amountCents)} zurück${e.counterpartyName === null ? '' : ` (${e.counterpartyName})`}. Auf diesem Konto steht sie nur in der Tagessumme der privaten Umsätze, denn eine frühere Datei nannte den Mieter nicht. War es eine Miete und ist die Rückgabe noch nicht erfasst, tragen Sie sie im Mietkonto als Zahlung der Art „Miete“ mit Minus ein.`)
+    }
     // Bleiben Ein- und Ausgänge gleich, fehlt nur eine Zeile über 0 €
     if (differs && (differs.sums.creditCents !== differs.total.creditCents || differs.sums.debitCents !== differs.total.debitCents)) {
       warn(whereOf(differs.source?.s ?? first.s, differs.source?.index ?? first.index), rows.length > 0
@@ -460,6 +468,8 @@ export function planBankImport(
     let waits = false
     // Zuerst die Eingänge: Eine Rückgabe vom selben Tag sucht ihren, und die Bank nennt sie in beliebiger Reihenfolge (#1558)
     const verdicts = new Map<BankEntry, ReturnType<typeof classify>>()
+    // Ein Posten, der ohne die übrigen dazukommt (#1570), steht für sich: Mit der Summe der Sammelbuchung ginge der Tag nicht auf
+    const whole = new Set(showing.flatMap(({ lines }) => lines))
     const items = news.flatMap(({ line }) => line.items)
     for (const { e, key } of [...items.filter((x) => x.e.amountCents >= 0), ...items.filter((x) => x.e.amountCents < 0)]) {
       const verdict = classify(account, e, key)
@@ -471,8 +481,9 @@ export function planBankImport(
       const owner = takenOf(source ?? first)
       const own = byImport.get(owner) ?? { lines: [], keep: [] }
       own.lines.push(line)
-      for (const { e, key } of line.items) {
-        const verdict = verdicts.get(e)
+      for (const { e: shown, key } of line.items) {
+        const verdict = verdicts.get(shown)
+        const e = whole.has(line) ? shown : { ...shown, batch: null }
         if (verdict === 'question') waits = true
         else if (verdict !== 'private') own.keep.push({ ...toTransaction(e, '', account.id, owner.importId), setAside: verdict === 'transfer' ? 'transfer' : null, ...(answered.get(key) ?? {}) })
       }
@@ -629,9 +640,11 @@ export function planBankImport(
   // Gleich aussehende Zeilen einer Seite tragen die Stelle der ersten: So bleibt der Name einer Frage beim nächsten Einlesen gleich
   function named(lines: Line[], owner: Taken, groupOf: Map<Line, string>, importOf: Map<Line, string | Taken>): Line[] {
     const firstOf = new Map<string, string>()
-    for (const l of lines) {
+    for (const l of [...lines, ...lines.flatMap((x) => x.parts)]) {
       const look = JSON.stringify([l.cents, linePlaceOf(l)])
-      const key = firstOf.get(look) ?? l.items[0]?.key ?? ''
+      // Eine Sammelbuchung heißt wie ihr erster Posten. Fragt es auch nach ihm, braucht er einen eigenen Namen, sonst gälte eine
+      // Antwort für beide (#1570); ihrer bleibt, unter ihm sind Antworten gespeichert
+      const key = firstOf.get(look) ?? `${l.items[0]?.key ?? ''}${l.batchCents === undefined ? '' : ':Posten'}`
       firstOf.set(look, key)
       groupOf.set(l, key)
       importOf.set(l, owner)
@@ -656,7 +669,8 @@ export function planBankImport(
     const { entryCount, creditCents, debitCents } = day
     if (!owner || owner.fingerprintVersion >= SINGLE_SOURCE_VERSION) return rawSums(day)
     const booked = transactionsOf(day)
-    const doubles = booked.filter((t) => t.setAside === 'other' && (t.batchPart ?? 1) === 1 && booked.some((o) => o.setAside === null && o.fingerprint === t.fingerprint && o.bankReference === t.bankReference))
+    const starts = batchStarts(booked.map(partOf))
+    const doubles = booked.filter((t, n) => t.setAside === 'other' && (t.batchPart === null || starts[n]) && booked.some((o) => o.setAside === null && o.fingerprint === t.fingerprint && o.bankReference === t.bankReference))
     const sums = sumsOf(doubles.map((t) => ({ cents: t.batchTotalCents ?? t.amountCents })))
     return { entryCount: entryCount - sums.entryCount, creditCents: creditCents - sums.creditCents, debitCents: debitCents - sums.debitCents }
   }
@@ -666,13 +680,17 @@ export function planBankImport(
 
   // Der gespeicherte Tag als Quelle für overlap.ts: je Import, was er beitrug, mit dem Saldo davor, wo ihn die gespeicherten Tage
   // belegen. Belegt ein Auszug den ganzen Tag, ist es eine Quelle.
-  function storedSegs(account: BankAccount, date: string, rows: readonly BankDay[], importOf: Map<Line, string | Taken>): DaySeg<StatementPart | null>[] {
+  function storedSegs(account: BankAccount, date: string, rows: readonly BankDay[], importOf: Map<Line, string | Taken>, shown: readonly Line[]): DaySeg<StatementPart | null>[] {
     const segs = rows.flatMap((row): DaySeg<StatementPart | null>[] => {
       const i = importById.get(row.importId)
       if (!i) return []
       const booked = transactionsOf(row)
-      const lines = linesOf(booked, `schon eingelesen aus „${i.fileName}“`, (t) => ({ e: t, batch: t.batchTotalCents === null ? null : { reference: t.batchReference, totalCents: t.batchTotalCents } }))
-      for (const l of lines) importOf.set(l, i.id)
+      const read = (from: readonly Line[]): Line[] => linesOf(booked, `schon eingelesen aus „${i.fileName}“`, (t) => ({ e: t, batch: t.batchTotalCents === null ? null : { reference: t.batchReference, totalCents: t.batchTotalCents, part: t.batchPart, parts: t.batchParts } }), from)
+      // Was die Datei zeigt, trennt gespeicherte Posten nur, wenn der gespeicherte Tag für beide Sammelbuchungen reicht (#1573)
+      const enough = (list: readonly Line[]): boolean => { const x = sumsOf(list); return x.entryCount <= row.entryCount && x.creditCents <= row.creditCents && x.debitCents <= row.debitCents }
+      const split = read(shown)
+      const lines = enough(split) ? split : read([])
+      for (const l of withParts(lines)) importOf.set(l, i.id)
       if (i.fingerprintVersion < RETURN_PARTY_VERSION) lines.flatMap((l) => (l.parts.length > 0 ? l.parts : [l])).forEach((l, n) => { l.early = { reversal: booked[n]?.reversal === true } })
       const seen = sumsOf(lines)
       const hidden = { entryCount: row.entryCount - seen.entryCount, creditCents: Math.max(0, row.creditCents - seen.creditCents), debitCents: Math.max(0, row.debitCents - seen.debitCents) }
@@ -682,7 +700,7 @@ export function planBankImport(
       const shared = all !== null && rows.some((r) => r !== row && within(i, r))
       const start = ((all === null || all === alone) && !shared ? alone : null) ?? (rows.length === 1 && all === null ? edgeBalance(i, row) : null)
       return [{
-        source: null, format: i.format, lines, start, end: start === null ? null : start + row.creditCents - row.debitCents, inner: false,
+        source: null, format: i.format, early: i.fingerprintVersion < RETURN_PARTY_VERSION, lines, start, end: start === null ? null : start + row.creditCents - row.debitCents, inner: false,
         whole: !i.skippedDays?.some((x) => x.day === date && x.foreign) && (showsWholeDay(i.format, i.fromDate, lastDayOf(i), date) || (i.format !== 'csv' && alone !== null && (sheetOf(i)?.page ?? 1) === 1)), numbered: false,
         extents: [{ fromDate: i.fromDate, toDate: i.toDate, loose: false, sheet: sheetOf(i), page: null, opening: i.openingBalanceCents, closing: i.closingBalanceCents }], stored: true, own: ofFile.has(i.id), hidden: hidden.entryCount > 0 ? hidden : null, ids: idsOfImport(i),
         chain: [importChain.get(i.id) ?? null], foreign: date < i.fromDate || date > i.toDate,
@@ -711,7 +729,8 @@ export function planBankImport(
     const agreed = proofs.every((x) => x.start === proof.start) && (segs.some((x) => x.start === null) || segs.some((x) => x.start === proof.start))
     const { inner, start, format, first: firstSheet } = agreed ? proof : { inner: false, start: null, format: first.format, first: false }
     return [{
-      ...first, format, lines: segs.flatMap((x) => x.lines), start, end: start === null ? null : start + rows.reduce((sum, r) => sum + r.creditCents - r.debitCents, 0), inner,
+      // Zeigten alle Stücke dasselbe Format, stehen ihre Zeilen auch so da, wie es sie nennt, gleich welcher Auszug sie beweist (#1570)
+      ...first, early: segs.some((x) => x.early), format: segs.every((x) => x.format === first.format) ? first.format : format, lines: segs.flatMap((x) => x.lines), start, end: start === null ? null : start + rows.reduce((sum, r) => sum + r.creditCents - r.debitCents, 0), inner,
       chain: segs.flatMap((x) => x.chain), foreign: segs.some((x) => x.foreign),
       whole: agreed && (first.whole || inner), balanced: firstSheet, extents: segs.flatMap((x) => x.extents),
       ids: new Set(segs.flatMap((x) => [...x.ids])),
@@ -746,7 +765,7 @@ export function planBankImport(
     return d.accountId === i.accountId && d.date >= i.fromDate && d.date <= i.toDate && !besideOf(i).has(d.importId)
   }
   function idsOfImport(i: BankImport): Set<string> {
-    const ids = importIds.get(i.id) ?? idsOf((transactionsByImport.get(i.id) ?? []).map((t) => ({ bankReference: t.bankReference, batch: t.batchPart === null ? null : { reference: t.batchReference, part: t.batchPart } })))
+    const ids = importIds.get(i.id) ?? idsOf((transactionsByImport.get(i.id) ?? []).map((t) => ({ amountCents: t.amountCents, bankReference: t.bankReference, batch: partOf(t) })))
     importIds.set(i.id, ids)
     return ids
   }

@@ -50,6 +50,8 @@ const RECENT_DAYS = 56
 export const RETURN_FEE_CENTS = 2000
 
 const dayNumber = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86_400_000
+// In der Frist, in der eine Lastschrift ohne Grund zurückgeht
+export const isRecent = (paid: string, back: string): boolean => dayNumber(back) - dayNumber(paid) <= RECENT_DAYS
 const latest = <T extends { date: string }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, b) => (a !== undefined && a.date > b.date ? a : b), undefined)
 
 // Die Zahlung nennt den Monat, oder sie nennt keinen und ging in ihm ein oder in den letzten zehn Tagen davor
@@ -75,7 +77,7 @@ export function returnedPayment(earlier: readonly EarlierPayment[], cents: numbe
     if (exact.length > 0) return exact
     // Mit Entgelt zuerst die letzten acht Wochen, sonst machte jede kleine Mieterhöhung ein Jahr lang zwei Beträge möglich
     const withFee = near.filter((p) => amount > p.amountCents && amount - p.amountCents <= RETURN_FEE_CENTS)
-    const recent = withFee.filter((p) => dayNumber(until) - dayNumber(p.date) <= RECENT_DAYS)
+    const recent = withFee.filter((p) => isRecent(p.date, until))
     return recent.length > 0 ? recent : withFee
   }
   for (const back of known.filter((p) => p.amountCents < 0).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {

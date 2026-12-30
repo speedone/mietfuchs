@@ -187,6 +187,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Betrag und dem Weg, ihn von Hand zu erfassen. Was zu tun ist: nichts, wenn die IBAN Ihrer Mieter am Mietverhältnis steht.
   Sonst vergleichen Sie auf einem Mischkonto Rücklastschriften und Auszahlungen an Mieter mit dem Mietkonto
   ([#1558](https://github.com/speedone/mietfuchs/issues/1558)).
+- Kontoauszug: Nennt Ihre Bank in der einen Datei eine Sammelbuchung und in der anderen dieselben Zahlungen einzeln, hieß es, der
+  Tag sehe „in dieser Datei anders aus (2 Umsätze statt 1)“, mit dem Rat, den früheren Import zurückzunehmen. Beispiel: 1.703 € im
+  camt-Auszug, 853 € und 850 € in der MT940- oder CSV-Datei. Mietfuchs erkennt jetzt, dass es dasselbe Geld ist, auch bei
+  Rückgaben. Geht es nicht genau auf, fragt es und nennt die Sammelbuchung und die schon gespeicherte Zahlung
+  ([#1570](https://github.com/speedone/mietfuchs/issues/1570)).
+- Kontoauszug auf einem Mischkonto: Nannte eine frühere Datei bei einer Rücklastschrift den Mieter nicht, steht die Rückgabe nur in
+  der Tagessumme der privaten Umsätze, und die Miete gilt weiter als bezahlt. Nennt eine spätere Datei den Mieter, sagt die Vorschau es
+  jetzt und nennt den Weg ins Mietkonto. Bei einer schon eingelesenen Rückgabe, in der das Entgelt der Bank steckt, nennt der
+  Vorschlag jetzt ebenfalls die mögliche Rückgabe einer Miete ([#1570](https://github.com/speedone/mietfuchs/issues/1570)).
 - Kontoauszug: Für die Gutschrift eines Versorgers passte keine Antwort der Rückfrage. Beispiel: 120 € „Gutschrift
   Jahresabrechnung Wasser“ von den Stadtwerken, zur Wahl standen nur „Mieteingang“, „Kaution“ und „privat“. Die Rückfrage
   nennt jetzt den Weg: „privat“ wählen und die Gutschrift auf der Seite Kosten als Kostenposition mit Minus erfassen, damit

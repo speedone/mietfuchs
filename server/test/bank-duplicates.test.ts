@@ -56,6 +56,8 @@ test('#1324 ohne Salden ist es eine Frage, nur bei einer Datei mit mehreren Ausz
 test('#1324 Sammelbuchung einmal als Summe und einmal in Posten', () => {
   const batch = (part: number, cents: number) => tx('2025-06-03', cents, { batchReference: 'S', batchPart: part, batchParts: 2, batchTotalCents: 3000, fingerprint: `p${part}` })
   assert.deepEqual(shown(find([imp('i')], [[tx('2025-06-03', 3000), batch(1, 1000), batch(2, 2000)]])), [[false, 0, [['2025-06-03', 3000, 2]]]])
+  // #1573: Auf dem Mischkonto fehlt der private erste Posten
+  assert.deepEqual(shown(find([imp('i')], [[batch(2, 2000), batch(2, 2000)]], [], { entryCount: 2, creditCents: 6000 })), [[false, 0, [['2025-06-03', 3000, 2]]]])
 })
 
 test('#1324 gebuchte zählen mit; beiseitegelegte Doppelte und Importe ab der Korrektur sind erledigt', () => {

@@ -7,6 +7,7 @@
 import type { BankDuplicates } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import type { BankStock, BankDay, BankImport, BankTransaction } from './model.ts'
+import { batchStarts, partOf } from './lines.ts'
 import { SINGLE_SOURCE_VERSION } from './statement.ts'
 
 type Group = { transactions: BankTransaction[] }
@@ -20,8 +21,9 @@ function groupsOf(transactions: readonly BankTransaction[]): Group[] {
   const unreferenced = new Set(transactions.flatMap((t) => (t.bankReference === null ? [t.fingerprint] : [])))
   const totals = new Set(transactions.flatMap((t) => t.batchTotalCents ?? []))
   const groups = new Map<string, Group>()
-  for (const t of transactions) {
-    if (t.batchPart !== null && t.batchPart !== 1) continue
+  const starts = batchStarts(transactions.map(partOf))
+  for (const [n, t] of transactions.entries()) {
+    if (t.batchPart !== null && !starts[n]) continue
     const cents = t.batchTotalCents ?? t.amountCents
     const key = totals.has(cents) ? `batch|${cents}` : JSON.stringify([t.fingerprint, unreferenced.has(t.fingerprint) ? null : t.bankReference])
     const group = groups.get(key) ?? { transactions: [] }
