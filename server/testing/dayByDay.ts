@@ -689,9 +689,10 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     const restIn = (list: readonly string[]): number => measuredRest(list) + extraOf(lacking, seen) * (list === periodDays ? 1 : blindPart(gapDays.map((g) => g.lived)))
     const landlordMisses = gapDays.some((g) => g.ofOwner > 0 || g.outside) && restIn(periodDays) > 0.001 * (mains.length + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId)).length)
     // Ebenso, wenn einem Mieter mehr als 14 Tage oder 4 % fehlen, in denen ein anderer Zähler mit Verbrauch misst (#1539).
-    const beside = (g: { unit: { id: string }, lived: readonly string[] }): number => Math.max(0, ...snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId) && m.unitId !== g.unit.id && m.unitId !== snapshot.rooms?.flatOf.get(g.unit.id)?.id
+    // Der Zähler hinter dem Boiler einer Wohnung misst an den Tagen, an denen ihr Kaltwasserzähler nichts zeigt (#1473).
+    const beside = (g: { unit: { id: string }, lived: readonly string[] }): number => Math.max(0, ...snapshot.meters.filter((m) => m.unitId !== null && (m.type === item.meterType || (item.meterType === 'kaltwasser' && m.type === 'warmwasser')) && m.unitId !== g.unit.id && m.unitId !== snapshot.rooms?.flatOf.get(g.unit.id)?.id
       && (!item.participantUnitIds || members.some((u) => u.id === m.unitId || snapshot.rooms?.flatOf.get(u.id)?.id === m.unitId)) && periodDays.reduce((a, d) => a + usedOn(m.id, d), 0) > 0)
-      .map((m) => g.lived.filter((d) => useOf.get(m.id)?.has(d)).length))
+      .map((m) => g.lived.filter((d) => counts(m.type, m.unitId, d) && useOf.get(m.id)?.has(d)).length))
     const tenantMisses = gapDays.some((g) => g.ofOwner === 0 && !g.outside && beside(g) > slack) && restIn(periodDays) > 0.001 * (mains.length + snapshot.meters.filter((m) => m.unitId !== null && counts(m.type, m.unitId)).length)
     // Verteilt wird nur, wo wenigstens ein Zähler an einer beteiligten Einheit hängt.  Zeigt der Hauptzähler weniger als die übrigen, gilt er nicht.
     const anyMeter = !item.participantUnitIds || snapshot.meters.some((m) => counts(m.type, m.unitId) && members.some((u) => m.unitId === u.id || m.unitId === snapshot.rooms?.flatOf.get(u.id)?.id))

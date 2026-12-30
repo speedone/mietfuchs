@@ -20,7 +20,7 @@ import path from 'node:path'
 import { loadKernelBundle } from './kernelBundles.ts'
 import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, moduleOfCall, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
 import { decodeCall, readCalls } from './coverageDriver.ts'
-import { compareCases, crookedCase, hangs029, vatCompareStock, type CompareStock } from './kernelStocks.ts'
+import { compareCases, crookedCase, hangs029, straightOf, vatCompareStock, type CompareStock } from './kernelStocks.ts'
 import { spawnSync } from 'node:child_process'
 import { deserialize } from 'node:v8'
 import type { BundleName } from './kernelBundles.ts'
@@ -262,6 +262,13 @@ export function compareCrooked(seeds: readonly number[]): { stocks: number; cove
     const c = compareStock(KERNELS.kern029, 'kern029', stock, { ...options, nowOutputs, oldOutputs: ran ?? unfinished(nowOutputs) })
     assert.deepEqual(c.unexplained.slice(0, 3).map((d) => d.path), [], `Startwert ${seed}, ${label}: unerklärt gegen kern029`)
     result.covered += c.used.get('krumme-daten') ?? 0
+    // Damit ist nur gezeigt, dass der Kern von heute den krummen Bestand rechnet wie den richtig geschriebenen. Ob **der** stimmt,
+    // sagt erst 0.29.0 an ihm: Ein falscher Betrag, der an beiden gleich herauskommt, bliebe sonst gedeckt.
+    const straight = straightOf(stock)
+    assert.ok(straight, `Startwert ${seed}, ${label}: ohne richtig geschriebenen Bestand`)
+    // Alle Zeiträume: Die Anlage V nimmt auch Positionen aus einer früheren Abrechnung, und deren Verteilung muss mitgerechnet sein.
+    const s = compareStock(KERNELS.kern029, 'kern029', straight, { asOf: options.asOf })
+    assert.deepEqual(s.unexplained.slice(0, 3).map((d) => d.path), [], `Startwert ${seed}, ${label}: richtig geschrieben unerklärt gegen kern029`)
   }
   return result
 }

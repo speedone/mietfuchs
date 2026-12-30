@@ -294,6 +294,62 @@ export function undistributedHeatingStock(): CompareStock {
   return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'heizung' ? { ...c, key: 'amounts', tenancyAmounts: { N: 150000 } } : c)) } as unknown as CompareStock
 }
 
+// ---------- Vorschlag nach § 560 in Lagen, die sonst kein Bestand trägt (#1478, #1481); von Hand gerechnet in kernel-compare-funde.test.ts ----------
+
+type Draft = Loose & Record<'units' | 'tenancies' | 'heatingPlants' | 'costItems', Loose[]>
+const gasDelivery = (id: string, plantId: string, invoiceFrom: string, invoiceTo: string, over: Loose = {}): Loose => ({
+  id, plantId, label: 'Gas', invoiceDate: null, deliveredAt: null, invoiceFrom, invoiceTo, unitId: null, amountCents: null, quantity: null, quantityUnit: null, energyKwh: null, gasBasis: null, heatingValue: null,
+  fuelGrade: null, emissionsKg: null, co2CostCents: null, emissionFactor: null, gridFeeCents: null, bioCostCents: null, sharePermille: null, fixedCents: null, estimated: false, usedByService: true, parts: [], creditNoteKind: null, ...over,
+})
+// Gas von September 2025 bis April 2026 in einer Rechnung: 390 der 920 Gradtage gehören zu 2025. Der Sommer davor steht als Position mit
+// Leistungszeitraum da, ohne Lieferung.
+function withWinterInvoice(stock: CompareStock, summerId: string, summerCents: number, winterCents: number): CompareStock {
+  const { costItems, ...rest } = stock as unknown as Draft
+  return { ...rest, costItems: costItems.flatMap((c) => (c.id !== summerId ? [c] : [
+    { ...c, amountCents: summerCents, serviceTo: '2025-08-31' },
+    { ...c, id: 'winter', description: 'winter', period: periodKey('2026-01'), amountCents: winterCents, serviceFrom: '2025-09-01', serviceTo: '2026-04-30', fuelDeliveryId: 'd-winter', taxYear: 2026 },
+  ])), fuelDeliveries: [gasDelivery('d-winter', String(costItems.find((c) => c.id === summerId)?.heatingPlantId), '2025-09-01', '2026-04-30')] } as unknown as CompareStock
+}
+const withoutItem = (stock: CompareStock, id: string): CompareStock => ({ ...stock, costItems: stock.costItems.filter((c) => c.id !== id) })
+// Heizperiode Mai bis Dezember 2025 als Rumpf, der Winter aus der Rechnung der nächsten Heizperiode.
+export const shortCarryStock = (start = '2020-01-01', summerCents = 8000, winterCents = 184000): CompareStock =>
+  withWinterInvoice(withoutItem(heatingPeriodStock(start, ['2026-01']), 'heizung'), 'heizung-rest', summerCents, winterCents)
+// Kesseltausch am 01.07.2025, der Winter der neuen Anlage aus derselben Rechnung. `old`: mit den Kosten der alten Heizperiode.
+export function swapCarryStock(old: boolean, start = '2020-01-01', summerCents = 2700, winterCents = 184000): CompareStock {
+  const stock = withStart(plantSwapStock(), start)
+  return withWinterInvoice(old ? stock : withoutItem(stock, 'heizung'), 'heizung-neu', summerCents, winterCents)
+}
+// Kesseltausch am 01.07.2025, und an der Position der neuen Anlage steht nicht, wofür sie ist: Sie zählt als Brennstoff.
+export function swapUnmarkedStock(old: boolean, start = '2020-01-01', cents = 61000): CompareStock {
+  const stock = withStart(plantSwapStock(), start)
+  const base = old ? stock : withoutItem(stock, 'heizung')
+  return { ...base, costItems: (base as unknown as Draft).costItems.map(({ heatingPart, ...c }) => (c.id === 'heizung-neu' ? { ...c, amountCents: cents } : { ...c, ...(heatingPart === undefined ? {} : { heatingPart }) })) } as unknown as CompareStock
+}
+const withStart = (stock: CompareStock, start: string): CompareStock => ({ ...stock, tenancies: (stock as unknown as Draft).tenancies.map((t) => ({ ...t, start })) } as unknown as CompareStock)
+// Etagenheizung in zwei gleichen Wohnungen, und eine Gutschrift nach Fläche hebt das Gas jeder Wohnung auf: Der CO₂-Abzug bleibt.
+export function reliefOfNothingStock(start = '2020-01-01', gasCents = 146000): CompareStock {
+  const stock = heatingPeriodStock(start, []) as unknown as Draft
+  const [heating] = stock.costItems
+  const gas = (id: string, amountCents: number, over: Loose): Loose => ({ ...heating, id, description: id, period: periodKey('2025-01'), taxYear: undefined, serviceFrom: '2025-01-01', serviceTo: '2025-12-31', amountCents, ...over })
+  return { ...stock, units: [...stock.units, selfUnit('b', 60)], tenancies: [...stock.tenancies, { ...stock.tenancies[0], id: 'M', unitId: 'b', tenantName: 'M', start: '2020-01-01' }],
+    heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null, supply: 'perUnit', units: ['a', 'b'].map((unitId) => ({ unitId, heatedAreaM2: null, volumeM3: null })) })),
+    costItems: [...['a', 'b'].map((unitId) => gas(`gas-${unitId}`, gasCents, { key: 'direct', directUnitId: unitId, fuelDeliveryId: `d-${unitId}` })), gas('gutschrift', -2 * gasCents, {}), ...stock.costItems.filter((c) => c.id === 'grundsteuer')],
+    fuelDeliveries: ['a', 'b'].map((unitId) => gasDelivery(`d-${unitId}`, 'hp', '2025-01-01', '2025-12-31', { unitId, emissionsKg: 3000, co2CostCents: 19500 })) } as unknown as CompareStock
+}
+// Dieselben Lagen für die Messung der Abdeckung (coverageDriver.ts).
+export const SUGGESTION_STOCKS: readonly (() => CompareStock)[] = [shortCarryStock, () => swapCarryStock(false), () => swapCarryStock(true), () => swapUnmarkedStock(false), () => swapUnmarkedStock(true), reliefOfNothingStock]
+// Je Startwert mit anderen Beträgen und anderem Einzug.
+const SUGGESTION_CASES: Record<string, (seed: number, start: string, cents: number) => CompareStock> = {
+  'Vorschlag im Rumpf mit einer Rechnung über die Heizperiode hinaus': (_seed, start, cents) => shortCarryStock(start, 6000 + cents, 150000 + 40 * cents),
+  'Vorschlag nach Kesseltausch mit einer Rechnung über das Jahr hinaus': (seed, start, cents) => swapCarryStock(seed % 3 !== 0, start, 2000 + cents, 150000 + 40 * cents),
+  'Vorschlag nach Kesseltausch mit einer Heizposition ohne Angabe, wofür': (seed, start, cents) => swapUnmarkedStock(seed % 3 !== 0, start, 50000 + 10 * cents),
+  'Vorschlag mit CO₂-Abzug auf Heizkosten, die sich aufheben': (_seed, start, cents) => reliefOfNothingStock(start, 120000 + 30 * cents),
+}
+function suggestionCases(seed: number): CompareCase[] {
+  const start = ['2020-01-01', '2025-02-01', '2025-05-15', '2024-11-01'][Math.floor(seed / 8) % 4] ?? '2020-01-01'
+  return Object.entries(SUGGESTION_CASES).filter(([label]) => runsBranch(label, seed)).map(([label, make]) => ({ label, stock: make(seed, start, (seed * 137) % 1900), options: { asOf: COMPARE_TODAY, year: 2025 } }))
+}
+
 // Eine Heizanlage, aber zu ihr sind keine Heizkosten erfasst (#1480).
 export function unbilledHeatingStock(): CompareStock {
   const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & { costItems: Loose[] }
@@ -605,7 +661,10 @@ export function sameDaySwapCase(seed: number): CompareCase {
     const running = Math.round(((before.value + after.value) / 2) * 10) / 10
     const first = { id: `${String(m.id)}@a`, meterId: m.id, date: '2026-03-15', value: 0, replacement: true, oldEndValue: running }
     const second = { id: `${String(m.id)}@b`, meterId: m.id, date: '2026-03-15', value: Math.round(before.value * 5) / 10, replacement: true, oldEndValue: 0 }
-    right.push(first, second)
+    // Beginnt das Gerät davor bei 0 und steht seither bei 0, springt die umgekehrte Eintragung am Rand nicht zurück (von 0 auf
+    // den Endstand 0): Sie bleibt, wie in 0.29.0 (shared/readingOrder.ts, „was deshalb unkorrigiert bleibt“). Der Maßstab
+    // führt diesen Zähler deshalb so, wie er gespeichert ist; umgestellt wird nur, was der Kern umstellen darf.
+    right.push(...(before.value === 0 ? [second, first] : [first, second]))
     reversed.push(second, first)
   }
   const stock = { ...straight, readings: reversed } as unknown as CompareStock
@@ -863,7 +922,7 @@ export function ownRoomStock(): CompareStock {
 // #1475: wie eben, das leere Zimmer hat einen Mieter mit 0 Personen, der Hauptzähler zeigt 12 m³, und der Allgemeinverbrauch von 2 m³ geht
 // im Verhältnis der Zähler: „a“ 8 von 10 Teilen, die Wohnung mit Zimmern 2.
 // Kosten, die in der Abrechnung niemand trägt oder die eine Wohnung doppelt zählen, in einem Haus mit eigener Wohnung (#1442, #1502, #1508, #1509, #1514).
-export type LooseCase = 'Anteile' | 'Beträge' | 'Zimmer' | 'Hauptzähler' | 'ohne Fläche' | 'ohne Personen' | 'Überschneidung' | 'Vorwegabzug' | 'Einheit außerhalb' | 'Einheit außerhalb, Geräte'
+export type LooseCase = 'Anteile' | 'Beträge' | 'Zimmer' | 'Hauptzähler' | 'ohne Fläche' | 'ohne Personen' | 'Überschneidung' | 'Vorwegabzug' | 'Einheit außerhalb' | 'Einheit außerhalb, Geräte' | 'Einheit nimmt nicht teil' | 'Zimmer nimmt nicht teil' | 'Zwischenzähler beim Vermieter'
 export function looseStock(kind: LooseCase): CompareStock {
   const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
   const own = { participates: false, selfUsed: true }
@@ -887,6 +946,24 @@ export function looseStock(kind: LooseCase): CompareStock {
       units: [unit('a'), unit('eigen', { ...own, selfPersons: 0 })], tenancies: [builtTenancy('ta', 'a', 0)],
       costItems: item({ ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'persons', unitIds: null, subMeters: [] } }), ...metered([['za', 'a', 40], ['ze', 'eigen', 40], ['haupt', null, 100]]),
     })
+  }
+  // Der Hauptzähler misst 100, der Mieter 40 und die eigene Wohnung 40; an der Position nimmt nur der Mieter teil (#1488).
+  if (kind === 'Einheit nimmt nicht teil') {
+    return builtHouse({ units: two, tenancies: [builtTenancy('ta', 'a', 1)], ...metered([['za', 'a', 40], ['ze', 'eigen', 40], ['haupt', null, 100]]),
+      costItems: item({ ...water, participantUnitIds: ['a'], meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'area', unitIds: null, subMeters: [] } }) })
+  }
+  // Ein Zähler für eine Wohnung mit zwei gleich großen Zimmern, das selbst genutzte nimmt nicht teil (#1488)
+  if (kind === 'Zimmer nimmt nicht teil') {
+    return builtHouse({
+      units: [unit('a'), unit('w', { participates: false }), unit('z1', { areaM2: 25, parentUnitId: 'w' }), unit('z2', { areaM2: 25, parentUnitId: 'w', ...own })],
+      tenancies: [builtTenancy('ta', 'a', 1), builtTenancy('tz', 'z1', 1)], costItems: item({ ...water, roomSplit: 'area', participantUnitIds: ['a', 'z1'] }), ...metered([['za', 'a', 50], ['zw', 'w', 50]]),
+    })
+  }
+  // Der Hauptzähler misst 100, der Mieter 30, ein Zwischenzähler des Vermieters 20; der Rest ist die eigene Wohnung ohne Zähler (#1509).
+  if (kind === 'Zwischenzähler beim Vermieter') {
+    const { meters, readings } = metered([['za', 'a', 30], ['garten', null, 20], ['haupt', null, 100]])
+    return builtHouse({ units: two, tenancies: [builtTenancy('ta', 'a', 1)], meters: meters.map((m) => (m.id === 'garten' ? { ...m, scope: 'common' } : m)), readings,
+      costItems: item({ ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [{ meterId: 'garten', target: 'landlord' }] } }) })
   }
   // Laden mit 40 % vorweg, eine vermietete Wohnung, die das ganze Jahr nicht in der Abrechnung ist, die eigene (#1442)
   if (kind === 'Vorwegabzug') {
@@ -968,6 +1045,7 @@ export function compareCases(seed: number): CompareCase[] {
     const made = make(seed, Math.floor(seed / 8) % 2 === 0 ? null : 'imprecise')
     if (runsBranch(made.label, seed)) cases.push(made)
   }
+  cases.push(...suggestionCases(seed))
   // Vorschlag im Rumpf nach einem Tausch (#1571 bis #1577): feste Bestände der Reihe nach. Auch ihre Einträge brauchen einen ganzen Bestand.
   if (runsBranch(SHORT_SWAP_LABEL, seed)) {
     const make = SHORT_SWAP_STOCKS[Math.floor(seed / 8) % SHORT_SWAP_STOCKS.length]

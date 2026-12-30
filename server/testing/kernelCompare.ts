@@ -60,7 +60,7 @@ import { plantRules } from '../../shared/heatingPeriod.ts'
 import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
 import { COMPARE_TODAY, orderedOf, straightOf, type CompareStock } from './kernelStocks.ts'
-import { ALLOWED_DIFFERENCES } from './kernelDifferences.ts'
+import { statementHoldsAt, ALLOWED_DIFFERENCES } from './kernelDifferences.ts'
 
 export { ALLOWED_DIFFERENCES }
 export { COMPARE_TODAY, randomCompareStock, type CompareStock } from './kernelStocks.ts'
@@ -362,6 +362,22 @@ export function callOutputs(k: Kernel, fresh: () => KernelCall, id: string, toda
   try {
     out[key] = guarded(() => Reflect.apply(fn, undefined, args))
     if (raw !== undefined) out[raw] = traces
+    // Zur Anlage V eines Aufrufs die Abrechnung und die Rohwerte desselben Schnappschusses: Aus ihnen rechnet die Liste nach, wie viel
+    // privat ist und welche Umlagen in die Quote gehören.
+    if (module === 'calc' && call.fn === 'taxReport' && isPlain(args[0]) && isPlain(args[0].period) && typeof args[0].period.key === 'string') {
+      const at = `${id}/${args[0].period.key}`
+      const lines: calc.AllocationTrace[] = []
+      out[`abrechnung/${at}`] = guarded(() => k.calc.computeSettlement(fresh().args[0] as snapshot.Snapshot, { ...(isPlain(args[1]) && typeof args[1].asOf === 'string' ? { asOf: args[1].asOf } : {}), onAllocation: (t: calc.AllocationTrace) => lines.push(t) }))
+      out[`rohwerte/${at}`] = lines
+    }
+    // Ebenso mit dem ganzen Bestand als Argument: die Abrechnungen dieses Objekts im Jahr und davor, denn eine Position zählt auch, wenn ihre Abrechnung früher endet.
+    if (module === 'calc' && call.fn === 'taxReportFor' && isPlain(args[0]) && Array.isArray(args[0].properties)) {
+      const year = Number(args[2])
+      for (const y of [year - 1, year]) {
+        const all = guarded(() => outputsOf(k, fresh().args[0] as CompareStock, today, { year: y, distributionOnly: true }))
+        for (const [name, value] of Object.entries(isPlain(all) ? all : {})) if (/^(abrechnung|rohwerte)\//.test(name) && name.split('/')[1] === String(args[1])) out[name] = value
+      }
+    }
     // Zum Mietkonto eines Aufrufs die Auszüge seiner Mietverhältnisse, mit demselben Schnappschuss und denselben
     // Angaben: An ihnen misst die Liste die neuen Felder des Mietkontos (Endsaldo, Zeitraum ohne Kaltmiete).
     if (module === 'calc' && call.fn === 'rentLedger' && isPlain(args[0]) && typeof (k.calc as Loose).rentStatement === 'function') {
@@ -387,8 +403,11 @@ export function stockOfCall(call: KernelCall, id: string): { stock: CompareStock
   if (moduleOfCall(call) !== 'calc' || !isPlain(first)) return { stock: empty, snapshot: null }
   if (Array.isArray(first.properties) || !isPlain(first.period)) return { stock: first as unknown as CompareStock, snapshot: null }
   const snap = first as unknown as snapshot.Snapshot
-  const ownership = isPlain(first.ownership) ? first.ownership : {}
-  const property = { id, kind: 'mfh', cableBuiltBeforeDec2021: null, ...(isPlain(first.property) ? first.property : {}), periodRules: first.objectRules, ...ownership }
+  // Kauf und Verkauf stehen im Schnappschuss als Besitzzeit (`ownership`), im Bestand als Tage am Objekt; die Liste liest sie dort. Wessen
+  // Miete ab welchem Monat dem Erwerber gebührt, sagt `rentTransferMonth`: der Monat selbst, wenn der Übergang vor der Fälligkeit liegt.
+  const { from, transferMonth } = isPlain(first.ownership) ? first.ownership : {}
+  const ownership = { ...(typeof from === 'string' ? { ownershipTransferOn: from } : {}), ...(typeof transferMonth === 'string' ? { archivedOn: `${transferMonth}-01`, archiveReason: 'uebertragen' } : {}) }
+  const property = { id, kind: 'mfh', cableBuiltBeforeDec2021: null, ...ownership, ...(isPlain(first.property) ? first.property : {}), periodRules: first.objectRules }
   const scoped = (list: unknown): Loose[] => (Array.isArray(list) ? list.map((x) => ({ ...(x as Loose), propertyId: id })) : [])
   // Die Heizpositionen einer eigenen Heizperiode führt der Schnappschuss je Anlage, der Bestand bei den übrigen. Ohne sie rechnete die
   // Liste den Vorschlag nach § 560 ohne Heizung nach.
@@ -445,9 +464,13 @@ const KEYED_LISTS: Readonly<Record<string, (entry: Record<string, unknown>) => s
   rules: (r) => (typeof r.code === 'string' ? r.code : null),
 }
 
+// **Eine Liste mit verschieden vielen Einträgen nennt außer der Länge jeden Eintrag, den nur eine Seite hat.** Mit der Länge
+// allein bliebe ungeprüft, was in einem neuen Eintrag steht (etwa der Saldo einer Abrechnung, die 0.29.0 nicht hatte).
+// `limit` bricht nach so vielen Stellen ab und ist nur für die Frage „gleich oder nicht“ gedacht (`limit: 1`). Ohne Angabe gibt es
+// keine Grenze: Eine Ausgabe mit vielen gewollten Abweichungen trüge die ungewollte sonst dahinter, und niemand sähe sie.
 export function differencesOf(old: unknown, now: unknown, options: { numbersOnly?: boolean; limit?: number } = {}): Difference[] {
   const found: Difference[] = []
-  const limit = options.limit ?? 200
+  const limit = options.limit ?? Infinity
   const keyed = (a: unknown[], b: unknown[], name: string): [string, unknown, unknown][] | null => {
     const keyOf = KEYED_LISTS[name]
     if (!options.numbersOnly || !keyOf) return null
@@ -479,6 +502,7 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
       const sentences = options.numbersOnly && inText && allText(a) && allText(b)
       if (a.length !== b.length && !sentences) found.push({ path: `${at}.length`, old: a.length, now: b.length })
       for (let i = 0; i < Math.min(a.length, b.length); i++) walk(a[i], b[i], `${at}[${i}]`, inText)
+      if (!sentences) for (let i = Math.min(a.length, b.length); i < Math.max(a.length, b.length) && found.length < limit; i++) found.push({ path: `${at}[${i}]`, old: a[i], now: b[i] })
       return
     }
     if (isPlain(a) && isPlain(b)) {
@@ -506,8 +530,9 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
   return found
 }
 
-// `refused`: Ausgaben, die beide Seiten mit einer Meldung ablehnen. Sie gelten als gleich, tragen aber keine Zahl; wer
-// zählt, was verglichen wurde, zählt sie getrennt.
+// `refused`: Ausgaben, die beide Seiten mit derselben Meldung ablehnen. Sie gelten als gleich, tragen aber keine Zahl; wer
+// zählt, was verglichen wurde, zählt sie getrennt. **Zwei verschiedene Meldungen sind eine Abweichung**, auch gegen `kern029`: Ein
+// Programmfehler von heute sähe sonst aus wie die Ablehnung von damals.
 export function compareOutputs(old: Outputs, now: Outputs, options: { numbersOnly?: boolean } = {}): { differences: Difference[]; notComparable: string[]; refused: string[] } {
   const differences: Difference[] = []
   const notComparable: string[] = []
@@ -515,7 +540,12 @@ export function compareOutputs(old: Outputs, now: Outputs, options: { numbersOnl
   const refusal = (v: unknown): boolean => isPlain(v) && '$fehler' in v
   for (const key of [...new Set([...Object.keys(old), ...Object.keys(now)])].sort()) {
     if (isMissing(old[key])) { notComparable.push(key); continue }
-    if (refusal(old[key]) && refusal(now[key])) refused.push(key)
+    if (refusal(old[key]) && refusal(now[key])) {
+      const [before, after] = [(old[key] as Loose).$fehler, (now[key] as Loose).$fehler]
+      if (before === after) refused.push(key)
+      else differences.push({ path: `${key}.$fehler`, old: before, now: after, at: key })
+      continue
+    }
     if (!(key in old) || !(key in now)) { differences.push({ path: key, old: key in old ? 'vorhanden' : 'fehlt', now: key in now ? 'vorhanden' : 'fehlt' }); continue }
     for (const d of differencesOf(old[key], now[key], options)) differences.push({ ...d, path: `${key}${d.path}`, at: key })
   }
@@ -602,9 +632,11 @@ export function compareStock(old: Kernel, kernel: KernelName, stock: CompareStoc
   return judge(kernel, stock, options.oldOutputs ?? outputsOf(old, stock, options.asOf ?? COMPARE_TODAY, outputOptions(options)), options.nowOutputs ?? currentOutputs(stock, options), options.asOf ?? COMPARE_TODAY, null, reference)
 }
 
-// Zwei Läufe gegeneinander: jede Abweichung, und welche davon kein Eintrag der Liste deckt.
-export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY, given: snapshot.Snapshot | null = null, reference?: Outputs): Comparison {
-  const { differences, notComparable, refused } = compareOutputs(before, after, { numbersOnly: kernel === 'kern029' })
+// Zwei Läufe gegeneinander: jede Abweichung, und welche davon kein Eintrag der Liste deckt. `only`: nur diese eine Ausgabe
+// beurteilen, die übrigen sind ihre Umgebung (für die Gegenprobe, die viele falsche Werte nacheinander einsetzt).
+export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY, given: snapshot.Snapshot | null = null, reference?: Outputs, only?: string): Comparison {
+  const part = (all: Outputs): Outputs => (only === undefined ? all : only in all ? { [only]: all[only] } : {})
+  const { differences, notComparable, refused } = compareOutputs(part(before), part(after), { numbersOnly: kernel === 'kern029' })
   const allowed = ALLOWED_DIFFERENCES.filter((a) => a.kernel === kernel)
   const used = new Map<string, number>()
   const unexplained: Difference[] = []
@@ -612,7 +644,7 @@ export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, 
     const kind = kindOf(d.path)
     const at = d.at ?? d.path
     const context: DifferenceContext = { at, inner: d.path.slice(at.length), old: before[at], now: after[at], all: { old: before, now: after }, asOf, ...(given === null ? {} : { snapshot: given }), ...(reference === undefined ? {} : { reference }) }
-    const entry = allowed.find((a) => (a.kinds as readonly string[]).includes(kind) && a.path.test(d.path) && a.when(d, stock, context))
+    const entry = allowed.find((a) => (a.kinds as readonly string[]).includes(kind) && a.path.test(d.path) && a.when(d, stock, context) && statementHoldsAt(stock, context))
     if (entry) used.set(entry.id, (used.get(entry.id) ?? 0) + 1)
     else unexplained.push(d)
   }
