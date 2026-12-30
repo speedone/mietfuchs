@@ -1,6 +1,6 @@
 # Datenschutzerklärung für Mietfuchs
 
-Stand: 9. November 2026
+Stand: 31. Dezember 2026
 
 Mietfuchs ist ein Programm für die Nebenkostenabrechnung, das vollständig auf Ihrem eigenen Rechner
 läuft. Diese Erklärung gilt für alle Fassungen: das Programm für Windows und macOS (aus dem Microsoft
@@ -100,13 +100,15 @@ dieses Zertifikat kennt.
 Lesen Sie im Mietkonto im Reiter „Kontoauszug“ den Auszug Ihrer Bank ein, verarbeitet Mietfuchs ihn nur auf Ihrem
 Rechner. Die Datei selbst wird nicht gespeichert. Gespeichert werden je Auszug Zeitraum, Salden und
 Dateiname, je Buchungstag Anzahl und Summen der Umsätze und die einzelnen Umsätze, die zur Vermietung
-gehören, mit Name und IBAN der Gegenseite und Verwendungszweck. Auf einem Konto, das Sie nicht
-ausdrücklich als Konto nur für die Vermietung bestätigt haben, speichert Mietfuchs private Umsätze nicht
+gehören, mit Name und IBAN der Gegenseite und Verwendungszweck. Dazu kommen Hinweise, was noch fehlt: nicht eingelesene
+Tage, abgelehnte Auszüge mit Dateiname und Zeitraum und Umsätze, bei denen offen ist, ob sie schon dastehen, mit Tag und
+Betrag (bei einem privaten Umsatz auf einem gemischten Konto ohne Betrag). Bei einer CSV-Datei merkt sich Ihr Browser,
+welche Spalte was enthält. Auf einem Konto, das Sie nicht ausdrücklich als Konto nur für die Vermietung bestätigt haben, speichert Mietfuchs private Umsätze nicht
 einzeln, auch nicht im Verlauf oder in einer Sicherung; sie stehen nur in der Summe des Tages. Hat ein Tag nur
 einen Umsatz, zeigt diese Summe seinen Betrag, ohne Gegenseite und Zweck. Stellen Sie ein Konto nur für die
 Vermietung wieder auf Mischkonto zurück, bleiben die bis dahin einzeln gespeicherten Umsätze, auch in Verlauf und
 Sicherungen; ein Rücksprung oder ein Backup stellt die Bestätigung nicht wieder her. Rückfragen
-der Vorschau zu einzelnen Eingängen bleiben bis zu Ihrer Antwort im Arbeitsspeicher. Kontoauszüge gehen
+der Vorschau, ob ein Eingang zur Vermietung gehört, bleiben bis zu Ihrer Antwort im Arbeitsspeicher. Kontoauszüge gehen
 nie an einen Dienst für die Belegauswertung, auch nicht an einen auf Ihrem Rechner: Der Eingang der Belege
 weist sie ab. Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.
 

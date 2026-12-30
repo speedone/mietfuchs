@@ -442,8 +442,11 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         <p className="muted">
           {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}
           Belege gehen nur an einen externen KI-Dienst, und nur, wenn Sie dem zugestimmt haben; die Update-Prüfung fragt bei
-          GitHub nach der neuesten Version, wenn sie eingeschaltet ist, und sendet dabei keine Daten.
+          GitHub nach der neuesten Version, wenn sie eingeschaltet ist, und sendet dabei keine Daten aus Mietfuchs;
+          GitHub sieht Ihre IP-Adresse und die Versionsnummer.
           Aus Paperless-ngx holt Mietfuchs Belege nur, wenn Sie es unten verbinden.
+          Andere Programme lesen Ihre Daten nur über einen Zugang, den Sie im Reiter „Zugang & Geräte“ anlegen; ein
+          KI-Programm gibt sie an das Modell weiter, das Sie dort gewählt haben.
           Sonst verlässt nichts den Rechner, auf dem Mietfuchs läuft.
         </p>
         {backup && (

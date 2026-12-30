@@ -2,7 +2,8 @@
 
 Optional. Mietfuchs kann hochgeladene Belege von einem KI-Modell lesen lassen. Das Modell
 schlägt Positionen, Beträge und Kostenarten vor, übernommen wird erst, was du geprüft hast.
-Ohne KI funktioniert Mietfuchs vollständig.
+Ohne KI funktioniert Mietfuchs vollständig. Willst du stattdessen ein KI-Programm zu deinen
+Abrechnungen befragen, steht das unter [KI-Programm verbinden](ki-programm.md).
 
 Die Auswertung wird gespeichert und bleibt nach dem Neuladen erhalten; offene Auswertungen stehen
 im Eingang unter „Zu prüfen“, mit dem Beleg daneben. Je
@@ -17,8 +18,8 @@ statt des Rechnungsdatums; liegen Beginn und Rechnungsdatum in verschiedenen Abr
 gelb und nennt beide. Ist der Beginn falsch gelesen, ändere das Jahr der Buchung oder werte den Beleg erneut aus. Liegt
 das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb und nennt den Zeitraum des Datums. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, etwa die
 Grundsteuer des Kalenderjahrs, wenn du Juli bis Juni abrechnest, teilt Mietfuchs die Zeile nach Tagen auf beide, wie
-beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten teilt er nicht. Rechnest du nach dem Jahr der Zahlung
-ab, änderst du das Jahr der Buchung, dann wird nicht geteilt. Zum Verknüpfen stehen die Positionen des Zeitraums, in
+beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten teilt er nicht. Rechnest du nach Zahlung ab, wählst du
+das am Beleg (siehe unten), dann wird nicht geteilt. Zum Verknüpfen stehen die Positionen des Zeitraums, in
 dem die Rechnung liegt oder in den sie bucht. Beim Abrechnen im Kalenderjahr merkst du davon nichts.
 
 **E-Rechnungen brauchen keine KI.** Trägt ein PDF eine E-Rechnung (ZUGFeRD oder Factur-X, das XML steckt im PDF),

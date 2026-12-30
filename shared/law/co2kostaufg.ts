@@ -284,9 +284,9 @@ const ENACTED_5A = 'CO2KostAufG §§ 5a bis 5d, eingefügt durch Art. 5 G v. 23.
 // „bezüglich des Brennstoffanteils von maximal 30 Prozent am insgesamt verbrauchten Brennstoff“. `null`: keine
 // Teilung, es gilt § 5 Abs. 2. Zeitregel `incurred`: Für Netzentgelte und Biobrennstoff sagt Abs. 1 „im
 // Abrechnungszeitraum ab dem … angefallen“ mit Umrechnung nach § 5 Abs. 1 Satz 5; für die CO₂-Kosten sagt
-// Abs. 3 Nr. 2 nur „ab dem 1. Januar 2028“, und Mietfuchs teilt sie ebenso nach Anfall (Auslegung, Entwurf
-// 15.1 Nr. 13; die Begründung spricht von Abrechnungszeiträumen „ab dem 01. Januar 2028“, BT-Drs. 21/6278,
-// S. 124).
+// Abs. 3 Nr. 2 nur „ab dem 1. Januar 2028“. Mietfuchs teilt sie ebenso nach Anfall; das ist eine Auslegung und
+// nicht geklärt (Entwurf 15.1 Nr. 13). Die Begründung spricht von Abrechnungszeiträumen „ab dem 01. Januar 2028“
+// (BT-Drs. 21/6278, S. 124) und lässt sich auch so lesen, dass erst Zeiträume zählen, die an diesem Tag oder danach beginnen.
 export type HalfSplitValue = { readonly gridFeePermille: number | null; readonly co2Permille: number | null; readonly bioPermille: number | null; readonly bioCapPermille: number | null }
 const SPLIT_5A = checked5a('§ 5a Abs. 1, 3 CO2KostAufG', '__5a.html')
 export const co2HalfSplit: LawParam<HalfSplitValue, 'incurred'> = {
