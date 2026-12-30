@@ -1357,6 +1357,8 @@ export type RentLedgerRow = {
   // negativ Rückstand. Endsaldo eines Jahres = Anfangssaldo des nächsten.
   openingBalanceCents: number
   closingBalanceCents: number
+  // #1599: aus Monaten vor dem Jahr gestundet (Ratenvereinbarung), kein Rückstand; steckt im Anfangssaldo. Nur > 0.
+  deferredEarlierCents?: number
   // #1288, #1295: rechnerisch mehr gezahlt (jetzt oder zum Jahresbeginn), aber für einen geführten Monat ist keine Kaltmiete eingetragen,
   // auch nicht 0 € (Pauschale und Stellplatz ersetzen sie nicht). Der Saldo ist dann kein Guthaben; Anzeige, Blatt, Datei und Schnittstelle nennen ihn nicht. Fehlt sonst.
   rentUnknown?: true

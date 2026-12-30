@@ -23,11 +23,11 @@
 import type { BillingPeriod, Property, RentLedger, Tenancy, TaxReport, Unit, UnitConsumptionReport } from '../../shared/types.ts'
 import { settledSeparately } from '../../shared/heatingPeriod.ts'
 import { calendarYearPeriod, periodContaining, rulesOf } from '../../shared/period.ts'
-import { booksFuel, computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
+import { booksFuel, computeSettlement, consumptionOverview, rentLedger, rentStatement, taxReportFor, type ComputedSettlement, type LedgerOptions } from './calc.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { claimTargetOf } from '../../shared/claims.ts'
-import { heatingSnapshotFor, narrowToProperty, snapshotFor, wayOf } from './snapshot.ts'
+import { heatingSnapshotFor, narrowToProperty, snapshotFor, wayOf, type Snapshot } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { unitConsumption } from './unitConsumption.ts'
 import { UNOPENED } from './db/standText.ts'
@@ -195,6 +195,20 @@ function ownVat(slice: SliceSource, propertyId: string, all: ReadonlyMap<string,
   return out
 }
 
+// #1599: Was eine Ratenvereinbarung aus Monaten vor dem Jahr stundet, steht nicht in den Monaten der Zeile; ohne diese Angabe
+// hieß es im Folgejahr „bisher bezahlt“. Der Kontoauszug kennt den gestundeten Betrag über alle Jahre, ab geht der Teil des
+// Jahres. Nur Auskunft neben dem Rechenkern, kein Saldo ändert sich.
+export function withEarlierDeferral(ledger: RentLedger, snapshot: Snapshot, options: LedgerOptions): RentLedger {
+  const deferring = new Set(snapshot.tenancies.filter((t) => (t.deferredRent?.length ?? 0) > 0).map((t) => t.id))
+  if (deferring.size === 0) return ledger
+  return { ...ledger, rows: ledger.rows.map((row) => {
+    if (!deferring.has(row.tenancyId)) return row
+    const all = rentStatement(snapshot, row.tenancyId, options)?.account?.deferredCents ?? 0
+    const cents = all - row.months.reduce((a, mo) => a + (mo.deferredCents ?? 0), 0)
+    return cents > 0 ? { ...row, deferredEarlierCents: cents } : row
+  }) }
+}
+
 // Das Mietkonto eines Kalenderjahrs (#208), wie `ledgerInputOf` in index.ts es rechnet: Schnappschuss des Jahres, die
 // Abschlüsse des Objekts (`ledgerStatementsOfYear`) und der Tag. Die Abschlüsse liest es aus dem Ausschnitt: dort stehen
 // die des Objekts (eingegrenzt wie im ganzen Bestand) und alle Heizkostenabrechnungen, von denen nur die seiner Anlagen
@@ -203,7 +217,8 @@ export function rentLedgerOfStock<S extends SliceSource & LedgerClosedSource>(st
   return onProperty(stock, propertyId, `ledger:${year}:${day}`, (slice) => {
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(slice, propertyId, span)
-    return rentLedger(snapshot, { asOf: day, statements: ledgerStatementsOfYear(slice, snapshot, propertyId, span) })
+    const options = { asOf: day, statements: ledgerStatementsOfYear(slice, snapshot, propertyId, span) }
+    return withEarlierDeferral(rentLedger(snapshot, options), snapshot, options)
   })
 }
 

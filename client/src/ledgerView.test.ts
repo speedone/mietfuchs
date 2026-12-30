@@ -191,6 +191,28 @@ describe('Mietkonto: Fälligkeit je Karte (#334)', () => {
       expect(rowStanding(r, asOf)).toEqual({ kind: 'dueAwaiting', cents: 80000, since: '2026-10-13' })
     }
   })
+  // #1599: Was eine Ratenvereinbarung stundet, ist bis zur Rate nicht fällig.
+  it('ganz gestundet: „gestundet“ statt „fällig seit“, und die Zeile nennt den nächsten nicht gestundeten Monat', () => {
+    const paidPart = (mo: RentMonth, paidCents: number, deferredCents: number): RentMonth => ({ ...mo, paidCents, deferredCents })
+    const r = card([...Array.from({ length: 9 }, (_, i) => month(i + 1, 0, 'paid')), paidPart(october('notDue'), 55000, 25000), november])
+    expect(rowStanding(r, '2026-10-31')).toEqual({ kind: 'deferred', cents: 25000 })
+    expect(dueLine(r, '2026-10-31')).toEqual({ text: 'Miete November fällig am Mi., 04.11.2026', tone: 'muted' })
+    expect(dueLine({ months: r.months.slice(0, 10) }, '2026-10-31')).toBeNull()
+    // Ein weiterer Monat, dessen Eingang erwartet wird, geht vor
+    expect(rowStanding(r, '2026-11-05')).toEqual({ kind: 'dueAwaiting', cents: 80000, since: '2026-11-04' })
+    // Nur zum Teil gestundet: der übrige Teil bleibt fällig, der Betrag ohne den gestundeten
+    const part = card([paidPart(october('notDue'), 0, 25000)])
+    expect(rowStanding(part, '2026-10-15')).toEqual({ kind: 'dueAwaiting', cents: 55000, since: '2026-10-13' })
+    // Ein Rückstand geht immer vor
+    expect(rowStanding({ ...r, arrearsCents: 100 }, '2026-10-31').kind).toBe('arrears')
+  })
+  it('gestundet aus dem Vorjahr: nicht „bisher bezahlt“; Rückstand und erwarteter Eingang gehen vor', () => {
+    const january = [month(1, 80000, 'paid'), ...Array.from({ length: 11 }, (_, i) => due(i + 2, 'notDue', `2026-${String(i + 2).padStart(2, '0')}-04`, '2026-12-10', '2026-12-11'))]
+    const r = card(january, { openingBalanceCents: -80000, deferredEarlierCents: 80000 })
+    expect(rowStanding(r, '2026-01-10')).toEqual({ kind: 'deferred', cents: 80000 })
+    expect(rowStanding({ ...r, arrearsCents: 100 }, '2026-01-10').kind).toBe('arrears')
+    expect(rowStanding(r, '2026-02-05').kind).toBe('dueAwaiting')
+  })
   it('danach Rückstand: rot „offen seit“', () => {
     const r = card(moveIn('open'), { arrearsCents: 80000 })
     expect(dueLine(r, '2026-10-20')).toEqual({ text: 'Miete Oktober offen seit 13.10.2026', tone: 'red' })

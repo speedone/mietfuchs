@@ -205,7 +205,7 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
                   return (
                   <tr key={`${l.label}-${k}`}>
                     <td>{l.label}{l.unitLabel ? ` · ${l.unitLabel}` : ''}</td>
-                    <td className="num">
+                    <td className="num wraps">
                       {l.amountEur === undefined ? 'nicht gelesen' : l.amountEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       {readChangeFee(l) > 0 && <><br /><small className="muted">darin Nutzerwechselgebühr oder Zwischenablesung {fmtEuro(readChangeFee(l))}</small></>}
                     </td>

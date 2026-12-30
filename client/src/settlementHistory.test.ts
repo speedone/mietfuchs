@@ -33,6 +33,20 @@ describe('Frist nach § 556 Abs. 3 BGB nach dem Wiederöffnen (#142)', () => {
     expect(v.text).toBe('Abrechnungsfrist (§ 556 BGB): Die Abrechnung 2025 muss dem Mieter bis zum 31.12.2026 zugehen - noch 91 Tage.')
   })
 
+  // #1599: „noch 1 Tage“
+  test('am vorletzten Tag steht die Einzahl, auch nach einer früheren Fassung', () => {
+    const dayBefore = new Date('2026-12-30T12:00:00Z')
+    expect(deadlineView('2025', '2026-12-31', null, [], dayBefore).text).toMatch(/ zugehen - noch 1 Tag\.$/)
+    expect(deadlineView('2025', '2026-12-31', null, [frueher('2026-01-12')], dayBefore).text).toMatch(/ zugehen - noch 1 Tag\.$/)
+  })
+
+  test('am letzten Tag steht „heute ist der letzte Tag“, nicht „noch 0 Tage“', () => {
+    const lastDay = new Date('2026-12-31T12:00:00Z')
+    expect(deadlineView('2025', '2026-12-31', null, [], lastDay).text).toMatch(/ muss dem Mieter bis zum 31\.12\.2026 zugehen - heute ist der letzte Tag\.$/)
+    expect(deadlineView('2025', '2026-12-31', null, [frueher('2026-01-12')], lastDay).text).toMatch(/ zugehen - heute ist der letzte Tag\.$/)
+    expect(deadlineView('2025', '2026-12-31', null, [], new Date('2027-01-01T12:00:00Z')).text).toMatch(/abgelaufen/)
+  })
+
   test('versandt: rechtzeitig, aber es zählt der Zugang', () => {
     expect(deadlineView('2025', '2026-12-31', '2026-01-12', [], heute).text).toBe('Abrechnung 2025 am 12.01.2026 rechtzeitig versendet; für die Frist nach § 556 BGB (31.12.2026) zählt der Zugang.')
   })

@@ -129,12 +129,12 @@ test('#761: Haus nur mit Pauschale: oben keine Frist, sondern dieselbe Aussage w
   page({ statements: [], notSettled: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG', costModel: 'flatRate', heatingModel: 'flatRate' }] })
   expect(await screen.findByText(/Keine Abrechnung nötig: Alle Mietverhältnisse haben eine Pauschale oder Inklusivmiete/, {}, SLOW)).toBeTruthy()
   expect(screen.getByText('keine Abrechnung nötig', { selector: '.badge' })).toBeTruthy()
-  expect(screen.queryByText(/^Frist in \d+ Tagen$|^Frist abgelaufen$/)).toBeNull()
+  expect(screen.queryByText(/^Frist (?:in (?:1 Tag|\d+ Tagen)|endet heute)$|^Frist abgelaufen$/)).toBeNull()
   expect(screen.queryByText('Entwurf', { selector: '.badge' })).toBeNull()
 })
 
 test('#761: mit Abrechnung bleibt die Frist oben', async () => {
   page({})
-  expect(await screen.findByText(/^Frist in \d+ Tagen$|^Frist abgelaufen$/, {}, SLOW)).toBeTruthy()
+  expect(await screen.findByText(/^Frist (?:in (?:1 Tag|\d+ Tagen)|endet heute)$|^Frist abgelaufen$/, {}, SLOW)).toBeTruthy()
   expect(screen.queryByText('keine Abrechnung nötig', { selector: '.badge' })).toBeNull()
 })

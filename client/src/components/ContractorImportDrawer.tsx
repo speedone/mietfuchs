@@ -69,7 +69,7 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
   const allSkipped = fresh.length > 0 && fresh.every((r) => r.action === null)
 
   return (
-    <Drawer open title="Dienstleister einlesen" width={860} onClose={onClose} value={{ file: file?.name ?? '', choices }} busy={busy} onSubmit={() => void submit()}
+    <Drawer open title="Dienstleister einlesen" width={860} onClose={onClose} value={{ file: file?.name ?? '', choices }} busy={busy} onSubmit={() => void submit()} hint="Strg+S liest ein · Esc schließt"
       actions={<button type="button" className="btn" disabled={!ready || busy} aria-describedby={!ready ? 'contractor-import-why' : undefined} onClick={() => void submit()}>Einlesen</button>}>
       <p>
         Lesen Sie Ihre Liste mit Handwerkern und Firmen aus einer CSV-Datei ein. Sie sehen zuerst, was mit jeder Zeile geschieht. Was im

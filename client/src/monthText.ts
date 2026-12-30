@@ -19,6 +19,9 @@ export const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni'
 // Im Raster: drei Buchstaben, vorgelesen wird der ganze Name mit Jahr (`aria-label`).
 export const MONTH_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] as const
 
+// „1 Tag“, „3 Tage“ (#1599)
+export const daysText = (n: number): string => (n === 1 ? '1 Tag' : `${n} Tage`)
+
 export type MonthParse =
   | { kind: 'empty' }
   | { kind: 'month'; key: string }

@@ -5,6 +5,7 @@
 
 import { dayOfStamp, daysBetween, localDay } from '../../shared/today.ts'
 import { fmtDate, fmtEuro } from './api'
+import { daysText } from './monthText'
 import { sentAtRefusal } from './sentAtStep'
 import { COMMERCIAL_SETTLEMENT_RULE } from './upcomingView'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
@@ -117,6 +118,7 @@ function commonDeadlineView(label: string, deadline: string, sentAt: string | nu
   const end = deadline
   const endText = fmtDate(deadline)
   const daysLeft = daysBetween(localDay(today), deadline)
+  const left = daysLeft === 0 ? 'heute ist der letzte Tag' : `noch ${daysText(daysLeft)}`
   const refusal = sentAt && periodTo ? sentAtRefusal(sentAt, periodTo, localDay(today)) : null
   if (sentAt && refusal) {
     return { level: 'notice', text: `Als Versanddatum der Abrechnung ${label} ist der ${fmtDate(sentAt)} eingetragen. ${refusal}` }
@@ -154,12 +156,12 @@ function commonDeadlineView(label: string, deadline: string, sentAt: string | nu
   if (earlier) {
     const head = `Eine frühere Fassung der Abrechnung ${label} wurde am ${fmtDate(earlier)} rechtzeitig versendet (siehe „Frühere Abschlüsse dieses Jahres“); für die Frist nach § 556 BGB (${endText}) zählt der Zugang.`
     if (daysLeft >= 0) {
-      return { level: daysLeft < 90 ? 'notice' : 'ok', text: `${head} Soll eine berichtigte Fassung mehr nachfordern, muss auch sie dem Mieter bis zum ${endText} zugehen - noch ${daysLeft} Tage.` }
+      return { level: daysLeft < 90 ? 'notice' : 'ok', text: `${head} Soll eine berichtigte Fassung mehr nachfordern, muss auch sie dem Mieter bis zum ${endText} zugehen - ${left}.` }
     }
     return { level: 'notice', text: `${head} Die Frist ist abgelaufen; eine berichtigte Fassung kann in der Regel keine höhere Nachzahlung mehr fordern (Ausnahme nach § 556 Abs. 3 Satz 3 BGB: Der Vermieter hat die Verspätung nicht zu vertreten).` }
   }
   if (daysLeft >= 0) {
-    return { level: daysLeft < 90 ? 'notice' : 'ok', text: `Abrechnungsfrist (§ 556 BGB): Die Abrechnung ${label} muss dem Mieter bis zum ${endText} zugehen - noch ${daysLeft} Tage.` }
+    return { level: daysLeft < 90 ? 'notice' : 'ok', text: `Abrechnungsfrist (§ 556 BGB): Die Abrechnung ${label} muss dem Mieter bis zum ${endText} zugehen - ${left}.` }
   }
   return { level: 'error', text: `Die Abrechnungsfrist für ${label} ist am ${endText} abgelaufen - Nachforderungen sind in der Regel ausgeschlossen (Guthaben des Mieters bleiben fällig).` }
 }

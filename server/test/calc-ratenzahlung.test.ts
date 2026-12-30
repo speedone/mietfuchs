@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { baseRentArrears, rentLedger, rentOpenByMonth, rentStatement, taxReport } from '../src/calc.ts'
 import { deferredRentOf, planViews, untrackedArrears } from '../src/installments.ts'
+import { withEarlierDeferral } from '../src/propertyMemo.ts'
 import { allocateRentPayments } from '../src/rentAllocation.ts'
 import { snapshotOf, type Snapshot, type SnapshotPayment, type SnapshotTenancy } from '../src/snapshot.ts'
 import type { InstallmentPlan, RentLedgerRow, RentMonth } from '../../shared/types.ts'
@@ -33,6 +34,19 @@ test('Mietkonto: der gestundete November ist am 31.12. kein Rückstand, sondern 
   assert.equal(monthOf(r, 11).deferredCents, 80000)
   assert.equal(monthOf(r, 12).status, 'paid')
   assert.equal(r.arrearsCents, 0)
+})
+
+// #1599: Im Folgejahr steht der gestundete November nicht mehr in den Monaten; die Zeile nennt ihn, solange er gestundet ist.
+test('Mietkonto: was aus dem Vorjahr gestundet ist, steht im Folgejahr an der Zeile und nimmt mit der überfälligen Rate ab', () => {
+  const earlier = (s: Snapshot, asOf: string): number | undefined => {
+    const options = { asOf, holidaysChecked: () => true }
+    return withEarlierDeferral(rentLedger(s, options), s, options).rows[0]?.deferredEarlierCents
+  }
+  assert.equal(earlier(snapshot([deferral], 2025), '2025-12-31'), undefined)
+  assert.equal(earlier(snapshot([deferral], 2026), '2026-01-10'), 80000)
+  assert.equal(earlier(snapshot([deferral], 2026), '2026-01-16'), 40000)
+  assert.equal(earlier(snapshot([deferral], 2026), '2026-02-17'), undefined)
+  assert.equal(earlier(snapshot([], 2026), '2026-01-10'), undefined)
 })
 
 test('Mietkonto: ohne Vereinbarung steht derselbe Bestand mit November im Rückstand', () => {

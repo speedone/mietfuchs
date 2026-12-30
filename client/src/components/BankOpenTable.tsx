@@ -170,10 +170,10 @@ export default function BankOpenTable({ rows, tenancies, claims = [], problems, 
                         : fields
                     })}
                     {row.setAside === null && (
-                      <button type="button" className="btn small secondary" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
+                      <button type="button" className="btn small secondary mt-2" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
                     )}
                     {showsAmounts(row) && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
-                    <label className="field">
+                    <label className="field my-3">
                       <span><Term id="bankSetAside">Beiseitelegen</Term></span>
                       <select aria-label="Beiseitelegen" value={row.setAside ?? ''} onChange={(e) => onChange(tx.id, { ...row, setAside: (e.target.value || null) as BankSetAside | null })}>
                         <option value="">nein, zuordnen</option>
@@ -181,7 +181,7 @@ export default function BankOpenTable({ rows, tenancies, claims = [], problems, 
                       </select>
                     </label>
                     {problem && <FieldMessage error={problem} announce />}
-                    <div className="actions">
+                    <div className="flex flex-wrap items-center gap-2">
                     <button type="button" className="btn secondary" disabled={busy || reason !== null} aria-describedby={reason ? `why-${tx.id}` : undefined}
                       onClick={() => onBook([{ ...row, selected: true }])}>
                       Buchen<span className="sr-only">{` ${fmtDate(tx.bookingDate)} ${fmtEuro(tx.openCents)}`}</span>

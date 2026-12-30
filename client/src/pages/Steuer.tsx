@@ -243,7 +243,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             <h3>Kopf der Anlage V</h3>
             {/* #96 PR 2 (Entwurf B3): der Kopf der Anlage V, auch im Druck, vor den Einnahmen wie im Vordruck. Der Kommentar
                 steht hinter der Überschrift: davor läse der Wächter S31 (uiRules.test.ts) die Karte als eine mit Überschrift. */}
-            <Table>
+            <Table className="stacked">
               <tbody>
                 {headerRows(data, property, year).map((r) => (
                   <tr key={r.key}>
@@ -251,7 +251,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                       {r.label}
                       {r.line !== null && <div className="muted cell-sub">Zeile {r.line}{r.code !== undefined ? `, Kennzahl ${r.code}` : ''}</div>}
                     </td>
-                    <td className="num">
+                    <td data-label="Angabe" className="num">
                       {r.value ?? <>
                         <span className="muted">nicht eingetragen</span>
                         {onNavigate && <> <button className="btn small ghost no-print" onClick={() => onNavigate('stammdaten', TAX_HEADER_TARGET)}>Hier eintragen → Stammdaten</button></>}

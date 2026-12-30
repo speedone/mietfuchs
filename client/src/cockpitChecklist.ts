@@ -32,6 +32,7 @@ import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
 import { CHECKS_TARGET, DISPATCH_TARGET, OBJECTIONS_TARGET, HINTS_TARGET, SENT_AT_TARGET, SUPPLEMENT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 import { quotedCategories } from '../../shared/supplement.ts'
+import { daysText } from './monthText'
 
 // Versendet ist nicht zugegangen: Ob die Frist gewahrt ist, kann Mietfuchs nicht sagen (BGH VIII ZR 107/08).
 const ARRIVAL_COUNTS = 'für die Frist nach § 556 BGB zählt der Zugang.'
@@ -123,6 +124,9 @@ export type ChecklistInput = {
 export const OBJECTIONS_CHECK = 'Einwendungen der Mieter'
 export const SUPPLEMENT_CHECK = 'Nachberechnung'
 
+// Die Plakette zur Abrechnungsfrist oben im Cockpit
+export const deadlineBadge = (daysLeft: number): string =>
+  daysLeft < 0 ? 'Frist abgelaufen' : daysLeft === 0 ? 'Frist endet heute' : daysLeft === 1 ? 'Frist in 1 Tag' : `Frist in ${daysLeft} Tagen`
 // § 556 Abs. 3 BGB: Tage bis zur Frist, negativ nach ihrem Ablauf; ohne Frist 0. Die Frist kommt vom Server (#208).
 export function daysUntil(deadline: string | null, today: string): number {
   return deadline === null ? 0 : daysBetween(today, deadline)
@@ -145,6 +149,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const participating = participatingUnits(units)
   const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants), at.mismatch === null, heatingMismatches(costItems, at.key, at.previous, rules, plants))
   const daysLeft = daysUntil(settlement.deadline ?? null, today)
+  const left = daysLeft === 0 ? 'heute ist der letzte Tag' : `noch ${daysText(daysLeft)}`
   const list: Check[] = []
 
   // 0. Vermieter und Bankverbindung (#447, Logik in cockpitChecks.ts): eine Hilfe, die nie zum Fortschritt zählt. Nur
@@ -399,7 +404,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     const commercial = allCommercial(dispatch.missing)
     // Einem Mieter fehlt sie noch: Seine Frist läuft weiter (§ 556 Abs. 3 Satz 2 BGB, „dem Mieter“).
     list.push({ title: SENT_CHECK, level: daysLeft < 0 && !commercial ? 'rot' : 'gelb', tab: 'abrechnung', focus: DISPATCH_TARGET, cta: 'Versand eintragen', followUp: true,
-      detail: commercial ? `Noch nicht versendet an ${namesOf(dispatch.missing)}. Anhalt: ${fmtDate(settlement.deadline)}. ${COMMERCIAL_SETTLEMENT_RULE}` : `Noch nicht versendet an ${namesOf(dispatch.missing)}; die Frist nach § 556 BGB läuft je Mieter. ${daysLeft >= 0 ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).` : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`}` })
+      detail: commercial ? `Noch nicht versendet an ${namesOf(dispatch.missing)}. Anhalt: ${fmtDate(settlement.deadline)}. ${COMMERCIAL_SETTLEMENT_RULE}` : `Noch nicht versendet an ${namesOf(dispatch.missing)}; die Frist nach § 556 BGB läuft je Mieter. ${daysLeft >= 0 ? `Frist am ${fmtDate(settlement.deadline)} (${left}).` : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`}` })
   } else if (sentAt && dispatch && dispatch.groups.length > 1) {
     const late = lateTenants(dispatch, settlement.deadline)
     list.push({ title: SENT_CHECK, level: late.length === 0 ? 'gruen' : 'rot',
@@ -413,13 +418,13 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   } else if (closed) {
     // Die Frist läuft weiter, bis die Abrechnung zugegangen ist (Durchsicht S2).
     const deadlineText = daysLeft >= 0
-      ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).`
+      ? `Frist am ${fmtDate(settlement.deadline)} (${left}).`
       : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`
     list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Als versendet markieren', followUp: true,
       detail: `Abgeschlossen, aber Versanddatum fehlt - für die §556-Frist nachtragen. ${deadlineText}` })
   } else {
     const deadlineText = daysLeft >= 0
-      ? `Noch ${daysLeft} Tage bis zur Frist (${fmtDate(settlement.deadline)}).`
+      ? daysLeft === 0 ? `Heute ist der letzte Tag der Frist (${fmtDate(settlement.deadline)}).` : `Noch ${daysText(daysLeft)} bis zur Frist (${fmtDate(settlement.deadline)}).`
       : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`
     list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', cta: 'Zur Abrechnung',
       detail: `Noch im Entwurf. Abschließen, sobald alle Rechnungen für ${label} vorliegen. ${deadlineText}` })

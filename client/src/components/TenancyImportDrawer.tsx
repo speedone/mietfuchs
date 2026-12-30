@@ -98,7 +98,7 @@ export default function TenancyImportDrawer({ propertyId, onClose, onDone }: {
   const labelOf = (id: string): string => preview?.units.find((u) => u.id === id)?.label ?? id
 
   return (
-    <Drawer open title="Mietverhältnisse einlesen" onClose={onClose} value={{ file: file?.name ?? '', answers, confirmed }} busy={busy} width={760} onSubmit={() => void submit()}
+    <Drawer open title="Mietverhältnisse einlesen" onClose={onClose} value={{ file: file?.name ?? '', answers, confirmed }} busy={busy} width={760} onSubmit={() => void submit()} hint="Strg+S liest ein · Esc schließt"
       actions={<button type="button" className="btn" disabled={!ready || busy} aria-describedby={!ready && preview ? 'tenancy-import-why' : undefined} onClick={() => void submit()}>Einlesen</button>}>
       <p>
         Lesen Sie Mietverhältnisse aus einer CSV-Datei ein, etwa aus Ihrer bisherigen Mieterliste. Jede Zeile nennt Wohnung,

@@ -3,7 +3,7 @@
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
-import { monthLabel } from './monthText'
+import { daysText, monthLabel } from './monthText'
 import type { TenantRef } from './reportList'
 import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
 
@@ -23,7 +23,6 @@ export type VacancyUnitRow = {
 }
 
 export const NOT_ESTIMATED = 'nicht geschätzt'
-const days = (n: number): string => (n === 1 ? '1 Tag' : `${n} Tage`)
 
 // `flats`: alle Einheiten, damit ein Zimmer seine Wohnung nennt, auch wenn ein Filter sie weglässt (#1144)
 export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitRow[] {
@@ -31,15 +30,15 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
   return r.units.map((u) => {
     const notes = [
       u.room ? `Zimmer von ${nameOf(u.parentId)}` : '',
-      u.selfDays > 0 ? `${days(u.selfDays)} selbst genutzt` : '',
-      u.withoutBasisDays > 0 ? `${days(u.withoutBasisDays)} ohne frühere Miete und ohne Leerstandsmiete, nicht geschätzt` : '',
-      u.coveredByFlatDays > 0 ? `${days(u.coveredByFlatDays)} mit der Miete der Wohnung geschätzt` : '',
+      u.selfDays > 0 ? `${daysText(u.selfDays)} selbst genutzt` : '',
+      u.withoutBasisDays > 0 ? `${daysText(u.withoutBasisDays)} ohne frühere Miete und ohne Leerstandsmiete, nicht geschätzt` : '',
+      u.coveredByFlatDays > 0 ? `${daysText(u.coveredByFlatDays)} mit der Miete der Wohnung geschätzt` : '',
     ].filter((x) => x !== '')
     return {
       key: u.unitId,
       name: u.name,
       room: u.room,
-      vacant: u.vacantDays === 0 ? 'kein Leerstand' : days(u.vacantDays),
+      vacant: u.vacantDays === 0 ? 'kein Leerstand' : daysText(u.vacantDays),
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
       basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.ownFrom !== undefined ? `Leerstandsmiete ab ${monthLabel(b.ownFrom)}` : b.tenantName})`).join(', '),

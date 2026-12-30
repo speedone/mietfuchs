@@ -8,7 +8,7 @@ import { settlementDispatch } from '../dispatchView'
 import { usageAt } from '../../../shared/unitUsage.ts'
 import { rentedWithin } from '../usageWithin'
 import { bankOpenText, cockpitSubtitle, nothingToSettle } from '../cockpitChecks'
-import { checklistSummary, cockpitChecklist, daysUntil, isFreshPeriod, yearItemsOf, type Check, type Consumption } from '../cockpitChecklist'
+import { checklistSummary, cockpitChecklist, daysUntil, deadlineBadge, isFreshPeriod, yearItemsOf, type Check, type Consumption } from '../cockpitChecklist'
 import { filesByItem } from '../receipts'
 import { api, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -248,7 +248,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
                     {statusBadge}
                     {settlement && !sentAt && (
                       <span className={`badge ${daysLeft < 0 ? 'red' : 'gray'}`}>
-                        {daysLeft >= 0 ? `Frist in ${daysLeft} Tagen` : 'Frist abgelaufen'}
+                        {deadlineBadge(daysLeft)}
                       </span>
                     )}
                   </>
