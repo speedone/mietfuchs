@@ -113,5 +113,4 @@ Beträge vorher durch Beispielwerte ersetzen - beides ist öffentlich und dauerh
 
 ## Lizenz
 
-Beiträge stehen wie das Projekt unter der [AGPL-3.0](LICENSE). Was bis Version 0.11.3 unter
-der MIT-Lizenz beigetragen wurde, steht zusätzlich weiter unter ihr ([LICENSE-MIT](LICENSE-MIT)).
+Mietfuchs steht unter der [AGPL-3.0](LICENSE). Jeder Beitrag braucht die Zustimmung zur [Vereinbarung für Beiträge](CLA.md); dafür genügt der Haken in der Vorlage des Pull Requests. Du behältst die Rechte an deinem Beitrag und erlaubst dem Projekt, ihn auch unter einer anderen Lizenz zu nutzen, etwa in einer kommerziellen Fassung. Was bis Version 0.11.3 unter der MIT-Lizenz beigetragen wurde, steht zusätzlich weiter unter ihr ([LICENSE-MIT](LICENSE-MIT)).
