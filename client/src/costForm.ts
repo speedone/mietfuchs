@@ -16,7 +16,7 @@ import { heatingKindOf, type HeatingKind } from '../../shared/heatingKind.ts'
 import { sameCostCandidates, type CostQuery, type DuplicateItem } from '../../shared/duplicates.ts'
 import { parseNumberDe } from './numbers'
 import { targetOptions } from './heatingSelfForm'
-import { usageOf } from './types'
+import { everTakesPart, usageOf } from './types'
 import { selfActive } from '../../shared/heatingPeriod.ts'
 import { tenancyRentedWithin } from '../../shared/unitUsage.ts'
 import { rentedWithin } from './usageWithin'
@@ -45,7 +45,7 @@ import { inputVatFormOf, inputVatOf, type InputVatForm } from './inputVatForm'
 import type { Problem } from './formProblems'
 import type { StaleFields } from './staleRecord'
 import { flatIdsWithRooms } from './unitForm'
-import { roomView } from '../../shared/rooms.ts'
+import { guessRoomAreas, roomView } from '../../shared/rooms.ts'
 import { allowsContractAnswer, contractTenancies, openWhy } from './contractAgreement'
 export { aiPositionDefaults, aiPositionPreselect, lastExternalBasis, type AiPositionKey, type KeyContext } from '../../shared/assessment.ts'
 
@@ -408,6 +408,14 @@ export function formPartOf(items: readonly CostItem[], stored: CostItem, period:
 // Tagesanteil gilt für alle zusammen. Ohne `days` (Quelle ohne Tagesanteil) zählt die ganze Rechnung.
 type PartShare = { days: number; of: number; othersCents?: number } | { othersCents: number } | null
 
+function withGuessedRooms(units: Unit[]): Unit[] {
+  const areas = new Map([...roomView(units).roomsOf.values()].flatMap((list) => {
+    const rooms = list.flatMap((r) => units.find((u) => u.id === r.id) ?? [])
+    return [...guessRoomAreas(rooms, everTakesPart).areas]
+  }))
+  return areas.size === 0 ? units : units.map((u) => ({ ...u, areaM2: areas.get(u.id) ?? u.areaM2 }))
+}
+
 function externalShare(form: ItemForm, units: Unit[], part: PartShare): { own: number, total: number, expected: number, amount: number | null } | string | null {
   const total = parseAmountNumber(form.externalTotal)
   const totalCents = parseEuro(form.externalTotalAmount)
@@ -415,7 +423,9 @@ function externalShare(form: ItemForm, units: Unit[], part: PartShare): { own: n
   // Zimmer einer Wohnung (#573, Gesamtdurchsicht C1) wie in der Rechnung: MEA und Fläche aus der Sicht `roomView` (die
   // Wohnung trägt nichts, die Zimmer ihren Teil), bei „Wohneinheiten“ zählt die Wohnung einmal, sobald eines ihrer
   // Zimmer dabei ist.
-  const view = roomView(units)
+  // Ein beteiligtes Zimmer mit 0 m² zählt dort mit der durchschnittlichen Fläche der übrigen (#1627). Den Zeitraum kennt das Formular nicht: Beteiligt ist, was es
+  // in irgendeiner Stufe der Nutzung ist.
+  const view = roomView(withGuessedRooms(units))
   const valueOf = (u: Unit) => (form.externalMeasure === 'mea' ? u.mea ?? 0 : form.externalMeasure === 'area' ? u.areaM2 : view.flatOf.has(u.id) ? 0 : 1)
   // Mit Teilnehmern (#105) nur deren Wohnungen, wie in der Abrechnung.
   const basis = basisUnitsOf(view.units).filter((u) => form.participants === null || form.participants.includes(u.id))

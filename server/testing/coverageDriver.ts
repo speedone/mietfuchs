@@ -21,11 +21,13 @@ import * as rentAllocation from '../src/rentAllocation.ts'
 import * as meterRest from '../src/meterRest.ts'
 import * as caretaker from '../src/caretaker.ts'
 import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
+import { withRoomEstimates } from '../src/kernel/roomAreas.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
 import { BRANCH_STOCKS, BRANCH_STOCK_TODAY, ownershipDistributionStock, settleAll, type BranchStock } from './branchStocks.ts'
+import { bareRoomStock, BARE_ROOM_WAYS, bareRoomKeyStock, BARE_KEY_WAYS, SUGGESTION_STOCKS, RELIEF_STOCKS, randomCompareStock, bareRoomOutsideStock } from './kernelStocks.ts'
 import { formerTenant, formerTenantNowOwn, rents, lateHouse, lateRaised, lateRaisedTwo, movedInBeforeSale, paidAfterSale } from './heatingWays.ts'
-import { bareRoomStock, BARE_ROOM_WAYS, randomCompareStock, RELIEF_STOCKS, SUGGESTION_STOCKS } from './kernelStocks.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
+import { bareGivenRooms, bareHeatedRooms } from './selfHeating.ts'
 import { TAX_STOCK_PROPERTY } from './taxStock.ts'
 
 const asOf = BRANCH_STOCK_TODAY
@@ -66,11 +68,16 @@ export function runAllStocks(seeds: number): { stocks: number, settlements: numb
     taxes(source, [2027, 2028])
     stocks++
   }
-  // Zimmer ohne Fläche am Zähler ihrer Wohnung (#1615), jede Lage einmal, mit der Anlage V.
-  for (let way = 0; way < BARE_ROOM_WAYS; way++) {
-    const source = bareRoomStock(way)
+  // Zimmer ohne Fläche (#1615, #1627), jede Lage einmal, mit der Anlage V.
+  for (const source of [...Array.from({ length: BARE_ROOM_WAYS }, (_, way) => bareRoomStock(way)), ...Array.from({ length: BARE_KEY_WAYS }, (_, way) => bareRoomKeyStock(way)), bareRoomOutsideStock(), bareRoomOutsideStock({ key: 'amounts', tenancyAmounts: { ta: 60000, t1: 30000 } })]) {
     calc.computeSettlement(snapshotFor(source, 'h', calendarYearPeriod(2025)), { asOf })
     calc.taxReportFor(source, 'h', 2025)
+    stocks++
+    settlements++
+  }
+  calc.computeSettlement(bareGivenRooms(), { asOf })
+  for (const flat of [0, 80]) for (const basis of ['area', 'heatedArea', 'volume'] as const) {
+    calc.computeSettlement(bareHeatedRooms(flat, basis), { asOf })
     stocks++
     settlements++
   }
@@ -110,7 +117,7 @@ const MODULES: Record<string, object> = {
 }
 export const CALLS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'test', 'fixtures', 'kern', 'aufrufe.jsonl.gz')
 // Maps und Sets stehen als benannte Hülle in der Datei, ein Rückruf als Marke (kernelRecorder.mjs).
-export const decodeCall = (text: string): KernelCall => JSON.parse(text, (_key, v: unknown) => {
+const parseCall = (text: string): KernelCall => JSON.parse(text, (_key, v: unknown) => {
   if (v !== null && typeof v === 'object') {
     const map: unknown = Reflect.get(v, '__map')
     if (Array.isArray(map)) return new Map(map)
@@ -120,6 +127,13 @@ export const decodeCall = (text: string): KernelCall => JSON.parse(text, (_key, 
   }
   return v
 })
+// Ein Schnappschuss, der vor #1627 mitgeschrieben ist, trägt die Schätzung für Zimmer mit 0 m² noch nicht. Im Betrieb ergänzt sie `snapshotOfPeriod`,
+// bevor der Kern ihn liest; hier bekommt ihn jeder verglichene Stand genauso.
+const asBuilt = (v: unknown): unknown => {
+  const s = v as Snapshot | null
+  return typeof s === 'object' && s?.rooms?.rawArea instanceof Map && s.rooms.enteredArea === undefined && s.period !== undefined && Array.isArray(s.tenancies) ? withRoomEstimates(s, s.period) : v
+}
+export const decodeCall = (text: string): KernelCall => { const call = parseCall(text); return { ...call, args: call.args.map(asBuilt) } }
 // Abgewandelte Aufrufe, die etwas erreichen, was kein mitgeschriebener erreicht (kernelFuzz.ts, scripts/kern-abwandeln.mjs).
 export const MUTATIONS_FILE = path.join(path.dirname(CALLS_FILE), 'abwandlungen.jsonl.gz')
 export const encodeCall = (call: KernelCall): string => JSON.stringify(call, (_key, v: unknown) => (v instanceof Map ? { __map: [...v] } : v instanceof Set ? { __set: [...v] } : typeof v === 'function' ? { __fn: true } : v))

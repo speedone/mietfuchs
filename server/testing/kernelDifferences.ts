@@ -13,14 +13,15 @@
 // Wert definiert ist. Wo das nicht geht, steht es beim Eintrag unter „Offen“; dort bindet nur eine Schranke.
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
-import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, judge } from './kernelCompare.ts'
-import { randomCompareStock, baseCompareStock, branchCase, bareRoomStock, halfEuroStock, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, outsideSideStock, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, zeroCostStock, servicePartsStock, serviceCreditStock, mixedKeysStock, serviceAmountsStock } from './kernelStocks.ts'
+import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, type Outputs, judge } from './kernelCompare.ts'
+import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, outsideSideStock, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, randomCompareStock, zeroCostStock, servicePartsStock, serviceCreditStock, mixedKeysStock, serviceAmountsStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit, type SnapshotTenancy } from '../src/snapshot.ts'
 import { ownAfterHeatingPeriod } from './heatingWays.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { stockKeysOf } from '../src/fuelStock.ts'
 import { plantRules, type PlantRhythm } from '../../shared/heatingPeriod.ts'
-import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf, previousPeriod } from '../../shared/period.ts'
+import { calendarYearPeriod, parsePeriodKey, periodOfKey, periodsBetween, rulesOf, previousPeriod } from '../../shared/period.ts'
+import type { BillingPeriod } from '../../shared/types.ts'
 import { dayByDay, eachDay, isDwellingIn, kindOn, personsOn, supports, tenanciesOn, usageOn, consumptionByDay, type MeterGapDays, degreeOn, byDegreeDays } from './dayByDay.ts'
 import { rentTransferMonth } from '../../shared/archive.ts'
 import { withReadableDays } from '../src/readableDays.ts'
@@ -567,7 +568,7 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
       if (own === null || own.kind !== 'shares') {
         // Hier rechnet der Rechner nicht (Rest des Hauptzählers hinter Unterzählern oder nach einem eigenen Schlüssel,
         // Position ohne Verteilbasis). Dann bindet, was sich ohne ihn sagen lässt (`sameOrScaled`).
-        if (!sameOrScaled(before, trace, tenantIds) && !asSwappedThrough(snapshot, item, trace) && !asAgreed029(snapshot, item, before, trace) && !asFilled029(snapshot, item, trace)) right = false
+        if (!sameOrScaled(before, trace, tenantIds) && !asSwappedThrough(snapshot, item, trace) && !asAgreed029(snapshot, item, before, trace)) right = false
         tenantShift = Math.max(tenantShift, ...[...tenantIds].map((id) => Math.abs((trace.lines.find((l) => l.recipient === id)?.cents ?? 0) - (before?.lines.find((l) => l.recipient === id)?.cents ?? 0))))
         continue
       }
@@ -638,88 +639,97 @@ const someUnitLeaves = (v: Verified): boolean => {
   const days = eachDay(v.snapshot.period.from, v.snapshot.period.to)
   return v.snapshot.units.some((u) => days.some((d) => usageOn(u, d) === 'ausgenommen') && days.some((d) => usageOn(u, d) !== 'ausgenommen'))
 }
-// Zimmer mit 0 m² neben Zimmern, wo ein Zähler nach Fläche oder Einheiten geteilt wird (#1615): am Zähler ihrer Wohnung, am Rest des Hauptzählers oder an
-// einem Zwischenzähler. Beteiligt (`lived`) ist eines, das an einem Tag vermietet oder selbst genutzt ist oder ein Mietverhältnis hat. Hat kein beteiligtes eine
-// Fläche, ändert sich nur etwas neben einem unbeteiligten Raum.
+// Zimmer ohne eingetragene Fläche (#1615, #1627). Das Maß ist **0.29.0 an demselben Bestand mit den Flächen, die der Vermieter eintragen würde**: jedes
+// beteiligte Zimmer (an einem Tag vermietet oder selbst genutzt oder mit Mietverhältnis) mit dem Durchschnitt der übrigen beteiligten, ohne eine einzige Fläche
+// alle beteiligten gleich und ein unbeteiligter Raum mit 0. Eigene Rechnung, nicht die des Kerns. Was der Kern von heute daneben noch anders macht, muss an
+// diesem Bestand ein anderer Eintrag decken.
 const takingPart = (snapshot: Snapshot, r: SnapshotUnit): boolean => eachDay(snapshot.period.from, snapshot.period.to).some((d) => usageOn(r, d) !== 'ausgenommen' || tenanciesOn(snapshot, r.id, d).length > 0)
-const enteredArea = (snapshot: Snapshot, r: SnapshotUnit): number => snapshot.rooms?.rawArea.get(r.id) ?? r.areaM2
-function bareRooms(snapshot: Snapshot, item: SnapshotCostItem, lived: boolean): SnapshotUnit[] {
-  if (item.key !== 'meter') return []
+type FilledAreas = { stock: CompareStock; guessed: ReadonlySet<string>; idle: ReadonlySet<string> }
+function withRoomAreas(stock: CompareStock, snapshot: Snapshot): FilledAreas | null {
+  const enteredOf = new Map(listOf(stock, 'units').map((u) => [String(u.id), num(u, 'areaM2')]))
+  const entered = (u: SnapshotUnit): number => enteredOf.get(u.id) ?? 0
   const rooms = snapshot.units.filter((u) => typeof u.parentUnitId === 'string')
-  const ofFlat = (r: SnapshotUnit): boolean => item.roomSplit !== 'persons' && snapshot.meters.some((m) => m.unitId === r.parentUnitId && (m.type === item.meterType || (item.meterType === 'kaltwasser' && m.type === 'warmwasser')))
-  const main = snapshot.meters.some((m) => m.unitId === null && m.type === item.meterType)
-  return rooms.filter((r) => !(enteredArea(snapshot, r) > 0) && (ofFlat(r) || main) && takingPart(snapshot, r) === lived
-    && rooms.some((x) => x !== r && x.parentUnitId === r.parentUnitId && (enteredArea(snapshot, x) > 0 || takingPart(snapshot, x) !== lived)))
-}
-// Derselbe Stand, wie ihn der Vermieter mit eingetragenen Flächen hätte: jedes beteiligte Zimmer ohne Fläche mit der durchschnittlichen der übrigen beteiligten,
-// ohne eine einzige Fläche alle beteiligten gleich und ein unbeteiligter Raum mit 0. Eigene Rechnung, nicht die des Kerns.
-function filledRooms(snapshot: Snapshot, item: SnapshotCostItem): Snapshot {
-  const bare = bareRooms(snapshot, item, true)
-  if (bare.length === 0 || !snapshot.rooms) return snapshot
-  const { flatOf } = snapshot.rooms
-  const rawArea = new Map(snapshot.rooms.rawArea)
-  for (const flatId of new Set(bare.map((u) => u.parentUnitId))) {
-    const taking = snapshot.units.filter((x) => x.parentUnitId === flatId && takingPart(snapshot, x))
-    const known = taking.map((x) => enteredArea(snapshot, x)).filter((x) => x > 0)
-    for (const x of taking) if (!(enteredArea(snapshot, x) > 0)) rawArea.set(x.id, known.length > 0 ? sum(known) / known.length : 1)
-    if (known.length === 0) for (const x of snapshot.units) if (x.parentUnitId === flatId && !taking.includes(x)) rawArea.set(x.id, 0)
+  const [areas, guessed, idle] = [new Map<string, number>(), new Set<string>(), new Set<string>()]
+  // Hat auch die Wohnung keine Fläche, bleibt sie im Haus bei 0: Die gleichen Teile stehen dann als verschwindend kleine Flächen da.
+  for (const flatId of new Set(rooms.map((u) => u.parentUnitId))) {
+    const list = rooms.filter((u) => u.parentUnitId === flatId)
+    if (list.every((u) => entered(u) > 0)) continue
+    const taking = list.filter((u) => takingPart(snapshot, u))
+    const known = taking.map(entered).filter((x) => x > 0)
+    for (const u of list) if (!taking.includes(u) && !(entered(u) > 0)) idle.add(u.id)
+    for (const u of taking) if (!(entered(u) > 0)) { guessed.add(u.id); areas.set(u.id, known.length > 0 ? sum(known) / known.length : (enteredOf.get(String(flatId)) ?? 0) > 0 ? 1 : 1e-9) }
+    if (known.length === 0 && taking.length > 0) for (const u of list) if (!taking.includes(u)) { idle.add(u.id); areas.set(u.id, 0) }
   }
-  const filled = (u: SnapshotUnit): SnapshotUnit => {
-    if (!bare.some((x) => x.parentUnitId === u.parentUnitId)) return u
-    const [flat, all] = [flatOf.get(u.id)?.areaM2 ?? 0, sum(snapshot.units.filter((x) => x.parentUnitId === u.parentUnitId).map((x) => rawArea.get(x.id) ?? 0))]
-    return { ...u, areaM2: flat > 0 ? (flat * (rawArea.get(u.id) ?? 0)) / all : rawArea.get(u.id) ?? 0 }
+  if (guessed.size === 0 && idle.size === 0) return null
+  return { stock: { ...stock, units: stock.units.map((u) => { const m2 = areas.get(u.id); return m2 === undefined ? u : { ...u, areaM2: m2 } }) }, guessed, idle }
+}
+const FILLED_029 = new WeakMap<object, Map<string, { areas: FilledAreas; outputs: Outputs } | null>>()
+function filled029(stock: CompareStock, c: DifferenceContext): { areas: FilledAreas; outputs: Outputs } | null {
+  const runs = FILLED_029.get(stock) ?? new Map<string, { areas: FilledAreas; outputs: Outputs } | null>()
+  FILLED_029.set(stock, runs)
+  const key = c.at.slice(c.at.indexOf('/') + 1)
+  const yearly = /^(steuer|mietkonto|auszug)\//.test(c.at)
+  const run = yearly ? `jahr/${yearOf(c)}` : key.replace(/\/[^/]+$/, (last) => (c.at.startsWith('rechnung/') ? '' : last))
+  const known = runs.get(run)
+  if (known !== undefined) return known
+  const make = (): { areas: FilledAreas; outputs: Outputs } | null => {
+    // Bei einem mitgeschriebenen Aufruf rechnen beide Stände schon mit den ergänzten Flächen (`decodeCall`): Neu sind nur Hinweis und Rechenweg.
+    if (c.snapshot !== undefined) {
+      const { rooms, units } = c.snapshot
+      const bare = units.filter((u) => rooms?.enteredArea !== undefined && rooms.flatOf.has(u.id) && !((rooms.enteredArea.get(u.id) ?? 0) > 0))
+      const idsOf = (lived: boolean): Set<string> => new Set(bare.filter((u) => takingPart(c.snapshot as Snapshot, u) === lived).map((u) => u.id))
+      return bare.length === 0 ? null : { areas: { stock: { ...stock }, guessed: idsOf(true), idle: idsOf(false) }, outputs: c.all.old }
+    }
+    if (!listOf(stock, 'units').some((u) => typeof u.parentUnitId === 'string' && !(num(u, 'areaM2') > 0))) return null
+    const snapshot = yearly ? snapshotFor(stock, propertyOf(c), calendarYearPeriod(Number(yearOf(c)))) : snapshotAt(stock, c, run)
+    const areas = snapshot === null ? null : withRoomAreas(stock, snapshot)
+    return snapshot === null || areas === null ? null : { areas, outputs: outputsOf(asKernel(modules029), areas.stock, c.asOf, yearly ? { year: Number(yearOf(c)) } : { period: snapshot.period as BillingPeriod }) }
   }
-  return { ...snapshot, units: snapshot.units.map(filled), rooms: { ...snapshot.rooms, rawArea, roomsOf: new Map([...snapshot.rooms.roomsOf].map(([id, list]) => [id, list.map(filled)])) } }
+  const made = make()
+  runs.set(run, made)
+  return made
 }
-// Wo der unabhängige Rechner nicht rechnet (Rest des Hauptzählers nach eigenem Schlüssel oder mit Teilnehmern): Heute steht genau da, was Version 0.29.0 mit
-// diesen Flächen verteilt (#1615).
-function asFilled029(snapshot: Snapshot, item: SnapshotCostItem, now: Trace): boolean {
-  const filled = filledRooms(snapshot, item)
-  if (filled === snapshot) return false
-  let trace: AllocationTrace | undefined
-  settle029.computeSettlement(filled, { onAllocation: (t) => { if (t.costItemId === item.id) trace = t } })
-  // Der leere Teil eines Zimmers steht heute als Leerstand statt „außerhalb“ (#1368), in der Höhe des Rechners; sonst jeder Empfänger auf den Cent.
-  const own = dayByDay(snapshot, item)
-  const moved = own.kind === 'shares' ? Math.round(own.flatVacancy ?? 0) : 0
-  const of = (t: { lines: readonly { recipient: string; cents: number }[] } | undefined, id: string): number => sum((t?.lines ?? []).filter((l) => l.recipient === id).map((l) => l.cents))
-  return trace !== undefined && [...new Set([...trace.lines, ...now.lines].map((l) => l.recipient))]
-    .every((id) => { const shift = id === 'vacancy' ? moved : id === 'outsideUnit' ? -moved : 0; return Math.abs(of(now, id) - of(trace, id) - shift) <= (shift === 0 ? 0 : 1) })
+// Was die Schätzung kennzeichnet und es mit eingetragenen Flächen nicht gibt: der Satz im Rechenweg der Anlage V, die Fläche des Zimmers im Rechenweg der
+// Abrechnung (hat die Wohnung keine eigene) und die Angabe an der Einheit; nur, wenn ein geschätztes Zimmer genannt ist.
+function withoutGuessStep(output: unknown, areas: FilledAreas): unknown {
+  const names = listOf(areas.stock, 'units').filter((u) => areas.guessed.has(String(u.id))).map((u) => String(u.name))
+  const named = (list: unknown): boolean => Array.isArray(list) && list.length > 0 && list.every((x) => names.some((n) => String(x).includes(n)))
+  const sheet = !isRecord(output) ? output : {
+    ...Object.fromEntries(Object.entries(output).filter(([key, value]) => key !== 'estimatedRooms' || !named(value))),
+    ...(Array.isArray(output.statements) ? { statements: records(output.statements).map((s) => (areas.guessed.has(String(s.unitId)) ? { ...s, rows: records(s.rows).map((r) => (r.steps === undefined ? r : { ...r, steps: records(r.steps).filter((x) => x.label !== 'Fläche des Zimmers' || !String(x.value).endsWith('(geschätzt)')) })) } : s)) } : {}),
+    ...(isRecord(at(output, '.income.received')) ? { income: { ...(output.income as Loose), received: { ...(at(output, '.income.received') as Loose), byUnit: records(at(output, '.income.received.byUnit')).map(({ areaEstimated, ...u }) => (areaEstimated !== undefined && !roomBesideGuess(areas, String(u.unitId)) ? { ...u, areaEstimated } : u)) } } } : {}),
+  }
+  const items = records(at(sheet, '.expenses.items'))
+  const said = (x: Loose): boolean => x.label === 'Hinweis' && /fehlt die Fläche\..*Schätzung/.test(String(x.value)) && names.some((n) => String(x.value).includes(n))
+  if (!items.some((x) => records(x.steps).some(said))) return sheet
+  const whole = sheet as Loose & { expenses: Loose }
+  return { ...whole, expenses: { ...whole.expenses, items: items.map((x) => ({ ...x, steps: records(x.steps).filter((y) => !said(y)) })) } }
 }
-// Wie `personsChange`: genau die Beträge des unabhängigen Rechners. Ein Hinweis nur an einem solchen Zimmer, der Rechenweg der Anlage V nur mit dem neuen Satz.
+// Liegt eine Einheit in einer Wohnung mit einem geschätzten Zimmer?
+function roomBesideGuess(areas: FilledAreas, unitId: string): boolean {
+  const flatOf = (id: string): unknown => listOf(areas.stock, 'units').find((u) => u.id === id)?.parentUnitId
+  return [...areas.guessed].some((id) => flatOf(id) === flatOf(unitId))
+}
+// Ein so ergänzter Bestand ist selbst das Maß: An ihm greift der Eintrag nicht noch einmal.
+const IS_FILLED = new WeakSet<object>()
+const LEFT_OPEN = new WeakMap<object, Map<string, readonly string[]>>()
 function bareRoomChange(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
-  // Ein solches Zimmer, das nicht teilnimmt, hat jetzt einen Teil, der beim Vermieter bleibt: Der Hinweis dazu kommt mit genau diesem Betrag.
-  const outside = /^\.notices\{\+rooms\.outside-basis@unit:([^}#]+)\}$/.exec(c.inner)?.[1]
-  if (outside !== undefined) {
-    const by = verifiedAt(stock, c)
-    const said = (n: Loose): number => { const m = /Zimmers von (-?[\d.]+,\d\d) €/.exec(String(n.text)); return m ? Math.round(Number(String(m[1]).replaceAll('.', '').replace(',', '.')) * 100) : Number.NaN }
-    const all = records(at(c.now, '.notices')).filter((n) => n.code === 'rooms.outside-basis')
-    return d.old === undefined && by?.right === true && by.changed.size === 1 && [...by.changed.values()].every((x) => bareRooms(by.snapshot, x.item, true).some((u) => u.id === outside)
-      && Math.abs(sum(all.map(said)) - sum(x.now.lines.filter((l) => l.recipient === 'outsideUnit').map((l) => l.cents))) <= all.length)
-  }
-  // Hat kein beteiligtes Zimmer eine Fläche, teilt ein unbeteiligter Raum nicht mehr mit: Sein Hinweis fällt weg, und mit ihm die Zeile beim Vermieter, wenn sonst
-  // nichts in ihr stand. Die Beträge sind die des unabhängigen Rechners.
-  const gone = /^\.notices\{-rooms\.outside-basis@unit:([^}#]+)(?:#\d+)?\}$/.exec(c.inner)?.[1]
-  if (gone !== undefined || /^(\.json)?\.landlord\.rows(\.length|\[\d+\])$/.test(c.inner)) {
-    const v = verifiedAt(stock, c)
-    const alone = (x: { item: SnapshotCostItem; now: Trace }): boolean => bareRooms(v?.snapshot as Snapshot, x.item, true).some((u) => u.id !== gone) && Math.abs(sum(x.now.lines.filter((l) => l.recipient === 'outsideUnit').map((l) => l.exact))) < 1e-9
-    if (v?.right !== true || d.now !== undefined && !c.inner.endsWith('.length')) return gone === undefined && personsChange(1615, d, stock, c)
-    if (gone !== undefined) return !takingPart(v.snapshot, v.snapshot.units.find((u) => u.id === gone) ?? ({} as SnapshotUnit)) && [...v.changed.values()].some(alone)
-    const rowsOf = (side: unknown): Loose[] => records(at(c.at.startsWith('export/') ? at(side, '.json') : side, '.landlord.rows'))
-    const [before, after] = [rowsOf(c.old), rowsOf(c.now)]
-    const lost = before.filter((x) => !after.some((y) => y.costItemId === x.costItemId))
-    if (lost.length === 0) return personsChange(1615, d, stock, c)
-    return before.length - lost.length === after.length && lost.every((x) => { const y = v.changed.get(String(x.costItemId)); return y !== undefined && alone(y) && y.now.lines.every((l) => v.snapshot.tenancies.some((t) => t.id === l.recipient) || l.cents === 0) })
-  }
-  const notice = /^\.notices\{\+rooms\.zero-area(-outside)?@unit:([^}#]+)\}$/.exec(c.inner)
-  const scaling = /^(\.statements\[\d+\])\.suggestionScaling$/.exec(c.inner)?.[1]
-  if (!notice && scaling === undefined) return personsChange(1615, d, stock, c)
-  const v = verifiedAt(stock, c)
-  // Ohne einen Betrag gab es nichts hochzurechnen; nur beim Mieter eines solchen Zimmers.
-  if (scaling !== undefined) {
-    const unitId = v?.snapshot.tenancies.find((t) => t.id === at(c.now, `${scaling}.tenancyId`))?.unitId
-    return d.old === 'none' && v?.right === true && records(at(c.old, `${scaling}.rows`)).every((x) => num(x, 'shareCents') === 0) && [...v.changed.values()].some((x) => bareRooms(v.snapshot, x.item, true).some((u) => u.id === unitId))
-  }
-  return notice !== null && d.old === undefined && v?.right === true && v.snapshot.costItems.some((x) => bareRooms(v.snapshot, x, notice[1] === undefined).some((u) => u.id === notice[2]))
+  const filled = IS_FILLED.has(stock) ? null : filled029(stock, c)
+  if (filled === null || !(c.at in filled.outputs)) return false
+  IS_FILLED.add(filled.areas.stock)
+  const notice = /^(?:\.json)?\.notices\{\+rooms\.zero-area(-outside)?@unit:([^}#]+)\}$/.exec(c.inner)
+  if (notice) return d.old === undefined && (notice[1] === undefined ? filled.areas.guessed : filled.areas.idle).has(notice[2] ?? '')
+  const stage = /^(?:\.json)?\.notices\{\+co2\.room-area-missing@[^}]*\}$/.test(c.inner)
+  if (stage) return d.old === undefined && filled.areas.guessed.size > 0
+  // Die Hinweise zum Teil beim Vermieter nennen dieselben Beträge wie mit eingetragener Fläche; Sätze vergleicht `judge` nicht.
+  const said = (side: unknown): string => JSON.stringify(records(at(side, '.notices')).filter((n) => n.code === 'rooms.outside-basis').map((n) => String(n.text).match(/-?[\d.]+,\d\d €/g)).sort())
+  if (c.inner.startsWith('.notices{+rooms.outside-basis@') && said(c.now) !== said(filled.outputs[c.at])) return false
+  const known = LEFT_OPEN.get(c.all.now) ?? new Map<string, readonly string[]>()
+  LEFT_OPEN.set(c.all.now, known)
+  // Eine eigene Umgebung: Was die übrigen Einträge zu dieser Ausgabe behalten, gilt dem Vergleich mit den Flächen von Hand.
+  const open = known.get(c.at) ?? judge('kern029', filled.areas.stock, filled.outputs, { ...c.all.now, [c.at]: withoutGuessStep(c.now, filled.areas) }, c.asOf, c.snapshot ?? null, c.reference, c.at).unexplained.map((x) => x.path).filter((x) => !/notices\{\+(rooms\.zero-area|co2\.room-area-missing)/.test(x))
+  known.set(c.at, open)
+  return !open.some((x) => x.startsWith(d.path) || d.path.startsWith(x))
 }
 const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | undefined; now: Trace }, v: Verified) => boolean> = {
   // #1362: nach Personen verteilt (auch der Rest des Hauptzählers nach Personen), ein Einzug im Zeitraum mit mehreren
@@ -778,7 +788,6 @@ const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | und
       && recipients.every((r) => r === 'vacancy' || sign * (exact(x.old as Trace, r) - exact(x.now, r)) >= -slack)
   },
   // #1615: Ein Zähler wird nach Fläche oder Einheiten geteilt, und einem beteiligten Zimmer fehlt die Fläche.
-  1615: (x, v) => bareRooms(v.snapshot, x.item, true).length > 0,
   // #1476: eine als vom Mieter erledigt markierte Position, und die Wohnung eines Mieters mit dieser Arbeit ist an einem seiner Tage im
   // Zeitraum nicht vermietet. Die Arbeit verschiebt nur zwischen ihm und dem Vermieter: Jeder andere Mieter bleibt bis auf den Rest-Cent.
   1476: (x, v) => {
@@ -4003,7 +4012,7 @@ function settledShares(stock: CompareStock, snapshot: Snapshot, item: SnapshotCo
   // Fehlt einer Wohnung zeitweise der Messwert, gehört ein Teil davon ihr; wie viel, sagt dieser Rechner nicht.
   const loose = (own.exact.get('customRest') ?? 0) + (own.exact.get('mainMeterRest') ?? 0)
   if (loose !== 0) {
-    const byArea = (own.gaps?.size ?? 0) > 0 ? null : dayByDay(snapshot, { ...item, key: 'area', meterRest: null }, owned, item.key === 'meter')
+    const byArea = (own.gaps?.size ?? 0) > 0 ? null : dayByDay(snapshot, { ...item, key: 'area', meterRest: null }, owned)
     if (byArea?.kind !== 'shares') return null
     own.exact.delete('customRest')
     own.exact.delete('mainMeterRest')
@@ -4180,8 +4189,7 @@ function sheetByDay(stock: CompareStock, c: DifferenceContext): ByDay {
   const days = eachDay(owned.from, owned.to).length
   for (const row of records(at(c.now, '.expenses.items'))) {
     const booked = entered.costItems.find((x) => x.id === row.costItemId)
-    // Ein Zimmer ohne Fläche zählt am Zähler mit der geschätzten (#1615).
-    const snapshot = booked ? filledRooms(entered, booked) : entered
+    const snapshot = entered
     // Hat niemand Personen, verteilt die Abrechnung nichts, und es geht nach Fläche und Tagen (#1441). Fehlt die Zahl nur für die eigene Wohnung, ist der
     // Betrag stattdessen ganz privat (#1424); das rechnet ein anderer Eintrag.
     const parts = records(at(c.all.now[`abrechnung/${propertyOf(c)}/${yearOf(c)}-01`], '.landlord.rows')).filter((r) => r.costItemId === row.costItemId).flatMap((r) => records(r.landlordParts)).filter((x) => num(x, 'cents') !== 0)
@@ -4567,8 +4575,7 @@ function otherBills(stock: CompareStock, c: DifferenceContext): Map<string, Othe
     const row = records(at(c.now, '.expenses.items')).find((x) => x.costItemId === booked.id)
     if (!row || row.spread !== undefined || row.spreadFrom !== undefined || num(row, 'amountCents') !== booked.amountCents || booked.category === 'Nicht umlagefähig') continue
     const heatingPart = (whole.heatingParts ?? []).find((x) => !x.separate && x.items.some((y) => y.id === booked.id) && (x.period.from !== whole.period.from || x.period.to !== whole.period.to))
-    // Ein Zimmer ohne Fläche zählt am Zähler mit der geschätzten (#1615), wie in der Abrechnung.
-    const snapshot: Snapshot = filledRooms(heatingPart ? { ...whole, period: heatingPart.period, costItems: heatingPart.items } : whole, booked)
+    const snapshot: Snapshot = heatingPart ? { ...whole, period: heatingPart.period, costItems: heatingPart.items } : whole
     const { from, to } = snapshot.period
     if (!sold && !heatingPart && whole.scope === undefined && from === `${year}-01-01` && to === `${year}-12-31`) continue
     const { from: bought, transferMonth } = snapshot.ownership ?? {}
@@ -7174,13 +7181,13 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     exampleOptions: () => branchCase('Lücke am Warmwasserzähler und Wohnung ohne Personen', 11).options,
   },
   {
-    id: 'zimmer-ohne-flaeche-am-zaehler-der-wohnung',
-    issue: 1615,
+    id: 'zimmer-ohne-flaeche',
+    issue: 1627,
     kernel: 'kern029',
-    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
-    path: PERSON_PATH('notices\\{(\\+rooms\\.(zero-area(-outside)?|outside-basis)|-rooms\\.outside-basis)@unit:[^}]+\\}|statements\\[\\d+\\]\\.suggestionScaling'),
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer', 'rechnung', 'mietkonto', 'auszug', 'verbrauch-wohnung', 'co2-blatt'],
+    path: /^(abrechnung|export|probelauf|rohwerte|steuer|rechnung|mietkonto|auszug|verbrauch-wohnung|co2-blatt)\/.+$/,
     when: bareRoomChange,
-    sentence: 'Zimmer mit 0 m² hinter dem Zähler ihrer Wohnung: In Version 0.29.0 zahlten die übrigen Zimmer den ganzen Verbrauch, ohne Hinweis. Jetzt zählt ein beteiligtes Zimmer ohne Fläche dort und beim Rest des Hauptzählers mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer, und ein Hinweis nennt es (#1615). Bitte tragen Sie die Zimmerfläche in den Stammdaten ein und sehen Sie Abrechnungen mit dieser Lage neu an.',
+    sentence: 'Zimmer mit 0 m² in einer Wohnung: In Version 0.29.0 zahlten die übrigen Zimmer seinen Teil mit, bei mehreren Schlüsseln ohne Hinweis. Jetzt zählt ein beteiligtes Zimmer ohne Fläche überall mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer, auch in der Heizkostenabrechnung und in der Anlage V, und ein Hinweis nennt es (#1615, #1627). Bitte tragen Sie die Zimmerfläche in den Stammdaten ein und sehen Sie Abrechnungen mit dieser Lage neu an.',
     example: () => bareRoomStock(1),
   },
   // ---------- Verkauf mit verteiltem Erhaltungsaufwand (§ 82b Abs. 2 EStDV) ----------

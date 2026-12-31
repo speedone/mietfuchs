@@ -136,14 +136,14 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
 }
 
 // Je Wohnung für die Zeilen 13 und 14: Bezeichnung, Fläche, Miete ohne Umlagen; an Angehörige vermietet gehört sie in Zeile 19.
-export type UnitIncomeRow = { unitId: string; unitName: string; areaM2: number | null; rentCents: number; relative: boolean }
+export type UnitIncomeRow = { unitId: string; unitName: string; areaM2: number | null; areaEstimated?: true; rentCents: number; relative: boolean }
 export function unitRows(report: Pick<TaxReport, 'income'>): UnitIncomeRow[] {
   const r = report.income.received
   if (!r) return []
   // #884: die Miete ohne Umsatzsteuer, wie in Zeile 15/18.
   const vatOf = (unitId: string): number => r.byTenancy.filter((t) => t.unitId === unitId).reduce((a, t) => a + (t.vat?.rentCents ?? 0), 0)
   return r.byUnit.map((u) => ({
-    unitId: u.unitId, unitName: u.unitName, areaM2: u.areaM2, rentCents: u.rentCents - vatOf(u.unitId),
+    unitId: u.unitId, unitName: u.unitName, areaM2: u.areaM2, ...(u.areaEstimated ? { areaEstimated: true as const } : {}), rentCents: u.rentCents - vatOf(u.unitId),
     relative: r.byTenancy.some((t) => t.unitId === u.unitId && t.relative),
   }))
 }

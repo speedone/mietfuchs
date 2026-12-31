@@ -283,12 +283,15 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Festlegungen im Lexikon `roomOfFlat`. Hinweise: `unit.rooms-area` (Wohnung ohne Fläche, es gelten die Zimmerflächen),
   `rooms.outside-basis` (ein Zimmer außerhalb der Basis, sein Teil bleibt beim Vermieter), `rooms.household-cost` (Kosten nur
   der Wohnung, etwa Strom oder Internet der WG, sind keine Betriebskosten: § 556 Abs. 1 und 4 BGB, § 1 BetrKV; Wasser, Entwässerung
-  und Heizung ausgenommen), `rooms.zero-area` (Zimmer mit 0 m² neben Zimmern mit Fläche: bei „laut Gemeinschaftsabrechnung“
-  geht sein Anteil an die übrigen Zimmer; **am Zähler der Wohnung nach Fläche** zählt es geschätzt mit der durchschnittlichen Fläche der
-  übrigen beteiligten, ohne eine einzige Fläche teilen die beteiligten zu gleichen Teilen; ebenso am Rest des Hauptzählers und an Zwischenzählern nach Fläche
-  oder Einheiten (#1615, `withRoomEstimates` in kernel/roomAreas.ts: der Bestand mit ergänzten Flächen, für Abrechnung und Anlage V; welche Positionen ihn
-  lesen, sagt `estimatesRooms`, die gewöhnlichen Schlüssel noch nicht, #1627), `rooms.zero-area-outside`:
-  das ganze Jahr nicht beteiligt und ohne Mietverhältnis, etwa ein Abstellraum, bleibt es bei 0). Die Oberfläche bietet nur an, was der Server annimmt (`parentUnitOptions` in client/src/unitForm.ts,
+  und Heizung ausgenommen), `rooms.zero-area` (Zimmer mit 0 m²: Es zählt **bei jedem Schlüssel** geschätzt mit der durchschnittlichen Fläche der
+  übrigen beteiligten, ohne eine einzige Fläche teilen die beteiligten zu gleichen Teilen (#1615, #1627). `withRoomEstimates` in kernel/roomAreas.ts ergänzt
+  den Schnappschuss **an einer Stelle**, in `snapshotOfPeriod`; Abrechnung, Heizkosten und Anlage V lesen nur ergänzte Flächen, die eingetragene steht in
+  `rooms.enteredArea`. Die Zimmer ergeben weiter die Fläche ihrer Wohnung; hat sie keine, wächst sie um die Schätzung. **Ausnahme CO₂-Einstufung** (`stageAreaOf`): Mehr m² senkten die Stufe zulasten der
+  Mieter, deshalb zählt dort nur das Eingetragene (`co2.room-area-missing`). Fehlt auch der Wert für die Grundkosten der Heizung, schätzt ihn `heatBasisOf`.
+  Leser neben der Rechnung (Brief, Einrichtung, Monatsinformation) nehmen `unitsAsBilled`. Welche Position den
+  Hinweis auslöst, sagt `guessedFlats`, beim Zähler erst die Verteilung), `rooms.zero-area-outside`
+  (das ganze Jahr nicht beteiligt und ohne Mietverhältnis, etwa ein Abstellraum: Es bleibt bei 0). Die Oberfläche bietet nur an, was der Server annimmt
+  (`parentUnitOptions` in client/src/unitForm.ts,
   `showsRoomSplit` in costForm.ts, `meterTypeChoices` in meterForm.ts); **der Wechsel einer im Ganzen vermieteten Wohnung zur WG
   ist kein Merkmal**, das Lexikon beschreibt den Weg (alte Wohnung ab dem Umbau per Nutzungswechsel herausnehmen, neue Wohnung mit
   Zimmern anlegen).

@@ -1030,11 +1030,13 @@ vermietet, merkt davon nichts.
   eine Festlegung ([#1582](https://github.com/speedone/mietfuchs/issues/1582)). Beispiel mit 10 € je m³ und zwei gleich
   großen Zimmern: 10 m³ bis zum Wechsel am 30.06., danach 50 m³. Der frühere Mieter trägt 148,77 €, der neue 151,23 €, das
   andere Zimmer 300 €; nach den Ablesungen wären es 50 €, 250 € und 300 €. Der Unterschied bleibt in der Wohnung.
-  Hat ein beteiligtes Zimmer 0 m², rechnet Mietfuchs bei der Aufteilung nach Fläche mit der durchschnittlichen Fläche der übrigen
-  beteiligten Zimmer und weist darauf hin; trag dann die Zimmerfläche nach. Hat keines eine Fläche, teilen die beteiligten zu gleichen
-  Teilen. Ebenso rechnet Mietfuchs beim Rest des Hauptzählers und bei Zwischenzählern, die nach Fläche oder Wohneinheiten gehen; Kosten
-  ohne Zähler rechnen weiter mit 0 m². Ein Raum, der das ganze Jahr „nicht beteiligt“ ist und kein Mietverhältnis hat, etwa ein
-  Abstellraum, zählt mit 0 m² nicht mit ([#1615](https://github.com/speedone/mietfuchs/issues/1615)).
+  Hat ein beteiligtes Zimmer 0 m², rechnet Mietfuchs dafür mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer und
+  weist darauf hin; trag dann die Zimmerfläche nach. Das gilt überall, wo die Zimmerflächen zählen: bei Kosten nach Fläche,
+  Wohneinheiten oder Geräten, beim Zähler der Wohnung und beim Rest des Hauptzählers, bei den Heizkosten, in der Anlage V und bei einem
+  ganzjährig leeren Zimmer auch nach Personen. Fehlt dem Zimmer auch die beheizte Fläche oder der umbaute Raum, gilt
+  dort ebenso der Durchschnitt. Nur die Einstufung für die CO₂-Kosten rechnet mit den eingetragenen Flächen, wenn auch die Wohnung keine hat. Hat keines der Zimmer eine Fläche, teilen die beteiligten zu gleichen Teilen. Ein Raum, der
+  das ganze Jahr „nicht beteiligt“ ist und kein Mietverhältnis hat, etwa ein Abstellraum, zählt mit 0 m² nicht mit
+  ([#1615](https://github.com/speedone/mietfuchs/issues/1615), [#1627](https://github.com/speedone/mietfuchs/issues/1627)).
 - **Heizung:** Jeder Zimmermieter ist Nutzer im Sinne der Heizkostenverordnung (§ 1 HeizkostenV), die Verordnung geht
   abweichenden Vereinbarungen vor (§ 2). Mietfuchs legt § 4 Abs. 3 HeizkostenV so aus, dass die Erfassung in den Zimmern
   genügt: Wärme-, Warmwasser- und Heizkostenverteilerzähler gehören an die Zimmer. Wird die Heizung der WG nach Fläche

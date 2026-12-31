@@ -136,6 +136,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'co2.plant-replaced': step('co2'),
   'co2.building-joint': step('co2'),
   'co2.classification-incomplete': step('co2'),
+  'co2.room-area-missing': step('co2'),
   'co2.half-split': step('co2'),
   'co2.half-split-two-family': step('co2'),
   'co2.half-split-missing': step('co2'),

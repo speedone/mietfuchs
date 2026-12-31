@@ -28,14 +28,14 @@ import { consumptionSharesOf, OIL_OR_GAS, POT_METER, selfActive, selfFromOf, tar
 import type { Database, Executor } from './client.ts'
 import { closedHeatingKeys, closedText, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext, type PlantContext } from './heatingPeriodContext.ts'
 import { readCostItems, readHeatingEstimates, readHeatingServiceValues } from './read.ts'
-import { readHeatingPlants, readMeters, readReadings, readUnits } from './readable.ts'
+import { readHeatingPlants, readMeters, readReadings, readTenancies, readUnits } from './readable.ts'
 import { guardHeatingPlant, pinSelfSpans, placeUnitValues, storedPlantRow, withUnitValues, writePlantUnits, writeSelfSpans } from './heating.ts'
 import { CAPTURE_TEXT, estimateFits, hotWaterOf, lineServiceRows } from '../hca.ts'
 import { andList } from '../../../shared/wording.ts'
 import { has, HeatingError, insertEntityIn, oneOfOrUndefined, patchCostItemIn, raw } from './repository.ts'
 import { costItems, heatingPeriods, heatingPlants, INSULATION_RULES, INTERIM_GAP_STATUS, interimReadingGaps, units } from './schema.ts'
 import { beforeBeginText, earlierSpanText, lineRowsOf } from './selfLine.ts'
-import { roomView } from '../../../shared/rooms.ts'
+import { unitsAsBilled } from '../kernel/roomAreas.ts'
 import { periodContaining, periodLabel } from '../../../shared/period.ts'
 
 export const SELF_VIA_SETUP =
@@ -328,7 +328,8 @@ export async function setUpSelf(db: Database, plantId: string, body: unknown, to
   // Durchsicht S1 zu #322: Einheiten ohne Fläche (Garage) bekommen keine Zähler; die Abrechnung zählt sie ohne Zähler nicht mit.
   // Zimmer einer Wohnung (#573): Nutzer sind die Zimmer; die Wohnung hat in der Sicht der Rechnung keine Fläche und
   // bekommt keinen Zähler (an ihr hängen nur Kaltwasser, Strom und Sonstiges).
-  const allUnits = roomView((await readUnits(db)).filter((u) => u.propertyId === current.propertyId)).units.filter((u) => servesUnit(after, u) && (u.areaM2 || 0) > 0)
+  // Ein bewohntes Zimmer mit 0 m² zählt in der Abrechnung mit (#1627) und braucht deshalb Geräte.
+  const allUnits = unitsAsBilled((await readUnits(db)).filter((u) => u.propertyId === current.propertyId), await readTenancies(db), h).filter((u) => servesUnit(after, u) && (u.areaM2 || 0) > 0)
   const allMeters = await readMeters(db)
   const lineIds = lineIdsOf((await lineRowsOf(db, plantId)).plants, plantId)
   if (captureOnly && raw(body, 'confirmCapture') !== true) {
@@ -432,7 +433,7 @@ async function unusedAfterCapture(db: Executor, current: HeatingPlant, after: He
   if (before === next) return null
   const rows = (await readHeatingServiceValues(db)).filter((v) => lineIds.has(v.plantId) && String(v.period) >= key)
   const unitMeters = meters.filter((m) => m.unitId !== null && m.unitId !== undefined && (m.heatingPlantId ?? null) === null)
-  const units = roomView((await readUnits(db)).filter((u) => u.propertyId === current.propertyId)).units
+  const units = unitsAsBilled((await readUnits(db)).filter((u) => u.propertyId === current.propertyId), await readTenancies(db), h)
     .filter((u) => servesUnit(after, u) && ((u.areaM2 || 0) > 0 || unitMeters.some((m) => m.unitId === u.id)))
   const served = new Set(units.map((u) => u.id))
   const readings = await readReadings(db)

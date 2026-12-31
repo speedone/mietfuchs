@@ -40,6 +40,7 @@ import { compareText } from './apportion.ts'
 import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type LayerVatSource, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
+import { withRoomEstimates, type RoomEstimate } from './kernel/roomAreas.ts'
 import { selfActive } from './heating.ts'
 import { soleOutflowYear } from './outflow.ts'
 import { withCaretakerOffsets } from './caretaker.ts'
@@ -597,7 +598,9 @@ export type Snapshot = {
   // Nur mit Zimmern: je Zimmer seine Wohnung, wie gespeichert, je Wohnung ihre Zimmer der Sicht und je Zimmer die
   // eingetragene Fläche (Rechenweg, Hinweise, Verteilung des Wohnungszählers). Ohne Zimmer fehlt das Feld, damit der
   // Schnappschuss Feld für Feld bleibt, wie er war.
-  rooms?: Omit<RoomView<SnapshotUnit>, 'units'>
+  // `rawArea` und die Flächen der Zimmer mit den Schätzungen für fehlende (`withRoomEstimates`); gibt es welche, stehen in `estimates` je Wohnung die Zimmer dazu
+  // und in `enteredArea` die Flächen, wie sie eingetragen sind.
+  rooms?: Omit<RoomView<SnapshotUnit>, 'units'> & { enteredArea?: ReadonlyMap<string, number>; estimates?: ReadonlyMap<string, RoomEstimate> }
   tenancies: SnapshotTenancy[]
   costItems: SnapshotCostItem[]
   meters: SnapshotMeter[]
@@ -1640,8 +1643,9 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
   // `snapshotFromDb` kommen alle hier durch; `narrowToProperty` bleibt beim Bestand, denn die Routen listen über sie
   // (die Stammdaten zeigen das Zimmer mit seinem eigenen Namen und seiner Fläche). Zweimal angewandt hieße der Name
   // „… in der Wohnung … in der Wohnung …“.
+  // Danach, ebenfalls nur hier, die geschätzten Flächen beteiligter Zimmer mit 0 m² (#1615, #1627).
   const rooms = roomView(source.units)
-  return {
+  return withRoomEstimates({
     period,
     previousPeriod: previous,
     year: Number(period.from.slice(0, 4)),
@@ -1668,7 +1672,7 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
           itemTotals: closed.itemTotals ?? null,
         }
       : null,
-  }
+  }, period)
 }
 
 // Der Eingang im Kalenderjahr: db.json, Umstieg, Regression und Tests. Die db.json kannte nichts

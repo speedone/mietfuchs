@@ -751,7 +751,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 level="hint"
                 title="Gemischt genutztes Gebäude."
                 action={<>
-                  Von {fmtArea(data.totalAreaM2)} Gesamtfläche
+                  Von {fmtArea(data.totalAreaM2)} Gesamtfläche{data.estimatedRooms && ` (für ${andList(data.estimatedRooms)} geschätzt)`}
                   sind <strong>{fmtArea(data.selfUsedAreaM2)}</strong> selbstgenutzt und damit privat
                   {sharePct !== null && <> ({sharePct.toLocaleString('de-DE')} %)</>}. Zusammen
                   sind <strong>{fmtEuro(data.expenses.privateCents)}</strong> privat
@@ -1244,7 +1244,7 @@ function UnitIncome({ report, year }: { report: TaxReport; year: number }) {
             {rows.map((u) => (
               <tr key={u.unitId}>
                 <td data-label="Wohnung">{softBreak(u.unitName)}{u.relative && <div className="muted cell-sub">an Angehörige vermietet{i?.relatives ? `: Zeile ${i.relatives.line}` : ''}</div>}</td>
-                <td data-label="Wohnfläche" className="num">{u.areaM2 === null ? '–' : fmtArea(u.areaM2)}</td>
+                <td data-label="Wohnfläche" className="num">{u.areaM2 === null ? '–' : fmtArea(u.areaM2)}{u.areaEstimated && <div className="muted cell-sub">geschätzt</div>}</td>
                 <td data-label="Miete ohne Umlagen" className="num">{fmtEuro(u.rentCents)}</td>
               </tr>
             ))}

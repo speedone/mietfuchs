@@ -137,7 +137,7 @@ type SelfSetupProblem = { text: string; field: SelfSetupField; short: string }
 type SelfSetupError = { error: string; field: SelfSetupField; short: string; problems: SelfSetupProblem[] }
 
 // `units`: die Wohnungen der Anlage; nach beheizter Fläche oder umbautem Raum braucht jede ihren Wert (#322).
-export function selfSetupBody(form: SelfSetupForm, energy: HeatingEnergy, units: readonly { id: string; name: string; parentUnitId?: string | null }[] = []): { body: SelfSetupBody } | SelfSetupError {
+export function selfSetupBody(form: SelfSetupForm, energy: HeatingEnergy, units: readonly { id: string; name: string; areaM2?: number; parentUnitId?: string | null }[] = []): { body: SelfSetupBody } | SelfSetupError {
   const { min, max } = shareBounds()
   const problems: SelfSetupProblem[] = []
   if (CAPTURE_SELF_OPTIONS.find((o) => o.value === form.capture)?.later) {

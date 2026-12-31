@@ -60,17 +60,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einem verkürzten Zeitraum oder einem Einzug im Jahr manchmal 1 € zu wenig vor, zum Beispiel 131 € statt 132 € bei 131,50 € im Monat.
   Jetzt wird ein halber Euro immer aufgerundet. Die Abrechnung selbst ändert sich nicht, und zu tun ist nichts; eine schon
   vereinbarte Vorauszahlung bleibt, wie sie ist ([#1614](https://github.com/speedone/mietfuchs/issues/1614)).
-- Zimmer mit 0 m² hinter dem Zähler ihrer Wohnung: Wird der Zähler nach Fläche auf die Zimmer geteilt, zahlten bisher die übrigen
-  Zimmer den ganzen Verbrauch, ohne Hinweis. Jetzt zählt ein beteiligtes Zimmer ohne Fläche mit der durchschnittlichen Fläche der übrigen
-  beteiligten Zimmer, in der Abrechnung, der getrennten Heizkostenabrechnung und der Anlage V, und ein Hinweis nennt das Zimmer. Dasselbe
-  gilt für den Rest des Hauptzählers und für Zwischenzähler, die nach Fläche oder Wohneinheiten gehen. Hat kein beteiligtes Zimmer der
-  Wohnung eine Fläche, teilen sich die beteiligten den Zähler zu gleichen Teilen. Beispiel: Wasser 1.200 €, ein Zimmer mit 20 m² und ein
-  selbst genutztes mit 0 m²: Der Mieter zahlt 600 € statt 1.200 €. Bitte tragen Sie die fehlende Zimmerfläche in den Stammdaten ein und
-  sehen Sie Abrechnungen mit dieser Lage neu an; eine abgeschlossene Abrechnung bleibt, wie sie ist. Einen Raum, den niemand
-  bewohnt, stellen Sie auf „nicht beteiligt“, dann zählt er mit 0 m² nicht mit. Kosten, die ohne Zähler nach Fläche oder Einheiten verteilt
-  werden, rechnen weiter mit 0 m². Tragen Sie bei einem bewohnten Zimmer 0 m² ein, fragt Mietfuchs beim Speichern nach, ebenso beim Einlesen
-  einer Tabelle bei jeder Einheit mit 0 m², die nicht Stellplatz, Lager oder „nicht beteiligt“ ist; mehrere solche Zeilen bestätigen Sie auf
-  einmal ([#1615](https://github.com/speedone/mietfuchs/issues/1615)).
+- **Zimmer mit 0 m²: Die übrigen Zimmer zahlten seinen Teil mit.** Fehlt bei einem beteiligten Zimmer die Fläche, zählt es jetzt überall mit
+  der durchschnittlichen Fläche der übrigen beteiligten Zimmer: in der Abrechnung, bei den Grundkosten der eigenen Heizkostenabrechnung, auch
+  nach beheizter Fläche oder umbautem Raum, und in der Anlage V. Ein Hinweis nennt das Zimmer, und Rechenweg und Brief kennzeichnen die Fläche
+  als geschätzt. Beispiel: Wasser 1.200 €, ein Zimmer mit 20 m² und ein selbst genutztes mit 0 m²: Der Mieter zahlt 600 € statt 1.200 €. Den
+  Anteil der Mieter an den CO₂-Kosten erhöht die Schätzung nicht: Die Einstufung rechnet mit den eingetragenen Flächen. Bitte tragen Sie
+  fehlende Zimmerflächen nach und sehen Sie Abrechnungen mit dieser Lage neu an; abgeschlossene bleiben, wie sie sind. Beim Speichern und
+  Einlesen fragt Mietfuchs bei 0 m² nach. Ein Raum, den niemand bewohnt, gehört auf „nicht beteiligt“
+  ([#1615](https://github.com/speedone/mietfuchs/issues/1615), [#1627](https://github.com/speedone/mietfuchs/issues/1627)).
 - **CO₂-Kosten: Abzug, obwohl die Mieter keinen Brennstoff bezahlt haben.** Waren an einer Heizung alle Positionen als Betrieb oder Messung gekennzeichnet und
   keine als Brennstoff, zog Mietfuchs Ihren Anteil an den CO₂-Kosten trotzdem von Strom, Wartung und Ablesung ab, und die Mieter zahlten zu wenig. Ebenso, wenn
   nur eine kleine Position ohne Angabe danebenstand, und bei Etagenheizungen je Wohnung. Beispiel: Strom und Zählermiete 660 €, CO₂-Kosten 598,59 €, davon 95 %

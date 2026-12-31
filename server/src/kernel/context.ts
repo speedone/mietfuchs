@@ -29,7 +29,6 @@ import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, Unit
 import { compareText } from '../apportion.ts'
 import { ownRestShare, planMeterRest, type MeterGap, type OwnRest } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
-import { withRoomEstimates } from './roomAreas.ts'
 import { conflictOf, daysOf, livedSpans, occupancyOf, tenantSpans, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
 import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, lateSwaps, mainCoverage, mainDoubts, readingSlackDays, measuredUnitIds, READING_ROUNDING, readingsByMeter, meterPlaces, restOverGaps, typeUseIn, type LateSwap, type TypeUse } from './readings.ts'
 
@@ -118,10 +117,9 @@ export type SettlementContext = {
 // Eine bewohnte Einheit und die Tage, für die ihr ein Messwert fehlt (`gapOf`). `spans`: diese Tage, `own`: die davon in eigener Zeit; `needed`: Tage, an denen
 // dort jemand wohnt, `covered` die davon gemessenen; `ownDays` in eigener Zeit, `otherDays` die übrigen (dort wohnt ein Mieter);
 // `landlordDays` in eigener Zeit oder außerhalb der Abrechnungseinheit.
-// `areaM2`: die Fläche, mit der sie am Rest des Hauptzählers zählt, beim Zimmer ohne Fläche ergänzt (`withRoomEstimates`).
 // `meters`: welche Zähler an diesen Tagen fehlen; `forgotten`: einer davon hat seit dem Zeitraum davor keinen Stand mehr.
 // `added`: die, deren Stände erst im Zeitraum beginnen, neben einem, der schon vorher lief.
-export type UnitGap = { unit: SnapshotUnit, areaM2: number, spans: Spans, own: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
+export type UnitGap = { unit: SnapshotUnit, spans: Spans, own: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
 // Zähler, zu denen die Abrechnung etwas fragt, ohne dass eine Lücke daraus wird (`meterPlaces`): `former` haben seit einem ganzen Zeitraum
 // keinen Stand; `replaced` gelten als abgelöst; `strict`: die Lücken, wenn sie es nicht sind;
 // `late`: mit Abstand abgelöst (`lateSwaps`), `recent` erst kürzlich, `overlap`
@@ -140,7 +138,7 @@ export const tenantMisses = (partial: readonly UnitGap[], rest: number, count: n
 // Dann verschiebt sie keinen Anteil. Der Zähler der eigenen Wohnung eines Zimmers ist kein anderer.
 export const daysBeside = (p: UnitGap, meters: readonly SnapshotMeter[], flatId: string | undefined, usedOf: (m: SnapshotMeter) => number, daysOf: (m: SnapshotMeter, x: Span) => number): number =>
   Math.max(0, ...meters.filter((m) => m.unitId !== null && m.unitId !== p.unit.id && m.unitId !== flatId && (p.landlordDays > 0 || usedOf(m) > 0)).map((m) => p.spans.reduce((a, x) => a + daysOf(m, x), 0)))
-export const meterGapOf = (g: UnitGap): MeterGap => ({ unitId: g.unit.id, areaM2: g.areaM2, ownDays: g.ownDays, otherDays: g.otherDays })
+export const meterGapOf = (g: UnitGap): MeterGap => ({ unitId: g.unit.id, areaM2: g.unit.areaM2, ownDays: g.ownDays, otherDays: g.otherDays })
 
 // Zum Hauptzähler (#116): `unmetered` sind bewohnte Einheiten ohne abgelesenen Zähler dieses
 // Typs. `main` ist sein Verbrauch, wenn er die Basis ist, sonst null. Die übrigen Felder sagen,
@@ -263,7 +261,7 @@ export function buildContext(snapshot: Snapshot, lawLog: LawLog): SettlementCont
   const units = buildUnits(snapshot, period, days, usage)
   const occupancy = occupancyOf({ period, units: snapshot.units, tenancies: snapshot.tenancies }, usage)
   const tenancies = buildTenancies(period, units, occupancy)
-  const { isDwelling, presumedGarage } = residenceRules(period, units, tenancies)
+  const { isDwelling, presumedGarage } = residenceRules(period, units, tenancies, (id) => (snapshot.rooms?.enteredArea?.get(id) ?? 0) > 0)
   const vacancyPersons = vacancyPersonsRule(period, lawLog)
   const persons = once(() => personDaysOf(period, units, tenancies, occupancy, isDwelling, vacancyPersons))
   const meters = once(() => buildMeters(snapshot, period, days, units, tenancies, occupancy))
@@ -450,7 +448,8 @@ function buildTenancies(period: BillingPeriod, units: ContextUnits, occupancy: O
 // Abrechnung** (#1428): Ob dort jemand wohnt, sagt etwas über die Einheit, nicht darüber, wer Kosten trägt. Ohne Wechsel galt das
 // immer; mit einem Wechsel fehlte sonst der Leerstand einer Wohnung ohne eingetragene Fläche, sobald ihr Mieter nur vor dem
 // Wechsel dort wohnte. In der Zeit der Eigennutzung zählen, wie ohne Wechsel, nur die eigenen Personen.
-function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies): { isDwelling: (u: SnapshotUnit) => boolean, presumedGarage: (u: SnapshotUnit) => boolean } {
+// `entered`: Hat ein Zimmer eine eingetragene Fläche, auch wenn es bei der Teilung nach Fläche mit 0 zählt (`left` in roomAreas.ts, #1627)?
+function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies, entered: (id: string) => boolean): { isDwelling: (u: SnapshotUnit) => boolean, presumedGarage: (u: SnapshotUnit) => boolean } {
   const yFrom = period.from
   const yTo = period.to
   // Die Tage der Einheit ohne Eigennutzung; ohne Wechsel der ganze Zeitraum (die ganzjährige Eigennutzung fragen die Regeln
@@ -469,7 +468,7 @@ function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: C
     : u.selfUsed && !u.participates
     ? selfPersonsOf(u) > 0
     : tenantsOf(u).some(withPersons)
-  const isDwelling = (u: SnapshotUnit) => u.areaM2 > 0 || inhabited(u)
+  const isDwelling = (u: SnapshotUnit) => u.areaM2 > 0 || entered(u.id) || inhabited(u)
   // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
   // mindestens ein Mietverhältnis und keines mit Personen (bei Eigennutzung ausdrücklich 0 eigene
   // Personen). Dann ist eine 0 eine Angabe (Garage, Stellplatz, Lager) und keine vergessene Zahl.
@@ -478,7 +477,7 @@ function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: C
   // still zu den Mietern. Eine leere Garage warnt dann eben; das ist der billigere Irrtum.
   // „Ausdrücklich 0“ heißt bei den eigenen Personen die eingetragene 0; keine Angabe ist keine Garage, aber auch nicht bewohnt.
   const presumedGarage = (u: SnapshotUnit): boolean => {
-    if (u.areaM2 > 0) return false
+    if (u.areaM2 > 0 || entered(u.id)) return false
     // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
     if (units.usageIn(u).phased) {
       if (units.usageIn(u).self > 0 && u.selfPersons !== 0) return false
@@ -634,7 +633,6 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
     if (!held) return 0
     return daysOf(usageIn(u).phased ? livedSpans(held) : tenantSpans(held))
   }
-  const sizedUnits = once(() => unitsById(withRoomEstimates(snapshot, period).snapshot.units))
   // Die bewohnten Tage, für die ein Messwert fehlt (#1470): an welchen Tagen, nicht nur wie viele. Ein Zähler, der leere Tage
   // misst, ersetzt keinen Tag, an dem jemand wohnte. `places`: was den Messstellen fehlt; `null`: Sie hat keinen Zähler. `landlordDays`: die
   // davon auf der Seite des Vermieters, also in eigener Zeit oder außerhalb der Abrechnungseinheit.
@@ -651,7 +649,7 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
     const needed = neededDays(u)
     const lacking = (places ?? []).filter((p) => both(lived, p.missing).length > 0)
     return {
-      unit: u, areaM2: sizedUnits().get(u.id)?.areaM2 ?? u.areaM2, spans, own: ownSpans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
+      unit: u, spans, own: ownSpans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
       meters: lacking.flatMap((p) => p.meters), forgotten: lacking.some((p) => compareText(p.last, yFrom) < 0),
       added: lacking.flatMap((p) => (compareText(p.first, yFrom) >= 0 && places?.some((x) => compareText(x.first, yFrom) < 0) ? p.meters.slice(0, 1) : [])),
     }

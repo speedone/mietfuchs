@@ -956,11 +956,15 @@
   "text": "„Müllabfuhr (anteilig 01.12.2024–31.12.2024)“: Nach Tagen entfallen auf diesen Teil der Rechnung 148,77 € des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (100,00 €). Vorweg gehen deshalb nur 100,00 € an die Gewerbeeinheiten; das Gewerbe trägt damit 48,77 € weniger, als der feste Betrag ergäbe. Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile."
  },
  {
+  "code": "co2.room-area-missing",
+  "text": "Heizanlage „Gas“, Heizperiode 2025: Zimmer 2 in der Wohnung B hat die Zimmerfläche 0 m², und bei der Wohnung selbst ist keine Fläche eingetragen. Die Einstufung nach dem Ausstoß je Quadratmeter (§ 5 Abs. 1 CO2KostAufG) rechnet deshalb nur mit den eingetragenen 80 m², ohne Schätzung für dieses Zimmer. Die Stufe kann dadurch zu hoch liegen, zu Ihren Lasten. Tragen Sie in den Stammdaten die Zimmerfläche ein oder auf der Seite Heizkosten die Wohnfläche des Gebäudes."
+ },
+ {
   "code": "rooms.zero-area",
-  "text": "„Wasser“: z2 in der Wohnung w hat die Zimmerfläche 0 m². Damit die übrigen Zimmer seinen Verbrauch nicht mittragen, rechnet Mietfuchs für dieses Zimmer mit 22 m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer; das ist eine Schätzung. Das gilt für den Zähler der Wohnung w, soweit er nach Fläche auf ihre Zimmer geteilt wird, und für einen Rest des Hauptzählers oder einen Zwischenzähler, der nach Fläche oder Einheiten geht. Tragen Sie in den Stammdaten die Zimmerfläche ein. Nur bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie dort „nicht beteiligt“; dann zählt er nicht mit."
+  "text": "z2 in der Wohnung w hat die Zimmerfläche 0 m². Damit die übrigen Zimmer seinen Teil nicht mittragen, rechnet Mietfuchs für dieses Zimmer mit 11 m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer; das ist eine Schätzung. Das gilt bei allen Kosten, die nach den Zimmerflächen geteilt werden. Tragen Sie in den Stammdaten die Zimmerfläche ein. Nur bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie dort „nicht beteiligt“; dann zählt er nicht mit."
  },
  {
   "code": "rooms.zero-area-outside",
-  "text": "„Wasser“: z2 in der Wohnung w hat die Zimmerfläche 0 m². Der Zähler der Wohnung w wird nach Fläche auf ihre Zimmer geteilt; dieses Zimmer ist nicht beteiligt und zählt dabei nicht mit. Für einen Abstellraum ist das richtig. Wohnt dort jemand, tragen Sie in den Stammdaten die Zimmerfläche ein, sonst zahlen die übrigen Zimmer den Verbrauch mit."
+  "text": "z2 in der Wohnung w hat die Zimmerfläche 0 m². Kosten der Wohnung w gehen nach den Zimmerflächen auf ihre Zimmer; dieses Zimmer ist nicht beteiligt und zählt dabei nicht mit. Für einen Abstellraum ist das richtig. Wohnt dort jemand, tragen Sie in den Stammdaten die Zimmerfläche ein, sonst zahlen die übrigen Zimmer die Kosten mit."
  }
 ]

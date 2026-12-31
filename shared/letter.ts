@@ -760,7 +760,7 @@ export type LetterSource = {
   // EStG. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) fehlen nur diese Angaben.
   // #964: `address`, die Anschrift der Wohnung, geht in Briefanschrift und Mietsache (`unitAddress`); ein Zimmer nimmt die
   // seiner Wohnung (`entranceOf` über `parentUnitId`).
-  units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId' | 'address' | 'parentUnitId'>>)[]
+  units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId' | 'address' | 'parentUnitId'>> & { areaEstimated?: true })[]
   costItems?: readonly Pick<CostItem, 'id' | 'amountCents' | 'labor35aCents'>[]
   // #947: die geltenden Vorgaben der Vorlage für die Anpassung (`effectiveAdjustRules`); ohne sie die von Mietfuchs
   adjustRules?: AdjustRules
@@ -1125,7 +1125,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       sender: { name: landlord.landlordName, returnLine: returnLine(landlord, src.property), address: landlord.landlordAddress, contact: landlord.landlordContact, footer: footerLine(landlord) },
       // #964: abweichende Anschrift am Mietverhältnis, sonst die der Wohnung, sonst die des Objekts
       recipient: recipientLines(st.tenantName, tenancy, premisesOf(entranceOf(unit, src.units ?? []), src.property)),
-      premises: { address: unitAddress(entranceOf(unit, src.units ?? []), src.property), areaM2: area > 0 ? area : null },
+      premises: { address: unitAddress(entranceOf(unit, src.units ?? []), src.property), areaM2: area > 0 ? area : null, ...(area > 0 && unit?.areaEstimated ? { areaEstimated: true as const } : {}) },
       ...(Object.keys(labor35a).length > 0 ? { labor35a } : {}),
       ...(ended ? { ended: true as const } : {}),
       ...(debit ? { debit: true as const } : {}),

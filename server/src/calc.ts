@@ -133,7 +133,7 @@ import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../s
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, looksLikeRepayment, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../../shared/categories.ts'
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
-import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { lineRoot, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { agreedOpenOf, untrackedArrears, untrackedSum } from './installments.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
 import { reaches } from './settlementRecipients.ts'
@@ -165,7 +165,7 @@ import { daysOf as daysOfSpans, usageOf } from './kernel/occupancy.ts'
 import { carrierOfTenancy, restReason, USAGE_REASON } from './kernel/reasons.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, mainCoverage, measuredUnitIds, meterPlaces, meterSegments, READING_EDGE_DAYS, READING_ROUNDING, readingsByMeter, readingSlackDays, restOverGaps, restWithin, typeUseIn, lateSwaps, type MeterSegment, swappedCoverage } from './kernel/readings.ts'
-import { estimatesRooms, roomSplitShares, withRoomEstimates } from './kernel/roomAreas.ts'
+import { areaGuess, countsUnlived, enteredRoomArea, guessedFlats, heatBasisOf, roomSplitShares, stageAreaOf, type RoomEstimate } from './kernel/roomAreas.ts'
 import { piecesOf, strandsIn, strandsOf } from './kernel/strands.ts'
 import { assumedIn, boundsIn, buildContext, daysBeside, landlordMisses, meterGapOf, once, personDaySpans, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenantMisses, tenancyDaysIn, unitsById, type ConsumptionByType, type DoubtfulMeters, type PersonDayCover, type SelfPiece, type TenancyWithUnit, type UnitGap, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
@@ -395,11 +395,8 @@ function areaWeights(units: readonly SnapshotUnit[]): ReadonlyMap<string, number
 // invariant-besitzzeit.test.ts). Der Vorwegabzug für Gewerbe (`commercialUsage`) und der verteilte Rest des Hauptzählers
 // (`meterRestUsage`) setzen sich aus den Mengen ihrer Teile zusammen (#1418).
 // Ausgeführt für die Invariante in invariant-schluesselmenge.test.ts: Betrag je Menge ist bei allen Mietern einer Position gleich.
-export function keyUsageOf(entered: Snapshot, item: SnapshotCostItem, year: Span, options: UsageOptions = {}): PartUsage {
-  // Nach Zähler mit den ergänzten Flächen der Zimmer, auch für den Rest und die Zwischenzähler (#1615). Ob ein Zimmer eine Wohnung ist, sagt weiter die
-  // eingetragene Fläche (`context`).
-  const snapshot = estimatesRooms(item) ? withRoomEstimates(entered, year).snapshot : entered
-  const composed = commercialUsage(entered, item, year) ?? meterRestUsage(entered, item, year)
+export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span, options: UsageOptions = {}): PartUsage {
+  const composed = commercialUsage(snapshot, item, year) ?? meterRestUsage(snapshot, item, year)
   if (composed !== null) return composed
   const { side, behind, nobody } = options
   const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
@@ -409,7 +406,6 @@ export function keyUsageOf(entered: Snapshot, item: SnapshotCostItem, year: Span
   const participants = participantsOf(item)
   const only = participants ? new Set(participants) : null
   const members = snapshot.units.filter((u) => !roomsOf.has(u.id) && (only === null || only.has(u.id)))
-  // Nach der Kennung gefragt: `u` kommt auch aus dem Bestand ohne ergänzte Zimmerflächen.
   const memberIds = new Set(members.map((u) => u.id))
   const isMember = (u: SnapshotUnit): boolean => memberIds.has(u.id)
   const daysOf = spanDays
@@ -431,7 +427,7 @@ export function keyUsageOf(entered: Snapshot, item: SnapshotCostItem, year: Span
   // (`isDwelling`, `vacancyPersons` in kernel/context.ts), nicht eine zweite Regel hier (#1411): nach allen
   // Mietverhältnissen im Zeitraum (#1428), und mit dem Wert aus dem Rechtsregister. Der Kontext gilt dem Zeitraum des Schnappschusses; die Besitzzeit
   // rechnet im Kalenderjahr, das ist derselbe (taxReport prüft es).
-  const context = once(() => buildContext(entered, createLawLog(snapshot.lawOverrides ?? [])))
+  const context = once(() => buildContext(snapshot, createLawLog(snapshot.lawOverrides ?? [])))
   const vacantPersons = (u: SnapshotUnit): number => { const ctx = context(); const own = ctx.units.byId.get(u.id) ?? u; return !nobody && ctx.isDwelling(own) ? ctx.vacancyPersons(own) : 0 }
   const personAmount = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
     : daysOf(r) * (by === 'self' ? selfPersonsOf(u) : vacantPersons(u))))
@@ -544,8 +540,7 @@ export function keyUsageOf(entered: Snapshot, item: SnapshotCostItem, year: Span
     if (item.key === 'direct') return 1
     if (item.key === 'custom') return Math.max(0, Number(item.customShares?.[u.id]) || 0)
     if (item.key === 'external' && item.externalBasis?.measure === 'mea') return Math.max(0, Number(u.mea) || 0)
-    // Gefragt wird auch mit der Einheit ohne ergänzte Zimmerfläche
-    return Math.max(0, unitById.get(u.id)?.areaM2 || 0)
+    return Math.max(0, u.areaM2 || 0)
   }
   const plain = (u: SnapshotUnit, all: readonly Span[], by: UsedBy): number => {
     const ranges = side ? all.flatMap((r) => side.of(u).flatMap((s) => cutSpan(r, s) ?? [])) : all
@@ -959,9 +954,6 @@ function meterRestUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span):
   const { meterRest: _rest, ...plainItem } = item
   if (mr.key === 'standard' && mr.subMeters.length === 0) return keyUsageOf(snapshot, plainItem, year)
   const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
-  // Nach Fläche und Einheiten mit den ergänzten Flächen der Zimmer (#1615), nach Personen mit dem Bestand, wie er ist
-  const { snapshot: sizedSnapshot } = withRoomEstimates(snapshot, year)
-  const basisFor = (key: MeterRestKey | 'direct'): Snapshot => (key === 'area' || key === 'units' ? sizedSnapshot : snapshot)
   const readingsOf = readingsByMeter(snapshot.readings)
   const byId = new Map(snapshot.meters.map((m) => [m.id, m]))
   const meterOf = (id: string): SnapshotMeter[] => { const m = byId.get(id); return m ? [m] : [] }
@@ -994,7 +986,7 @@ function meterRestUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span):
     const { roomSplit: _split, meterType: _type, ...plain } = plainItem
     const direct = key === 'direct' ? unitIds?.[0] : undefined
     if (key === 'direct' && (unitIds?.length !== 1 || direct === undefined || !inBasis.has(direct))) return null
-    const usage = keyUsageOf(basisFor(key), { ...plain, key, directUnitId: direct ?? null, participantUnitIds: key === 'direct' ? null : unitIds === null ? participants : unitIds.filter((id) => inBasis.has(id)) }, year)
+    const usage = keyUsageOf(snapshot, { ...plain, key, directUnitId: direct ?? null, participantUnitIds: key === 'direct' ? null : unitIds === null ? participants : unitIds.filter((id) => inBasis.has(id)) }, year)
     return usage.noBasis && !unasked(usage, bearersOf(unitIds).filter((u) => inBasis.has(u.id))) ? null : { usage, members: new Set(unitIds === null ? inBasis : unitIds.filter((id) => inBasis.has(id))) }
   }
   // Wer den Rest im Verhältnis der Zähler bekommt; bei „wie bisher“ trägt auch der Verbrauch außerhalb seinen Aufschlag (#1371).
@@ -1006,7 +998,7 @@ function meterRestUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span):
   const subKeyed = subs.map((s) => ({ ...s, keyed: typeof s.target === 'object' ? keyed(s.target.key, s.target.unitIds) : null }))
 
   // Die Einheiten der Verteilbasis kommen hier ohne ihre Nutzungswechsel an, deshalb aus dem Bestand
-  const present = sizedSnapshot.units.filter((u) => inBasis.has(u.id))
+  const present = snapshot.units.filter((u) => inBasis.has(u.id))
   const awaySections = sectionsFrom([year.from, ...[...new Set(present.flatMap((u) => usageRanges(u, 'ausgenommen', year)).flatMap((r) => [r.from, dayAfter(r.to)]))].filter((d) => d > year.from && d <= year.to).sort(compareText)], year.to)
   // Ist eine Einheit außerhalb für den Rest genannt, mit einem Zähler hinter dem Bezugszähler oder als Empfänger? Ob eine ungenannte hinter einem gewählten
   // Bezugszähler hängt, weiß niemand; am Hauptzähler des Hauses hängen alle (wie `candidates` in `meterRestUnits`).
@@ -1020,7 +1012,7 @@ function meterRestUsage(snapshot: Snapshot, item: SnapshotCostItem, year: Span):
     if (bearers.length === 0 || (key === 'direct' && bearers.length > 1)) return []
     const { roomSplit: _split, meterType: _type, ...plain } = plainItem
     const part: SnapshotCostItem = { ...plain, key, directUnitId: key === 'direct' ? bearers[0]?.id ?? null : null, participantUnitIds: key === 'direct' ? null : bearers.map((u) => u.id) }
-    const usage = keyUsageOf(basisFor(key), part, year)
+    const usage = keyUsageOf(snapshot, part, year)
     return [{ item: part, usage, byArea: usage.noBasis && !unasked(usage, bearers) }]
   }
   const restItem = once(() => (mr.key === 'area' || mr.key === 'persons' || mr.key === 'units' ? asItem(mr.key, bearersOf(mr.unitIds).filter((u) => !apart(u))) : []))
@@ -1835,7 +1827,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
 // Wer jeden Monat genau das Soll im Monat zahlt, sieht dieselben Zahlen wie mit der früheren Verteilung je Jahr
 // (Orakel in server/testing/fifoLedger.ts, invariant-mietkonto.test.ts).
 export function ledgerRows(
-  source: Pick<Snapshot, 'units' | 'tenancies' | 'payments'> & Partial<Pick<Snapshot, 'property'>>,
+  source: Pick<Snapshot, 'units' | 'tenancies' | 'payments'> & Partial<Pick<Snapshot, 'property' | 'rooms'>>,
   span: Pick<BillingPeriod, 'from' | 'to'>,
   options: LedgerOptions = {},
 ): RentLedgerRow[] {
@@ -2100,7 +2092,7 @@ function claimSollWithVat(t: SnapshotTenancy): (month: string) => MonthSollVat {
 }
 
 // Der Kontext der Fälligkeit aus Schnappschuss und Optionen: das Land des Objekts (ohne: der späteste Tag aller Länder).
-function dueContextOf(source: Partial<Pick<Snapshot, 'property'>>, options: LedgerOptions): DueContext {
+function dueContextOf(source: Partial<Pick<Snapshot, 'property' | 'rooms'>>, options: LedgerOptions): DueContext {
   return {
     ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
     state: source.property?.state ?? null,
@@ -2595,7 +2587,7 @@ export type CarriedRate = {
 // Urteil vom 11.11.2014, VIII R 34/12, BStBl 2015 II S. 285, und vom 27.06.2018, X R 44/16, BStBl 2018 II S. 781:
 // § 108 Abs. 3 AO gilt nicht; X R 44/16 lässt die Frage der Fälligkeit offen, Rn. 12).
 type ReceivedInput = {
-  snapshot: Pick<Snapshot, 'units' | 'tenancies' | 'payments'> & Partial<Pick<Snapshot, 'property'>>
+  snapshot: Pick<Snapshot, 'units' | 'tenancies' | 'payments'> & Partial<Pick<Snapshot, 'property' | 'rooms'>>
   year: number
   inclusive: (t: SnapshotTenancy) => boolean
   // Die kurze Zeit um den Jahreswechsel in Tagen, für das Kalenderjahr, zu dem eine Zahlung wirtschaftlich gehört
@@ -2814,7 +2806,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
       out.relatives.unallocatedCents += b.unallocatedCents
       out.relatives.flatRateCents += b.flatRateCents
     }
-    const u = units.get(b.unitId) ?? { unitId: b.unitId, unitName: b.unitName, areaM2: areaOf(unitById.get(b.unitId)), rentCents: 0, allocationsCents: 0, settlementCents: 0, formerYearsCents: 0 }
+    const u = units.get(b.unitId) ?? { unitId: b.unitId, unitName: b.unitName, areaM2: areaOf(unitById.get(b.unitId)), ...(areaGuess(snapshot, b.unitId) !== null ? { areaEstimated: true as const } : {}), rentCents: 0, allocationsCents: 0, settlementCents: 0, formerYearsCents: 0 }
     u.rentCents += b.rentCents
     u.allocationsCents += b.allocationsCents
     u.settlementCents += b.settlementCents
@@ -3533,6 +3525,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const yearUsage = ownedTaxUsage(snapshot.ownership, allUnits, calendar)
   const totalArea = allUnits.reduce((a, u) => a + (u.areaM2 || 0), 0)
   const selfUsedUnits = allUnits.filter((u) => yearUsage.selfShare(u) > 0)
+  const guessedRooms = [...new Set(allUnits.flatMap((u) => areaGuess(snapshot, u.id)?.names ?? []))]
   // **Ausgegeben werden die Flächen und nicht ihr Verhältnis.** Die Anlage V fragt im Kopf nach
   // der Gesamtwohnfläche und dem davon eigengenutzten Teil; das sind genau diese beiden Zahlen,
   // und sie sind nachprüfbar. Ein bloßer Prozentsatz lädt außerdem dazu ein, den Rest für den
@@ -3632,6 +3625,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     ...((spreadStarted.length > 0 || carried.length > 0) && snapshot.units.length > 0 && !snapshot.units.some((u) => rentedWithin(u, calendar.from, calendar.to)) ? { spreadWithoutRental: true as const } : {}),
     ...(spreadRestBeforeStart.length > 0 ? { spreadRestBeforeStart } : {}),
     totalAreaM2: totalArea,
+    ...(guessedRooms.length > 0 ? { estimatedRooms: guessedRooms } : {}),
     selfUsedAreaM2,
     selfOccupiedExists,
     excludedExists,
@@ -4088,7 +4082,7 @@ export function settledInputOf(snapshot: Snapshot, item: SnapshotCostItem, settl
     return by.by === 'landlord' ? [[t.id, { reason: by.reason, part: 1 }]] : own ? [[t.id, { reason: 'notAgreed', part: own.days / own.of }]] : []
   }))
   return {
-    item, year, owned: window, units: (estimatesRooms(item) ? withRoomEstimates(snapshot, year).snapshot : snapshot).units, tenancies: snapshot.tenancies, usage, shares, carried,
+    item, year, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares, carried,
     landlord: settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []),
     // „Messdienstabrechnung liegt bei“: Der Hinweis `co2.service-enclosed` lässt den CO₂-Teil der eigenen Wohnung in ihren Eigenbetrag eintragen.
     // Die Angabe hängt an der Heizperiode, auch wo diese in der Abrechnung des Objekts steht (`snapshot.period`, nicht `settlement.period`).
@@ -4392,6 +4386,14 @@ function splitPeriod(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
           : ' Hier zählen die Tage in Ihrer Besitzzeit: Gibt es eine Seite an jedem dieser Tage, trägt sie ihren vollen Betrag, sonst entsprechend weniger. Beides zusammen ist auf den ganzen Betrag gerechnet.'
       steps.push({ label: 'Hinweis', value: `Eine Einheit war im Jahr zeitweise Gewerbe und zeitweise Wohnung. Wie in der Betriebskostenabrechnung liegt der Vorwegabzug gleichmäßig auf den Tagen des Jahres mit einer Gewerbeeinheit, der übrige Betrag auf den Tagen mit einer Wohnung.${ownedItem ? inOwned : ''}`, term: 'mixedUse' })
     }
+    // Zimmer, deren Fläche geschätzt ist (#1627), wo sie den Betrag teilt.
+    const noteGuess = (uses: (u: SnapshotUnit, flatId: string) => boolean): void => {
+      const guessed = [...snapshot.rooms?.estimates ?? []].flatMap(([flatId, x]) => (x.average > 0 && x.estimated.some((u) => uses(u, flatId)) ? x.estimated : []))
+      if (guessed.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(guessed.map((u) => u.name))} fehlt die Fläche. Mietfuchs rechnet dafür mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer. Das ist eine Schätzung. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
+      // Kein beteiligtes Zimmer hat eine Fläche, und ein unbeteiligter Raum zählt deshalb nicht mit.
+      const even = [...snapshot.rooms?.estimates ?? []].flatMap(([flatId, x]) => (x.average === 0 && x.left.length > 0 && x.estimated.some((u) => uses(u, flatId)) ? x.estimated : []))
+      if (even.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(even.map((u) => u.name))} fehlt die Fläche. Kein beteiligtes Zimmer der Wohnung hat eine; Mietfuchs teilt deshalb zu gleichen Teilen auf die beteiligten Zimmer. Das ist eine Schätzung. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
+    }
     // Nach Fläche aufteilen; gibt die Zuordnung zurück, damit jeder Zweig unten sie selbst setzt.
     // Haben alle Einheiten einen vereinbarten Anteil, tritt er an die Stelle der Fläche, wie bei der Kürzung (#1497).
     const applyArea = (why?: string, mixed: ReturnType<typeof settledPrivate> = null): TaxAllocation => {
@@ -4425,6 +4427,7 @@ function splitPeriod(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
         steps.push({ label: 'Eigenanteil im Verhältnis der Abrechnung', value: fmtExactEuro(mixed.settled), term: 'ownShare' })
         if (mixed.byArea !== 0) steps.push({ label: 'Selbstgenutzter Teil nach Fläche für Zeiten, in denen der Schlüssel nichts misst', value: fmtExactEuro(mixed.byArea), term: 'mixedUse' })
         if (mixed.rest !== 0) steps.push({ label: 'Ihr Teil am nicht umgelegten Rest, nach Wohnfläche und Tagen', value: fmtExactEuro(mixed.rest), term: 'mixedUse' })
+        if (!mixed.agreed) noteGuess((u) => participants === null || participants.includes(u.id) || mixed.outsideDays > 0)
         if (a.missing.length > 0 && !mixed.agreed) steps.push({ label: 'Hinweis', value: `Für ${andList(a.missing.map((u) => u.name))} ist keine Fläche hinterlegt. Was nach Fläche geteilt wird, setzt Mietfuchs dafür nicht als privat an. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
         steps.push({ label: 'privat, auf Cent gerundet', value: fmtCents(privateCents), term: 'ownShare' })
         return 'area'
@@ -4435,6 +4438,7 @@ function splitPeriod(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
       steps.push({ label: 'Betroffene Fläche', value: `${fmtNum(a.area)} m² (${a.limited ? 'nur die betroffenen Einheiten' : 'ganzes Gebäude'})` })
       steps.push({ label: 'davon selbstgenutzt', value: `${fmtNum(a.selfArea)} m²` })
       if (a.missing.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(a.missing.map((u) => u.name))} ist keine Fläche hinterlegt; der Teil dieser Einheit ist ungekürzt angesetzt. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
+      if (a.selfArea > 0) noteGuess((u) => !a.limited || participants === null || participants.includes(u.id))
       if (a.area > 0 && a.selfArea > 0) {
         steps.push({ label: 'Rechnung', value: `${fmtCents(amount)} × ${fmtNum(a.selfArea)}/${fmtNum(a.area)} = ${fmtExactEuro(a.raw)}` })
       }
@@ -4504,15 +4508,19 @@ function splitPeriod(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
       if (asked !== null && asked.unplaced.length > 0) steps.push({ label: 'Hinweis', value: `${andList(asked.unplaced.map((u) => u.name))} ${asked.unplaced.length === 1 ? 'hat keinen Zähler mit Ständen und zählt' : 'haben keinen Zähler mit Ständen und zählen'} hier nicht mit: Mietfuchs weiß nicht, ob ${asked.unplaced.length === 1 ? 'die Einheit' : 'die Einheiten'} hinter dem gewählten Bezugszähler ${asked.unplaced.length === 1 ? 'hängt' : 'hängen'}. Wenn ja, legen Sie dort einen Zähler mit Ständen an und haken ihn bei der Position unter „Zähler hinter dem Bezugszähler“ an. Ohne einen solchen Zähler bleibt es bei dieser Rechnung.` })
       if (asked !== null && asked.unsized.length > 0) steps.push({ label: 'Hinweis', value: `nicht aufteilbar: Für ${andList(asked.unsized.map((u) => u.name))} ist weder ein Einzelbetrag noch eine Fläche eingetragen. Mietfuchs setzt dafür nichts als privat an. Bitte tragen Sie den Betrag bei der Position oder die Fläche unter Stammdaten ein.` })
       if (asked !== null && asked.estimated.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(asked.estimated.map((u) => u.name))} fehlt die Fläche, und der Messwert fehlt ganz oder zeitweise. Beim Rest des Hauptzählers rechnet Mietfuchs dafür mit der durchschnittlichen Fläche der übrigen Einheiten, denen ein Messwert fehlt, nach den fehlenden Tagen gewichtet wie in der Abrechnung. Das ist eine Schätzung. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
-      if (item.key === 'meter' && !fromBill.noBasis) {
-        // Nur die Zimmer, deren geschätzte Fläche hier wirklich etwas teilt; der eingefrorene Eigenanteil sagt nichts darüber.
+      // Nur die Zimmer, deren geschätzte Fläche hier wirklich etwas teilt; der eingefrorene Eigenanteil sagt nichts darüber.
+      const estimates = [...snapshot.rooms?.estimates ?? []].filter(([, x]) => x.average > 0 && x.estimated.length > 0)
+      if (item.key === 'meter' && !fromBill.noBasis && estimates.length > 0) {
         const { sized, missing, unread } = keyUsageOf(snapshot, item, period)
-        const estimates = withRoomEstimates(snapshot, period)
         const reachedByRest = (u: SnapshotUnit): boolean => inWindow !== null && ((inWindow.rest !== 0 && (participants === null || participants.includes(u.id))) || (inWindow.byArea !== 0 && (missing(u) || (unread?.(u).length ?? 0) > 0)))
-        const guessed = [...estimates.byFlat].flatMap(([flatId, { estimated, average }]) => (average === 0 || estimated.length === 0 ? []
-          : [{ estimated, split: !frozen && sized.split.has(flatId), rest: (!frozen && sized.rest.has(flatId)) || (estimates.snapshot.rooms?.roomsOf.get(flatId) ?? []).some(reachedByRest) }])).filter((x) => x.split || x.rest)
+        const guessed = estimates.map(([flatId, { estimated }]) => ({ estimated, split: !frozen && sized.split.has(flatId), rest: (!frozen && sized.rest.has(flatId)) || (snapshot.rooms?.roomsOf.get(flatId) ?? []).some(reachedByRest) })).filter((x) => x.split || x.rest)
         const [split, rest] = [guessed.some((x) => x.split), guessed.some((x) => x.rest)]
         if (guessed.length > 0) steps.push({ label: 'Hinweis', value: `Für ${andList(guessed.flatMap((x) => x.estimated.map((u) => u.name)))} fehlt die Fläche. ${split ? `Der Zähler der Wohnung geht nach Fläche auf ihre Zimmer${rest ? ', und auch der Rest des Hauptzählers oder ein Zwischenzähler wird nach Fläche oder Einheiten aufgeteilt' : ''}` : 'Der Rest des Hauptzählers oder ein Zwischenzähler wird nach Fläche oder Einheiten aufgeteilt'}; Mietfuchs rechnet dafür mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer. Das ist eine Schätzung. Bitte tragen Sie die Fläche unter Stammdaten ein.` })
+      } else if (item.key !== 'meter' && !frozen) {
+        // Auch bei einem Schlüssel ohne Fläche, wo die Steuer den Rest oder Zeiten ohne Messwert nach Fläche teilt.
+        const byAreaHere = inWindow !== null && (inWindow.rest !== 0 || inWindow.byArea !== 0)
+        const uses = new Set(byAreaHere ? [...snapshot.rooms?.estimates?.keys() ?? []].filter((id) => participants === null || (snapshot.rooms?.roomsOf.get(id) ?? []).some((r) => participants.includes(r.id))) : guessedFlats(snapshot, item))
+        noteGuess((_, flatId) => uses.has(flatId))
       }
       if (inWindow) noteRebuild(item)
       if (inWindow && (inWindow.idle !== 0 || inWindow.shared) && !item.commercialShare) steps.push({ label: 'Hinweis', value: 'Zeitweise misst der Schlüssel für keine beteiligte Einheit etwas, etwa weil niemand mit Personen eingetragen ist. Die Betriebskostenabrechnung lässt den Teil dieser Zeit bei Ihnen. Mietfuchs rechnet ihn nach Wohnfläche und Tagen den beteiligten Einheiten zu; der Teil Ihrer eigenen ist privat. Das ist eine Auslegung.' })
@@ -4639,7 +4647,7 @@ function plantHeatQuota(p: TaxPart, s: TaxSplit, plant: string | null, y0: numbe
 export type ForeignHeatQuota = (heatingItemId: string, plant: string | null) => HeatQuota | undefined
 
 function operatingPowerBalanceItem(
-  balance: OperatingPowerBalance, used: readonly TaxPart[], splits: readonly TaxSplit[], { units, ownership }: Pick<Snapshot, 'units' | 'ownership'>, year: number,
+  balance: OperatingPowerBalance, used: readonly TaxPart[], splits: readonly TaxSplit[], { units, ownership, rooms }: Pick<Snapshot, 'units' | 'ownership' | 'rooms'>, year: number,
   foreignQuota?: ForeignHeatQuota,
   allHeatSplit: (part: number) => TaxSplit | undefined = () => undefined,
 ): TaxExpenseItem {
@@ -4653,6 +4661,7 @@ function operatingPowerBalanceItem(
   const selfUnits = units.filter(isSelf)
   const totalArea = units.reduce((a, u) => a + areaOf(u), 0)
   const selfArea = selfUnits.reduce((a, u) => a + areaOf(u) * usage.selfShare(u), 0)
+  const guessed = [...new Set(units.flatMap((u) => areaGuess({ rooms }, u.id)?.names ?? []))]
   const selfAreaOfPart = (part: number) => selfUnits.reduce((a, u) => a + areaOf(u) * usageOfPart(part).selfShare(u), 0)
   const missing = selfUnits.filter((u) => !(areaOf(u) > 0))
   const areaOk = selfUnits.length === 0 || (missing.length === 0 && totalArea > 0)
@@ -4771,7 +4780,7 @@ function operatingPowerBalanceItem(
         ? 'denn der Heizanteil der Anlage taugt hier nicht als Maßstab: Eine Gutschrift mit anderem Schlüssel oder anderen Beteiligten als die Rechnung lässt ihn unter null oder über den ganzen Betrag steigen'
         : 'denn ein Abzug ohne Verweis gehört zu keiner bestimmten Anlage'
       steps.push({ label: 'Zuordnung', value: `nach Wohn- und Nutzfläche des ganzen Gebäudes wie bei Kosten des ganzen Gebäudes, ${why}; das ist eine Auslegung von Mietfuchs`, term: 'mixedUse' })
-      steps.push({ label: 'Betroffene Fläche', value: `${fmtNum(totalArea)} m² (ganzes Gebäude), davon selbstgenutzt ${fmtNum(selfArea)} m²` })
+      steps.push({ label: 'Betroffene Fläche', value: `${fmtNum(totalArea)} m² (ganzes Gebäude), davon selbstgenutzt ${fmtNum(selfArea)} m²${guessed.length > 0 ? `; die Fläche für ${andList(guessed)} ist geschätzt` : ''}` })
     }
     if (unsplittable) {
       steps.push({ label: 'Zuordnung', value: `nicht aufteilbar: Für ${andList(missing.length > 0 ? missing.map((u) => u.name) : selfUnits.map((u) => u.name))} ist keine Fläche hinterlegt; der Betrag ist insoweit ungekürzt angesetzt. Bitte tragen Sie die Fläche unter Stammdaten ein.`, term: 'mixedUse' })
@@ -5460,27 +5469,30 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   } = ctx.units
   const { in: inShare, self: selfShare, outside: outsideShare } = ctx.units.share
   const { ofFlat: roomsOfFlat, flatIdOf: flatIdOfRoom, weight: unitWeight } = ctx.units.rooms
-  // Die Flächen der Zimmer, wo ein Zähler nach Fläche oder Einheiten geteilt wird: fehlende sind ergänzt (#1615).
-  const roomEstimates = withRoomEstimates(snapshot, { from: yFrom, to: yTo })
-  const estimatedRoom = (() => {
-    const { units, rooms } = roomEstimates.snapshot
-    const byId = unitsById(units)
-    const shares = new Map([...roomEstimates.byFlat.keys()].flatMap((flatId) => [...roomShares((rooms?.roomsOf.get(flatId) ?? []).map((x) => ({ id: x.id, areaM2: rooms?.rawArea.get(x.id) ?? 0 })))]))
-    return { areaOf: (u: SnapshotUnit): number => byId.get(u.id)?.areaM2 || 0, weightOf: (u: SnapshotUnit): number => shares.get(u.id) ?? unitWeight(u) }
-  })()
+  // Je Wohnung die Zimmer mit 0 m² und die Fläche, mit der sie zählen (#1615, kernel/roomAreas.ts); der Schnappschuss trägt sie schon.
+  const roomEstimates = snapshot.rooms?.estimates ?? new Map<string, RoomEstimate>()
   // Rechenweg (#573): die wirksame Fläche eines Zimmers aus der eingetragenen und der Fläche der Wohnung, für den
   // Flächenschlüssel und die Grundkosten der Heizung nach Fläche (der Entwurf: „der Rechenweg nennt beides“).
   const roomAreaStep = (unitId: string, areaM2: number): CalcStep | null => {
     const flat = snapshot.rooms?.flatOf.get(unitId)
-    if (!flat || !(flat.areaM2 > 0)) return null
-    const entered = snapshot.rooms?.rawArea.get(unitId) ?? 0
+    if (!flat) return null
+    const entered = enteredRoomArea(snapshot, unitId)
+    const guess = areaGuess(snapshot, unitId)
+    const counted = guess === null ? '' : guess.own ? `, gerechnet mit ${NF_FIX2.format(roomEstimates.get(flat.id)?.average ?? 0)} m², dem Durchschnitt der übrigen beteiligten Zimmer (geschätzt)` : `, die Fläche für ${andList(guess.names)} ist geschätzt`
+    // Ohne Fläche der Wohnung gilt die des Zimmers; zu sagen ist dann nur die Schätzung.
+    if (!(flat.areaM2 > 0)) return guess === null ? null : { label: 'Fläche des Zimmers', value: `${NF_FIX2.format(entered)} m² eingetragen${counted}`, term: 'distributionBasis' }
     return {
       label: 'Fläche des Zimmers',
-      value: `${NF_FIX2.format(areaM2)} m² wirksam: ${NF_FIX2.format(entered)} m² eingetragen, Anteil an ${NF_FIX2.format(flat.areaM2)} m² der Wohnung ${flat.name} nach dem Verhältnis der Zimmerflächen`,
+      value: `${NF_FIX2.format(areaM2)} m² wirksam: ${NF_FIX2.format(entered)} m² eingetragen${counted}, Anteil an ${NF_FIX2.format(flat.areaM2)} m² der Wohnung ${flat.name} nach dem Verhältnis der Zimmerflächen`,
       term: 'distributionBasis',
     }
   }
 
+  // Der gedruckte Zusatz, wo eine Zeile nach Fläche mit einer Schätzung rechnet (#1627), wie am Zähler der Wohnung.
+  const guessedText = (u: { id: string }): string => {
+    const guess = areaGuess(snapshot, u.id)
+    return guess === null ? '' : guess.own ? ', geschätzt mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer' : `, die Fläche für ${andList(guess.names)} ist geschätzt`
+  }
   const { inPeriod: tenancies, cost: costTenancies, costIds, part: partTenancies, conflicts: usageConflicts } = ctx.tenancies
   // Die leeren Tage einer Einheit (vermietet, niemand hält sie), im Zeitraum oder in einem Teil davon: die eine Stelle dafür
   // ist die Belegung (kernel/occupancy.ts).
@@ -6584,14 +6596,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const table = law(hkvDegreeDays, { period: lawPeriod }, lawLog)
     const neighbors = { before: dayBefore(prev.from), after: next.to }
     // Abweichung 9: die Wechselgrenzen der Nachbarperioden und der eingefrorene Endstand der vorigen.
+    const basisField = plant.areaBasisHeat === 'volume' ? 'volumeM3' : plant.areaBasisHeat === 'heatedArea' ? 'heatedAreaM2' : null
+    const heatBasis = new Map(basisField === null ? [] : served.map((u) => [u.id, heatBasisOf(snapshot, plant, u.id, basisField)]))
     const selfUnits: SelfUnit[] = served.map((u) => ({
       id: u.id, name: u.name, areaM2: u.areaM2 || 0,
       // Integrationsdurchsicht zu #690: ohne Anschluss an das Warmwasser nicht im Topf Warmwasser.
       ...((u.noConnection ?? []).includes('warmwasser') ? { noWater: true } : {}),
       // #322: mit Liste an deren Eintrag, ohne Liste aus `basisValues` (Durchsicht M1).
       // Zimmer (#573): ohne eigenen Wert der der Wohnung nach dem Verhältnis der Zimmerflächen (`unitBasisValue`).
-      heatedAreaM2: unitBasisValue(plant, u.id, 'heatedAreaM2', snapshot.rooms),
-      volumeM3: unitBasisValue(plant, u.id, 'volumeM3', snapshot.rooms),
+      // Mit 0 m² und ohne Wert zählt der Durchschnitt der übrigen (`heatBasisOf`, #1627).
+      heatedAreaM2: heatBasisOf(snapshot, plant, u.id, 'heatedAreaM2').value,
+      volumeM3: heatBasisOf(snapshot, plant, u.id, 'volumeM3').value,
+      ...(heatBasis.get(u.id)?.guess ? { basisGuess: heatBasis.get(u.id)?.guess } : {}),
       role: u.participates ? 'rented' : u.selfUsed ? 'self' : 'outside',
       // Nutzungswechsel (#259): `usersOf` teilt an den Grenzen der Staffel, ein
       // Wechsel ist also ein Nutzerwechsel nach § 9b HeizkostenV. Über die Heizperiode und ihre Nachbarn, denn
@@ -7027,7 +7043,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ? ` · ${fmtNum(Math.round(u.degreeDayPermille * 10) / 10)} von ${fmtNum(Math.round(sp.hDegree * 10) / 10)} ‰ Gradtage${sp.agreedArea ? ' (nach Gradtagzahlen geteilt wie § 9b Abs. 2 HeizkostenV, sinngemäß)' : ''}`
           : ` · ${u.days}/${sp.hDays} Tage`
         : ''
-      steps.push({ label: `Grundkosten ${POT_NAME[p]}`, value: `${fmtNum(area)} von ${fmtNum(total.area)} ${basis}${part}`, term: 'baseCosts' })
+      const guessed = p === 'heating' && unit.unit.basisGuess === 'average' && sp.input.areaBasisHeat !== 'area' ? ', geschätzt mit dem Durchschnitt der übrigen beteiligten Zimmer' : ''
+      steps.push({ label: `Grundkosten ${POT_NAME[p]}`, value: `${fmtNum(area)} von ${fmtNum(total.area)} ${basis}${guessed}${part}`, term: 'baseCosts' })
       // Grundkosten nach der wirksamen Fläche eines Zimmers (#573): einmal, beim ersten Topf, der nach ihr teilt.
       const roomStep = basis === 'm²' && area === unit.unit.areaM2 && !steps.some((x) => x.label === 'Fläche des Zimmers') ? roomAreaStep(unit.unit.id, area) : null
       if (roomStep) steps.push(roomStep)
@@ -7426,37 +7443,46 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `ohne die Angabe zählt das Zimmer dabei nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit.`,
       ` ${TODO}Tragen Sie bei dem Zimmer die „Personen im eigenen Haushalt“ ein.`)
   }
-  // Zimmer mit 0 m² (#1615, kernel/roomAreas.ts): Wo der Zähler ihrer Wohnung, ein Rest oder ein Zwischenzähler nach Fläche oder Einheiten geht, je Wohnung
-  // ein Hinweis. Er sagt nur, was für diese Teile gilt, denn die übrigen Schlüssel rechnen weiter mit 0 (#1627). `split`: Geteilt wird der Zähler der Wohnung;
-  // nur dort kann ein unbeteiligter Raum mit eigener Fläche etwas tragen.
+  // Zimmer mit 0 m² (#1615, #1627, kernel/roomAreas.ts): je Wohnung ein Hinweis, sobald eine Position nach den Zimmerflächen teilt. Positionen nach Zähler fragen
+  // an der Stelle, die teilt, denn erst dort steht fest, ob etwas nach Fläche oder Einheiten geht; die übrigen gleich hier.
   const flatsNoAreaNamed = new Set<string>()
-  const warnRoomsNoArea = (item: SnapshotCostItem, flatIds: Iterable<string>, split = false): void => {
+  const warnRoomsNoArea = (flatIds: Iterable<string>): void => {
     for (const flatId of flatIds) {
-      const sized = roomEstimates.byFlat.get(flatId)
-      if (sized === undefined) continue
-      const flatName = snapshot.rooms?.flatOf.get(sized.estimated[0]?.id ?? sized.left[0]?.id ?? '')?.name ?? DELETED_UNIT
+      const sized = roomEstimates.get(flatId)
+      const flat = snapshot.rooms?.flatOf.get(sized?.estimated[0]?.id ?? sized?.left[0]?.id ?? '')
+      if (sized === undefined || flat === undefined || flatsNoAreaNamed.has(flatId)) continue
+      flatsNoAreaNamed.add(flatId)
       const have = (rooms: SnapshotUnit[]): string => `${andList(rooms.map((r) => r.name))} ${rooms.length === 1 ? 'hat' : 'haben'} die Zimmerfläche 0 m²`
       const aside = (rooms: SnapshotUnit[]): string => (rooms.length === 1 ? 'ist nicht beteiligt und zählt' : 'sind nicht beteiligt und zählen')
       const [one, equal] = [sized.estimated.length === 1, sized.average === 0]
-      if (sized.estimated.length > 0 && (!equal || sized.left.length > 0) && !flatsNoAreaNamed.has(flatId)) {
-        flatsNoAreaNamed.add(flatId)
+      if (sized.estimated.length > 0 && (!equal || sized.left.length > 0)) {
         const away = sized.estimated.filter((r) => usageIn(r).rented + usageIn(r).self === 0)
-        const others = items.some((c) => ['area', 'units', 'devices', 'external'].includes(c.key) && !isNotAllocable(c.category)) || (snapshot.heatingPlants ?? []).some((p) => p.method === 'self')
-        const how = equal ? `Weil kein beteiligtes Zimmer der Wohnung ${flatName} eine Fläche hat, teilt Mietfuchs den Verbrauch zu gleichen Teilen auf die beteiligten Zimmer. ${andList(sized.left.map((r) => r.name))} ${aside(sized.left)} dabei nicht mit.`
-          : `Damit die übrigen Zimmer ${one ? 'seinen' : 'ihren'} Verbrauch nicht mittragen, rechnet Mietfuchs für ${one ? 'dieses Zimmer' : 'jedes dieser Zimmer'} mit ${fmtNum(Math.round(sized.average * 100) / 100)} m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer; das ist eine Schätzung.`
-        warn('rooms.zero-area', `„${item.description}“: ${have(sized.estimated)}. ${how} Das gilt für den Zähler der Wohnung ${flatName}, soweit er nach Fläche auf ihre Zimmer geteilt wird, und für einen Rest des Hauptzählers oder einen Zwischenzähler, der nach Fläche oder Einheiten geht. ` +
-          `${others ? `Kosten, die ohne Zähler nach Fläche, Einheiten oder Geräten verteilt werden, rechnen weiter mit 0 m²; dort können die übrigen Zimmer ${one ? 'seinen' : 'ihren'} Teil mittragen. ` : ''}` +
-          `${TODO}Tragen Sie in den Stammdaten die Zimmerfläche ein.${away.length === sized.estimated.length ? '' : ' Nur bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie dort „nicht beteiligt“; dann zählt er nicht mit.'}` +
+        const total = (roomsOfFlat.get(flatId) ?? []).reduce((a, r) => a + r.areaM2, 0)
+        const how = equal ? `Weil kein beteiligtes Zimmer der Wohnung ${flat.name} eine Fläche hat, teilt Mietfuchs die Kosten der Wohnung zu gleichen Teilen auf die beteiligten Zimmer. ${andList(sized.left.map((r) => r.name))} ${aside(sized.left)} dabei nicht mit.`
+          : `Damit die übrigen Zimmer ${one ? 'seinen' : 'ihren'} Teil nicht mittragen, rechnet Mietfuchs für ${one ? 'dieses Zimmer' : 'jedes dieser Zimmer'} mit ${fmtNum(Math.round(sized.average * 100) / 100)} m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer; das ist eine Schätzung.${flat.areaM2 > 0 ? '' : ` Bei der Wohnung ${flat.name} selbst ist keine Fläche eingetragen; sie zählt deshalb mit ${fmtNum(Math.round(total * 100) / 100)} m², den Zimmerflächen samt der Schätzung.`}`
+        // Grundkosten der Heizung nach beheizter Fläche oder umbautem Raum: Fehlt auch dieser Wert, steht hier, womit das Zimmer zählt (`heatBasisOf`).
+        const heat = [...selfPlans.values()].flatMap((sp) => {
+          if (sp.input.areaBasisHeat === 'area') return []
+          const of = sp.input.units.filter((u) => u.basisGuess !== undefined && sized.estimated.some((r) => r.id === u.id))
+          const [first, volume] = [of[0], sp.input.areaBasisHeat === 'volume']
+          if (!first) return []
+          const lacks = `Für die Grundkosten der Heizung fehlt bei ${andList(of.map((u) => u.name))} auch ${volume ? 'der umbaute Raum' : 'die beheizte Fläche'}`
+          const value = (volume ? first.volumeM3 : first.heatedAreaM2) ?? 0
+          return [`${lacks}; ${first.basisGuess === 'average' ? `Mietfuchs rechnet dort${of.length === 1 ? '' : ' je Zimmer'} mit ${fmtNum(Math.round(value * 100) / 100)} ${volume ? 'm³' : 'm²'}, dem Durchschnitt der übrigen beteiligten Zimmer.` : 'auch die übrigen Zimmer haben dort keinen Wert, und die übrigen Wohnungen tragen diesen Teil mit.'} `]
+        })
+        warn('rooms.zero-area', `${have(sized.estimated)}. ${how} ${[...new Set(heat)].join('')}Das gilt bei allen Kosten, die nach den Zimmerflächen geteilt werden. ` +
+          `${TODO}Tragen Sie in den Stammdaten die Zimmerfläche ein${heat.length > 0 ? ' und den fehlenden Wert für die Grundkosten in der Karte „Heizung“ mit „✎ Bearbeiten“' : ''}.${away.length === sized.estimated.length ? '' : ' Nur bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie dort „nicht beteiligt“; dann zählt er nicht mit.'}` +
           `${away.length === 0 ? '' : ` ${andList(away.map((r) => r.name))} ${away.length === 1 ? 'steht dort auf „nicht beteiligt“, hat aber ein Mietverhältnis und zählt' : 'stehen dort auf „nicht beteiligt“, haben aber Mietverhältnisse und zählen'} deshalb mit. Hat dort niemand gewohnt, prüfen Sie das Mietverhältnis.`}`, unitSubject(sized.estimated))
       }
       // Ist kein Zimmer beteiligt und keines hat eine Fläche, wird zu gleichen Teilen geteilt: Dann zählen sie mit, und `rooms.outside-basis` nennt die Beträge.
       const none = sized.left.length === (roomsOfFlat.get(flatId) ?? []).length
-      if (split && sized.left.length > 0 && !none && (!equal || sized.estimated.length === 0) && !flatsNoAreaNamed.has(`${flatId}:left`)) {
-        flatsNoAreaNamed.add(`${flatId}:left`)
-        warn('rooms.zero-area-outside', `„${item.description}“: ${have(sized.left)}. Der Zähler der Wohnung ${flatName} wird nach Fläche auf ihre Zimmer geteilt; ${sized.left.length === 1 ? 'dieses Zimmer' : 'diese Zimmer'} ${aside(sized.left)} dabei nicht mit. Für einen Abstellraum ist das richtig. Wohnt dort jemand, tragen Sie in den Stammdaten die Zimmerfläche ein, sonst zahlen die übrigen Zimmer den Verbrauch mit.`, unitSubject(sized.left))
+      if (sized.left.length > 0 && !none && (!equal || sized.estimated.length === 0)) {
+        warn('rooms.zero-area-outside', `${have(sized.left)}. Kosten der Wohnung ${flat.name} gehen nach den Zimmerflächen auf ihre Zimmer; ${sized.left.length === 1 ? 'dieses Zimmer' : 'diese Zimmer'} ${aside(sized.left)} dabei nicht mit. Für einen Abstellraum ist das richtig. Wohnt dort jemand, tragen Sie in den Stammdaten die Zimmerfläche ein, sonst zahlen die übrigen Zimmer die Kosten mit.`, unitSubject(sized.left))
       }
     }
   }
+  const unlivedCounts = (flatId: string): boolean => { const x = roomEstimates.get(flatId); return x !== undefined && countsUnlived(snapshot, x) }
+  for (const item of items) if (item.amountCents !== 0 && !isNotAllocable(item.category)) warnRoomsNoArea(guessedFlats(snapshot, item))
   // Ebenso am Allgemeinverbrauch, der nach Personen geht (#1510): Die Position hat einen anderen Schlüssel, der Hinweis oben fragt sie nicht.
   const warnRestNoPersons = (item: SnapshotCostItem, unit: SnapshotUnit): void => {
     if (roomsNoPersonsNamed.has(unit.id)) return
@@ -7488,8 +7514,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   for (const [flatId, rooms] of snapshot.rooms?.roomsOf ?? []) {
     const flat = rooms[0] ? snapshot.rooms?.flatOf.get(rooms[0].id) : undefined
     if (!flat || flat.areaM2 > 0) continue
+    const guess = roomEstimates.get(flatId)
+    const guessed = guess !== undefined && guess.average > 0 ? guess.estimated : []
     warn('unit.rooms-area',
-      `Für die Wohnung ${flat.name} mit ${rooms.length} ${plural(rooms.length, 'Zimmer', 'Zimmern')} ist keine Wohnfläche hinterlegt; Mietfuchs rechnet deshalb mit den Flächen der Zimmer, wie sie eingetragen sind. ` +
+      `Für die Wohnung ${flat.name} mit ${rooms.length} ${plural(rooms.length, 'Zimmer', 'Zimmern')} ist keine Wohnfläche hinterlegt; Mietfuchs rechnet deshalb mit den Flächen der Zimmer${guessed.length > 0 ? `, für ${andList(guessed.map((r) => r.name))} mit einer Schätzung, sonst` : ','} wie sie eingetragen sind. ` +
         `Fehlen darin Küche, Bad und Flur, tragen die übrigen Mieter im Haus zu viel. ${TODO}Tragen Sie die Wohnfläche der ganzen Wohnung in den Stammdaten ein; sie geht dann nach dem Verhältnis der Zimmerflächen auf die Zimmer.`,
       unitSubject([{ id: flatId }]),
     )
@@ -8108,7 +8136,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const estimateText = (what: string, own: OwnRest, gaps: readonly UnitGap[], raw: number): string => {
       const part = roundHalfAway(raw * own.share)
       const open = gaps.filter((g) => g.spans.length > 0)
-      const by = !own.byArea ? 'nach Tagen ohne Messwert' : open.every((g) => g.areaM2 > 0) ? 'nach Fläche und Tagen ohne Messwert' : 'nach Fläche und Tagen ohne Messwert (eine Einheit ohne eingetragene Fläche zählt mit der durchschnittlichen der übrigen)'
+      const by = !own.byArea ? 'nach Tagen ohne Messwert' : open.every((g) => g.unit.areaM2 > 0) ? 'nach Fläche und Tagen ohne Messwert' : 'nach Fläche und Tagen ohne Messwert (eine Einheit ohne eingetragene Fläche zählt mit der durchschnittlichen der übrigen)'
       const rest = roundHalfAway(raw) - part
       const parts = raw < 0 ? `von der Gutschrift gehören rund ${fmtCents(-part)} zu Ihrem Eigenanteil, rund ${fmtCents(-rest)} bleiben beim Vermieter und zählen nicht zum Eigenanteil`
         : `rund ${fmtCents(part)} sind Ihr Eigenanteil, rund ${fmtCents(rest)} bleiben beim Vermieter und sind kein Eigenanteil`
@@ -8336,44 +8364,38 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     type OwnPart = { raw: number, pieces: readonly SelfPiece[] }
     const missingDays = (pieces: readonly SelfPiece[]): number => pieces.reduce((a, x) => a + spanDays(x.span), 0)
     const vacantOwnDays = (list: PersonDayCover['vacantOwn']): number => list.reduce((a, x) => a + x.persons * spanDays(x.span), 0)
-    // `rooms`: die Fläche und das Gewicht einer Einheit, wo fehlende Zimmerflächen ergänzt sind (Rest und Zwischenzähler, `roomEstimates`)
-    const keyRaws = (key: 'area' | 'units' | 'persons', amountRaw: number, whole: typeof fullBasis, rooms?: { areaOf: (u: SnapshotUnit) => number; weightOf: (u: SnapshotUnit) => number }):
+    const keyRaws = (key: 'area' | 'units' | 'persons', amountRaw: number, basis: typeof fullBasis):
       { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[] } | { noBasis: string, own?: OwnPart } => {
       const targets: { t: TenancyWithUnit; raw: number; basisText: string }[] = []
       let selfRaw = 0
       const outsideRooms: { unit: SnapshotUnit; raw: number }[] = []
-      const areaOf = rooms?.areaOf ?? ((u: SnapshotUnit): number => u.areaM2 || 0)
-      const weightOf = rooms?.weightOf ?? unitWeight
-      const basis = rooms === undefined ? whole : { ...whole,
-        basisArea: whole.basisUnits.reduce((a, u) => a + areaOf(u) * inShare(u), 0), selfArea: whole.selfUnits.reduce((a, u) => a + areaOf(u) * selfShare(u), 0),
-        selfUnitCount: whole.selfUnits.reduce((a, u) => a + selfShare(u) * weightOf(u), 0) }
       const unitSegs = key === 'persons' ? null : segmentsOf(basis.basisUnits)
       const degreeSelf = degreeTable !== null && fullDegree > 0 && basis.selfUnits.some((u) => usageIn(u).phased)
       if (key === 'area' && !(basis.basisArea > 0)) {
-        return { noBasis: whole === fullBasis ? 'für keine Wohnung ist eine Wohnfläche hinterlegt' : 'für keine teilnehmende Wohnung ist eine Wohnfläche hinterlegt' }
+        return { noBasis: basis === fullBasis ? 'für keine Wohnung ist eine Wohnfläche hinterlegt' : 'für keine teilnehmende Wohnung ist eine Wohnfläche hinterlegt' }
       } else if (key === 'units' && basis.basisUnits.length === 0) {
-        return { noBasis: whole === fullBasis ? 'keine Wohnung gehört zur Abrechnungseinheit' : 'keine teilnehmende Wohnung gehört zur Abrechnungseinheit' }
+        return { noBasis: basis === fullBasis ? 'keine Wohnung gehört zur Abrechnungseinheit' : 'keine teilnehmende Wohnung gehört zur Abrechnungseinheit' }
       } else if (key === 'persons' && !(basis.occupantPersonDays > 0) && basis.partTenancies.length > 0) {
         const { missing } = personDaysOfBasis(basis)
         return { noBasis: 'für die vermieteten Wohnungen sind keine Personen hinterlegt', own: { raw: amountRaw * (missingDays(missing) / diy), pieces: missing } }
       } else if (key === 'area' && basis.basisArea > 0 && unitSegs) {
-        const r = segmented(unitSegs, basis.basisUnits, areaOf, true, amountRaw, basis.partTenancies)
+        const r = segmented(unitSegs, basis.basisUnits, (u) => u.areaM2 || 0, true, amountRaw, basis.partTenancies)
         for (const t of basis.partTenancies) {
           const e = r.tenants.get(t.id)
-          if (e) targets.push({ t, raw: e.raw, basisText: partsText(e.parts, 'm²') })
+          if (e) targets.push({ t, raw: e.raw, basisText: `${partsText(e.parts, 'm²')}${guessedText(t.unit)}` })
         }
         selfRaw = r.self
       } else if (key === 'area' && basis.basisArea > 0) {
         for (const t of basis.partTenancies) {
-          const raw = amountRaw * (areaOf(t.unit) / basis.basisArea) * dayShare(t)
-          targets.push({ t, raw, basisText: `${fmtNum(areaOf(t.unit))} von ${fmtNum(basis.basisArea)} m²${partOfYear(t)}` })
+          const raw = amountRaw * ((t.unit.areaM2 || 0) / basis.basisArea) * dayShare(t)
+          targets.push({ t, raw, basisText: `${fmtNum(t.unit.areaM2 || 0)} von ${fmtNum(basis.basisArea)} m²${guessedText(t.unit)}${partOfYear(t)}` })
         }
         selfRaw = degreeSelf
-          ? amountRaw * (basis.selfUnits.reduce((a, u) => a + areaOf(u) * itemSelfShare(u), 0) / basis.basisArea)
+          ? amountRaw * (basis.selfUnits.reduce((a, u) => a + (u.areaM2 || 0) * itemSelfShare(u), 0) / basis.basisArea)
           : amountRaw * (basis.selfArea / basis.basisArea)
       } else if (key === 'units' && basis.basisUnits.length > 0 && unitSegs) {
         // Geteilt wird immer auf alle Zimmer der Wohnung (#573), auch im Abschnitt: Zimmer außerhalb zählen mit ihrem Gewicht.
-        const r = segmented(unitSegs, basis.basisUnits, weightOf, true, amountRaw, basis.partTenancies, roomsOfFlat.size > 0 ? roomsBeside : undefined)
+        const r = segmented(unitSegs, basis.basisUnits, unitWeight, true, amountRaw, basis.partTenancies, roomsOfFlat.size > 0 ? roomsBeside : undefined)
         for (const t of basis.partTenancies) {
           const e = r.tenants.get(t.id)
           if (e) targets.push({ t, raw: e.raw, basisText: partsText(e.parts, 'Einheiten') })
@@ -8384,18 +8406,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Ohne Wechsel zwischen drinnen und außerhalb ist `unitCount` die Zahl der Einheiten (#259).
         const count = Number.isInteger(basis.unitCount) ? String(basis.unitCount) : fmtNum(Math.round(basis.unitCount * 100) / 100)
         for (const t of basis.partTenancies) {
-          const w = weightOf(t.unit)
+          const w = unitWeight(t.unit)
           const raw = (amountRaw / basis.unitCount) * w * dayShare(t)
           const room = flatIdOfRoom.has(t.unitId) ? `, davon ${fmtNum(Math.round(w * 1000) / 10)} % für dieses Zimmer` : ''
           targets.push({ t, raw, basisText: `1 von ${count} Einheiten${room}${partOfYear(t)}` })
         }
-        selfRaw = (amountRaw / basis.unitCount) * (degreeSelf ? basis.selfUnits.reduce((a, u) => a + itemSelfShare(u) * weightOf(u), 0) : basis.selfUnitCount)
+        selfRaw = (amountRaw / basis.unitCount) * (degreeSelf ? basis.selfUnits.reduce((a, u) => a + itemSelfShare(u) * unitWeight(u), 0) : basis.selfUnitCount)
         // Geteilt wird immer auf alle Zimmer der Wohnung (#573): Ein Zimmer außerhalb der Basis trägt sein Gewicht beim
         // Vermieter, nie die übrigen Zimmer.
         const inside = new Set(basis.basisUnits.map((u) => u.id))
         for (const flatId of new Set(basis.basisUnits.flatMap((u) => flatIdOfRoom.get(u.id) ?? []))) {
           for (const r of roomsOfFlat.get(flatId) ?? []) {
-            if (!inside.has(r.id)) outsideRooms.push({ unit: r, raw: (amountRaw / basis.unitCount) * weightOf(r) })
+            if (!inside.has(r.id)) outsideRooms.push({ unit: r, raw: (amountRaw / basis.unitCount) * unitWeight(r) })
           }
         }
       } else if (key === 'persons' && basis.basisPersonDays > 0) {
@@ -8658,6 +8680,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (excludedQty !== 0) out.excluded.set(r.id, Math.abs(excludedQty) < Math.abs(left) ? excludedQty : left)
       }
       if (item.roomSplit === 'persons') {
+        if (qty !== 0 && unlivedCounts(flatId)) warnRoomsNoArea([flatId])
         // Die Tage eines Zimmers, die niemand hält und die nicht Eigennutzung sind: sein Leerstand und, anders als beim
         // Personenschlüssel des Hauses, auch seine Tage außerhalb. Beide zählen in der Basis mit den Personen eines
         // Leerstandstags; der Teil außerhalb steht danach als `excluded` unter „außerhalb der Abrechnungseinheit“.
@@ -8691,12 +8714,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           if (x.vacancy > 0 && days > 0 && inside.has(x.r.id)) out.ownVacancy.set(x.r.id, qty * ((days * vacancyPersons(x.r)) / total))
         }
       } else {
-        if (qty !== 0) warnRoomsNoArea(item, [flatId], true)
-        const { areaOf } = estimatedRoom
+        if (qty !== 0) warnRoomsNoArea([flatId])
+        const areaOf = (r: SnapshotUnit) => (r.areaM2 > 0 ? r.areaM2 : 0)
         const sum = rooms.reduce((a, r) => a + areaOf(r), 0)
         // Ohne jede Fläche zu gleichen Teilen auf die beteiligten Zimmer
-        const even = roomSplitShares(roomEstimates.snapshot, flatId)
-        const guessed = roomEstimates.byFlat.get(flatId)
+        const even = roomSplitShares(snapshot, flatId)
+        const guessed = roomEstimates.get(flatId)
         const estimated = guessed !== undefined && guessed.average > 0 ? guessed.estimated : []
         const guess = (r: SnapshotUnit): string => (estimated.length === 0 ? '' : estimated.some((x) => x.id === r.id) ? ', geschätzt mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer'
           : `, davon ${fmtNum(estimated.reduce((a, x) => a + areaOf(x), 0))} m² geschätzt für ${andList(estimated.map((x) => x.name))}`)
@@ -9019,25 +9042,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         } else {
           // Eine Garage-artige Einheit ohne Fläche (#135) fehlt beim Maßstab Fläche nicht, sie hat
           // bewusst keine; bei Miteigentumsanteilen bleibt jede fehlende Angabe eine Lücke.
-          // Ein Zimmer mit eingetragener Fläche 0 neben Zimmern mit Fläche (#573, Nachprüfung C1): Ihm fehlt keine Angabe, sein
-          // Anteil an der Wohnung geht nach dem Verhältnis der Zimmerflächen an die übrigen Zimmer. Eigener Hinweis.
-          const rawRoomArea = (id: string) => Math.max(0, snapshot.rooms?.rawArea.get(id) ?? 0)
-          const zeroRoom = (u: SnapshotUnit): boolean => {
-            const flatId = flatIdOfRoom.get(u.id)
-            return flatId !== undefined && rawRoomArea(u.id) === 0 && (roomsOfFlat.get(flatId) ?? []).some((r) => rawRoomArea(r.id) > 0)
-          }
-          const zeroRooms = b.basisUnits.filter((u) => valueOf(u) === 0 && zeroRoom(u))
-          for (const rooms of roomsOfFlat.values()) {
-            const here = zeroRooms.filter((u) => rooms.some((r) => r.id === u.id))
-            const flat = snapshot.rooms?.flatOf.get(here[0]?.id ?? '')
-            if (here.length === 0 || !flat) continue
-            const one = here.length === 1
-            warn('rooms.zero-area',
-              `„${item.description}“: ${andList(here.map((u) => u.name))} ${one ? 'hat' : 'haben'} die Zimmerfläche 0 m². Die Wohnung ${flat.name} wird nach dem Verhältnis der Zimmerflächen auf ihre Zimmer geteilt, ${one ? 'sein' : 'ihr'} Anteil geht deshalb an die übrigen Zimmer. ` +
-                `${TODO}Soll ${one ? 'das Zimmer' : 'jedes dieser Zimmer'} mitzahlen, tragen Sie in den Stammdaten die Zimmerfläche ein.`,
-              unitSubject(here))
-          }
-          const missing = b.basisUnits.filter((u) => valueOf(u) === 0 && !zeroRoom(u) && !(eb.measure === 'area' && isGarageLike(u)))
+          const missing = b.basisUnits.filter((u) => valueOf(u) === 0 && !(eb.measure === 'area' && isGarageLike(u)))
           if (missing.length > 0) {
             warn('external.value-missing', `„${item.description}“: für ${andList(missing.map((u) => u.name))} ${eb.measure === 'mea' ? 'sind keine Miteigentumsanteile' : 'ist keine Wohnfläche'} hinterlegt - ihr Anteil verteilt sich auf die übrigen Wohnungen.`, unitSubject(missing))
           }
@@ -9336,7 +9341,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const ownRest = ownRestShare([...unmeasuredGaps, ...partial].map(meterGapOf))
         const restName = 'Allgemeinverbrauch'
         const estimate = estimateText(restName, ownRest, [...unmeasuredGaps, ...partial], plan.rest * per)
-        if (ownRest.byArea && plan.rest !== 0 && restKey === 'selfUse') warnRoomsNoArea(item, flatsOf([...unmeasuredGaps, ...partial]))
+        if (ownRest.byArea && plan.rest !== 0 && restKey === 'selfUse') warnRoomsNoArea(flatsOf([...unmeasuredGaps, ...partial]))
         const tellsUnmeasured = plan.rest !== 0 && restKey === 'selfUse' && ownRest.reason !== 'all' && unmeasuredGaps.some((g) => g.otherDays > 0)
         // Ist der Rest ganz Eigenanteil, weil auch eine eigene Wohnung ohne Zähler dahinter hängt, fehlt keine Angabe, an der ein Betrag
         // hängt (#1448).
@@ -9410,8 +9415,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
         const byKey = (k: MeterRestKey, raw: number, ids: string[] | null, what: string, rest: boolean) => {
           const basis = ids === null ? b : basisOf({ ...item, participantUnitIds: ids.filter((id) => inBasis.has(id)) })
-          const r = keyRaws(k, raw, basis, roomEstimates.byFlat.size > 0 ? estimatedRoom : undefined)
-          if (raw !== 0 && k !== 'persons') warnRoomsNoArea(item, new Set(basis.basisUnits.flatMap((u) => flatIdOfRoom.get(u.id) ?? [])))
+          const r = keyRaws(k, raw, basis)
+          if (raw !== 0) warnRoomsNoArea(new Set(basis.basisUnits.flatMap((u) => flatIdOfRoom.get(u.id) ?? []).filter((id) => k !== 'persons' || unlivedCounts(id))))
           if (rest && k === 'persons' && raw !== 0) for (const u of basis.selfUnits) if (selfPersonsOf(u) === 0) warnRestNoPersons(item, u)
           if ('noBasis' in r) { if (r.own && r.own.raw !== 0) ownMoves.push({ from: 'mainMeterRest', ...r.own }); return partToLandlord(raw, what, r.noBasis) }
           for (const x of r.targets) {
@@ -9681,7 +9686,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const restGaps = [...unmeteredGaps, ...data.partial]
         const ownRest = data.mainOwn
         const estimate = ownRest === null ? '' : estimateText('Rest des Hauptzählers', ownRest, restGaps, mainRestRaw)
-        if (ownRest?.byArea === true && mainRestRaw !== 0) warnRoomsNoArea(item, flatsOf(restGaps))
+        if (ownRest?.byArea === true && mainRestRaw !== 0) warnRoomsNoArea(flatsOf(restGaps))
         // Fehlt der Zähler nur in eigener Zeit, gibt es zu diesen Wohnungen nichts zu melden; bleibt der Rest wegen einer Lücke
         // trotzdem ganz oder zum Teil beim Vermieter, sagt das die Meldung zur Lücke.
         const onlySelfUnmetered = data.main !== null && unmeteredGaps.every((g) => g.otherDays === 0)
@@ -11107,7 +11112,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         unitId,
         rented: u?.participates === true,
         delivered: own.some((l) => l.sharePermille > 0),
-        areaM2: u?.areaM2 ?? 0,
+        areaM2: u ? stageAreaOf(snapshot, u) : 0,
         emissionsKg: own.reduce((a, l) => a + (l.emissionsKg ?? 0), 0),
         co2Cents: own.reduce((a, l) => a + (l.co2Cents ?? 0), 0),
         fuelCents: mine.reduce((a, c) => a + c.amountCents, 0),
@@ -11144,7 +11149,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Etagenheizung nur die vermieteten Wohnungen mit Rechnung (§ 5 Abs. 1 Satz 2), beim Messdienst aus
   // seinen CO₂-Angaben. `null`: Mietfuchs kennt den Ausstoß nicht.
   const servedUnitsOf = (plant: SnapshotHeatingPlant | undefined): Map<string, number> =>
-    new Map(periodUnits.filter((u) => plant !== undefined && servesUnit(plant, u) && isDwelling(u)).map((u) => [u.id, u.areaM2]))
+    new Map(periodUnits.filter((u) => plant !== undefined && servesUnit(plant, u) && isDwelling(u)).map((u) => [u.id, stageAreaOf(snapshot, u)]))
   const contributionOf = (q: Co2Pot): { kg: number | null; units: Map<string, number> } => {
     const plant = plants.find((p) => p.id === q.plantId)
     // Heizung PR 10: die eigene Heizkostenabrechnung wie freie Schlüssel.
@@ -11879,6 +11884,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         halfSplit: perUnit ? [] : co2Terms,
         twoFamily: half.two.kind === 'excepted',
       })
+      // Zimmer ohne eingetragene Fläche in der Einstufung (#1627, `stageAreaOf`): nie still.
+      const counted = (r: SnapshotUnit): boolean => jointUnits.has(r.id)
+      const flatSized = (r: SnapshotUnit): boolean => (snapshot.rooms?.flatOf.get(r.id)?.areaM2 ?? 0) > 0
+      const unsized = split.value === null || (building.length === 0 && entered !== null) ? [] : [...roomEstimates.values()].flatMap((x) => x.estimated.filter(counted))
+      const bare = unsized.filter((r) => !flatSized(r))
+      const shared = perUnit ? unsized.filter(flatSized) : []
+      if (bare.length > 0 || shared.length > 0) {
+        const have = (rooms: SnapshotUnit[]): string => `${andList(rooms.map((r) => r.name))} ${rooms.length === 1 ? 'hat' : 'haben'} die Zimmerfläche 0 m²`
+        warn('co2.room-area-missing',
+          `${where}: ${bare.length > 0 ? `${have(bare)}, und bei der Wohnung selbst ist keine Fläche eingetragen. Die Einstufung nach dem Ausstoß je Quadratmeter (§ 5 Abs. 1 CO2KostAufG) rechnet deshalb nur mit den eingetragenen ${fmtNum(area ?? 0)} m², ohne Schätzung für ${bare.length === 1 ? 'dieses Zimmer' : 'diese Zimmer'}. Die Stufe kann dadurch zu hoch liegen, zu Ihren Lasten. ` : ''}` +
+            `${shared.length > 0 ? `${have(shared)}. Für die Einstufung zählt dort ein geschätzter Teil der Wohnungsfläche; die Stufe kann dadurch zu hoch oder zu niedrig liegen. ` : ''}` +
+            `${TODO}Tragen Sie in den Stammdaten die Zimmerfläche ein${bare.length > 0 ? ' oder auf der Seite Heizkosten die Wohnfläche des Gebäudes' : ''}.`,
+          plantSubject)
+      }
       // x_t (9.4): bei freien Schlüsseln der Anteil an den Positionen mit Lieferung oder als Brennstoff
       // gekennzeichnet, samt den Übertragszeilen (Task 7); fehlt beides, was Brennstoff sein kann (`basisFor`). Beim Messdienst
       // der Anteil an seinen Beträgen.
