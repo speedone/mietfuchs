@@ -40,6 +40,8 @@ export type ImportRow = {
   notes: string[]
   // Der Betrag kann auch mit Minus gemeint sein
   credit?: true
+  // Wartet allein, weil 0 m² dastehen (#1615); solche Zeilen lassen sich gesammelt bestätigen
+  noArea?: true
 }
 export type ImportSummary = { total: number; create: number; fill: number; amountCents: number; undecided: number; left: number; rejected: number }
 export type ImportPreview<C extends string, F extends string, R extends ImportRow> = {

@@ -77,6 +77,7 @@ test('Der Wächter erkennt den Rückweg, unmittelbar, über ein Modul dazwischen
 const OCCUPANCY_RULES = /\b(costSpan|tenancyOverlaps|usageSpans|usageDays|usageAt|tenancyDaysIn)\(/g
 const OCCUPANCY_CALLS: Record<string, { count: number, why: string }> = {
   'server/src/kernel/occupancy.ts': { count: 3, why: 'die eine Stelle: Nutzung, Kostentage und Überschneidungen des Bereichs' },
+  'server/src/kernel/roomAreas.ts': { count: 1, why: 'die Schätzung für Zimmer ohne Fläche fragt vor dem Kontext, ob ein Zimmer im Zeitraum beteiligt ist (`usageSpans`); der Kontext rechnet selbst mit ihr' },
   'server/src/ownedWindow.ts': { count: 2, why: '`costDays` fragt `costSpan` für ein einzelnes Mietverhältnis, auch ohne seine Einheit; `usageRanges` fragt die Nutzung in einer beliebigen Spanne der Besitzzeit' },
   'server/src/calc.ts': {
     count: 8,

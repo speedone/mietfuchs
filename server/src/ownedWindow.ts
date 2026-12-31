@@ -304,7 +304,9 @@ function partsWithin(input: OwnedShareInput, building = false): WindowParts {
   const idleShares = (r: Span, usage: KeyUsage, reason: IdleReason): Share[] => { const { idle } = usage; return idle === undefined ? [] : units.flatMap((u) => {
     const of = (spans: readonly Span[]): number => spans.reduce((a, d) => a + idle(d, u, reason), 0)
     const own = of(usageRanges(u, 'eigen', r))
-    const held = heldIn(u, usageRanges(u, 'vermietet', r)).map(({ t, days }) => ({ unitId: u.id, tenancyId: t.id, amount: of(days), mark: 'idle' as const }))
+    // Am Zähler einer Wohnung (`outsideUnit`) auch ein Mietverhältnis in einem Zimmer, das nicht beteiligt ist, wie beim gemessenen Teil unten (#1615)
+    const spans = [...usageRanges(u, 'vermietet', r), ...(reason === 'outsideUnit' ? usageRanges(u, 'ausgenommen', r) : [])]
+    const held = heldIn(u, spans).map(({ t, days }) => ({ unitId: u.id, tenancyId: t.id, amount: of(days), mark: 'idle' as const }))
     return [...held, { unitId: u.id, tenancyId: null, amount: own, own: true as const, mark: 'idle' as const },
       { unitId: u.id, tenancyId: null, amount: of([r]) - own - held.reduce((a, x) => a + x.amount, 0), mark: 'idle' as const }]
   }) }

@@ -950,5 +950,13 @@
  {
   "code": "commercial-share.capped",
   "text": "„Müllabfuhr (anteilig 01.12.2024–31.12.2024)“: Nach Tagen entfallen auf diesen Teil der Rechnung 148,77 € des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (100,00 €). Vorweg gehen deshalb nur 100,00 € an die Gewerbeeinheiten; das Gewerbe trägt damit 48,77 € weniger, als der feste Betrag ergäbe. Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile."
+ },
+ {
+  "code": "rooms.zero-area",
+  "text": "„Wasser“: z2 in der Wohnung w hat die Zimmerfläche 0 m². Damit die übrigen Zimmer seinen Verbrauch nicht mittragen, rechnet Mietfuchs für dieses Zimmer mit 22 m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer; das ist eine Schätzung. Das gilt für den Zähler der Wohnung w, soweit er nach Fläche auf ihre Zimmer geteilt wird, und für einen Rest des Hauptzählers oder einen Zwischenzähler, der nach Fläche oder Einheiten geht. Tragen Sie in den Stammdaten die Zimmerfläche ein. Nur bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie dort „nicht beteiligt“; dann zählt er nicht mit."
+ },
+ {
+  "code": "rooms.zero-area-outside",
+  "text": "„Wasser“: z2 in der Wohnung w hat die Zimmerfläche 0 m². Der Zähler der Wohnung w wird nach Fläche auf ihre Zimmer geteilt; dieses Zimmer ist nicht beteiligt und zählt dabei nicht mit. Für einen Abstellraum ist das richtig. Wohnt dort jemand, tragen Sie in den Stammdaten die Zimmerfläche ein, sonst zahlen die übrigen Zimmer den Verbrauch mit."
  }
 ]

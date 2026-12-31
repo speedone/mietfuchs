@@ -29,6 +29,7 @@ import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, Unit
 import { compareText } from '../apportion.ts'
 import { ownRestShare, planMeterRest, type MeterGap, type OwnRest } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
+import { withRoomEstimates } from './roomAreas.ts'
 import { conflictOf, daysOf, livedSpans, occupancyOf, tenantSpans, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
 import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, lateSwaps, mainCoverage, mainDoubts, readingSlackDays, measuredUnitIds, READING_ROUNDING, readingsByMeter, meterPlaces, restOverGaps, typeUseIn, type LateSwap, type TypeUse } from './readings.ts'
 
@@ -117,9 +118,10 @@ export type SettlementContext = {
 // Eine bewohnte Einheit und die Tage, für die ihr ein Messwert fehlt (`gapOf`). `spans`: diese Tage, `own`: die davon in eigener Zeit; `needed`: Tage, an denen
 // dort jemand wohnt, `covered` die davon gemessenen; `ownDays` in eigener Zeit, `otherDays` die übrigen (dort wohnt ein Mieter);
 // `landlordDays` in eigener Zeit oder außerhalb der Abrechnungseinheit.
+// `areaM2`: die Fläche, mit der sie am Rest des Hauptzählers zählt, beim Zimmer ohne Fläche ergänzt (`withRoomEstimates`).
 // `meters`: welche Zähler an diesen Tagen fehlen; `forgotten`: einer davon hat seit dem Zeitraum davor keinen Stand mehr.
 // `added`: die, deren Stände erst im Zeitraum beginnen, neben einem, der schon vorher lief.
-export type UnitGap = { unit: SnapshotUnit, spans: Spans, own: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
+export type UnitGap = { unit: SnapshotUnit, areaM2: number, spans: Spans, own: Spans, needed: number, covered: number, ownDays: number, otherDays: number, landlordDays: number, meters: SnapshotMeter[], forgotten: boolean, added: SnapshotMeter[] }
 // Zähler, zu denen die Abrechnung etwas fragt, ohne dass eine Lücke daraus wird (`meterPlaces`): `former` haben seit einem ganzen Zeitraum
 // keinen Stand; `replaced` gelten als abgelöst; `strict`: die Lücken, wenn sie es nicht sind;
 // `late`: mit Abstand abgelöst (`lateSwaps`), `recent` erst kürzlich, `overlap`
@@ -138,7 +140,7 @@ export const tenantMisses = (partial: readonly UnitGap[], rest: number, count: n
 // Dann verschiebt sie keinen Anteil. Der Zähler der eigenen Wohnung eines Zimmers ist kein anderer.
 export const daysBeside = (p: UnitGap, meters: readonly SnapshotMeter[], flatId: string | undefined, usedOf: (m: SnapshotMeter) => number, daysOf: (m: SnapshotMeter, x: Span) => number): number =>
   Math.max(0, ...meters.filter((m) => m.unitId !== null && m.unitId !== p.unit.id && m.unitId !== flatId && (p.landlordDays > 0 || usedOf(m) > 0)).map((m) => p.spans.reduce((a, x) => a + daysOf(m, x), 0)))
-export const meterGapOf = (g: UnitGap): MeterGap => ({ unitId: g.unit.id, areaM2: g.unit.areaM2, ownDays: g.ownDays, otherDays: g.otherDays })
+export const meterGapOf = (g: UnitGap): MeterGap => ({ unitId: g.unit.id, areaM2: g.areaM2, ownDays: g.ownDays, otherDays: g.otherDays })
 
 // Zum Hauptzähler (#116): `unmetered` sind bewohnte Einheiten ohne abgelesenen Zähler dieses
 // Typs. `main` ist sein Verbrauch, wenn er die Basis ist, sonst null. Die übrigen Felder sagen,
@@ -632,6 +634,7 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
     if (!held) return 0
     return daysOf(usageIn(u).phased ? livedSpans(held) : tenantSpans(held))
   }
+  const sizedUnits = once(() => unitsById(withRoomEstimates(snapshot, period).snapshot.units))
   // Die bewohnten Tage, für die ein Messwert fehlt (#1470): an welchen Tagen, nicht nur wie viele. Ein Zähler, der leere Tage
   // misst, ersetzt keinen Tag, an dem jemand wohnte. `places`: was den Messstellen fehlt; `null`: Sie hat keinen Zähler. `landlordDays`: die
   // davon auf der Seite des Vermieters, also in eigener Zeit oder außerhalb der Abrechnungseinheit.
@@ -648,7 +651,7 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
     const needed = neededDays(u)
     const lacking = (places ?? []).filter((p) => both(lived, p.missing).length > 0)
     return {
-      unit: u, spans, own: ownSpans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
+      unit: u, areaM2: sizedUnits().get(u.id)?.areaM2 ?? u.areaM2, spans, own: ownSpans, needed, covered: needed - daysOf(spans), ownDays, otherDays: daysOf(spans) - ownDays, landlordDays: ownDays + daysOf(both(outside, spans)),
       meters: lacking.flatMap((p) => p.meters), forgotten: lacking.some((p) => compareText(p.last, yFrom) < 0),
       added: lacking.flatMap((p) => (compareText(p.first, yFrom) >= 0 && places?.some((x) => compareText(x.first, yFrom) < 0) ? p.meters.slice(0, 1) : [])),
     }

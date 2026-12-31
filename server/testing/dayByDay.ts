@@ -214,9 +214,23 @@ export function isDwellingIn(snapshot: Snapshot, unit: SnapshotUnit, days: reado
 // den Zimmerflächen hat (fehlt die Fläche der Wohnung, mit seiner eigenen; sind alle Zimmerflächen 0, zu gleichen
 // Teilen). Beim Schlüssel „Einheiten“ zählt die Wohnung einmal, also jedes Zimmer mit diesem Anteil; ebenso gehen die
 // Miteigentumsanteile der Wohnung auf die Zimmer. Die Wohnung selbst steht in keiner Verteilbasis.
-function roomsOf(snapshot: Snapshot) {
+//
+// `lived` (nur, wo ein Zähler geteilt wird, #1615): Ein Zimmer ohne Fläche, das an einem Tag vermietet oder selbst genutzt ist oder ein Mietverhältnis
+// hat, zählt mit dem Durchschnitt der übrigen solchen Zimmer mit Fläche. Hat keines davon eine, teilen sie unter sich zu gleichen Teilen, und ein Raum,
+// in dem niemand wohnt, zählt nicht.
+function roomsOf(snapshot: Snapshot, lived: ((u: SnapshotUnit) => boolean) | null = null) {
   const flatOf = snapshot.rooms?.flatOf ?? new Map<string, SnapshotUnit>()
-  const raw = (u: SnapshotUnit): number => snapshot.rooms?.rawArea.get(u.id) ?? 0
+  const entered = (u: SnapshotUnit): number => snapshot.rooms?.rawArea.get(u.id) ?? 0
+  const guessFor = (u: SnapshotUnit): number[] | null => {
+    const living = lived === null || !flatOf.has(u.id) ? [] : siblings(u).filter(lived)
+    return living.length === 0 ? null : living.map(entered).filter((x) => x > 0)
+  }
+  const raw = (u: SnapshotUnit): number => {
+    const known = guessFor(u)
+    if (known === null || lived === null) return entered(u)
+    if (known.length === 0) return lived(u) ? 1 : 0
+    return entered(u) > 0 || !lived(u) ? entered(u) : known.reduce((a, x) => a + x, 0) / known.length
+  }
   const flatIds = new Set([...flatOf.values()].map((f) => f.id))
   const siblings = (u: SnapshotUnit): SnapshotUnit[] => snapshot.units.filter((x) => flatOf.get(x.id)?.id === flatOf.get(u.id)?.id)
   const share = (u: SnapshotUnit): number => {
@@ -228,7 +242,7 @@ function roomsOf(snapshot: Snapshot) {
     isFlat: (u: SnapshotUnit): boolean => flatIds.has(u.id),
     flatIds,
     roomsIn: (flatId: string): SnapshotUnit[] => snapshot.units.filter((x) => flatOf.get(x.id)?.id === flatId),
-    area: (u: SnapshotUnit): number => { const flat = flatOf.get(u.id); return !flat ? u.areaM2 : flat.areaM2 > 0 ? flat.areaM2 * share(u) : raw(u) },
+    area: (u: SnapshotUnit): number => { const flat = flatOf.get(u.id); return !flat ? u.areaM2 : flat.areaM2 > 0 ? flat.areaM2 * share(u) : guessFor(u)?.length === 0 ? 0 : raw(u) },
     unitWeight: (u: SnapshotUnit): number => (flatOf.has(u.id) ? share(u) : 1),
     mea: (u: SnapshotUnit): number => { const flat = flatOf.get(u.id); return flat && (flat.mea ?? 0) > 0 ? (flat.mea ?? 0) * share(u) : u.mea ?? 0 },
   }
@@ -310,7 +324,7 @@ function restByDevices(snapshot: Snapshot, item: SnapshotCostItem, amount: numbe
 
 // `window`: nur diese Tage des Zeitraums zählen (für die Besitzzeit bei Kauf oder Verkauf im Jahr, docs/entwicklung/
 // steuer.md: Jeder Empfänger zählt mit dem Teil seiner Menge in der Besitzzeit, das Verhältnis dieser Teile ist der Anteil).
-export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { from: string, to: string }): DayByDayResult {
+export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { from: string, to: string }, guessRooms = false): DayByDayResult {
   const days = eachDay(window && window.from > snapshot.period.from ? window.from : snapshot.period.from, window && window.to < snapshot.period.to ? window.to : snapshot.period.to)
   if (days.length === 0) return { kind: 'noBasis' }
   // Was eine Einheit im Zeitraum ist (Wohnung, bewohnt, abgelesen), hängt am ganzen Zeitraum, nicht am Fenster.
@@ -412,7 +426,13 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     }
     return { kind: 'shares', exact, selfRest: 0, flatVacancy: 0, overlap, ...(sideWithoutCarrier ? { sideWithoutCarrier } : {}) }
   }
-  const rooms = roomsOf(snapshot)
+  const livedKnown = new Map<string, boolean>()
+  const livedIn = (r: SnapshotUnit): boolean => {
+    const known = livedKnown.get(r.id) ?? periodDays.some((d) => usageOn(r, d) !== 'ausgenommen' || tenanciesOn(snapshot, r.id, d).length > 0)
+    livedKnown.set(r.id, known)
+    return known
+  }
+  const rooms = roomsOf(snapshot, guessRooms ? livedIn : null)
   // Verteilbasis: alle Einheiten, mit Teilnehmern nur diese (verteilung.md, „Verteilbasis je Position“).
   const members = snapshot.units.filter((u) => !rooms.isFlat(u) && (!item.participantUnitIds || item.participantUnitIds.includes(u.id)))
   const degree = byDegreeDays(snapshot, item)
@@ -706,6 +726,8 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     // geht auf **alle** Zimmer, nach wirksamer Fläche mal Tagen oder nach Personentagen (leeres Zimmer: eine Person),
     // in Mengen. Der Teil leerer Tage und von Zimmern außerhalb bleibt beim Vermieter und fällt nie auf die übrigen
     // Zimmer (verteilung.md, „Zimmer einer Wohnung“).
+    // Ein Zimmer ohne Fläche am geteilten Zähler (#1615)
+    const guessed = roomsOf(snapshot, livedIn)
     for (const flatId of rooms.flatIds) {
       // Nimmt an der Position keines ihrer Zimmer teil, geht die Wohnung sie nichts an.
       if (item.participantUnitIds && !rooms.roomsIn(flatId).some((r) => members.includes(r))) continue
@@ -714,7 +736,8 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       const parts: Loads = new Map()
       let all = 0
       // Haben weder die Wohnung noch ihre Zimmer eine Fläche, teilen die Zimmer zu gleichen Teilen (**nur im Code**).
-      const noArea = rooms.roomsIn(flatId).every((r) => !(rooms.area(r) > 0))
+      const noArea = rooms.roomsIn(flatId).every((r) => !(guessed.area(r) > 0))
+      const sizes = new Map(rooms.roomsIn(flatId).map((r) => [r.id, noArea ? guessed.unitWeight(r) : guessed.area(r)]))
       let [vacantOfOwn, askedDays] = [0, 0]
       for (const day of days) {
         const asked = item.roomSplit === 'persons' && rooms.roomsIn(flatId).some((r) => members.includes(r) && usageOn(r, day) === 'eigen' && r.selfPersons == null && r.kind !== 'gewerbe' && (r.kind === 'wohnung' || isDwellingIn(snapshot, r, periodDays, rooms.area(r))))
@@ -724,7 +747,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
           const holders = holdersOn(snapshot, item, room, day)
           if (holders.length > 1) overlap = true
           for (const h of holders) {
-            const weight = item.roomSplit !== 'persons' ? (noArea ? rooms.unitWeight(room) : rooms.area(room)) : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, room.selfPersons ?? 0) : isDwellingIn(snapshot, room, periodDays, rooms.area(room)) ? 1 : 0
+            const weight = item.roomSplit !== 'persons' ? (sizes.get(room.id) ?? 0) : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, room.selfPersons ?? 0) : isDwellingIn(snapshot, room, periodDays, rooms.area(room)) ? 1 : 0
             add(parts, inBasis ? h.recipient : 'outsideUnit', weight)
             all += weight
             if (asked && inBasis && h.recipient === 'vacancy') vacantOfOwn += weight
@@ -732,7 +755,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
           // Überschneiden sich zwei Mietverhältnisse, tragen beide ihren vollen Teil; die Fläche des Zimmers bleibt dieselbe, und der
           // Überschuss steht als negativer Leerstand beim Vermieter. Nach Personen wird neu geteilt.
           if (holders.length > 1 && item.roomSplit !== 'persons') {
-            const over = (holders.length - 1) * (noArea ? rooms.unitWeight(room) : rooms.area(room))
+            const over = (holders.length - 1) * (sizes.get(room.id) ?? 0)
             add(parts, 'vacancy', -over)
             all -= over
           }
@@ -767,7 +790,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
         else if (sub.target !== 'excluded') {
           const { meterRest: _own, ...plain } = item
           const target = sub.target
-          const part = dayByDay(snapshot, { ...plain, key: target.key, amountCents: 1, ...(target.key === 'direct' ? { directUnitId: target.unitIds[0] ?? null, participantUnitIds: null } : { participantUnitIds: target.unitIds }) }, window)
+          const part = dayByDay(snapshot, { ...plain, key: target.key, amountCents: 1, ...(target.key === 'direct' ? { directUnitId: target.unitIds[0] ?? null, participantUnitIds: null } : { participantUnitIds: target.unitIds }) }, window, target.key === 'area' || target.key === 'units')
           if (part.kind !== 'shares') return { kind: 'noBasis' }
           for (const [recipient, fraction] of part.exact) add(loads, recipient, use * fraction)
         }
@@ -790,7 +813,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       } else if (key === 'area' || key === 'persons' || key === 'units') {
         // Der Rest geht wie eine eigene Position mit diesem Schlüssel auf seine Empfänger, in Mengen.
         const { meterRest: _rest, ...plain } = item
-        const part = dayByDay(snapshot, { ...plain, key, amountCents: 1, ...(item.meterRest.unitIds ? { participantUnitIds: item.meterRest.unitIds } : {}) }, window)
+        const part = dayByDay(snapshot, { ...plain, key, amountCents: 1, ...(item.meterRest.unitIds ? { participantUnitIds: item.meterRest.unitIds } : {}) }, window, key !== 'persons')
         if (part.kind !== 'shares') return { kind: 'noBasis' }
         for (const [recipient, fraction] of part.exact) add(loads, recipient, rest * fraction)
       }
@@ -801,11 +824,12 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
       // Messwert bei den übrigen im Durchschnitt hat; hat keine eine Fläche, zählen die Tage (#1469).
       const loads = pools[pools.length - 1]?.loads ?? new Map<string, number>()
       const rest = restIn(days)
-      const sizes = gapDays.filter((g) => g.unit.areaM2 > 0).flatMap((g) => Array.from({ length: g.ownerInWindow + g.tenantInWindow }, () => g.unit.areaM2))
+      const guess = roomsOf(snapshot, livedIn)
+      const sizes = gapDays.filter((g) => guess.area(g.unit) > 0).flatMap((g) => Array.from({ length: g.ownerInWindow + g.tenantInWindow }, () => guess.area(g.unit)))
       const usual = sizes.length === 0 ? 1 : sizes.reduce((a, x) => a + x, 0) / sizes.length
       let [owner, everyone] = [0, 0]
       for (const g of gapDays) {
-        const size = g.unit.areaM2 > 0 ? g.unit.areaM2 : usual
+        const size = guess.area(g.unit) > 0 ? guess.area(g.unit) : usual
         owner += size * g.ownerInWindow
         everyone += size * (g.ownerInWindow + g.tenantInWindow)
       }

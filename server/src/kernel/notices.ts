@@ -91,8 +91,12 @@ const noticeKinds = {
   // Ein Zimmer außerhalb der Verteilbasis einer Position: Sein Teil bleibt beim Vermieter, obwohl vielleicht ein Mieter
   // ihn tragen sollte; das Geld landet vermutlich anders als gewollt.
   // Ein Zimmer mit Fläche 0 neben Zimmern mit Fläche bei „laut Gemeinschaftsabrechnung“: Sein Anteil an der Wohnung geht
-  // an die übrigen Zimmer; vermutlich ist die Fläche vergessen (Nachprüfung C1).
+  // an die übrigen Zimmer; vermutlich ist die Fläche vergessen (Nachprüfung C1). Am Zähler der Wohnung, der nach Fläche geteilt wird, zählt es
+  // stattdessen geschätzt mit der durchschnittlichen Fläche der übrigen (#1615).
   'rooms.zero-area': { level: 'warning', title: 'Zimmer ohne Fläche', terms: ['roomOfFlat', 'distributionBasis'] },
+  // Dort nicht mitgezählt, weil es das ganze Jahr nicht beteiligt ist und kein Mietverhältnis hat: eine Auskunft (INFORMATIONAL), denn beim
+  // Abstellraum ist die 0 eine Angabe und nichts zu beheben.
+  'rooms.zero-area-outside': { level: 'hint', title: 'Nicht beteiligtes Zimmer ohne Fläche', terms: ['roomOfFlat', 'distributionBasis'] },
   'rooms.outside-basis': { level: 'warning', title: 'Zimmer außerhalb der Verteilbasis', terms: ['roomOfFlat', 'distributionBasis'] },
   // Kosten nur einer Wohnung mit Zimmern (Strom, Internet der WG) sind keine Betriebskosten (#573, Entwurf „Rechtliche Grundlage“).
   'rooms.household-cost': { level: 'warning', title: 'Kosten nur der Wohnung mit Zimmern', terms: ['roomOfFlat', 'distributionBasis'] },

@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import type { CostImportQuestion, CostImportRow } from '../../shared/costImport.ts'
 import { COST_WORDS, questionLabel } from './costImportView'
-import { answerOptions, answerValue, importSummaryText, NO_CHOICES, questionHint, rowBadge, shownImportRows, skipWaiting, suggestionCount, takeSimilar, withAnswer, withColumn, withSuggestions, withValue } from './tableImportView'
+import { answerOptions, answerValue, importSummaryText, NO_CHOICES, questionHint, rowBadge, shownImportRows, skipWaiting, suggestionCount, takeNoArea, takeSimilar, withAnswer, withColumn, withSuggestions, withValue } from './tableImportView'
 
 const row = (line: number, kind: CostImportRow['kind'], more: Partial<CostImportRow> = {}): CostImportRow =>
   ({ line, kind, action: kind === 'new' ? 'create' : null, description: 'Wartung', category: 'Aufzug', amountCents: 100, periods: [], key: 'area', details: [], notes: [], ...more })
@@ -42,4 +42,9 @@ test('der Satz nennt Summe, Offenes, Ausgelassenes und Abgelehntes; Zeilen mit B
 test('zusätzlich einlesen geht gesammelt nur für vielleicht schon Erfasstes', () => {
   const rows = [row(2, 'similar'), row(3, 'doubt'), row(4, 'repeated'), row(5, 'similar', { credit: true }), row(6, 'similar')]
   expect(takeSimilar(rows, { 6: 'skip' })).toEqual({ 2: 'create', 6: 'skip' })
+})
+
+test('mit 0 m² einlesen geht gesammelt nur für Zeilen, die allein deshalb warten (#1615)', () => {
+  const rows = [row(2, 'doubt', { noArea: true }), row(3, 'doubt'), row(4, 'similar'), row(5, 'doubt', { noArea: true }), row(6, 'doubt', { noArea: true })]
+  expect(takeNoArea(rows, { 6: 'skip' })).toEqual({ 2: 'create', 5: 'create', 6: 'skip' })
 })

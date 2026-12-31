@@ -107,6 +107,29 @@ export const usageChangeField = (row: number): UsageChangeField => `usageChange.
 // Ist die Einheit in irgendeiner Stufe selbstgenutzt? Dann gilt die Personenzahl des eigenen Haushalts.
 export const usesSelf = (form: Pick<UnitForm, 'usage' | 'usageChanges'>): boolean =>
   form.usage === 'eigen' || form.usageChanges.some((c) => c.usage === 'eigen')
+// Ein bewohntes Zimmer mit 0 m² (#1615): Die Seite fragt vor dem Speichern nach, sperrt aber nicht, damit ein vorhandener Bestand speicherbar
+// bleibt. `units`: der gespeicherte Bestand; daraus die übrigen Zimmer der Wohnung, denn wonach Mietfuchs ersatzweise teilt, hängt an ihnen
+// (roomAreas.ts). `null`: nichts zu fragen (Zimmer mit Fläche, durchgehend nicht beteiligt, kein Zimmer, oder schon so gespeichert).
+type RoomUsage = Pick<UnitForm, 'usage' | 'usageChanges'>
+const livedIn = (r: RoomUsage): boolean => r.usage !== 'ausgenommen' || r.usageChanges.some((c) => c.usage !== 'ausgenommen')
+const usageKey = (r: RoomUsage): string => JSON.stringify([r.usage, ...r.usageChanges.map((c) => [c.from, c.usage])])
+export function roomAreaQuestion(form: UnitForm, units: readonly Unit[]): { title: string; message: string; confirmLabel: string; cancelLabel: string } | null {
+  if (form.parentUnitId === '' || !livedIn(form) || parseNumberDe(form.areaM2) !== 0) return null
+  const saved = units.find((u) => u.id === form.id)
+  if (saved && saved.areaM2 === 0 && (saved.parentUnitId ?? '') === form.parentUnitId && usageKey(unitToForm(saved)) === usageKey(form)) return null
+  const others = units.filter((u) => u.parentUnitId === form.parentUnitId && u.id !== form.id && livedIn(unitToForm(u)))
+  const effect = others.some((u) => u.areaM2 > 0)
+    ? 'Teilt Mietfuchs den Zähler der Wohnung nach Fläche, rechnet es für dieses Zimmer nur geschätzt, mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer. Bei Kosten nach Fläche zählt es mit 0 m², und die übrigen zahlen seinen Teil mit. '
+    : others.length > 0
+    ? 'Auch von den übrigen beteiligten Zimmern der Wohnung hat keines eine Fläche. Teilt Mietfuchs den Zähler der Wohnung nach Fläche, geht der Verbrauch deshalb zu gleichen Teilen an die beteiligten Zimmer, auch wenn sie verschieden groß sind. '
+    : 'Hat die Wohnung mehrere Zimmer, lassen sich Kosten nach Fläche und nach dem Zähler der Wohnung so nicht richtig verteilen. '
+  return {
+    title: `${form.name.trim()} ohne Fläche speichern?`,
+    message: `Das Zimmer hat 0 m². ${effect}Tragen Sie die Zimmerfläche ein. Bei einem Raum, den niemand bewohnt, etwa einem Abstellraum, wählen Sie als Nutzung „nicht beteiligt“.`,
+    confirmLabel: 'Mit 0 m² speichern',
+    cancelLabel: 'Fläche eintragen',
+  }
+}
 const USAGE_WORDS: Record<UnitUsage, string> = { vermietet: 'vermietet', eigen: 'selbstgenutzt', ausgenommen: 'nicht beteiligt' }
 export type UnitBuildResult = { problems: Problem<UnitField>[] } | { body: Record<string, unknown> }
 

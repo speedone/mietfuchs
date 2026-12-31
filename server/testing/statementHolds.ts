@@ -37,7 +37,8 @@ export type StatementPlace = {
   suggestionHolds?: boolean | null
 }
 
-const toEuro = (yearly: number): number => Math.max(0, Math.round(yearly / 12 / 100) * 100)
+// Ein genau halber Euro wird aufgerundet, auch wenn ihn die Gleitkommazahl um ein Rechenrauschen verfehlt (#1614).
+const toEuro = (yearly: number): number => Math.max(0, Math.floor((yearly + 600 + 1e-6) / 1200) * 100)
 
 export function statementFault(st: Loose, place: StatementPlace): string | null {
   const rows = records(st.rows)

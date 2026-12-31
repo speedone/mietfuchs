@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPlant, MeterType, Tenancy, Unit } from './types'
 import { usageOf } from './types'
-import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, unitAddressPlaceholder, type UnitForm } from './unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, roomAreaQuestion, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, unitAddressPlaceholder, type UnitForm } from './unitForm'
 import { unitWordOf } from './unitWord'
 
 const form = (patch: Partial<UnitForm> = {}): UnitForm => ({
@@ -124,6 +124,42 @@ describe('Einheit ohne Anschluss (#117)', () => {
 describe('Wohnfläche 0 m² für Garage, Stellplatz oder Lager (#135)', () => {
   test('0 m² ist erlaubt und wird als 0 gespeichert', () => {
     expect(body(form({ name: 'Garage', areaM2: '0' })).areaM2).toBe(0)
+  })
+
+  // #1615: Ein bewohntes Zimmer mit 0 m² wird beanstandet, nicht gesperrt; ein Bestand mit 0 m² bleibt speicherbar.
+  test('bei einem bewohnten Zimmer fragt das Formular nach, sonst nicht', () => {
+    const room = form({ name: 'Zimmer 2', areaM2: '0', parentUnitId: 'wg' })
+    // Neues Zimmer z2 neben Zimmern derselben Wohnung; „Fremd“ liegt in einer anderen.
+    const other = (id: string, areaM2: number, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id, areaM2, participates: true, parentUnitId: 'wg', ...over })
+    const stranger = other('Fremd', 30, { parentUnitId: 'andere' })
+    const text = (units: Unit[], over: Partial<UnitForm> = {}): string => roomAreaQuestion({ ...room, ...over }, units)?.message ?? ''
+    expect(roomAreaQuestion(room, [other('z1', 20)])?.title).toBe('Zimmer 2 ohne Fläche speichern?')
+    expect(text([other('z1', 20), stranger])).toMatch(/durchschnittlichen Fläche der übrigen beteiligten Zimmer/)
+    // Keines hat eine Fläche: Es gibt keinen Durchschnitt, geteilt wird zu gleichen Teilen. Die Fläche eines unbeteiligten Raums zählt nicht.
+    for (const list of [[other('z1', 0), stranger], [other('z1', 0), other('Kammer', 5, { participates: false })]]) {
+      expect(text(list)).toMatch(/zu gleichen Teilen/)
+      expect(text(list)).not.toMatch(/durchschnittlich/)
+    }
+    // Das erste Zimmer der Wohnung: weder Durchschnitt noch gleiche Teile
+    for (const list of [[], [stranger], [other('Kammer', 5, { participates: false })]]) expect(text(list)).toMatch(/^Das Zimmer hat 0 m²\. Hat die Wohnung mehrere Zimmer, /)
+    // Das Zimmer selbst ist kein übriges
+    expect(text([other('z2', 20)], { id: 'z2' })).not.toMatch(/durchschnittlich/)
+    expect(body(room).areaM2).toBe(0)
+    expect(roomAreaQuestion({ ...room, usage: 'eigen' }, [])).not.toBeNull()
+    expect(roomAreaQuestion({ ...room, usage: 'ausgenommen', usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] }, [])).not.toBeNull()
+    for (const quiet of [{ areaM2: '12' }, { usage: 'ausgenommen' as const }, { parentUnitId: '' }]) expect(roomAreaQuestion({ ...room, ...quiet }, [])).toBeNull()
+  })
+
+  test('ein schon mit 0 m² gespeichertes Zimmer fragt nur nach, wenn Fläche, Nutzung oder Wohnung sich ändern (#1615)', () => {
+    const saved: Unit = { id: 'z2', propertyId: 'p', name: 'Zimmer 2', areaM2: 0, participates: true, parentUnitId: 'wg', usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] }
+    const asks = (over: Partial<UnitForm>, was: Unit = saved): boolean => roomAreaQuestion({ ...unitToForm(was), ...over }, [was]) !== null
+    expect(asks({})).toBe(false)
+    expect(asks({ name: 'Zimmer hinten', notes: 'neu', areaM2: '0,0' })).toBe(false)
+    expect(asks({ usage: 'eigen' })).toBe(true)
+    expect(asks({ usageChanges: [] })).toBe(true)
+    expect(asks({ usageChanges: [{ from: '2025-08-01', usage: 'eigen' }] })).toBe(true)
+    expect(asks({ parentUnitId: 'andere' })).toBe(true)
+    expect(asks({ areaM2: '0' }, { ...saved, areaM2: 12 })).toBe(true)
   })
 
   test('negative Fläche bleibt verboten', () => {

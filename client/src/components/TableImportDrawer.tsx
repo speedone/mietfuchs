@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { rejectedText, type ImportAnswer, type ImportDecisions, type ImportPreview, type ImportQuestion, type ImportResult, type ImportRow } from '../../../shared/tableImport.ts'
 import { api, ApiError, errorText } from '../api'
-import { answerOptions, answerValue, importForm, importSummaryText, NO_CHOICES, questionHint, rowBadge, shownImportRows, similarWaiting, skipWaiting, suggestionCount, takeSimilar, waitingRows, withAnswer, withColumn, withHeader, withSuggestions, withValue, type ImportWords } from '../tableImportView'
+import { answerOptions, answerValue, importForm, importSummaryText, NO_CHOICES, noAreaWaiting, questionHint, rowBadge, shownImportRows, similarWaiting, skipWaiting, suggestionCount, takeNoArea, takeSimilar, waitingRows, withAnswer, withColumn, withHeader, withSuggestions, withValue, type ImportWords } from '../tableImportView'
 import { UNDO_TEXT } from '../contractorTake'
 import { withProperty } from '../property'
 import Drawer from './Drawer'
@@ -45,6 +45,7 @@ export default function TableImportDrawer<C extends string, F extends string, R 
   const [stale, setStale] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const seq = useRef(0)
+  const summary = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (!file) return
@@ -67,6 +68,8 @@ export default function TableImportDrawer<C extends string, F extends string, R 
     setPlanning(chosen !== null)
   }
   const change = (next: Decisions) => { setStale(null); setChoices(next) }
+  // Ein Sammelknopf verschwindet mit seiner Antwort; ohne dies fiele der Fokus auf die Seite
+  const answerAll = (answers: Decisions['answers']) => { change({ ...choices, answers }); summary.current?.focus() }
   const ready = file !== null && !planning && preview !== null && preview.ready
 
   const submit = async () => {
@@ -89,6 +92,7 @@ export default function TableImportDrawer<C extends string, F extends string, R 
   const suggestions = preview ? suggestionCount(preview.questions) : 0
   const rejected = preview ? rejectedText(preview.rows) : null
   const similar = preview ? similarWaiting(preview.rows, choices.answers).length : 0
+  const noArea = preview ? noAreaWaiting(preview.rows, choices.answers).length : 0
   const waiting = preview ? waitingRows(preview.rows, choices.answers) : 0
 
   return (
@@ -133,13 +137,14 @@ export default function TableImportDrawer<C extends string, F extends string, R 
                   </div>
                 </section>
               )}
-              <p id={why} role="status">{importSummaryText(preview.summary, words)}</p>
+              <p id={why} ref={summary} tabIndex={-1} role="status">{importSummaryText(preview.summary, words)}</p>
               {rejected && <NoticeBox level="warning" action={rejected} />}
               {remark?.(preview) && <NoticeBox level="hint" action={remark(preview)} />}
               {waiting > 1 && (
                 <div className="row center">
-                  <button type="button" className="btn small secondary" onClick={() => change({ ...choices, answers: skipWaiting(preview.rows, choices.answers) })}>{`Alle ${waiting.toLocaleString('de-DE')} fraglichen Zeilen auslassen`}</button>
-                  {similar > 1 && <button type="button" className="btn small secondary" onClick={() => change({ ...choices, answers: takeSimilar(preview.rows, choices.answers) })}>{`Alle ${similar.toLocaleString('de-DE')} vielleicht schon erfassten zusätzlich einlesen`}</button>}
+                  <button type="button" className="btn small secondary" onClick={() => answerAll(skipWaiting(preview.rows, choices.answers))}>{`Alle ${waiting.toLocaleString('de-DE')} fraglichen Zeilen auslassen`}</button>
+                  {similar > 1 && <button type="button" className="btn small secondary" onClick={() => answerAll(takeSimilar(preview.rows, choices.answers))}>{`Alle ${similar.toLocaleString('de-DE')} vielleicht schon erfassten zusätzlich einlesen`}</button>}
+                  {noArea > 1 && <button type="button" className="btn small secondary" onClick={() => answerAll(takeNoArea(preview.rows, choices.answers))}>{`Alle ${noArea.toLocaleString('de-DE')} Zeilen mit 0 m² trotzdem einlesen`}</button>}
                 </div>
               )}
               <Table className="stacked" aria-label={tableLabel}>

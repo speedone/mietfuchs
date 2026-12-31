@@ -320,6 +320,13 @@ export async function planUnitImport(table: CsvTable, stock: UnitImportStock, de
     if (total || SUM_LIKE.test(fold(name))) end('doubt', `${total ? 'Die Fläche ist so groß wie die Zeilen darüber zusammen' : 'Der Name klingt nach einer Summe'}. Ist das wirklich eine Wohnung?`)
     else if (earlier !== undefined) end('repeated', `Heißt wie Zeile ${earlier}. Gehört sie zu einem anderen Haus, ordnen Sie die Spalte mit dem Objekt zu oder lassen Sie die Zeile aus.`)
     else if (condo && (flats.size > 1 || stock.units.length + creates.length > 0)) end('doubt', 'Das Objekt ist eine Eigentumswohnung. Ist das Ihre Einheit? Die übrigen Einheiten der Gemeinschaft lassen Sie aus: Sonst verteilt Mietfuchs Ihre Kosten auch auf sie, und auf Ihre Mieter fällt zu wenig.')
+    // #1615: Einem bewohnten Zimmer mit 0 m² fehlt die Fläche; ob eine Zeile ein Zimmer ist, weiß die Tabelle nicht.
+    else if (area === 0 && !parking && row.usage !== 'ausgenommen') {
+      row.noArea = true
+      end('doubt', kind === null
+        ? 'In der Tabelle stehen 0 m². Für einen Stellplatz, ein Lager oder Ähnliches ist das richtig: Geben Sie in der Tabelle die Art an, oder wählen Sie „Trotzdem einlesen“. Eine bewohnte Wohnung und ein bewohntes Zimmer brauchen ihre Fläche, sonst stimmt die Verteilung nicht; tragen Sie sie in der Tabelle ein.'
+        : `In der Tabelle stehen 0 m². Als Art ist „${kindWord(kind)}“ angegeben, und dafür braucht Mietfuchs die Fläche, sonst stimmt die Verteilung nicht. Tragen Sie sie in der Tabelle ein. Mit „Trotzdem einlesen“ legen Sie die Einheit mit 0 m² an.`)
+    }
     else if (area >= LARGE_M2) end('doubt', `${areaText(area)} sind ungewöhnlich viel für eine Wohnung. Stimmt das Komma?`)
     if (!(answer === 'create' || (answer !== 'skip' && row.kind === 'new'))) continue
     row.action = 'create'
