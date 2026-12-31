@@ -83,6 +83,8 @@ test('Kopf der Abrechnung: Mieter, Mietobjekt, Wohnung, Wohnfläche, Zeitraum un
     ['Personen', '1 Person'],
   ])
   expect(statementHeadRows(st(), letter({ premises: { address: 'X', areaM2: 64.5 } }), { period, persons: null }).find((r) => r.label === 'Wohnfläche')?.value).toBe('64,5 m²')
+  // #1627: Rechnet die Abrechnung mit einer geschätzten Zimmerfläche, sagt es auch der Kopf; ein früherer Abschluss trägt die Angabe nicht.
+  expect(statementHeadRows(st(), letter({ premises: { address: 'X', areaM2: 45, areaEstimated: true } }), { period, persons: null }).find((r) => r.label === 'Wohnfläche')?.value).toBe('45 m² (geschätzt)')
 })
 
 test('Fußvermerk je Seite: Abrechnung, Objekt und Wohnung, ohne Namen des Mieters', () => {

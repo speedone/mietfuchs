@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, serviceCreditStock, zeroCostStock, servicePartsStock, mixedKeysStock, serviceAmountsStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, bareRoomStock, bareRoomKeyStock, bareRoomHeatingCase, BARE_KEY_WAYS, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, serviceCreditStock, zeroCostStock, servicePartsStock, mixedKeysStock, serviceAmountsStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1807,14 +1807,17 @@ test('Vorschlag genau auf dem halben Euro (#1614): 132 € statt 131 €, 1 € 
     for (const cents of [100, -200]) mustNotCover('vorschlag-genau-halber-euro', stock, (broken) => { of(broken, key).suggestedMonthlyCents = 13200 + cents; return `${key}: ${cents} Cent` })
   }
 })
-test('Zimmer ohne Fläche am Zähler der Wohnung (#1615): 1 € daneben und ein Hinweis an einem anderen Zimmer sind nicht gedeckt', () => {
-  const [entry, stock, key] = ['zimmer-ohne-flaeche-am-zaehler-der-wohnung', bareRoomStock(14), 'abrechnung/h/2025-01']
+test('Zimmer ohne Fläche (#1615, #1627): 1 € daneben und ein Hinweis an einem anderen Zimmer sind nicht gedeckt', () => {
+  const [entry, stock, key] = ['zimmer-ohne-flaeche', bareRoomStock(14), 'abrechnung/h/2025-01']
   const rowOf = (side: Outputs, tenancyId: string): Loose => (((side[key] as Loose).statements as Loose[]).find((x) => x.tenancyId === tenancyId)?.rows as Loose[])[0] ?? assert.fail(key)
   // Zähler der Wohnung; dann der Rest nach Fläche, nach Einheiten und beim Vermieter, der Zwischenzähler, ohne Zähler und neben einem unbeteiligten Raum
-  for (const stock of [14, 7, 8, 9, 10, 11, 12, 13].map(bareRoomStock)) for (const cents of [100, -100]) {
+  // Danach je Schlüssel ohne Zähler (#1627).
+  for (const stock of [...[14, 7, 8, 9, 10, 11, 12, 13].map(bareRoomStock), ...Array.from({ length: BARE_KEY_WAYS }, (_, way) => bareRoomKeyStock(way))]) for (const cents of [100, -100]) {
     // 1 € in der Abrechnung vom letzten Mieter zum ersten; das ist beim ersten Bestand der des Zimmers ohne Fläche.
-    const tenants = (stock.tenancies ?? []).map((t) => String(t.id))
-    mustNotCover(entry, stock, (broken) => {
+    const billed = ((currentOutputs(stock)[key] as Loose).statements as Loose[]).filter((x) => (x.rows as Loose[]).length > 0).map((x) => x.tenancyId)
+    const tenants = (stock.tenancies ?? []).map((t) => String(t.id)).filter((id) => billed.includes(id))
+    // Ein nicht abgelesener Zähler verteilt in der Abrechnung nichts; dann bleibt die Anlage V zu prüfen.
+    if (tenants.length > 1) mustNotCover(entry, stock, (broken) => {
       const [from, to] = [rowOf(broken, tenants.at(-1) ?? ''), rowOf(broken, tenants[0] ?? '')]
       from.shareCents = Number(from.shareCents) - cents
       to.shareCents = Number(to.shareCents) + cents
@@ -1839,6 +1842,11 @@ test('Zimmer ohne Fläche am Zähler der Wohnung (#1615): 1 € daneben und ein 
     outside.text = String(outside.text).replace(/Zimmers von (\d+),/, (_, euro: string) => `Zimmers von ${Number(euro) + 1},`)
     return 'Betrag im Hinweis'
   })
+  // Grundkosten der eigenen Heizkostenabrechnung: gedeckt nur, was 0.29.0 mit eingetragener Fläche ausgibt.
+  const { stock: heated, options } = bareRoomHeatingCase(1)
+  const result = compareStock(KERNELS.kern029, 'kern029', heated, options)
+  assert.deepEqual(result.unexplained, [])
+  assert.ok((result.used.get(entry) ?? 0) > 0)
 })
 test('Fehlt am Brennstoff der Leistungszeitraum und nennt ihn weder Vorrat noch Rechnung, ist ein verschwundener Hinweis „kein Vorschlag“ nicht gedeckt (#1478)', () => {
   const stock = twoLinesStock(false)

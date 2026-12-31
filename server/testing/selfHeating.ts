@@ -120,6 +120,28 @@ export function selfReadings(year = 2025): Reading[] {
   ]
 }
 
+// Wohnung C als zwei Zimmer mit eigenen Geräten: Zimmer 1 liest die der Wohnung aus Beispiel A, Zimmer 2 3.000 kWh und 5 m³.
+export const heatedRooms = () => ({
+  tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null), selfTenancy('R1', 'r1', '2020-01-01', null), selfTenancy('R2', 'r2', '2020-01-01', null)],
+  meters: selfMeters().map((m) => (m.unitId === 'c' ? { ...m, unitId: 'r1' } : m)).concat([selfMeter('wz-r2', 'r2', 'Wärme R2', 'waerme'), selfMeter('xw-r2', 'r2', 'Warmwasser R2', 'warmwasser')]),
+  readings: selfReadings().filter((r) => r.date !== '2025-09-30').concat([selfReading('wz-r2', '2024-12-31', 0), selfReading('wz-r2', '2025-12-31', 3000), selfReading('xw-r2', '2024-12-31', 0), selfReading('xw-r2', '2025-12-31', 5)]),
+})
+// Dieselbe Wohnung, Zimmer 2 ohne Fläche (#1627), nach dem Maß der Grundkosten; `flat`: die eigene Fläche der Wohnung.
+export function bareHeatedRooms(flat: number, basis: 'area' | 'heatedArea' | 'volume'): Snapshot {
+  const values = basis === 'area' ? {} : { areaBasisHeat: basis, basisValues: ['a', 'b', 'r1'].map((unitId, i) => ({ unitId, heatedAreaM2: basis === 'heatedArea' ? 20 + 10 * i : null, volumeM3: basis === 'volume' ? 60 + 10 * i : null })) }
+  return selfSnapshot({
+    units: [selfUnit('a', 60), selfUnit('b', 80), selfUnit('c', flat, { participates: false }), selfUnit('r1', 20, { parentUnitId: 'c' }), selfUnit('r2', 0, { parentUnitId: 'c' })],
+    ...heatedRooms(), deliveries: [selfDelivery({ emissionsKg: 7600 })], plant: values,
+  })
+}
+// Zimmer 2 ohne Fläche, Brennstoff nach Personen und nur auf A und Zimmer 1: Die Anlage versorgt es trotzdem.
+export const bareGivenRooms = (): Snapshot => selfSnapshot({
+  units: [selfUnit('a', 60), selfUnit('c', 0, { participates: false }), selfUnit('r1', 20, { parentUnitId: 'c' }), selfUnit('r2', 0, { parentUnitId: 'c' })],
+  tenancies: ['a', 'r1', 'r2'].map((u) => selfTenancy(u.toUpperCase(), u, '2020-01-01', null)), meters: [], readings: [],
+  costItems: [{ id: 'gas', propertyId: P, period: periodKey('2025-01'), category: HEATING_CATEGORY, description: 'Gas', amountCents: 600000, key: 'persons', participantUnitIds: ['a', 'r1'], heatingPlantId: 'hp', heatingPart: 'fuel', fuelDeliveryId: 'd1' }],
+  deliveries: [selfDelivery({ emissionsKg: 2900 })], plant: { method: 'manual', selfSpans: [] },
+})
+
 export function selfSnapshot(o: SelfSnapshotOptions = {}): Snapshot {
   const year = o.year ?? 2025
   const startMonth = o.startMonth ?? 1

@@ -24,6 +24,10 @@ export function usageOf(u: Pick<Unit, 'participates' | 'selfUsed'>): UnitUsage {
   return u.selfUsed ? 'eigen' : 'ausgenommen'
 }
 
+// Ist eine Einheit in irgendeiner Stufe der Nutzung beteiligt? Ein solches Zimmer mit 0 m² zählt mit der durchschnittlichen Fläche der übrigen (#1627).
+export const everTakesPart = (u: Partial<Pick<Unit, 'participates' | 'selfUsed' | 'usageChanges'>>): boolean =>
+  u.participates !== false || u.selfUsed === true || (u.usageChanges ?? []).some((c) => c.usage !== 'ausgenommen')
+
 export const DEPOSIT_STATUS_LABELS: Record<DepositStatus, string> = {
   offen: 'offen',
   erhalten: 'erhalten',

@@ -56,6 +56,8 @@ export type SelfUnit = {
   // durchsicht zu #690): Die Wohnung nimmt am Topf Warmwasser nicht teil, weder mit Fläche noch mit Geräten. Ohne Anschluss
   // an die Wärme hängt sie gar nicht an der Anlage (`servesUnit`).
   noWater?: boolean
+  // #1627: Der Wert für die Grundkosten fehlt einem Zimmer, dessen Fläche geschätzt ist (`heatBasisOf` in kernel/roomAreas.ts): geschätzt, oder ohne Schätzung 0.
+  basisGuess?: 'average' | 'none'
 }
 export type SelfTenancy = { id: string; unitId: string; tenantName: string; start: string; end: string | null }
 // `factor` (Heizung PR 12): Die Differenz zweier Ablesungen zählt mal diesem Faktor; beim
@@ -393,8 +395,8 @@ export function planSelf(input: SelfInput): SelfPlan {
   // Durchschnitt je m² der abgelesenen Wohnungen (unten); beim Ablesedienst bleibt es ein Fehler, denn dort fehlen Werte,
   // die sich nach § 9a schätzen lassen.
   const potHasMeters = Object.fromEntries(pots.map((p) => [p, input.units.some((u) => metersOf(u.id, p).length > 0)])) as Record<SelfPot, boolean>
-  // Eine Einheit ohne Fläche (Garage) braucht keinen Wert (Durchsicht S1).
-  const noValue = input.areaBasisHeat === 'area' ? [] : input.units.filter((u) => (u.areaM2 || 0) > 0 && !((basisValueOf(u) ?? 0) > 0))
+  // Eine Einheit ohne Fläche (Garage) braucht keinen Wert (Durchsicht S1), ebenso ein Zimmer ohne eingetragene Fläche, für das sich keiner schätzen lässt (#1627).
+  const noValue = input.areaBasisHeat === 'area' ? [] : input.units.filter((u) => (u.areaM2 || 0) > 0 && u.basisGuess !== 'none' && !((basisValueOf(u) ?? 0) > 0))
   if (input.areaBasisHeat !== 'area' && noValue.length > 0) problems.push({ kind: 'noBasisValue', basis: input.areaBasisHeat, unitNames: noValue.map((u) => u.name) })
   // Nachtrag der Integrationsdurchsicht zu #690: Hat keine Wohnung mit Fläche einen Anschluss an das Warmwasser, fehlt keine
   // Fläche, sondern der Topf hat keine Teilnehmer (`unconnected`); die Heizung wird trotzdem verteilt, der Topf Warmwasser

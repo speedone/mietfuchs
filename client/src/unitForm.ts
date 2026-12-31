@@ -119,9 +119,9 @@ export function roomAreaQuestion(form: UnitForm, units: readonly Unit[]): { titl
   if (saved && saved.areaM2 === 0 && (saved.parentUnitId ?? '') === form.parentUnitId && usageKey(unitToForm(saved)) === usageKey(form)) return null
   const others = units.filter((u) => u.parentUnitId === form.parentUnitId && u.id !== form.id && livedIn(unitToForm(u)))
   const effect = others.some((u) => u.areaM2 > 0)
-    ? 'Teilt Mietfuchs den Zähler der Wohnung nach Fläche, rechnet es für dieses Zimmer nur geschätzt, mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer. Bei Kosten nach Fläche zählt es mit 0 m², und die übrigen zahlen seinen Teil mit. '
+    ? 'Mietfuchs rechnet für dieses Zimmer dann nur geschätzt, mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer. Ist es in Wirklichkeit größer oder kleiner, zahlt jemand zu viel. '
     : others.length > 0
-    ? 'Auch von den übrigen beteiligten Zimmern der Wohnung hat keines eine Fläche. Teilt Mietfuchs den Zähler der Wohnung nach Fläche, geht der Verbrauch deshalb zu gleichen Teilen an die beteiligten Zimmer, auch wenn sie verschieden groß sind. '
+    ? 'Auch von den übrigen beteiligten Zimmern der Wohnung hat keines eine Fläche. Mietfuchs teilt die Kosten der Wohnung deshalb zu gleichen Teilen auf die beteiligten Zimmer, auch wenn sie verschieden groß sind. '
     : 'Hat die Wohnung mehrere Zimmer, lassen sich Kosten nach Fläche und nach dem Zähler der Wohnung so nicht richtig verteilen. '
   return {
     title: `${form.name.trim()} ohne Fläche speichern?`,

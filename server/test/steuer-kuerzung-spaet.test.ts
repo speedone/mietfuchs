@@ -8,7 +8,6 @@ import { example, P, rents, stockOf, tenancy, two, unit, type Item } from '../te
 import { bareRoomStock, BARE_ROOM_WAYS, type CompareStock } from '../testing/kernelStocks.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { snapshotFor } from '../src/snapshot.ts'
-import { withRoomEstimates } from '../src/kernel/roomAreas.ts'
 import { rngOf } from '../testing/revertFlows.ts'
 
 const reportOf = (stock: CompareStock, year: number) => taxReportFor(stock, P, year, undefined, { asOf: '2031-03-15' })
@@ -261,8 +260,8 @@ test('Zimmer ohne Fläche am Zähler der Wohnung: Die Kürzung rechnet mit derse
     bare.costItems = bare.costItems.map((x) => ({ ...x, taxYear: paid }))
     // Von Hand eingetragen, was die Schätzung einsetzt: die mittlere Fläche der beteiligten Zimmer, ohne eine zu gleichen Teilen.
     const snapshot = snapshotFor(bare, 'h', calendarYearPeriod(2025))
-    const filled = withRoomEstimates(snapshot, { from: '2025-01-01', to: '2025-12-31' }).snapshot
-    const byHand = { ...bare, units: bare.units.map((u) => (u.parentUnitId ? { ...u, areaM2: filled.rooms?.rawArea.get(u.id) ?? u.areaM2 } : u)) }
+    const [areas, estimates] = [snapshot.rooms?.rawArea, [...snapshot.rooms?.estimates?.values() ?? []]]
+    const byHand = { ...bare, units: bare.units.map((u) => (u.parentUnitId ? { ...u, areaM2: estimates.some((x) => x.average === 0 && x.estimated.some((r) => r.id === u.id)) ? 1 : areas?.get(u.id) ?? u.areaM2 } : u)) }
     const [a, b] = [rowOf(bare, paid), rowOf(byHand, paid)]
     assert.ok(Math.abs((a.gratuitousCents ?? 0) - (b.gratuitousCents ?? 0)) <= 2 && Math.abs(a.privateCents - b.privateCents) <= 2,
       `Startwert ${seed}, bezahlt ${paid}, verkauft ${sold}: gekürzt ${a.gratuitousCents} statt ${b.gratuitousCents}, privat ${a.privateCents} statt ${b.privateCents}`)

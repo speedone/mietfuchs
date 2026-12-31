@@ -18,7 +18,7 @@ import { readStock } from './read.ts'
 import { readHeatingPlants } from './readable.ts'
 import { has, HeatingError } from './repository.ts'
 import { heatingMonthlyInfo } from './schema.ts'
-import { roomView } from '../../../shared/rooms.ts'
+import { unitsAsBilled } from '../kernel/roomAreas.ts'
 import { REFERENCE_SOURCE_TEXT, REFERENCE_SOURCE_TEXT_OWN } from './heatingInfo.ts'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -106,7 +106,7 @@ export async function monthlyInfoView(db: Database, plantId: string, periodText:
         plants: group,
         meters,
         // Zimmer einer Wohnung (#573): voller Name und wirksame Fläche wie in der Abrechnung (Sicht der Rechnung).
-        units: roomView(units).units.map((u) => ({ id: u.id, name: u.name, areaM2: u.areaM2 || 0, noConnection: u.noConnection })),
+        units: unitsAsBilled(units, tenancies, h).map((u) => ({ id: u.id, name: u.name, areaM2: u.areaM2 || 0, noConnection: u.noConnection })),
         tenancies,
         readings,
         rows: stock.monthlyInfoRows.filter((r) => lineIds.has(r.plantId)),

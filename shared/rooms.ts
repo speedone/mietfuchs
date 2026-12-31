@@ -39,6 +39,25 @@ export function roomShares(rooms: readonly Pick<Unit, 'id' | 'areaM2'>[]): Map<s
   return new Map(rooms.map((r) => [r.id, sum > 0 ? areaOf(r) / sum : 1 / rooms.length]))
 }
 
+// **Zimmer mit 0 m² (#1615, #1627)**: Ein beteiligtes ohne Fläche (`estimated`) zählt mit der durchschnittlichen der übrigen beteiligten (`average`). Hat keines eine
+// (`average` 0), teilen die beteiligten zu gleichen Teilen (je 1), und `left`, die unbeteiligten, zählen mit 0. `areas`: die Flächen, mit denen gerechnet wird.
+// Eine Stelle für die Rechnung (`withRoomEstimates` in server/src/kernel/roomAreas.ts) und die Vorschau im Kostenformular.
+export type RoomGuess<U> = { taking: U[]; estimated: U[]; left: U[]; average: number; areas: Map<string, number> }
+export function guessRoomAreas<U extends Pick<Unit, 'id' | 'areaM2'>>(rooms: readonly U[], takesPart: (room: U) => boolean): RoomGuess<U> {
+  const taking = rooms.filter(takesPart)
+  const known = taking.filter((r) => areaOf(r) > 0)
+  const average = known.length === 0 ? 0 : known.reduce((a, r) => a + areaOf(r), 0) / known.length
+  const estimated = taking.filter((r) => !(areaOf(r) > 0))
+  // Teilen die beteiligten zu gleichen Teilen, sagt auch die Fläche eines unbeteiligten Raums nichts über seinen Teil.
+  const left = rooms.filter((r) => !taking.includes(r) && (!(areaOf(r) > 0) || (taking.length > 0 && known.length === 0)))
+  const areas = new Map(rooms.map((r) => [r.id, areaOf(r)]))
+  if (estimated.length > 0 && (average > 0 || left.length > 0)) {
+    for (const r of estimated) areas.set(r.id, average > 0 ? average : 1)
+    if (average === 0) for (const r of left) areas.set(r.id, 0)
+  }
+  return { taking, estimated, left, average, areas }
+}
+
 // Die Sicht der Rechnung. `flatOf` nennt je Zimmer seine Wohnung, **wie sie gespeichert ist** (mit ihrer Fläche und
 // ihrem Namen, für Rechenweg und Hinweise); die Wohnung der Sicht steht in `units`. `roomsOf` nennt je Wohnung ihre
 // Zimmer in der Sicht (wirksame Fläche, voller Name), `rawArea` je Zimmer die eingetragene Fläche.

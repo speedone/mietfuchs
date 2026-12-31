@@ -105,16 +105,16 @@ test('Gemeinschaft: der rechnerische Anteil ist auf Cent gerundet; eine Abweichu
 
 test('Gemeinschaft nach Fläche: ein Zimmer mit Fläche 0 neben einem mit Fläche bekommt den eigenen Hinweis, eine zweite Wohnung mit Zimmern keinen', () => {
   // 140 € für 140 m²: Wohnung W (80 m²) mit Z1 (20 m²) und Z2 (0 m²), Wohnung V (60 m²) mit Y1 (10 m²) und Y2 (20 m²).
-  // W geht ganz an Z1 (80 €), V nach 10 zu 20 an Y1 (20 €) und Y2 (40 €).
+  // Z2 zählt mit den 20 m² von Z1 (#1627): W geht je zur Hälfte an beide (je 40 €), V nach 10 zu 20 an Y1 (20 €) und Y2 (40 €).
   const s = settle({
     units: [unit('w', { areaM2: 80, participates: false }), unit('z1', { areaM2: 20, parentUnitId: 'w' }), unit('z2', { areaM2: 0, parentUnitId: 'w' }),
       unit('v', { areaM2: 60, participates: false }), unit('y1', { areaM2: 10, parentUnitId: 'v' }), unit('y2', { areaM2: 20, parentUnitId: 'v' })],
     tenancies: [tenancy('Z1', 'z1'), tenancy('Z2', 'z2'), tenancy('Y1', 'y1'), tenancy('Y2', 'y2')],
     costItems: [ext({ amountCents: 14000 }, { measure: 'area', total: 1000, totalCents: 100000 })],
   })
-  assert.deepEqual(['Z1', 'Z2', 'Y1', 'Y2'].map((t) => shareOf(s, t)), [8000, 0, 2000, 4000])
+  assert.deepEqual(['Z1', 'Z2', 'Y1', 'Y2'].map((t) => shareOf(s, t)), [4000, 4000, 2000, 4000])
   assert.deepEqual(codes(s), ['rooms.zero-area'])
-  assert.match(s.notices[0]?.text ?? '', /^„Probe“: Z2 in der Wohnung W hat die Zimmerfläche 0 m²/)
+  assert.match(s.notices[0]?.text ?? '', /^Z2 in der Wohnung W hat die Zimmerfläche 0 m²/)
 })
 
 // ---------- Zähler einer Wohnung auf ihre Zimmer ----------
@@ -794,7 +794,7 @@ test('Zwischenzähler direkt an eine selbstgenutzte Wohnung: auch 1 Cent ist Eig
 
 test('Gemeinschaft nach Fläche: ein Zimmer mit Fläche 0 neben einem Zimmer mit 1 m² bekommt den eigenen Hinweis', () => {
   const s = settle({ units: [unit('w', { areaM2: 80, participates: false }), unit('z1', { areaM2: 1, parentUnitId: 'w' }), unit('z2', { areaM2: 0, parentUnitId: 'w' })], tenancies: [tenancy('Z1', 'z1'), tenancy('Z2', 'z2')], costItems: [ext({ amountCents: 8000 }, { measure: 'area', total: 1000, totalCents: 100000 })] })
-  assert.deepEqual(shares(s, 'Z1', 'Z2'), [8000, 0])
+  assert.deepEqual(shares(s, 'Z1', 'Z2'), [4000, 4000])
   assert.deepEqual(codes(s), ['rooms.zero-area'])
 })
 

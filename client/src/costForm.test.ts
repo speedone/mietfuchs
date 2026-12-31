@@ -362,6 +362,25 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(externalHint(form({ ...angaben, amount: '620,00' }), wohnungen)).not.toMatch(/weicht/)
   })
 
+  test('Zimmer mit 0 m² (#1627): Die Vorschau zählt es wie die Rechnung mit dem Durchschnitt der übrigen beteiligten', () => {
+    const wg = (area: number, over: Partial<Unit> = {}) => [
+      unit('a', { mea: 60, areaM2: 60 }), unit('wg', { mea: 80, areaM2: 80 }), unit('z1', { areaM2: 20, parentUnitId: 'wg' }), unit('z2', { areaM2: area, parentUnitId: 'wg', ...over }),
+    ]
+    // Nur A und Zimmer 1 nehmen teil: 60 + 80 × 20/40 = 100 von 1.000, 100 € von 1.000 €; ohne die Schätzung wären es 140.
+    for (const measure of ['mea', 'area'] as const) {
+      const f = form({ key: 'external' as const, externalMeasure: measure, externalTotal: '1000', externalTotalAmount: '1.000,00', amount: '100,00', participants: ['a', 'z1'] })
+      expect(externalHint(f, wg(0))).toBe(externalHint(f, wg(20)))
+      expect(externalHint(f, wg(0))).toMatch(/^Rechnerischer Anteil: 100 von 1\.000 .* = 100,00 €$/)
+      expect(externalMismatch(f, wg(0))).toBe(false)
+      // Ein Abstellraum zählt nicht mit: Zimmer 1 trägt die ganze Wohnung.
+      expect(externalHint(f, wg(0, { participates: false }))).toMatch(/^Rechnerischer Anteil: 140 von 1\.000 /)
+    }
+    // Hat auch die Wohnung keine Fläche, ist es ohne Teilnehmer 60 + 20 + 20 = 100.
+    const flatless = (area: number) => wg(area).map((u) => (u.id === 'wg' ? { ...u, areaM2: 0 } : u))
+    const f = form({ key: 'external' as const, externalMeasure: 'area', externalTotal: '1000', externalTotalAmount: '1.000,00', amount: '100,00' })
+    expect(externalHint(f, flatless(0))).toMatch(/^Rechnerischer Anteil: 100 von 1\.000 .* = 100,00 €$/)
+  })
+
   test('Gemeinschaft mit Zimmern (#573, Gesamtdurchsicht C1): die Wohnung zählt einmal, wie in der Rechnung', () => {
     const wg = [
       unit('a', { mea: 60, areaM2: 60 }),

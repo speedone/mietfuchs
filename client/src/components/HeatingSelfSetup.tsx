@@ -21,7 +21,7 @@ import { useOptionalProperty, withProperty } from '../property'
 // die Anlage bei „Niemand“.
 // `units`: die Wohnungen der Anlage, für beheizte Fläche und umbauten Raum je Wohnung (#322).
 export default function HeatingSelfSetup({ plant, units = [], period, periodLabel, onDone, onCancel }: {
-  plant: HeatingPlant; units?: readonly { id: string; name: string; parentUnitId?: string | null }[]; period: string; periodLabel?: string; onDone: (p: HeatingPlant) => void; onCancel: () => void
+  plant: HeatingPlant; units?: readonly { id: string; name: string; areaM2?: number; parentUnitId?: string | null }[]; period: string; periodLabel?: string; onDone: (p: HeatingPlant) => void; onCancel: () => void
 }) {
   const propertyId = useOptionalProperty()?.property?.id
   const [form, setForm] = useState(() => emptySelfSetup(plant, period))
@@ -129,7 +129,7 @@ export default function HeatingSelfSetup({ plant, units = [], period, periodLabe
       {form.areaBasisHeat !== 'area' && units.length > 0 && (
         <div className="field-grid">
           {units.map((u) => (
-            <Field key={u.id} label={`${form.areaBasisHeat === 'volume' ? 'Umbauter Raum' : 'Beheizte Fläche'} ${u.name} in ${form.areaBasisHeat === 'volume' ? 'm³' : 'm²'}`} required width="s" {...errors.field(`unit:${u.id}`)}>
+            <Field key={u.id} label={`${form.areaBasisHeat === 'volume' ? 'Umbauter Raum' : 'Beheizte Fläche'} ${u.name} in ${form.areaBasisHeat === 'volume' ? 'm³' : 'm²'}`} required={!(u.parentUnitId && !((u.areaM2 ?? 1) > 0))} width="s" {...errors.field(`unit:${u.id}`)}>
               <input inputMode="decimal" value={form.unitValues[u.id] ?? ''} onChange={(e) => setForm({ ...form, unitValues: { ...form.unitValues, [u.id]: e.target.value } })} />
             </Field>
           ))}

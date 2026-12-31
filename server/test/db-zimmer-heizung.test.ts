@@ -49,6 +49,18 @@ test('Einrichtung: Wärme- und Warmwasserzähler an den Zimmern, keiner an der W
   })
 })
 
+test('Einrichtung: Ein beteiligtes Zimmer mit 0 m² bekommt Zähler wie die übrigen, denn die Abrechnung zählt es mit (#1627); ein Abstellraum nicht', async () => {
+  await withWg(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'z3', { propertyId: 'objekt-1', name: 'z3', areaM2: 0, participates: true, parentUnitId: 'wg' })
+      await createEntity(db, 'units', 'z4', { propertyId: 'objekt-1', name: 'z4', areaM2: 0, participates: false, parentUnitId: 'wg' })
+      await setUpSelf(db, 'hp', SETUP, '2026-02-01', newId)
+    })
+    const meters = (await opened.read(readStock)).meters
+    assert.deepEqual(['z3', 'z4', 'wg'].map((id) => meters.filter((m) => m.unitId === id).map((m) => m.type).sort()), [['waerme', 'warmwasser'], [], []])
+  })
+})
+
 test('Beheizte Fläche: verlangt bei den Zimmern, nicht bei der Wohnung', async () => {
   await withWg(async (opened) => {
     // Ohne Liste der Wohnungen an der Anlage: Sie versorgt alle Einheiten des Objekts, die Wohnung eingeschlossen.

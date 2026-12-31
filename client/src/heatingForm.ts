@@ -6,6 +6,7 @@
 // Abrechnung, Heizung PR 10) steht in heatingSelfForm.ts: Wer „Ich selbst“ wählt, legt die Anlage hier
 // zunächst bei „Niemand“ an, und Schritt 7 stellt sie in einer Transaktion um (Abweichung 21 des Plans).
 // Nichts davon ändert eine Zahl der Abrechnung.
+import { everTakesPart } from './types'
 import type { DevicesInstalledAfter, DevicesRemote, DhwMethod, HeatGeneration, HeatPumpMajority, HeatingEnergy, HeatingPeriodView, HeatingPlant, HeatingPlantUnit, HeatingStatement, Meter, NewDevicesInstall, PreviousSupply, PropertyKind, Unit } from './types'
 import { isStockEnergy } from '../../shared/fuelStock.ts'
 import { billingEnergy, CONTRACTING_ENERGIES, isHeatDelivery } from '../../shared/heatDelivery.ts'
@@ -102,7 +103,7 @@ export type AdjustRow = { id: string; name: string; units: HeatingPlantUnit[] }
 // `singleTenant`: Das Angebot verlangt einen einzigen Mieter (zentrale Heizung mit Brennstoff des Mieters); ohne Angabe wie `central`.
 export type HeatingResult = { body: HeatingPlantBody; adjust: AdjustRow[]; setUpSelf?: boolean } | { error: string } | { none: string; selfSupplyUnitIds: string[]; central: boolean; singleTenant?: boolean }
 
-type UnitInfo = Pick<Unit, 'id' | 'noConnection'> & Partial<Pick<Unit, 'name' | 'areaM2' | 'parentUnitId'>>
+type UnitInfo = Pick<Unit, 'id' | 'noConnection'> & Partial<Pick<Unit, 'name' | 'areaM2' | 'parentUnitId' | 'participates' | 'selfUsed' | 'usageChanges'>>
 
 export const ENERGY_OPTIONS: { value: EnergyAnswer; label: string }[] = [
   { value: 'gas', label: 'Gas' },
@@ -514,20 +515,24 @@ export function heatingToForm(plant: HeatingPlant, units: readonly UnitInfo[]): 
 }
 
 // #322 (Durchsicht M1, S1): In „Heizanlage ändern“ je Wohnung mit Fläche ein Feld für beheizte Fläche bzw. umbauten Raum,
-// nur bei eigener Abrechnung und einem solchen Maßstab. Eine Einheit ohne Fläche (Garage) bekommt keins.
+// nur bei eigener Abrechnung und einem solchen Maßstab. Eine Einheit ohne Fläche (Garage) bekommt keins, ein beteiligtes Zimmer schon: Es zählt
+// in der Abrechnung mit geschätzter Fläche (#1627).
+export const countsForHeating = (u: Omit<UnitInfo, 'id' | 'noConnection'>): boolean => (u.areaM2 ?? 0) > 0 || ((u.parentUnitId ?? null) !== null && everTakesPart(u))
 export function unitValueFields(plant: Pick<HeatingPlant, 'method' | 'areaBasisHeat'> | null | undefined, units: readonly UnitInfo[], unitIds?: readonly string[]): { id: string; label: string }[] {
   if (!plant || plant.method !== 'self' || plant.areaBasisHeat === 'area') return []
   const volume = plant.areaBasisHeat === 'volume'
   return units
-    .filter((u) => (unitIds === undefined || unitIds.includes(u.id)) && (u.areaM2 ?? 0) > 0)
+    .filter((u) => (unitIds === undefined || unitIds.includes(u.id)) && countsForHeating(u))
     .map((u) => ({ id: u.id, label: `${volume ? 'Umbauter Raum' : 'Beheizte Fläche'} ${u.name ?? u.id} in ${volume ? 'm³' : 'm²'}` }))
 }
 
 // Zimmer einer Wohnung (#573), dieselbe Regel wie `guardBasisValues` am Server (`unitBasisValue`): Eine Wohnung mit Zimmern
-// braucht keinen eigenen Wert, ein Zimmer keinen, wenn seine Wohnung einen hat. Alle übrigen Einheiten brauchen ihn.
-export function basisValueRequired(unit: { id: string; parentUnitId?: string | null }, units: readonly { id: string; parentUnitId?: string | null }[], entered: (id: string) => number | null): boolean {
+// braucht keinen eigenen Wert, ein Zimmer keinen, wenn seine Wohnung einen hat oder ihm schon die Fläche fehlt (dann schätzt die Abrechnung, #1627).
+// Alle übrigen Einheiten brauchen ihn.
+export function basisValueRequired(unit: { id: string; areaM2?: number; parentUnitId?: string | null }, units: readonly { id: string; parentUnitId?: string | null }[], entered: (id: string) => number | null): boolean {
   if (units.some((u) => u.parentUnitId === unit.id)) return false
   const flat = unit.parentUnitId ?? null
+  if (flat !== null && unit.areaM2 !== undefined && !(unit.areaM2 > 0)) return false
   return !(flat !== null && (entered(flat) ?? 0) > 0)
 }
 

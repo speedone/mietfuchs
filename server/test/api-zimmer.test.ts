@@ -57,6 +57,24 @@ test('Zimmer: die Regeln der Verknüpfung, je mit Satz', async () => {
   } finally { s.stop() }
 })
 
+test('Anschreiben (#1627): Kopf und Rechnung nennen bei einem Zimmer mit 0 m² dieselbe Fläche, als geschätzt', async () => {
+  const s = await startServer()
+  try {
+    const rent = async (unitId: string) => assert.equal((await post(s, '/api/tenancies', tenancy(unitId))).status, 201)
+    await rent((await unit(s, 'A', { areaM2: 60 })).id)
+    const w = await unit(s, 'WG', { areaM2: 90 })
+    const [z1, z2] = [await unit(s, 'Zimmer 1', { parentUnitId: w.id }), await unit(s, 'Zimmer 2', { parentUnitId: w.id, areaM2: 0 })]
+    await rent(z1.id)
+    await rent(z2.id)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 150000, key: 'area' }) })
+    const read = async () => { const x = await s.api<Settlement>('/api/settlement/2025'); return x.statements.map((st) => [st.unitName, x.letters?.[st.tenancyId]?.premises?.areaM2, x.letters?.[st.tenancyId]?.premises?.areaEstimated, st.rows[0]?.basisText?.slice(0, 13)]) }
+    const head = await read()
+    assert.deepEqual(head.map((x) => x.slice(1)).sort(), [[45, true, '45 von 150 m²'], [45, true, '45 von 150 m²'], [60, undefined, '60 von 150 m²']])
+    await put(s, `/api/units/${z2.id}`, { areaM2: 10 })
+    assert.deepEqual((await read()).map((x) => [x[1], x[2]]).sort(), [[30, undefined], [60, undefined], [60, undefined]])
+  } finally { s.stop() }
+})
+
 test('Wohnung mit Zimmern: kein Mietverhältnis, kein Empfänger, nur bestimmte Zähler', async () => {
   const s = await startServer()
   try {

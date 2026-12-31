@@ -546,6 +546,18 @@ describe('#322, Durchsicht M1: beheizte Fläche und umbauter Raum in „Heizanla
   })
 })
 
+test('#1627: Ein beteiligtes Zimmer mit 0 m² bekommt das Feld für die beheizte Fläche, aber nicht als Pflicht; ein Abstellraum und eine Garage nicht', () => {
+  const units = [
+    { id: 'wg', name: 'WG', areaM2: 80, participates: false }, { id: 'z1', name: 'Zimmer 1', areaM2: 20, parentUnitId: 'wg', participates: true }, { id: 'z2', name: 'Zimmer 2', areaM2: 0, parentUnitId: 'wg', participates: true },
+    { id: 'z3', name: 'Abstellraum', areaM2: 0, parentUnitId: 'wg', participates: false, selfUsed: false }, { id: 'g', name: 'Garage', areaM2: 0, participates: true },
+  ]
+  const plant: HeatingPlant = { ...PLANT, method: 'self', areaBasisHeat: 'heatedArea', units: null, basisValues: [{ unitId: 'z1', heatedAreaM2: 18, volumeM3: null }] }
+  expect(unitValueFields(plant, units).map((f) => f.id)).toEqual(['wg', 'z1', 'z2'])
+  const form = heatingToForm(plant, units)
+  expect(heatingPlantBody(form, units, [], 'hp1', plant)).toMatchObject({ body: { unitValues: [{ unitId: 'z1', heatedAreaM2: 18 }] } })
+  expect(heatingPlantBody({ ...form, unitValues: { ...form.unitValues, z2: '15' } }, units, [], 'hp1', plant)).toMatchObject({ body: { unitValues: [{ unitId: 'z1', heatedAreaM2: 18 }, { unitId: 'z2', heatedAreaM2: 15 }] } })
+})
+
 describe('#573: beheizte Fläche einer Wohnung mit Zimmern, dieselbe Regel wie am Server', () => {
   const units = [{ id: 'a', name: 'A', areaM2: 60 }, { id: 'wg', name: 'WG', areaM2: 80 }, { id: 'z1', name: 'Zimmer 1', areaM2: 20, parentUnitId: 'wg' }, { id: 'z2', name: 'Zimmer 2', areaM2: 40, parentUnitId: 'wg' }]
   const plant: HeatingPlant = { ...PLANT, method: 'self', areaBasisHeat: 'heatedArea', units: null, basisValues: [] }

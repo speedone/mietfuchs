@@ -282,6 +282,7 @@ import { BANK_FILE_TEXT, SCRIPT_REFUSAL, UPLOAD_MAX_BYTES, carriesScript, descri
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
+import { unitsAsBilled } from './kernel/roomAreas.ts'
 import { filterOverview, frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext, type TenancyEnd } from './tenantOverview.ts'
 import { resultHistoryCsv, resultHistoryReport } from './resultHistory.ts'
 import { resultHistoryFilename } from '../../shared/resultHistory.ts'
@@ -4166,7 +4167,11 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
     const ids = Object.entries(own).flatMap(([id, l]) => (l.offset === true ? [id] : []))
     return ids.length === 0 ? undefined : await openBaseRent(ids)
   })()
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: stock ? letterUnitsOf(stock) : roomView(await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
+  // Dieselben Flächen wie die Rechnung dieses Zeitraums, auch die geschätzten für Zimmer mit 0 m² (#1627).
+  const tenancies = stock?.tenancies ?? await readTenancies(db)
+  const allUnits = stock?.units ?? await readUnits(db)
+  const letterUnits = stock && !allUnits.some((u) => u.parentUnitId && !(u.areaM2 > 0)) ? letterUnitsOf(stock) : unitsAsBilled(allUnits, tenancies, s.period)
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies, units: letterUnits, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
 }
 // #651: die Wohnungen in der Sicht der Rechnung einmal je Bestand und eingefroren, damit `lettersOf` seinen Index über die
 // Objekte der Übersicht hinweg wiederverwendet (shared/letter.ts).

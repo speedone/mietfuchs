@@ -20,6 +20,7 @@ import { applicableRanges, halfSplitStatus, termsFromPieces, termsWeight } from 
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { createLawLog, germanDate, valueAt, versionsIn } from '../../shared/law/register.ts'
 import type { BillingPeriod, Co2Sheet, Co2SheetBilling, Co2SheetHalfSplit, Co2SheetDelivery, Co2SheetOpening, Co2SheetStock, FuelDelivery, HeatingEnergy, HeatingPlant, HeatingRules, HeatingStatement, LawOverride, Unit } from '../../shared/types.ts'
+import { stageAreaOf } from './kernel/roomAreas.ts'
 import { computeSettlement, plantStockOf } from './calc.ts'
 import { problemTodo, type StockResult } from './fuelStock.ts'
 import { heatingSnapshotFor, snapshotFor, wayOf } from './snapshot.ts'
@@ -271,7 +272,8 @@ export function co2SheetFor(
     plant: { ...plant, name: plant.name ?? '', nonResidential: plant.nonResidential ?? false, restriction: plant.restriction ?? 'none', districtEtsNew: plant.districtEtsNew ?? false },
     h: { key, from: h.from, to: h.to },
     // Die Wohnungen in der Sicht der Rechnung (#573): Zimmer mit wirksamer Fläche, die Wohnung mit Zimmern ohne.
-    units: snap.units,
+    // Ohne die Schätzung für ein Zimmer mit 0 m² wie die Einstufung (#1627).
+    units: snap.units.map((u) => ({ ...u, areaM2: stageAreaOf(snap, u) })),
     enteredAreaM2: statement?.areaM2 ?? null,
     stock: row && row.stockUnit != null ? {
       stockUnit: row.stockUnit, openingQuantity: row.openingQuantity ?? null, openingEmissionsKg: row.openingEmissionsKg ?? null, openingCo2Cents: row.openingCo2Cents ?? null,

@@ -3159,7 +3159,8 @@ export type StatementLetter = {
   // Druck (#415): Anschrift des Objekts und Wohnfläche der Wohnung für den Kopf der Aufstellung (`areaM2` null ohne Fläche),
   // dazu je Position mit Lohnanteil nach § 35a EStG Rechnungsbetrag und Lohnanteil der Rechnung. Mit dem Anschreiben
   // eingefroren; fehlen sie (vorher abgeschlossen), druckt die Aufstellung ohne diese Angaben.
-  premises?: { address: string; areaM2: number | null }
+  // `areaEstimated` (#1627): Die Fläche rechnet mit einer Schätzung für ein Zimmer mit 0 m²; fehlt in einem früheren Abschluss.
+  premises?: { address: string; areaM2: number | null; areaEstimated?: true }
   labor35a?: Record<string, { amountCents: number; laborCents: number }>
   // #691: Das Mietverhältnis endet im abgerechneten Zeitraum oder vor dem Tag des Briefs; ein Guthaben steht dann im
   // Baustein `creditMovedOut`. Nur gesetzt, wenn es so ist; ein vorher eingefrorenes Anschreiben kennt die Angabe nicht.
@@ -3505,7 +3506,8 @@ export type TaxReceivedRelatives = {
   sollRentCents: number; sollInclusiveRentCents: number; sollAllocationsCents: number; sollFlatRateCents: number
 }
 // Je Wohnung für die Zeilen 13 und 14 (Summe der Mietverhältnisse der Einheit); Fläche die der Einheit.
-export type TaxReceivedUnit = { unitId: string; unitName: string; areaM2: number | null; rentCents: number; allocationsCents: number; settlementCents: number; formerYearsCents: number }
+// `areaEstimated` (#1627): In der Fläche steckt eine Schätzung für ein Zimmer mit 0 m².
+export type TaxReceivedUnit = { unitId: string; unitName: string; areaM2: number | null; areaEstimated?: true; rentCents: number; allocationsCents: number; settlementCents: number; formerYearsCents: number }
 // Je Mietverhältnis mit einer Zahlung im Jahr, auch ohne Zeile im Mietkonto. `settlementCents`: Saldo der Zahlungen aus
 // der Abrechnung (Nachzahlung plus, Erstattung minus).
 export type TaxReceivedTenancy = {
@@ -3779,6 +3781,7 @@ export type TaxReport = {
   // vermietet ist, weiß Mietfuchs nicht. Die Grundmenge ist das ganze Gebäude und damit eine
   // andere als die Verteilbasis der Abrechnung (#68), siehe calc.ts.
   totalAreaM2: number
+  estimatedRooms?: string[] // #1627: Zimmer mit 0 m², deren Fläche geschätzt ist, soweit sie in Gesamt- oder eigener Wohnfläche steckt
   selfUsedAreaM2: number
   selfOccupiedExists: boolean // gibt es selbstgenutzte Einheiten (`selfUsed`, nicht vermietet)?
   // Gibt es Wohnungen außerhalb der Abrechnungseinheit? Mietfuchs kann sie nicht einordnen: Es
