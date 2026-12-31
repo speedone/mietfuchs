@@ -223,6 +223,14 @@ test('§ 5a (Heizung PR 18): das Blatt nennt Einbau, Teilung nach Anfall, Netzen
   expect(refused).not.toMatch(/zieht er|nicht berechnet|0,00/)
   const some = sheetFacts({ ...sheet, halfSplit: { ...split, landlordGridFeeCents: 40000, landlordBioCents: 0, refused: 'some' } }).find((f) => f.includes('§ 5a')) ?? ''
   expect(some).toContain('Netzentgelte ' + fmtEuro(40000) + ', Biobrennstoff ' + fmtEuro(0) + '. Für einzelne Wohnungen zieht die Abrechnung nichts ab, denn dort passen die Angaben nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.')
+  // Steht eine abgelehnte Wohnung leer, ist nichts abzuziehen: Der Grund ist der Leerstand, nicht die Angaben.
+  const text = (refused: 'all' | 'some', refusedVacant: 'all' | 'some') => sheetFacts({ ...sheet, halfSplit: { ...split, landlordGridFeeCents: 40000, landlordBioCents: 0, refused, refusedVacant } }).find((f) => f.includes('§ 5a')) ?? ''
+  expect(text('all', 'all')).toContain('zieht die Abrechnung nicht ab, denn die Heizkosten der betroffenen Wohnungen trägt in dieser Heizperiode kein Mieter.')
+  expect(text('some', 'all')).toContain('Für leere Wohnungen ist nichts abzuziehen, denn ihre Heizkosten trägt in dieser Heizperiode kein Mieter.')
+  for (const refused of ['all', 'some'] as const) {
+    expect(text(refused, 'all')).not.toMatch(/passen|Fehler/)
+    expect(text(refused, 'some')).toMatch(/passen (?:die Angaben )?nicht zu den Brennstoffkosten.+(?:steht|stehen) leer: Ihre Heizkosten trägt kein Mieter\./)
+  }
   // Ohne Heizung nach § 43 keine Angabe.
   expect(sheetFacts(sheet).some((f) => f.includes('§ 43'))).toBe(false)
 })

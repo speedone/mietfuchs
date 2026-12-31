@@ -8,6 +8,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **CO₂-Kosten: Abzug nur noch nach dem Brennstoff, auch ohne Kennzeichen.** War die Brennstoffrechnung nicht als „Brennstoff/Energie“ gekennzeichnet, verteilte
+  Mietfuchs Ihren Anteil an den CO₂-Kosten nach allen Heizkosten, auch nach Strom, Wartung und Ablesung. Stand eine Wohnung leer oder waren die Kosten nach
+  verschiedenen Schlüsseln verteilt, bekam ein Mieter zu viel oder zu wenig abgezogen. Beispiel: 3.000 € Gas nach Fläche, 3.000 € Strom nur für eine Wohnung mit
+  20 % der Fläche, die übrigen stehen leer, Ihr Anteil an den CO₂-Kosten 1.900 €: Der Mieter bekam 1.140 € abgezogen, jetzt 380 €, also 20 %. Hat kein Mieter etwas vom
+  Brennstoff bezahlt, zieht Mietfuchs nichts mehr ab. Fehlt die Angabe an mehreren, verschieden verteilten Positionen, nennt eine Warnung je Mieter den abgezogenen Betrag und
+  die Spanne der möglichen. Hat ein Messdienst abgerechnet und sind keine Einzelbeträge je Mieter eingetragen, zählen weiter alle Positionen, denn der Brennstoff kann in seiner Rechnung
+  stecken; auch dann nennt die Warnung die Spanne. Ist dort Brennstoff gekennzeichnet und reicht er für die CO₂-Kosten aus, zählt nur er. Dasselbe gilt für die Hälfte von Netzentgelten und Biobrennstoff. Machen die CO₂-Kosten mehr
+  als die Hälfte des gekennzeichneten Brennstoffs aus, fragt eine Warnung nach fehlenden Abschlägen. Was zu tun ist: Wählen Sie auf der Seite *Kosten* unter „Teil der
+  Heizkosten“ bei jeder Brennstoffposition, auch bei Abschlägen, „Brennstoff/Energie“ und bei den übrigen Positionen Betrieb oder Messung. Ist alles gekennzeichnet oder gleich verteilt, ändert
+  sich nichts, außer beim Messdienst ohne Einzelbeträge: Dort zählt gekennzeichneter Brennstoff erst jetzt allein. Die Abrechnung des Mieters nennt jetzt den Maßstab, wenn ohne Betrieb und Messung verteilt ist. Außerdem nennt das Blatt mit den CO₂-Angaben bei einer leeren Wohnung den Leerstand als Grund, wenn nichts abgezogen wird
+  ([#1626](https://github.com/speedone/mietfuchs/issues/1626)).
+- **Vorschlag für die Vorauszahlung nach einem verkürzten Zeitraum: CO₂-Abzug neben der Abrechnung eines Messdienstes.** Teilt Mietfuchs die CO₂-Kosten
+  nach der Abrechnung eines Messdienstes auf oder zieht es den Anteil ab, den dieser ausweist, rechnete der Vorschlag den Abzug mit dem Durchschnitt aller Heizkosten auf ein Jahr hoch, seit Version 0.30.0 auch bei Verteilung nach Fläche. Die
+  CO₂-Kosten wachsen aber mit dem Brennstoff. Beispiel: Abrechnung Januar bis Juni, Gas 1.500 €, Betriebskosten der Heizung 700 € ohne Leistungszeitraum: Der Vorschlag war 115 €, jetzt 111 €
+  im Monat. Die Abrechnung selbst ändert sich nicht. Was zu tun ist: Haben Sie einen solchen Vorschlag übernommen, vergleichen Sie ihn mit dem neuen; damit er stimmt, muss der Brennstoff als
+  „Brennstoff/Energie“ gekennzeichnet sein ([#1630](https://github.com/speedone/mietfuchs/issues/1630)).
 - **Anlage V bei verbilligter oder unentgeltlicher Vermietung: Neben einer getrennten Heizkostenabrechnung war die Kürzung aller Kosten
   falsch verteilt.** Mietfuchs kürzte dort jede Position nach Wohnfläche statt nach dem Anteil laut Abrechnung, auch Versicherung, Wasser
   oder Müll. Dasselbe geschah, wenn die Abrechnung des Hauses nicht von Januar bis Dezember geht. Beispiel: zwei gleich große Wohnungen mit drei
@@ -61,13 +77,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   für Sie: Die Mieter zahlten zusammen 91,34 €, jetzt 660 €. Statt des Abzugs steht dort jetzt ein Fehler, der den Grund nennt. Was zu tun ist: Wählen Sie bei der
   Brennstoffrechnung auf der Seite *Kosten* unter „Teil der Heizkosten“ „Brennstoff/Energie“, oder erfassen Sie sie, wenn sie noch fehlt; dann stimmt der Abzug.
   Steht eine größere Position ohne Angabe daneben, die die Brennstoffrechnung sein kann, bleibt es beim Abzug mit Hinweis; auch bei Abrechnungen eines
-  Messdienstes ändert sich nichts ([#1623](https://github.com/speedone/mietfuchs/issues/1623)).
+  Messdienstes ändert sich dadurch nichts ([#1623](https://github.com/speedone/mietfuchs/issues/1623)).
 - **Hälfte von Netzentgelten und Biobrennstoff: kein Abzug, den die Brennstoffkosten nicht tragen.** Bei Heizungen nach § 43 GModG tragen Sie ab 2028 die Hälfte
   der Gasnetzentgelte, ab 2029 auch die des Pflichtanteils an Biobrennstoff. Mietfuchs zog sie bisher auch ab, wenn die erfassten Brennstoffkosten niedriger
   waren. Beispiel: Netzentgelte 1.200 €, erfasst sind aber nur 100 € Gas, eine Gutschrift von 50 € und Betriebskosten von 660 €: Die Mieter zahlten
   zusammen 110 €, jetzt 710 €. Netzentgelte, Biobrennstoff und CO₂-Kosten müssen jetzt zusammen in den Brennstoffkosten Platz haben, bei Etagenheizungen je Wohnung.
   Sonst entfällt der Abzug für Netzentgelte und Biobrennstoff, und ein Fehler nennt die Beträge und die mögliche Kürzung der betroffenen Mieter; auch das Blatt mit den
-  CO₂-Angaben sagt es. Verteilt Mietfuchs den Abzug nach allen Heizkosten, weil die Brennstoffrechnung nicht gekennzeichnet ist, sagt ein Hinweis, dass das eine
+  CO₂-Angaben sagt es. Verteilt Mietfuchs den Abzug nur näherungsweise, weil die Brennstoffrechnung nicht gekennzeichnet ist, sagt ein Hinweis, dass das eine
   Näherung ist, auch wenn die CO₂-Angaben fehlen. Was zu tun ist: Vergleichen Sie
   die Angaben der Lieferung auf der Seite *Heizkosten* mit der Rechnung, und prüfen Sie, ob die Brennstoffrechnung vollständig erfasst und als „Brennstoff/Energie“
   gekennzeichnet ist ([#1624](https://github.com/speedone/mietfuchs/issues/1624)).

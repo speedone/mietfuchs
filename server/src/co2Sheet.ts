@@ -232,6 +232,7 @@ function halfSplitOfSheet(i: Co2SheetInput): Co2SheetHalfSplit | null {
     landlordBioCents: billed?.landlordBioCents ?? null,
     twoFamily,
     ...(billed?.refused ? { refused: billed.refused } : {}),
+    ...(billed?.refusedVacant ? { refusedVacant: billed.refusedVacant } : {}),
   }
 }
 

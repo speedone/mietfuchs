@@ -127,6 +127,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'co2.service-unsplit-healed': step('co2'),
   'co2.service-fuel-mismatch': step('co2'),
   'co2.share-approximated': step('co2'),
+  'co2.fuel-unclear': step('co2'),
   'co2.exceeds-heating': step('co2'),
   'co2.pool-keys': step('co2'),
   'co2.restriction': step('co2'),

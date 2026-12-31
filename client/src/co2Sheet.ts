@@ -155,10 +155,15 @@ export function sheetFacts(s: Co2Sheet): string[] {
     } else {
       const euro = (c: number | null): string => (c === null ? 'nicht berechnet' : fmtEuro(c))
       // Abgelehnt, weil die Brennstoffkosten den Abzug nicht tragen (#1624): Dann steht hier kein Abzug.
+      // Eine leere Wohnung ist kein Widerspruch der Angaben: Ihre Heizkosten trägt kein Mieter.
+      const mismatch = 'die Angaben passen nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.'
+      const vacant = 'die Heizkosten der betroffenen Wohnungen trägt in dieser Heizperiode kein Mieter.'
+      const some = hs.refusedVacant === 'all' ? ' Für leere Wohnungen ist nichts abzuziehen, denn ihre Heizkosten trägt in dieser Heizperiode kein Mieter.'
+        : ` Für einzelne Wohnungen zieht die Abrechnung nichts ab, denn dort passen die Angaben nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.${hs.refusedVacant === 'some' ? ' Andere stehen leer: Ihre Heizkosten trägt kein Mieter.' : ''}`
       const landlord = hs.refused === 'all'
-        ? ' Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht die Abrechnung nicht ab, denn die Angaben passen nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.'
+        ? ` Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht die Abrechnung nicht ab, denn ${hs.refusedVacant === 'all' ? vacant : mismatch}${hs.refusedVacant === 'some' ? ' Ein Teil der Wohnungen steht leer: Ihre Heizkosten trägt kein Mieter.' : ''}`
         : hs.landlordGridFeeCents !== null || hs.landlordBioCents !== null
-        ? ` Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht er vor der Verteilung ab (§ 7 Abs. 5 CO2KostAufG): Netzentgelte ${euro(hs.landlordGridFeeCents)}, Biobrennstoff ${euro(hs.landlordBioCents)}.${hs.refused === 'some' ? ' Für einzelne Wohnungen zieht die Abrechnung nichts ab, denn dort passen die Angaben nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.' : ''}`
+        ? ` Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht er vor der Verteilung ab (§ 7 Abs. 5 CO2KostAufG): Netzentgelte ${euro(hs.landlordGridFeeCents)}, Biobrennstoff ${euro(hs.landlordBioCents)}.${hs.refused === 'some' ? some : ''}`
         : ' Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht er vor der Verteilung ab (§ 7 Abs. 5 CO2KostAufG).'
       facts.push(`Heizung nach § 43 Abs. 1 GModG, eingebaut am ${fmtDate(hs.installedOn)}${hs.newBuilding ? ' (Neubau, § 5b CO2KostAufG)' : ''}: Netzentgelte und CO₂-Kosten werden ab dem ${germanDate(halfSplitFirstDay())} hälftig geteilt, Biobrennstoff ab dem ${germanDate(halfSplitBioFirstDay())} (§ 5a CO2KostAufG); ` +
         `in dieser Heizperiode fallen nach Gradtagen ${num(hs.sharePermille / 10, 1)} % der CO₂-Kosten in die Teilung.${landlord}`)

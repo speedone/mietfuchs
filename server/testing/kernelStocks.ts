@@ -143,6 +143,24 @@ export function operatingOnlyStock(open: number | null = null, supply: 'central'
   return { ...stock, heatingPlants: stock.heatingPlants?.map((p) => ({ ...p, supply })), fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, ...(supply === 'perUnit' ? { unitId: 'a' } : {}), gridFeeCents: null, bioCostCents: null })),
     costItems: [...stock.costItems.filter((c) => c.heatingPart !== 'fuel'), ...gas, ...(open === null ? [] : gas.map((c) => ({ ...c, id: `${c.id}-offen`, description: 'Klein', amountCents: open, heatingPart: undefined })))] } as unknown as CompareStock
 }
+// Dieselbe Heizung ohne Angabe am Gas, daneben Strom nur für Wohnung a; Wohnung b steht leer (#1626). `part`: der Strom als Betrieb gekennzeichnet oder auch ohne Angabe;
+// `credit`: mit der Gutschrift als einziger gekennzeichneter Position; ohne `co2` fehlen die CO₂-Angaben, dann bleiben nur die Netzentgelte zu teilen.
+export function mixedKeysStock(part: 'operating' | 'open' = 'operating', credit = false, co2 = true): CompareStock {
+  const stock = creditOnlyStock()
+  return { ...stock, tenancies: stock.tenancies.filter((t) => t.unitId !== 'b'), ...(co2 ? {} : { fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, emissionsKg: null, co2CostCents: null })) }),
+    costItems: stock.costItems.flatMap((c) => (c.description === 'Gutschrift' ? (credit ? [c] : [])
+      : c.description === 'Gas' ? [c, { ...c, id: `${c.id}-strom`, description: 'Strom', amountCents: 300000, key: 'direct', directUnitId: 'a', heatingPart: part === 'open' ? undefined : part }] : [c])) } as unknown as CompareStock
+}
+// Dieselbe Heizung ohne eine Angabe an den Positionen, und die Lieferungen nennen CO₂-Kosten von 0 € (#1626).
+export function zeroCostStock(): CompareStock {
+  const stock = mixedKeysStock('open')
+  return { ...stock, fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, co2CostCents: 0, gridFeeCents: null, bioCostCents: null })) } as unknown as CompareStock
+}
+// Messdienst ohne Einzelbeträge (#1626): Seine Rechnung trägt „Messdienst, Ablesung, Geräte“, daneben Gas nur für Wohnung a ohne Angabe; `marked`: das Gas als Brennstoff.
+export function servicePartsStock(marked = false): CompareStock {
+  const stock = shortServiceStock() as unknown as Draft
+  return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'gas' ? { ...c, heatingPart: 'metering', serviceFrom: '2025-01-01', serviceTo: '2025-06-30' } : c.id === 'abschlag' ? { ...c, key: 'direct', directUnitId: stock.tenancies[0]?.unitId, amountCents: 60000, heatingPart: marked ? 'fuel' : undefined } : c)) } as unknown as CompareStock
+}
 // Dieselbe Heizung, deren Lieferungen 50.000 € Netzentgelte nennen, mehr als die Gasrechnung (#1624); `perUnit`: als Etagenheizung der Wohnung a.
 export function gridExceedsStock(supply: 'central' | 'perUnit' = 'central', gridFeeCents = 5000000): CompareStock {
   const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', 1)
@@ -370,6 +388,19 @@ function shortServiceStock(): CompareStock {
   return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, method: 'service' })), co2Statements: [statement],
     fuelDeliveries: [gasDelivery('d', 'hp', '2025-01-01', '2025-06-30', { emissionsKg: 3000, co2CostCents: 19500 })] } as unknown as CompareStock
 }
+// Derselbe Messdienst nennt Einzelbeträge je Mieter: Gas 2.000 € von Januar bis Juni, Betrieb 1.000 € fürs ganze Jahr (#1630).
+export function serviceAmountsStock(): CompareStock {
+  const stock = shortServiceStock() as unknown as Draft
+  const split = (cents: number): Loose => ({ key: 'amounts', amountCents: cents, tenancyAmounts: Object.fromEntries(stock.tenancies.map((t) => [String(t.id), cents / stock.tenancies.length])) })
+  return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'abschlag' ? { ...c, ...split(200000), heatingPart: 'fuel', serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }
+    : c.id === 'gas' ? { ...c, ...split(100000), heatingPart: 'operating', serviceFrom: '2025-01-01', serviceTo: '2025-12-31' } : c)) } as unknown as CompareStock
+}
+// Derselbe Messdienst, gekennzeichnet ist nur eine Gutschrift: Der Abzug geht mit dem Durchschnitt aller Beträge aufs Jahr (#1630).
+export function serviceCreditStock(): CompareStock {
+  const stock = shortServiceStock() as unknown as Draft
+  const span = (serviceTo: string): Loose => ({ serviceFrom: '2025-01-01', serviceTo })
+  return { ...stock, costItems: stock.costItems.map((c) => (c.id === 'gas' ? { ...c, ...span('2025-06-30') } : c.id === 'abschlag' ? { ...c, amountCents: -5000, ...span('2025-12-31') } : c)) } as unknown as CompareStock
+}
 // Heizung nach § 43 GModG: Gekennzeichnet sind 1.500 €, sie tragen die CO₂-Kosten, aber nicht auch die Netzentgelte; das Gas trägt keine Angabe (#1624).
 export function halfSplitWholePotStock(): CompareStock {
   const stock = smallMarkedStock() as unknown as Draft
@@ -382,7 +413,8 @@ function bioExceedsStock(supply: 'central' | 'perUnit'): CompareStock {
     costItems: stock.costItems.flatMap((c) => (supply === 'perUnit' && c.heatingPart === 'fuel' ? [{ ...c, fuelDeliveryId: null }, { ...c, id: `${c.id}-w`, amountCents: 10000, heatingPart: 'operating', fuelDeliveryId: null }] : [c])) } as unknown as CompareStock
 }
 // Lagen, in denen der Abzug für CO₂-Kosten, Netzentgelte und Biobrennstoff entfällt oder nach allen Heizkosten geht, für die Messung der Abdeckung.
-export const RELIEF_STOCKS: readonly (() => CompareStock)[] = [shortServiceStock, halfSplitWholePotStock, () => bioExceedsStock('central'), () => bioExceedsStock('perUnit'), () => operatingOnlyStock(), () => operatingOnlyStock(1000, 'perUnit')]
+export const RELIEF_STOCKS: readonly (() => CompareStock)[] = [shortServiceStock, halfSplitWholePotStock, () => bioExceedsStock('central'), () => bioExceedsStock('perUnit'), () => operatingOnlyStock(), () => operatingOnlyStock(1000, 'perUnit'),
+  serviceAmountsStock, serviceCreditStock, zeroCostStock, () => servicePartsStock(), () => servicePartsStock(true), () => mixedKeysStock(), () => mixedKeysStock('open'), () => mixedKeysStock('operating', true), () => mixedKeysStock('open', true, false)]
 // Je Startwert mit anderen Beträgen und anderem Einzug.
 const SUGGESTION_CASES: Record<string, (seed: number, start: string, cents: number) => CompareStock> = {
   'Vorschlag im Rumpf mit einer Rechnung über die Heizperiode hinaus': (_seed, start, cents) => shortCarryStock(start, 6000 + cents, 150000 + 40 * cents),

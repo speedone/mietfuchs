@@ -1171,11 +1171,21 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Den Härtefall des § 5d Abs. 1 rechnet Mietfuchs nicht; der Hinweis `co2.half-split` und das Lexikon sagen es.
 - **Teils gekennzeichnete Positionen** (#1505, #1540, #1550, #1622, #1623): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
   als die CO₂-Kosten, während eine Lieferung an keiner Position hängt, und steht eine Position ohne Angabe daneben, zählt
-  der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung.
+  der Anteil an allen Positionen, die Brennstoff sein können, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung.
   Voraussetzung: Gekennzeichnete und Positionen ohne Angabe tragen zusammen die CO₂-Kosten. Sonst bleibt `co2.exceeds-heating`; Betriebskosten und Messung zählen
   dafür nicht, denn darin steckt kein Brennstoff. Ist gar nichts gekennzeichnet, gilt dasselbe (#1623): Sind alle Positionen Betrieb oder Messung oder tragen die ohne Angabe die
   CO₂-Kosten nicht, bleibt der Fehler. Beim Messdienst (`selfAfterService`) gilt das nicht, denn dort sagt der Haken an der Lieferung, dass sie in seinen Beträgen steckt. Mit Bestandsrechnung
   gilt es auch: Ein schon umgelegter Anfangsbestand zählt ohne CO₂-Kosten, einen anderen ohne Schlüssel haben die Mieter nicht bezahlt.
+  **Basis ohne Angabe** (#1626): gekennzeichnete Positionen und die ohne Angabe, nicht Betrieb und Messung. Der Anteil eines Mieters folgt der Verteilung der Heizkosten
+  (§ 7 Abs. 1 Satz 2, Abs. 5 Satz 2 CO2KostAufG), und dort steckt der CO₂-Preis nicht. Was niemandem zugeteilt ist (Leerstand, Verbrauch ohne Messwerte), bleibt im Nenner und damit beim
+  Vermieter. Verteilen alle Positionen gleich, bleibt der ganze Topf die Basis, damit sich kein Cent verschiebt. Sind mehrere Positionen ohne Angabe verschieden verteilt, rechnet
+  Mietfuchs jede Auswahl durch, die die Kosten tragen kann; ergibt eine davon einen anderen Betrag, nennt die Warnung `co2.fuel-unclear` je Mieter die Spanne. Ab dreizehn
+  offenen Positionen fasst sie gleich verteilte zusammen und prüft auch deren kleinste ausreichende Teilsumme, aber nur je Gruppe: Aus Teilen zweier Gruppen kann etwas mehr möglich sein,
+  deshalb steht dort „etwa“. Reichen die gekennzeichneten Positionen für die Kosten aus, zählen nur sie.
+  Eine Warnung gibt es dann nur, wenn die CO₂-Kosten mehr als die Hälfte davon ausmachen (`CO2_SHARE_LIMIT`, Herleitung dort): Neben einer gekennzeichneten Schlussrechnung fehlen dann
+  meist die Abschläge. Beim Messdienst nennt sie auch Betrieb und Messung und bleibt stehen, wenn diese Angaben stimmen; der Text sagt das. Für § 5a gibt es diese Prüfung nicht. **Messdienst ohne Einzelbeträge:** Trägt der gekennzeichnete Brennstoff die Kosten, zählt nur er. Sonst zählen alle Positionen, auch Betrieb und Messung, und alle
+  gelten für die Spanne als offen: Der Haken „vom Messdienst angesetzt“ sagt, dass der Brennstoff in seiner Rechnung steckt, und die ist oft als „Messdienst, Ablesung, Geräte“ gekennzeichnet.
+  Welche Position das ist, lässt sich nicht sicher erkennen. Verteilt Mietfuchs ohne Betrieb und Messung, trägt der Ausweis `shareBasis: 'possibleFuel'`, und der Druck nennt diesen Maßstab.
   Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht, aber ohne Betrieb und Messung (`possibleCents`).
 - **Netzentgelte und Biobrennstoff müssen in den Brennstoffkosten Platz haben** (#1624): ganz, nicht nur zur Hälfte, und zusammen mit den CO₂-Kosten, denn alle drei sind Bestandteile des
   Preises auf der Rechnung (§ 40 Abs. 3 Nr. 4 EnWG, § 3 Abs. 1 Nr. 2 und 6 CO2KostAufG). Sonst entfällt nur dieser Abzug, mit `co2.half-split-exceeds` (Fehler, 3 % nach § 7 Abs. 5 Satz 3); der

@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, serviceCreditStock, zeroCostStock, servicePartsStock, mixedKeysStock, serviceAmountsStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -104,7 +104,8 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     // ebenso eine Vermieterzeile über 0 €, die kein genauerer Eintrag erklärt; ihre Beispiele stehen in kernel-compare-funde.test.ts.
     // Ein Wechsel der Nutzung nahe einer eigenen Heizperiode ohne anderen Betrag (#1603) kommt dort nicht vor; Gegenprobe ebenfalls in kernel-compare-funde.test.ts.
     // Netzentgelte ohne gekennzeichnete Brennstoffrechnung kommen in den Zufallsbeständen nicht vor; Beispiel und Gegenprobe stehen unten („Näherung nach § 5a“).
-    if (!['krumme-daten', 'eigene-einheit-ohne-flaeche', 'einheit-nimmt-nicht-teil', 'vermieterzeile-ueber-null', 'netzentgelte-naeherung', 'vergleich-nach-flaeche-heizperiode'].includes(a.id)) assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
+    // Ebenso verschieden verteilte Heizpositionen ohne Angabe (#1626), ein Messdienst mit Einzelbeträgen im Rumpf (#1630), einer ohne Einzelbeträge (#1626) und einer, bei dem nur eine Gutschrift gekennzeichnet ist (#1630); auch dafür stehen unten Gegenproben.
+    if (!['krumme-daten', 'eigene-einheit-ohne-flaeche', 'einheit-nimmt-nicht-teil', 'vermieterzeile-ueber-null', 'netzentgelte-naeherung', 'vergleich-nach-flaeche-heizperiode', 'co2-moeglicher-brennstoff', 'vorschlag-rumpf-messdienst', 'messdienst-brennstoff-gekennzeichnet', 'vorschlag-rumpf-messdienst-gutschrift'].includes(a.id)) assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
     // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
     if (a.exampleCall !== undefined) continue
     const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})
@@ -1622,6 +1623,107 @@ test('Nichts als Brennstoff gekennzeichnet: Der entfallene Abzug ist erklärt, e
   const gone = JSON.parse(JSON.stringify(now, (_, v: unknown) => (Array.isArray(v) ? v.filter((x) => (x as Loose | null)?.kind !== 'co2Relief') : v)).replaceAll('co2.share-approximated', 'co2.exceeds-heating')) as ReturnType<typeof currentOutputs>
   const missed = judge('kern029', stock, old, gone, COMPARE_TODAY)
   assert.ok(missed.unexplained.length > 0 && !used(missed))
+})
+
+test('Abzug nur nach dem, was Brennstoff sein kann: Der andere Betrag ist erklärt, ein falscher Betrag, ein fehlender und ein falscher Hinweis nicht (#1626)', () => {
+  const used = (r: ReturnType<typeof judge>) => r.used.has('co2-moeglicher-brennstoff')
+  for (const [name, stock, code] of [
+    ['Strom als Betrieb', mixedKeysStock(), 'co2.share-approximated'], ['beides ohne Angabe', mixedKeysStock('open'), 'co2.fuel-unclear'],
+    ['nur die Gutschrift gekennzeichnet', mixedKeysStock('operating', true), 'co2.share-approximated'], ['ohne CO₂-Angaben', mixedKeysStock('open', true, false), 'co2.fuel-unclear'],
+  ] as const) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+    assert.deepEqual([right.unexplained.map((d) => d.path), used(right)], [[], true], name)
+    const key = Object.keys(now).find((k) => k.startsWith('abrechnung/') && JSON.stringify(now[k]).includes(code)) ?? assert.fail(name)
+    const caught = (change: (x: Loose) => void): number => {
+      const broken = structuredClone(now)
+      change(broken[key] as Loose)
+      return judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length
+    }
+    const st = (x: Loose): Loose => (x.statements as Loose[])[0] ?? assert.fail()
+    const hint = (x: Loose): Loose => (x.notices as Loose[]).find((n) => n.code === code) ?? assert.fail()
+    assert.ok(caught((x) => { st(x).balanceCents = Number(st(x).balanceCents) + 1 }) > 0, `${name}: Saldo`)
+    assert.ok(caught((x) => { const row = (st(x).rows as Loose[]).find((r) => r.kind === 'co2Relief' || r.kind === 'gmodgRelief') ?? assert.fail(); row.shareCents = Number(row.shareCents) - 100 }) > 0, `${name}: Abzug`)
+    assert.ok(caught((x) => { const l = x.landlord as Loose; l.totalCents = Number(l.totalCents) + 100 }) > 0, `${name}: Vermieter`)
+    if (code === 'co2.fuel-unclear') assert.ok(caught((x) => { hint(x).text = String(hint(x).text).replace(/abgezogen \d/, 'abgezogen 9') }) > 0, `${name}: Betrag im Hinweis`)
+    assert.ok(caught((x) => { x.notices = (x.notices as Loose[]).filter((n) => n !== hint(x)) }) > 0, `${name}: Hinweis fehlt`)
+    // Der Stand vor #1626 rechnete wie 0.29.0: Dann gibt es nichts zu erklären.
+    assert.ok(!used(judge('kern029', stock, old, old, COMPARE_TODAY)), name)
+  }
+})
+
+test('Vorschlag im Rumpf nach einem Messdienst, bei dem nur eine Gutschrift gekennzeichnet ist: Der neue Betrag ist erklärt, auch getrennt abgerechnet, ein anderer nicht (#1630)', () => {
+  const stock = serviceCreditStock()
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+  const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+  assert.deepEqual([right.unexplained.map((d) => d.path), right.used.get('vorschlag-rumpf-messdienst-gutschrift')], [[], 8])
+  const suggested = (all: Outputs, key: string): unknown => ((all[key] as Loose).statements as Loose[]).map((x) => x.suggestedMonthlyCents)
+  // Getrennt: gas 1.650 € × Jahresfaktor, Gutschrift −25 €, Abzug 78 € mit dem Durchschnitt beider: (3.302,35 − 78 × 3.302,35 ÷ 1.625) ÷ 12 = 261,99 €.
+  for (const [key, before, after] of [['abrechnung/objekt-1/anlage:hp/2025-01', 26900, 26200], ['abrechnung/objekt-1/2025-01', 28400, 27700]] as const) {
+    assert.deepEqual([suggested(old, key), suggested(now, key)], [[before, before], [after, after]])
+    for (const by of [-100, 100, 300]) {
+      const broken = structuredClone(now)
+      const st = ((broken[key] as Loose).statements as Loose[])[0] ?? assert.fail()
+      st.suggestedMonthlyCents = after + by
+      assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${key} ${by}`)
+    }
+  }
+})
+
+test('Vorschlag im Rumpf nach einem Messdienst, die gekennzeichnete Position beträgt genau 0 €: Betrag und Rechenweg sind erklärt, andere nicht (#1630)', () => {
+  const base = serviceCreditStock()
+  const stock = { ...base, costItems: base.costItems.map((x) => (x.id === 'abschlag' ? { ...x, amountCents: 0 } : x)) }
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+  const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+  assert.deepEqual([right.unexplained.map((d) => d.path), right.used.get('vorschlag-rumpf-messdienst-gutschrift')], [[], 10])
+  const first = (all: Outputs, key: string): Loose => ((all[key] as Loose).statements as Loose[])[0] ?? assert.fail()
+  // Getrennt: 0.29.0 ließ den Abzug weg, 1.650 € × 365 ÷ 181 ÷ 12 = 277 €. Richtig sind (1.650 − 78) × 365 ÷ 181 ÷ 12 = 264,17 €.
+  // Eingebaut kommen 182,50 € Grundsteuer für das ganze Jahr dazu.
+  for (const [key, before, after, scaling] of [['abrechnung/objekt-1/anlage:hp/2025-01', 27700, 26400, 'days'], ['abrechnung/objekt-1/2025-01', 29200, 27900, 'mixed']] as const) {
+    assert.deepEqual([first(old, key).suggestedMonthlyCents, first(now, key).suggestedMonthlyCents, first(now, key).suggestionScaling], [before, after, scaling])
+    for (const wrong of [{ suggestedMonthlyCents: after - 100 }, { suggestedMonthlyCents: after + 100 }, { suggestedMonthlyCents: after + 500 }, { suggestionScaling: 'degreeDays' }, { suggestionScaling: undefined }]) {
+      const broken = structuredClone(now)
+      Object.assign(first(broken, key), wrong)
+      assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${key} ${JSON.stringify(wrong)}`)
+    }
+  }
+})
+
+test('Messdienst ohne Einzelbeträge und CO₂-Kosten von 0 €: Die neuen Beträge und Hinweise sind erklärt, ein falscher Betrag, eine falsche Spanne und ein Wegfall ohne Grund nicht (#1626)', () => {
+  for (const [name, stock, id] of [['Brennstoff gekennzeichnet', servicePartsStock(true), 'messdienst-brennstoff-gekennzeichnet'], ['Angabe fehlt', servicePartsStock(), 'co2-moeglicher-brennstoff'],
+    ['CO₂-Kosten 0 €', zeroCostStock(), 'co2-naeherung-ohne-kosten']] as const) {
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+    const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+    assert.deepEqual([right.unexplained.map((d) => d.path), right.used.has(id)], [[], true], name)
+    const key = Object.keys(now).find((k) => k.startsWith('abrechnung/') && JSON.stringify(now[k]).includes('"co2')) ?? assert.fail(name)
+    const caught = (change: (x: Loose) => void): number => {
+      const broken = structuredClone(now)
+      change(broken[key] as Loose)
+      return judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length
+    }
+    const st = (x: Loose): Loose => (x.statements as Loose[])[0] ?? assert.fail()
+    assert.ok(caught((x) => { st(x).balanceCents = Number(st(x).balanceCents) + 1 }) > 0, `${name}: Saldo`)
+    assert.ok(caught((x) => { const l = x.landlord as Loose; l.totalCents = Number(l.totalCents) + 100 }) > 0, `${name}: Vermieter`)
+    if (id === 'co2-moeglicher-brennstoff') assert.ok(caught((x) => { const n = (x.notices as Loose[]).find((y) => y.code === 'co2.fuel-unclear') ?? assert.fail(); n.text = String(n.text).replace(/abgezogen \d/, '$&1') }) > 0, `${name}: Betrag im Hinweis`)
+  }
+  // Der Hinweis auf die Näherung darf nur ohne CO₂-Kosten entfallen.
+  const stock = mixedKeysStock('open')
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), structuredClone(currentOutputs(stock))]
+  for (const x of Object.values(now) as Loose[]) if (Array.isArray(x.notices)) x.notices = (x.notices as Loose[]).filter((n) => n.code !== 'co2.fuel-unclear')
+  assert.ok(judge('kern029', stock, old, now, COMPARE_TODAY).unexplained.length > 0)
+})
+
+test('Vorschlag im Rumpf nach einem Messdienst mit Einzelbeträgen: Der neue Betrag ist erklärt, ein anderer nicht (#1630)', () => {
+  const stock = serviceAmountsStock()
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+  const right = judge('kern029', stock, old, now, COMPARE_TODAY)
+  assert.deepEqual([right.unexplained.map((d) => d.path), right.used.has('vorschlag-rumpf-messdienst')], [[], true])
+  for (const key of Object.keys(now).filter((k) => k.startsWith('abrechnung/') && k.endsWith('/2025-01'))) for (const [field, by] of [['suggestedMonthlyCents', 300], ['suggestedMonthlyCents', -100], ['balanceCents', 1]] as const) {
+    const broken = structuredClone(now)
+    const st = ((broken[key] as Loose).statements as Loose[])[0] ?? assert.fail()
+    st[field] = Number(st[field]) + by
+    assert.ok(judge('kern029', stock, old, broken, COMPARE_TODAY).unexplained.length > 0, `${key}: ${field} ${by}`)
+  }
 })
 
 test('Netzentgelte über den Brennstoffkosten: Der entfallene Abzug ist erklärt, ein anderer Betrag, ein fehlender Fehler und ein Wegfall ohne Grund nicht (#1624)', () => {
