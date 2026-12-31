@@ -173,3 +173,17 @@ test('#1019 Lexikon „Wohnungen einlesen“: das Beispiel stimmt', async () => 
   assert.deepEqual([kinds(p), p.creates.map((c) => c.name)], [['known', 'new'], ['OG']])
   for (const part of ['65,5 m²', '68 m²', 'OG']) assert.ok(GLOSSARY.unitImport.example?.includes(part), part)
 })
+
+test('#1615 Fläche 0 bei einer bewohnten Einheit ist eine Frage; Stellplatz, Lager und „nicht beteiligt“ bleiben erlaubt', async () => {
+  const csv = `${HEAD}Zimmer 1;;0;;vermietet\nZimmer 2;;0;;selbstgenutzt\nKammer;;0;;nicht beteiligt\nPlatz 1;;0;Stellplatz;vermietet\nKeller 1;;0;Lager;vermietet\n`
+  const p = await plan(csv)
+  assert.deepEqual([kinds(p), p.ready, p.creates.length], [['doubt', 'doubt', 'new', 'new', 'new'], false, 3])
+  // Ohne Art sagt die Zeile, wann 0 richtig ist und wie es weitergeht; mit einer Art, die eine Fläche braucht, nicht.
+  assert.match(p.rows[0]!.notes.join(' '), /0 m².*Stellplatz, ein Lager.*richtig.*Art.*„Trotzdem einlesen“.*Fläche/)
+  assert.deepEqual(p.rows.map((r) => r.noArea), [true, true, undefined, undefined, undefined])
+  const flat = (await plan(`${HEAD}EG links;;0;Wohnung;vermietet\n`)).rows[0]!
+  assert.match(flat.notes.join(' '), /0 m².*Fläche.*„Trotzdem einlesen“/)
+  assert.doesNotMatch(flat.notes.join(' '), /Stellplatz/)
+  // Bestätigt wird sie wie bisher mit 0 m² angelegt.
+  assert.deepEqual((await plan(csv, { answers: { 2: 'create', 3: 'skip' } })).creates.map((c) => [c.name, c.areaM2]), [['Zimmer 1', 0], ['Kammer', 0], ['Platz 1', 0], ['Keller 1', 0]])
+})

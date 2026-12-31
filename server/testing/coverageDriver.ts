@@ -20,10 +20,11 @@ import * as outflow from '../src/outflow.ts'
 import * as rentAllocation from '../src/rentAllocation.ts'
 import * as meterRest from '../src/meterRest.ts'
 import * as caretaker from '../src/caretaker.ts'
-import type { Snapshot } from '../src/snapshot.ts'
+import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
 import { BRANCH_STOCKS, BRANCH_STOCK_TODAY, ownershipDistributionStock, settleAll, type BranchStock } from './branchStocks.ts'
-import { RELIEF_STOCKS, SUGGESTION_STOCKS } from './kernelStocks.ts'
+import { bareRoomStock, BARE_ROOM_WAYS, SUGGESTION_STOCKS, RELIEF_STOCKS } from './kernelStocks.ts'
+import { calendarYearPeriod } from '../../shared/period.ts'
 import { TAX_STOCK_PROPERTY } from './taxStock.ts'
 
 const asOf = BRANCH_STOCK_TODAY
@@ -52,6 +53,14 @@ export function runAllStocks(seeds: number): { stocks: number, settlements: numb
   for (const make of SUGGESTION_STOCKS) {
     settlements += settleAll(make(), { from: 2025, to: 2025 }).length
     stocks++
+  }
+  // Zimmer ohne Fläche am Zähler ihrer Wohnung (#1615), jede Lage einmal, mit der Anlage V.
+  for (let way = 0; way < BARE_ROOM_WAYS; way++) {
+    const source = bareRoomStock(way)
+    calc.computeSettlement(snapshotFor(source, 'h', calendarYearPeriod(2025)), { asOf })
+    calc.taxReportFor(source, 'h', 2025)
+    stocks++
+    settlements++
   }
   // Abzüge, die die Brennstoffkosten nicht tragen (#1623, #1624): Rumpf 2025 und Heizperioden ab 2027.
   for (const make of RELIEF_STOCKS) {

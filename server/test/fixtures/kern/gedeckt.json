@@ -66,7 +66,7 @@
    "co2-ohne-brennstoff": 79,
    "eigene-einheit-ohne-flaeche": 56,
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 166,
-   "eigene-zaehlerluecke-nicht-an-mieter": 13,
+   "eigene-zaehlerluecke-nicht-an-mieter": 33,
    "eigennutzung-neben-einheit-ausserhalb": 78,
    "etagenheizung-co2-summe": 5,
    "fehlende-staende-nur-flaeche": 9,
@@ -85,7 +85,7 @@
    "kaltmiete-fehlt": 18,
    "kuerzung-nach-flaeche-und-tagen": 699,
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 5,
-   "leeres-zimmer-leerstand": 75,
+   "leeres-zimmer-leerstand": 56,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
    "mietverhaeltnis-ohne-abrechnung": 152,
    "netzentgelte-ueber-brennstoff": 21,
@@ -96,8 +96,8 @@
    "privater-teil-ohne-einzelbetrag": 32,
    "privater-teil-tage-ausserhalb": 5,
    "quote-ohne-umlagen-ausserhalb": 46,
-   "rest-nach-den-zaehlern": 95,
-   "rest-nach-flaeche-und-tagen": 16,
+   "rest-nach-den-zaehlern": 137,
+   "rest-nach-flaeche-und-tagen": 15,
    "rueckgabe-nennt-zahlung": 6,
    "rueckstand-evtl-mehr": 7,
    "tage-ohne-personen-nach-flaeche": 20,
@@ -133,7 +133,8 @@
    "zaehlerluecke-nach-lage": 16,
    "zaehlertausch-in-der-uebersicht": 7,
    "zentrale-heizung-co2-summe": 41,
-   "zimmer-nicht-ausserhalb": 4
+   "zimmer-nicht-ausserhalb": 4,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 38
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {
@@ -282,7 +283,7 @@
   "4": {
    "boiler-nicht-doppelt": 36,
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 1,
-   "eigene-zaehlerluecke-nicht-an-mieter": 24,
+   "eigene-zaehlerluecke-nicht-an-mieter": 25,
    "leeres-zimmer-leerstand": 12,
    "mietverhaeltnis-ohne-abrechnung": 17,
    "privater-teil-tage-ausserhalb": 52,
@@ -291,7 +292,8 @@
    "teilnehmer-ohne-messwert-hinter-dem-hauptzaehler": 7,
    "weiterer-zaehler-misst-noch-nicht": 2,
    "zaehler-lueckenlos-bei-ueberschneidung": 78,
-   "zaehlerluecke-nach-lage": 1
+   "zaehlerluecke-nach-lage": 1,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 1
   },
   "5": {
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 2,
@@ -1189,6 +1191,40 @@
    "rueckstand-evtl-mehr": 5
   }
  },
+ "Vorschlag genau auf dem halben Euro": {
+  "1": {
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-genau-halber-euro": 16
+  },
+  "2": {
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-genau-halber-euro": 16
+  },
+  "3": {
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-genau-halber-euro": 20
+  },
+  "4": {
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-genau-halber-euro": 20
+  },
+  "5": {
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-genau-halber-euro": 20
+  },
+  "6": {
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-genau-halber-euro": 20
+  },
+  "7": {
+   "rueckstand-evtl-mehr": 10,
+   "vorschlag-genau-halber-euro": 20
+  },
+  "8": {
+   "rueckstand-evtl-mehr": 8,
+   "vorschlag-genau-halber-euro": 16
+  }
+ },
  "Vorschlag im Rumpf mit einer Rechnung über die Heizperiode hinaus": {
   "1": {
    "rueckstand-evtl-mehr": 5,
@@ -1389,8 +1425,9 @@
    "vorschlag-leerstand-vor-einzug": 47
   },
   "3": {
-   "leeres-zimmer-leerstand": 171,
-   "vorschlag-leerstand-vor-einzug": 48
+   "leeres-zimmer-leerstand": 157,
+   "vorschlag-leerstand-vor-einzug": 48,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 160
   },
   "4": {
    "leeres-zimmer-leerstand": 182,
@@ -1411,6 +1448,88 @@
   "8": {
    "leeres-zimmer-leerstand": 143,
    "vorschlag-leerstand-vor-einzug": 40
+  }
+ },
+ "Zimmer ohne Fläche am Zähler der Wohnung": {
+  "1": {
+   "leeres-zimmer-leerstand": 40,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 196,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 129,
+   "rest-nach-flaeche-und-tagen": 44,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2861
+  },
+  "2": {
+   "leeres-zimmer-leerstand": 32,
+   "mietverhaeltnis-ohne-abrechnung": 8,
+   "privater-teil-der-besitzzeit": 154,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 92,
+   "rest-nach-flaeche-und-tagen": 43,
+   "zimmer-nicht-ausserhalb": 72,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2436
+  },
+  "3": {
+   "leeres-zimmer-leerstand": 32,
+   "mietverhaeltnis-ohne-abrechnung": 8,
+   "privater-teil-der-besitzzeit": 171,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 93,
+   "rest-nach-flaeche-und-tagen": 43,
+   "zimmer-nicht-ausserhalb": 72,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2462
+  },
+  "4": {
+   "leeres-zimmer-leerstand": 40,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 211,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 130,
+   "rest-nach-flaeche-und-tagen": 44,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2934
+  },
+  "5": {
+   "leeres-zimmer-leerstand": 40,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 194,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 129,
+   "rest-nach-flaeche-und-tagen": 44,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2934
+  },
+  "6": {
+   "leeres-zimmer-leerstand": 40,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 204,
+   "privater-teil-tage-ausserhalb": 24,
+   "rest-nach-flaeche-an-alle": 111,
+   "rest-nach-flaeche-und-tagen": 57,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 3021
+  },
+  "7": {
+   "leeres-zimmer-leerstand": 52,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 211,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 130,
+   "rest-nach-flaeche-und-tagen": 68,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 3037
+  },
+  "8": {
+   "leeres-zimmer-leerstand": 40,
+   "mietverhaeltnis-ohne-abrechnung": 10,
+   "privater-teil-der-besitzzeit": 211,
+   "privater-teil-tage-ausserhalb": 18,
+   "rest-nach-flaeche-an-alle": 130,
+   "rest-nach-flaeche-und-tagen": 44,
+   "zimmer-nicht-ausserhalb": 90,
+   "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 2840
   }
  },
  "Zufallsbestand": {

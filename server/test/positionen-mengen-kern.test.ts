@@ -173,13 +173,14 @@ test('Zimmer nach Personentagen: ein selbstgenutztes Zimmer trägt seine Persone
 })
 
 test('Zimmer nach Fläche: eine Wohnung mit 1 m² teilt weiter nach den Zimmerflächen', () => {
-  // Zimmerflächen 20 und 0 m²: Z1 trägt die ganze Wohnung (2 von 10 m³ = 200 €), Z2 nichts. Nach gleichen Teilen wären es je 100 €.
+  // Zimmerflächen 15 und 5 m²: Von 2 von 10 m³ = 200 € trägt Z1 drei Viertel, Z2 eines. Nach gleichen Teilen wären es je 100 €.
+  // Ein Zimmer mit 0 m² neben einem mit Fläche zählt mit dessen Durchschnitt (#1615, calc-zimmer.test.ts).
   const s = settle({
-    units: [unit('a'), unit('w', { areaM2: 1, participates: false }), unit('z1', { areaM2: 20, parentUnitId: 'w' }), unit('z2', { areaM2: 0, parentUnitId: 'w' })],
+    units: [unit('a'), unit('w', { areaM2: 1, participates: false }), unit('z1', { areaM2: 15, parentUnitId: 'w' }), unit('z2', { areaM2: 5, parentUnitId: 'w' })],
     tenancies: [tenancy('A', 'a'), tenancy('Z1', 'z1'), tenancy('Z2', 'z2')],
     meters: [wmeter('za', 'a'), wmeter('zw', 'w')], readings: [...used('za', 8), ...used('zw', 2)], costItems: [water()],
   })
-  assert.deepEqual(shares(s, 'A', 'Z1', 'Z2'), [80000, 20000, 0])
+  assert.deepEqual(shares(s, 'A', 'Z1', 'Z2'), [80000, 15000, 5000])
 })
 
 const out = (from: string): Partial<SnapshotUnit> => ({ usageChanges: [{ from, usage: 'ausgenommen' }] })

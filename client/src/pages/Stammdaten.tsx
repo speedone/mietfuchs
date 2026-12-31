@@ -10,7 +10,7 @@ import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USA
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
-import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, roomAreaQuestion, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_UNIT_NONE, parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, parkingUnitChoices, parkingUnitHint, parkingUnitSuggestion, withParkingUnit, type ParkingForm } from '../parkingForm'
@@ -624,6 +624,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       return
     }
     unitErrors.clear()
+    // #1615: ein bewohntes Zimmer mit 0 m²
+    const areaQuestion = roomAreaQuestion(unitForm, units)
+    if (areaQuestion && !(await confirm(areaQuestion))) {
+      // „Fläche eintragen“ und Esc führen ins Feld; die Rückfrage gab den Fokus dem Knopf „Speichern“ zurück.
+      const field = document.getElementById(unitErrors.idFor('areaM2'))
+      field?.scrollIntoView?.({ block: 'center' })
+      field?.focus({ preventScroll: true })
+      return
+    }
     const editing = !!unitForm.id
     const body = JSON.stringify({ ...built.body, ...(editing ? ifUnchanged(seenUnit.current) : {}) })
     // Wechselt die Wohnung das Objekt (#180), fragt die Seite vorher, was mitwandert.
@@ -1832,7 +1841,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 </select>
               </Field>
             )}
-            <Field label={areaLabelOf(unitForm.parentUnitId === '' ? unitForm.kind : '')} required hint="0 für Garage, Stellplatz oder Lager; sie zählt dann beim Flächenschlüssel nicht mit." {...unitErrors.field('areaM2')}>
+            <Field label={areaLabelOf(unitForm.parentUnitId === '' ? unitForm.kind : '')} required hint={unitForm.parentUnitId === '' ? '0 für Garage, Stellplatz oder Lager; sie zählt dann beim Flächenschlüssel nicht mit.' : '0 nur für einen Raum, den niemand bewohnt, etwa einen Abstellraum.'} {...unitErrors.field('areaM2')}>
               <input value={unitForm.areaM2} inputMode="decimal" onChange={(e) => setUnitForm({ ...unitForm, areaM2: e.target.value })} placeholder="z. B. 85,5" />
             </Field>
             <Field label="Zimmer" {...unitErrors.field('rooms')}>

@@ -236,6 +236,14 @@ export function calendarSwapStock(kind: 'year' | 'short'): CompareStock {
     costItems: [...stock.costItems.filter((c) => c.category !== HEATING_CATEGORY), { ...gas, ...(short ? { serviceFrom: '2025-01-01', serviceTo: '2025-03-15' } : {}) },
       { ...gas, id: 'heizung-neu', description: 'heizung-neu', heatingPlantId: 'hp2', ...(short ? { amountCents: 30000, serviceFrom: '2025-03-16', serviceTo: '2025-06-30' } : { amountCents: 146000, period: periodKey('2026-01') }) }] } as unknown as CompareStock
 }
+// Rumpf Mai bis Dezember 2025 im Haus, 470 von 1.000 Gradtagen: 741,66 € Gas sind im Jahr 1.578 €, im Monat genau 131,50 € (#1614).
+export const HALF_EURO_LABEL = 'Vorschlag genau auf dem halben Euro'
+export function halfEuroStock(): CompareStock {
+  const stock = heatingPeriodStock('2020-01-01', []) as unknown as Loose & Record<'properties' | 'heatingPlants' | 'costItems', Loose[]>
+  const gas = { ...stock.costItems.find((c) => c.id === 'heizung'), period: periodKey('2025-05'), taxYear: 2025, heatingPart: 'fuel', amountCents: 74166, serviceFrom: '2025-05-01', serviceTo: '2025-12-31' }
+  return { ...stock, properties: stock.properties.map((p) => ({ ...p, periodRules: { startMonth: 5, changes: ['2026-01'] } })),
+    heatingPlants: stock.heatingPlants.map((p) => ({ ...p, periodStartMonth: null })), costItems: [gas] } as unknown as CompareStock
+}
 // Öl und Pellets nebeneinander im Rumpf Januar bis Juni 2025, am Öl fehlt der Leistungszeitraum (#1572); `known`: Auch das Öl hat ein Vorjahr.
 export function twoLinesStock(known: boolean): CompareStock {
   const stock = calendarSwapStock('short') as unknown as Loose & Record<'heatingPlants' | 'costItems', Loose[]>
@@ -1040,6 +1048,41 @@ export function unsplitRoomsStock(): CompareStock {
   }
 }
 
+// #1615: Neben einer Wohnung eine mit zwei bis vier Zimmern hinter einem Zähler; das letzte Zimmer hat 0 m² und ist reihum vermietet, selbst genutzt,
+// ab einem Monat nicht beteiligt, leer, ganz nicht beteiligt (ohne und mit Mietverhältnis); in der siebten Lage fehlt zwei vermieteten Zimmern die Fläche. Dann mit
+// Hauptzähler: der Rest nach Fläche, nach Einheiten und beim Vermieter (Zimmer selbst genutzt), ein Zwischenzähler nach Fläche auf die Zimmer, und die WG und eine eigene
+// Wohnung ohne Zähler. Zuletzt neben einem unbeteiligten Raum: mit Fläche, und ohne eine Fläche bei den beteiligten. Jeder dritte Bestand kauft das Haus im Lauf des
+// Jahres, jeder zweite der ersten sieben Lagen hat ein Zimmer, das nicht teilnimmt.
+export const BARE_ROOM_LABEL = 'Zimmer ohne Fläche am Zähler der Wohnung'
+export const BARE_ROOM_WAYS = 14
+export function bareRoomStock(seed: number): CompareStock {
+  const rng = makeRng(161500 + seed)
+  const int = (from: number, to: number): number => from + Math.floor(rng() * (to - from + 1))
+  const chance = (p: number): boolean => rng() < p
+  const way = seed % BARE_ROOM_WAYS
+  const [main, shed] = [way >= 7 && way <= 11, way >= 12]
+  const count = int(way === 6 || shed ? 3 : 2, 4)
+  const bare = (i: number): boolean => i >= count - (way === 6 ? 2 : 1) || way === 13
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 20, participates: true, ...over })
+  const own = { participates: false, selfUsed: true, selfPersons: 1 }
+  const last = way === 1 || way === 9 || way === 11 ? own : way === 2 ? { usageChanges: [{ from: `2025-0${int(2, 9)}-01`, usage: 'ausgenommen' }] } : way === 4 || way === 5 ? { participates: false } : {}
+  const rooms = Array.from({ length: count }, (_, i) => unit(`z${i + 1}`, { parentUnitId: 'w', areaM2: bare(i) ? 0 : int(9, 25), ...(i === count - 1 ? last : i === 0 && shed ? { participates: false } : {}) }))
+  const leaves = way < 7 && seed % 4 < 2 && count > 2
+  const rest = (key: string, subMeters: unknown[] = []) => ({ meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters } })
+  const byRest = way === 7 ? rest('area') : way === 8 ? rest('units') : way === 9 ? rest('landlord') : way === 10 ? rest('landlord', [{ meterId: 'zg', target: { key: 'area', unitIds: rooms.map((x) => x.id) } }]) : {}
+  const meters: [string, string | null, number][] = [...(way === 11 ? [] : [['za', 'a', int(20, 60)], ['zw', 'w', int(40, 160)]] as [string, string, number][]), ...(way === 11 ? [['zb', 'b', int(20, 60)] as [string, string, number]] : []),
+    ...(main ? [['zh', null, int(260, 300)] as [string, null, number]] : []), ...(way === 10 ? [['zg', null, int(5, 30)] as [string, null, number]] : [])]
+  return builtHouse({
+    properties: [{ id: 'h', name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, ...(seed % 3 === 0 ? { ownershipTransferOn: '2025-05-01' } : {}) }],
+    units: [unit('a', { areaM2: 50, ...(way === 11 ? own : {}) }), ...(way === 11 ? [unit('b', { areaM2: 60 })] : []), unit('w', { areaM2: 70, participates: false }), ...rooms],
+    tenancies: [way === 11 ? builtTenancy('tb', 'b', 1) : builtTenancy('ta', 'a', 1), ...rooms.filter((r, i) => (i > 0 || !shed) && (i < count - 1 || ![1, 3, 4, 9, 11].includes(way))).map((r) => ({ ...builtTenancy(`t-${r.id}`, r.id, 1), ...(way === 5 && r === rooms.at(-1) ? { end: '2025-09-30' } : {}) }))],
+    costItems: [{ id: 'wasser', propertyId: 'h', period: '2025-01', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: int(20000, 150000), key: 'meter', meterType: 'kaltwasser', ...(chance(0.5) ? { roomSplit: 'area' } : {}),
+      ...(leaves ? { participantUnitIds: ['a', ...rooms.slice(1).map((r) => r.id)] } : {}), ...byRest }],
+    meters: meters.map(([id, unitId]) => ({ id, propertyId: 'h', unitId, type: 'kaltwasser', name: id, unit: 'm³', ...(id === 'zg' ? { scope: 'common' } : {}) })),
+    readings: meters.flatMap(([id, , value]) => [[id, '2024-12-31', 0], [id, '2025-12-31', value]] as const).map(([meterId, date, value], i) => ({ id: `r${i}`, meterId, date, value })),
+  })
+}
+
 // #1495: Zimmer „z1“ liegt ab 01.03. außerhalb der Abrechnung und hat zwei Mietverhältnisse zugleich; der Allgemeinverbrauch geht im Verhältnis der Zähler.
 export function overlappingRoomStock(): CompareStock {
   const stock = unsplitRoomsStock()
@@ -1088,6 +1131,8 @@ export function compareCases(seed: number): CompareCase[] {
     const make = SHORT_SWAP_STOCKS[Math.floor(seed / 8) % SHORT_SWAP_STOCKS.length]
     if (make) cases.push({ label: SHORT_SWAP_LABEL, stock: make(), options: { asOf: COMPARE_TODAY } })
   }
+  if (runsBranch(BARE_ROOM_LABEL, seed)) for (let way = 0; way < BARE_ROOM_WAYS; way++) cases.push({ label: BARE_ROOM_LABEL, stock: bareRoomStock(seed * BARE_ROOM_WAYS + way), options: { asOf: COMPARE_TODAY } })
+  if (runsBranch(HALF_EURO_LABEL, seed)) cases.push({ label: HALF_EURO_LABEL, stock: halfEuroStock(), options: { asOf: COMPARE_TODAY } })
   // Eine Miete ging zurück, und die Rückgabe nennt ihren Monat (#1532): feste Bestände der Reihe nach
   if (runsBranch(NAMED_RETURN_LABEL, seed)) {
     const which = NAMED_RETURNS[Math.floor(seed / 8) % NAMED_RETURNS.length]

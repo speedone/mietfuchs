@@ -68,6 +68,9 @@ export const skipWaiting = (rows: readonly ImportRow[], answers: Answers): Answe
 // Auch zusätzlich einlesen, aber nur, was vielleicht schon erfasst ist; ein Zweifel braucht jede Zeile einzeln
 export const similarWaiting = (rows: readonly ImportRow[], answers: Answers): ImportRow[] => rows.filter((r) => r.kind === 'similar' && !r.credit && waits(r, answers))
 export const takeSimilar = (rows: readonly ImportRow[], answers: Answers): Answers => ({ ...answers, ...Object.fromEntries(similarWaiting(rows, answers).map((r) => [r.line, 'create' as const])) })
+// Ebenso Zeilen, die nur wegen 0 m² warten (#1615): Bei einer Reihe Stellplätze ohne Art ist die Antwort überall dieselbe
+export const noAreaWaiting = (rows: readonly ImportRow[], answers: Answers): ImportRow[] => rows.filter((r) => r.noArea && waits(r, answers))
+export const takeNoArea = (rows: readonly ImportRow[], answers: Answers): Answers => ({ ...answers, ...Object.fromEntries(noAreaWaiting(rows, answers).map((r) => [r.line, 'create' as const])) })
 
 export function rowBadge(r: ImportRow, answer: ImportAnswer | '', words: Pick<ImportWords, 'heading'>): { className: string; text: string } {
   if (r.action === 'create') return { className: 'badge green', text: 'wird eingelesen' }

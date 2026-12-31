@@ -142,3 +142,37 @@ test('Mietverhältnis anlegen: die Wohnung mit Zimmern steht nicht zur Wahl', as
   expect([...select.options].map((o) => o.value)).toEqual(['', 'eg', 'z1', 'z2'])
   expect(select.value).not.toBe('wg')
 })
+
+test('Zimmer mit 0 m² (#1615): Speichern fragt nach; „Fläche eintragen“ und Esc führen ins Feld, „Mit 0 m² speichern“ speichert', async () => {
+  page()
+  const dialog = await edit('z2')
+  expect(within(dialog).getByText(/0 nur für einen Raum, den niemand bewohnt/)).toBeTruthy()
+  const area = within(dialog).getByLabelText(/^Wohnfläche/) as HTMLInputElement
+  const ready = () => vi.waitFor(() => expect((within(dialog).getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.change(area, { target: { value: '0' } })
+  for (const leave of [() => fireEvent.click(screen.getByRole('button', { name: 'Fläche eintragen' })), () => fireEvent.keyDown(screen.getByRole('button', { name: 'Fläche eintragen' }), { key: 'Escape' })]) {
+    const save = within(dialog).getByRole('button', { name: 'Speichern' })
+    save.focus()
+    fireEvent.click(save)
+    await screen.findByText('Zimmer 2 ohne Fläche speichern?', undefined, SLOW)
+    expect(screen.getByText(/durchschnittlichen Fläche der übrigen beteiligten Zimmer/)).toBeTruthy()
+    leave()
+    await vi.waitFor(() => expect(screen.queryByText('Zimmer 2 ohne Fläche speichern?')).toBeNull(), SLOW)
+    await ready()
+    await vi.waitFor(() => expect(document.activeElement).toBe(area), SLOW)
+    expect(sent).toEqual([])
+  }
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mit 0 m² speichern' }, SLOW))
+  await vi.waitFor(() => expect(sent).toHaveLength(1), SLOW)
+  expect(sent[0]?.body).toMatchObject({ areaM2: 0, parentUnitId: 'wg' })
+})
+
+test('Ein schon mit 0 m² gespeichertes Zimmer (#1615) lässt sich ohne Nachfrage umbenennen', async () => {
+  page(UNITS.map((u) => (u.id === 'z2' ? { ...u, areaM2: 0 } : u)))
+  const dialog = await edit('z2')
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Zimmer hinten' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent).toHaveLength(1), SLOW)
+  expect(sent[0]?.body).toMatchObject({ name: 'Zimmer hinten', areaM2: 0 })
+})

@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, baseCompareStock, branchCase, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -1693,6 +1693,49 @@ test('Vorschlag nach einem Tausch und im Rumpf aus dem Tank: Ein anderer Betrag 
     assert.ok(caught((x) => { first(x).balanceCents = Number(first(x).balanceCents) + 1 }) > 0, `${name}: Saldo`)
     if (!['Tank', 'Zwei Heizungen', 'Zwei Heizungen, eine gemessen', 'Tausch ohne Nachfolger', 'Zwei Tausche, eigene Heizperiode', 'Lieferung verknüpft'].includes(name)) assert.ok(caught((x) => { x.notices = (x.notices as Loose[]).filter((n) => n.code !== 'prepayment.no-suggestion') }) > 0, `${name}: Hinweis`)
   }
+})
+test('Vorschlag genau auf dem halben Euro (#1614): 132 € statt 131 €, 1 € daneben ist nicht gedeckt', () => {
+  // 741,66 € in 470 von 1.000 Gradtagen: 741,66 × 1000 / 470 / 12 = 131,50 € → 132 €; 0.29.0 schlug 131 € vor.
+  const stock = halfEuroStock()
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), currentOutputs(stock)]
+  const of = (side: Outputs, key: string): Loose => ((side[key] as Loose).statements as Loose[])[0] ?? assert.fail(key)
+  for (const key of ['abrechnung/objekt-1/2025-05', 'abrechnung/objekt-1/anlage:hp/2025-05']) {
+    assert.deepEqual([of(old, key).suggestedMonthlyCents, of(now, key).suggestedMonthlyCents], [13100, 13200], key)
+    for (const cents of [100, -200]) mustNotCover('vorschlag-genau-halber-euro', stock, (broken) => { of(broken, key).suggestedMonthlyCents = 13200 + cents; return `${key}: ${cents} Cent` })
+  }
+})
+test('Zimmer ohne Fläche am Zähler der Wohnung (#1615): 1 € daneben und ein Hinweis an einem anderen Zimmer sind nicht gedeckt', () => {
+  const [entry, stock, key] = ['zimmer-ohne-flaeche-am-zaehler-der-wohnung', bareRoomStock(14), 'abrechnung/h/2025-01']
+  const rowOf = (side: Outputs, tenancyId: string): Loose => (((side[key] as Loose).statements as Loose[]).find((x) => x.tenancyId === tenancyId)?.rows as Loose[])[0] ?? assert.fail(key)
+  // Zähler der Wohnung; dann der Rest nach Fläche, nach Einheiten und beim Vermieter, der Zwischenzähler, ohne Zähler und neben einem unbeteiligten Raum
+  for (const stock of [14, 7, 8, 9, 10, 11, 12, 13].map(bareRoomStock)) for (const cents of [100, -100]) {
+    // 1 € in der Abrechnung vom letzten Mieter zum ersten; das ist beim ersten Bestand der des Zimmers ohne Fläche.
+    const tenants = (stock.tenancies ?? []).map((t) => String(t.id))
+    mustNotCover(entry, stock, (broken) => {
+      const [from, to] = [rowOf(broken, tenants.at(-1) ?? ''), rowOf(broken, tenants[0] ?? '')]
+      from.shareCents = Number(from.shareCents) - cents
+      to.shareCents = Number(to.shareCents) + cents
+      return `Mieter ${cents} Cent`
+    })
+    mustNotCover(entry, stock, (broken) => {
+      const sheet = Object.keys(broken).find((k) => k.startsWith('steuer/h/2025')) ?? assert.fail('kein Blatt')
+      const item = ((broken[sheet] as Loose).expenses as Loose).items as Loose[]
+      const row = item[0] ?? assert.fail('keine Position')
+      row.privateCents = Number(row.privateCents) + cents
+      row.deductibleCents = Number(row.deductibleCents) - cents
+      return `Anlage V ${cents} Cent`
+    })
+  }
+  const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY), structuredClone(currentOutputs(stock))]
+  const notice = ((now[key] as Loose).notices as Loose[]).find((n) => n.code === 'rooms.zero-area') ?? assert.fail('kein Hinweis')
+  notice.subject = { kind: 'unit', id: 'z1' }
+  assert.ok(judge('kern029', stock, old, now, COMPARE_TODAY).unexplained.some((d) => d.path.includes('+rooms.zero-area@unit:z1')))
+  // Mit Mietverhältnis, aber nicht beteiligt: Der Hinweis zum Teil beim Vermieter nennt genau diesen Betrag, 1 € daneben ist nicht gedeckt.
+  mustNotCover(entry, bareRoomStock(5), (broken) => {
+    const outside = ((broken[key] as Loose).notices as Loose[]).find((n) => n.code === 'rooms.outside-basis') ?? assert.fail('kein Hinweis')
+    outside.text = String(outside.text).replace(/Zimmers von (\d+),/, (_, euro: string) => `Zimmers von ${Number(euro) + 1},`)
+    return 'Betrag im Hinweis'
+  })
 })
 test('Fehlt am Brennstoff der Leistungszeitraum und nennt ihn weder Vorrat noch Rechnung, ist ein verschwundener Hinweis „kein Vorschlag“ nicht gedeckt (#1478)', () => {
   const stock = twoLinesStock(false)

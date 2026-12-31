@@ -8,10 +8,10 @@ import path from 'node:path'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { co2SheetFor } from '../src/co2Sheet.ts'
 import { co2Source } from '../testing/co2Snapshot.ts'
-import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { servesUnit } from '../../shared/heatingPeriod.ts'
-import type { MeterRestTarget } from '../../shared/types.ts'
+import type { MeterRest, MeterRestTarget } from '../../shared/types.ts'
 import { dwellingsOf, roomView } from '../../shared/rooms.ts'
 import { makeRng } from '../../shared/testing/random.ts'
 import { assertControlSums, assertLandlordParts } from '../testing/landlordParts.ts'
@@ -1069,4 +1069,251 @@ test('Zähler nach Personen auf Zimmer: Fehlt beim selbst genutzten Zimmer die P
   // weil nur es Personentage hat.
   const outside = settle(source({ ...base, costItems: [water({ amountCents: 100000, roomSplit: 'persons', participantUnitIds: ['a', 'z1'] })] }))
   assert.equal(hint(outside).length, 0)
+})
+
+// ---------- Zimmer mit 0 m² am Zähler der Wohnung (#1615) ----------
+
+// Wasser 1.200 €, der Zähler der Wohnung WG misst alles. `areas`: die eingetragenen Zimmerflächen.
+const waterWg = (areas: readonly number[], rooms: Record<string, Partial<SnapshotUnit>> = {}, over: Partial<SnapshotCostItem> = {}, extra: Partial<SnapshotSource> = {}): SnapshotSource => {
+  const ids = areas.map((_, i) => `z${i + 1}`)
+  return source({
+    units: [unit('wg', { name: 'WG', areaM2: 80, participates: false }), ...ids.map((id, i) => unit(id, { name: `Zimmer ${i + 1}`, areaM2: areas[i] ?? 0, parentUnitId: 'wg', ...rooms[id] }))],
+    tenancies: ids.filter((id) => rooms[id]?.participates !== false).map((id) => tenancy(`t-${id}`, id)),
+    costItems: [item({ id: 'wasser', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 120000, key: 'meter', meterType: 'kaltwasser', ...over })],
+    meters: [{ id: 'zw', unitId: 'wg', type: 'kaltwasser', name: 'zw', unit: 'm³' }],
+    readings: [{ meterId: 'zw', date: '2024-12-31', value: 0 }, { meterId: 'zw', date: '2025-12-31', value: 100 }],
+    ...extra,
+  })
+}
+const SELF: Partial<SnapshotUnit> = { participates: false, selfUsed: true, selfPersons: 1 }
+const AWAY: Partial<SnapshotUnit> = { participates: false }
+const zeroNotices = (s: ComputedSettlement) => s.notices.filter((n) => n.code === 'rooms.zero-area')
+
+test('#1615: Ein bewohntes Zimmer mit 0 m² zählt am Zähler der Wohnung mit der durchschnittlichen Fläche der übrigen, mit Hinweis', () => {
+  // Zwei Zimmer, 20 m² und 0: der Durchschnitt der übrigen ist 20, also je die Hälfte von 1.200 €. Vorher trug Zimmer 1 alles.
+  const two = computeSettlement(snapshotOf(waterWg([20, 0]), 2025))
+  assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(two, id)), [60000, 60000])
+  // 20, 10 und 0: Durchschnitt 15, zusammen 45. 1.200 × 20/45 = 533,33 €, × 10/45 = 266,67 €, × 15/45 = 400 €.
+  const three = computeSettlement(snapshotOf(waterWg([20, 10, 0]), 2025))
+  assert.deepEqual(['t-z1', 't-z2', 't-z3'].map((id) => shareOf(three, id)), [53333, 26667, 40000])
+  const [n, ...more] = zeroNotices(three)
+  assert.ok(n !== undefined && more.length === 0)
+  assert.equal(n.level, 'warning')
+  assert.deepEqual(n.subject, { kind: 'unit', id: 'z3' })
+  assert.match(n.text, /Zimmer 3 in der Wohnung WG/)
+  assert.match(n.text, /mit 15 m², der durchschnittlichen Fläche der übrigen beteiligten Zimmer/)
+  assert.match(n.text, /Tragen Sie in den Stammdaten die Zimmerfläche ein/)
+  // Auch die Zeile sagt es, beim Zimmer selbst und bei den übrigen.
+  const text = (id: string): string => statementOf(three, id).rows.map((r) => r.basisText).join()
+  assert.match(text('t-z3'), /geschätzt/)
+  assert.match(text('t-z1'), /geschätzt/)
+  // Selbst genutzt oder leer: Der Teil des Zimmers steht beim Vermieter, der Mieter zahlt nur seine Hälfte.
+  for (const [over, reason] of [[SELF, 'selfUse'], [{}, 'vacancy']] as const) {
+    const src = waterWg([20, 0], { z2: over })
+    const s = computeSettlement(snapshotOf({ ...src, tenancies: src.tenancies.filter((t) => t.id === 't-z1') }, 2025))
+    assert.equal(shareOf(s, 't-z1'), 60000, reason)
+    assert.equal(s.landlord.rows[0]?.landlordParts?.find((x) => x.reason === reason)?.cents, 60000, reason)
+    assert.equal(zeroNotices(s).length, 1)
+  }
+  // Zwei Positionen nach demselben Zähler: ein Hinweis.
+  const src = waterWg([20, 0])
+  const both = computeSettlement(snapshotOf({ ...src, costItems: [...src.costItems, ...src.costItems.map((c) => ({ ...c, id: 'abwasser', description: 'Abwasser' }))] }, 2025))
+  assert.equal(zeroNotices(both).length, 1)
+})
+
+test('#1615: Ohne Schätzung bleibt es bei allen Zimmern ohne Fläche, nach Personen und beim nicht beteiligten Zimmer', () => {
+  // Alle 0: zu gleichen Teilen, wie bisher. Nach Personen zählt die Fläche nicht.
+  for (const s of [computeSettlement(snapshotOf(waterWg([0, 0]), 2025)), computeSettlement(snapshotOf(waterWg([20, 0], {}, { roomSplit: 'persons' }), 2025))]) {
+    assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(s, id)), [60000, 60000])
+    assert.equal(zeroNotices(s).length, 0)
+  }
+  // Ein Abstellraum, das ganze Jahr „nicht beteiligt“ und ohne Mietverhältnis: Seine 0 ist eine Angabe; das sagt eine Auskunft.
+  const shed = computeSettlement(snapshotOf(waterWg([20, 0], { z2: AWAY }), 2025))
+  assert.equal(shareOf(shed, 't-z1'), 120000)
+  assert.equal(zeroNotices(shed).length, 0)
+  const told = shed.notices.find((n) => n.code === 'rooms.zero-area-outside') ?? assert.fail('kein Hinweis')
+  assert.equal(told.level, 'hint')
+  assert.match(told.text, /Zimmer 2 in der Wohnung WG/)
+  // Nur einen Teil des Jahres nicht beteiligt (ab 01.07.): bewohnt, also geschätzt. z2 trägt 181 von 365 Tagen der Hälfte, 297,53 €.
+  const half = computeSettlement(snapshotOf(waterWg([20, 0], { z2: { usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] } }), 2025))
+  assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(half, id)), [60000, 29753])
+})
+
+test('#1615: Dieselbe Schätzung hinter dem Hauptzähler und in der getrennten Heizkostenabrechnung', () => {
+  // Hauptzähler 120 m³, Wohnung A 20, WG 100 m³: 1.200 € sind 10 € je m³, die Zimmer je 500 €.
+  const src = waterWg([20, 0], {}, { meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [] } })
+  const behind = computeSettlement(snapshotOf({ ...src, units: [...src.units, unit('a', { name: 'A' })], tenancies: [...src.tenancies, tenancy('t-a', 'a')],
+    meters: [...src.meters, { id: 'zh', unitId: null, type: 'kaltwasser', name: 'zh', unit: 'm³' }, { id: 'za', unitId: 'a', type: 'kaltwasser', name: 'za', unit: 'm³' }],
+    readings: [...src.readings, ...[['zh', 120], ['za', 20]].flatMap(([m, v]) => [{ meterId: String(m), date: '2024-12-31', value: 0 }, { meterId: String(m), date: '2025-12-31', value: Number(v) }])] }, 2025))
+  assert.deepEqual(['t-a', 't-z1', 't-z2'].map((id) => shareOf(behind, id)), [20000, 50000, 50000])
+  assert.equal(zeroNotices(behind).length, 1)
+  const plant = { id: 'hp', propertyId: 'h', name: 'Heizung', method: 'manual', source: 'building', energy: 'gas', units: null, separateSpans: [], separateSettlement: true } as unknown as NonNullable<Snapshot['heatingPlants']>[number]
+  for (const kind of ['heatingPart', 'heating'] as const) {
+    const s = computeSettlement({ ...snapshotOf(waterWg([20, 0], {}, { category: 'Heizung und Warmwasser', heatingPlantId: 'hp' }), 2025), heatingPlants: [plant], scope: { kind, plant } })
+    assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(s, id)), [60000, 60000], kind)
+    assert.equal(zeroNotices(s).length, 1, kind)
+  }
+})
+
+test('#1615: Die Anlage V rechnet mit derselben Schätzung und nennt sie, auch im Kaufjahr', () => {
+  const src = waterWg([20, 0], { z2: SELF })
+  const itemOf = (snap: Snapshot) => taxReport(snap).expenses.items[0] ?? assert.fail('Position fehlt')
+  const whole = itemOf(snapshotOf(src, 2025))
+  assert.deepEqual([whole.privateCents, whole.deductibleCents], [60000, 60000])
+  assert.ok(whole.steps.some((x) => x.label === 'Hinweis' && /Zimmer 2 in der Wohnung WG.*Schätzung.*Fläche/.test(x.value)))
+  // Gekauft am 01.07.: Die Hälfte jedes Tages ist privat, von den 1.200 € also wieder 600 €.
+  const bought = itemOf({ ...snapshotOf(src, 2025), ownership: { from: '2025-07-01' } })
+  assert.deepEqual([bought.privateCents, bought.deductibleCents], [60000, 60000])
+  assert.ok(!itemOf(snapshotOf(waterWg([20, 10], { z2: SELF }), 2025)).steps.some((x) => /Schätzung/.test(x.value)))
+  // Misst der Zähler der Wohnung nichts, ist nichts geschätzt, und der Rechenweg sagt auch nichts davon.
+  assert.ok(!itemOf(snapshotOf(waterWg([20, 0], { z2: SELF }, {}, { readings: [] }), 2025)).steps.some((x) => /Schätzung/.test(x.value)))
+})
+
+// Haus mit Hauptzähler 120 m³ für 1.200 €, also 10 € je m³: Wohnung A 40 m³, WG 60 m³ (je Zimmer 30, 300 €), Rest 20 m³ (200 €).
+const houseWg = (areaA: number, over: Partial<SnapshotCostItem>, rooms: Record<string, Partial<SnapshotUnit>> = {}, more: { areas?: readonly number[], meters?: readonly (readonly [string, string | null, number])[] } = {}): SnapshotSource => {
+  const src = waterWg(more.areas ?? [20, 0], rooms, over)
+  const meters = more.meters ?? [['zh', null, 120], ['za', 'a', 40], ['zw', 'wg', 60]]
+  return { ...src, units: [...src.units, unit('a', { name: 'A', areaM2: areaA, ...rooms.a })], tenancies: [...src.tenancies, ...(rooms.a ? [] : [tenancy('t-a', 'a')])],
+    meters: meters.map(([id, unitId]) => ({ id, unitId, type: 'kaltwasser' as const, name: id, unit: 'm³', ...(unitId === null && id !== 'zh' ? { scope: 'common' as const } : {}) })),
+    readings: meters.flatMap(([meterId, , value]) => [{ meterId, date: '2024-12-31', value: 0 }, { meterId, date: '2025-12-31', value }]) }
+}
+const restBy = (key: MeterRest['key'], subMeters: MeterRest['subMeters'] = []): Partial<SnapshotCostItem> => ({ meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters } })
+const taxItem = (snap: Snapshot) => taxReport(snap).expenses.items[0] ?? assert.fail('Position fehlt')
+const guessSteps = (snap: Snapshot): string[] => taxItem(snap).steps.flatMap((x) => (/Schätzung/.test(x.value) ? [x.value] : []))
+
+test('#1615: Auch der Rest des Hauptzählers und ein Zwischenzähler rechnen das Zimmer mit 0 m² mit dem Durchschnitt', () => {
+  // Rest nach Fläche, A und WG je 80 m²: jedes Zimmer 40 von 160 m², 50 €; A 100 €. Nach Einheiten zählen A und WG je eine: dasselbe.
+  for (const key of ['area', 'units'] as const) {
+    const s = computeSettlement(snapshotOf(houseWg(80, restBy(key)), 2025))
+    assert.deepEqual(['t-a', 't-z1', 't-z2'].map((id) => shareOf(s, id)), [50000, 35000, 35000], key)
+    assert.equal(zeroNotices(s).length, 1, key)
+  }
+  // Zwischenzähler 12 m³ (120 €) nach Fläche nur auf die beiden Zimmer: je 60 €; der übrige Rest, 8 m³, bleibt beim Vermieter.
+  const sub = houseWg(60, restBy('landlord', [{ meterId: 'zg', target: { key: 'area', unitIds: ['z1', 'z2'] } }]), {}, { meters: [['zh', null, 120], ['za', 'a', 40], ['zw', 'wg', 60], ['zg', null, 12]] })
+  const s = computeSettlement(snapshotOf(sub, 2025))
+  assert.deepEqual([...['t-a', 't-z1', 't-z2'].map((id) => shareOf(s, id)), s.landlord.totalCents], [40000, 36000, 36000, 8000])
+  // Ohne Zähler an der WG geht nur der Rest von 80 m³ (800 €) nach Fläche; auch dann steht der Hinweis da. A 80 m² ohne Zähler, jedes Zimmer 40 m².
+  const alone = computeSettlement(snapshotOf(houseWg(80, restBy('area'), {}, { meters: [['zh', null, 120]] }), 2025))
+  assert.deepEqual(['t-a', 't-z1', 't-z2'].map((id) => shareOf(alone, id)), [60000, 30000, 30000])
+  assert.equal(zeroNotices(alone).length, 1)
+})
+
+test('#1615: Der Rest des Hauptzählers in der Anlage V, wenn das Zimmer mit 0 m² selbst genutzt ist', () => {
+  // 300 € vom Zähler der WG, dazu 40 von 160 m² am Rest von 200 €: 50 €. Beim Vermieter ist der Rest für die Steuer nach Fläche geteilt.
+  for (const key of ['landlord', 'area', 'units'] as const) {
+    const snap = snapshotOf(houseWg(80, restBy(key), { z2: SELF }), 2025)
+    assert.deepEqual([taxItem(snap).privateCents, taxItem(snap).deductibleCents], [35000, 85000], key)
+    assert.ok(guessSteps(snap).some((x) => /Zimmer 2 in der Wohnung WG.*Zähler der Wohnung.*Rest des Hauptzählers/.test(x)), `${key}: ${guessSteps(snap).join()}`)
+  }
+  // Ohne Zähler an A (80 m², selbst genutzt) und WG: 100 von 120 m³ sind ihr Verbrauch, geschätzt nach Fläche, 80 von 160 m²: 500 € privat.
+  const src = houseWg(80, {}, { a: SELF }, { meters: [['zh', null, 120], ['zb', 'b', 20]] })
+  const snap = snapshotOf({ ...src, units: [...src.units, unit('b', { name: 'B' })], tenancies: [...src.tenancies, tenancy('t-b', 'b')] }, 2025)
+  assert.equal(computeSettlement(snap).landlord.rows[0]?.landlordParts?.find((x) => x.reason === 'selfUse')?.cents, 50000)
+  assert.equal(taxItem(snap).privateCents, 50000)
+})
+
+test('#1615: Der Durchschnitt kommt nur aus beteiligten Zimmern, und ohne jede Fläche teilen nur sie', () => {
+  // 20, 0 und ein Abstellraum mit 5 m²: Zimmer 2 zählt mit 20 m², nicht mit 12,5. 1.200 × 20/45 = 533,33 €; 133,33 € bleiben beim Vermieter.
+  const shed = computeSettlement(snapshotOf(waterWg([20, 0, 5], { z3: AWAY }), 2025))
+  assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(shed, id)), [53333, 53333])
+  assert.match(zeroNotices(shed)[0]?.text ?? '', /mit 20 m²/)
+  // Hat kein beteiligtes Zimmer eine Fläche, geht es zu gleichen Teilen nur auf sie, mit und ohne Fläche des Abstellraums und der Wohnung.
+  for (const size of [0, 5]) for (const flat of [80, 0]) {
+    const src = waterWg([0, 0, size], { z3: AWAY })
+    const snap = snapshotOf({ ...src, units: src.units.map((u) => (u.id === 'wg' ? { ...u, areaM2: flat } : u)) }, 2025)
+    const s = computeSettlement(snap)
+    assert.deepEqual(['t-z1', 't-z2'].map((id) => shareOf(s, id)), [60000, 60000], `${size}/${flat}`)
+    // Der Abstellraum fällt nicht still heraus.
+    assert.ok(s.notices.some((n) => n.code.startsWith('rooms.zero-area') && /Zimmer 3/.test(n.text)), `${size}/${flat}`)
+    assert.equal(taxItem(snap).privateCents, 0)
+  }
+})
+
+test('#1615: Rest nach Einheiten, alle Zimmer 0 m², eines nicht beteiligt: Der Raum trägt nichts vom Rest, und ein Hinweis sagt es', () => {
+  // WG nach Personen geteilt: 600 € auf drei Räume, je 200 €; der Teil des unbeteiligten bleibt beim Vermieter. Vom Rest (200 €) trägt die WG als eine von
+  // zwei Einheiten 100 €, nur auf die beiden beteiligten Zimmer, je 50 €: wie bei 20, 20 und 0 m², wo der Abstellraum auch nichts trägt.
+  for (const [size, key] of [[0, 'units'], [5, 'units'], [0, 'area']] as const) {
+    const s = computeSettlement(snapshotOf(houseWg(80, { ...restBy(key), roomSplit: 'persons' }, { z3: AWAY }, { areas: [0, 0, size] }), 2025))
+    assert.deepEqual([...['t-a', 't-z1', 't-z2'].map((id) => shareOf(s, id)), s.landlord.totalCents], [50000, 25000, 25000, 20000], `${size}/${key}`)
+    const [n, ...more] = zeroNotices(s)
+    assert.ok(n !== undefined && more.length === 0, `${size}/${key}`)
+    assert.match(n.text, /zu gleichen Teilen auf die beteiligten Zimmer\. Zimmer 3 in der Wohnung WG ist nicht beteiligt und zählt dabei nicht mit\..*Rest des Hauptzählers/)
+  }
+  // Bleibt der Rest beim Vermieter, teilt hier nichts nach Fläche oder Einheiten, und es gibt nichts zu sagen.
+  assert.equal(zeroNotices(computeSettlement(snapshotOf(houseWg(80, { ...restBy('landlord'), roomSplit: 'persons' }, { z3: AWAY }, { areas: [0, 0, 0] }), 2025))).length, 0)
+})
+
+test('#1615: Ist kein Zimmer beteiligt und keines hat eine Fläche, sagt kein Hinweis, sie zählten nicht mit', () => {
+  const codes = (areas: readonly number[]): string[] => computeSettlement(snapshotOf(waterWg(areas, { z1: AWAY, z2: AWAY }), 2025)).notices.map((n) => n.code).filter((c) => c.startsWith('rooms.'))
+  // Geteilt wird zu gleichen Teilen, je 600 € beim Vermieter; das sagt je Zimmer der andere Hinweis.
+  assert.deepEqual(codes([0, 0]), ['rooms.outside-basis', 'rooms.outside-basis'])
+  // Hat eines eine Fläche, trägt es alles, und das andere zählt wirklich nicht mit.
+  assert.deepEqual(codes([20, 0]).sort(), ['rooms.outside-basis', 'rooms.zero-area-outside'])
+})
+
+test('#1615: Die Zeile nennt Flächen, die zusammen die Wohnung ergeben', () => {
+  const textOf = (s: ComputedSettlement, id: string): string => statementOf(s, id).rows.map((r) => r.basisText).join()
+  // Wie mit eingetragenen 20 m²: je Zimmer die Hälfte der 80 m².
+  const two = computeSettlement(snapshotOf(waterWg([20, 0]), 2025))
+  assert.match(textOf(two, 't-z1'), /Fläche: 40 von 80 m², davon 40 m² geschätzt für Zimmer 2/)
+  assert.match(textOf(two, 't-z2'), /Fläche: 40 von 80 m², geschätzt/)
+})
+
+test('#1615: Der Satz der Anlage V steht nur, wo der Zähler der Wohnung wirklich geteilt ist', () => {
+  // Nur ein Warmwasserzähler an der Wohnung zählt beim Kaltwasser mit: geteilt, also mit Satz.
+  const warm = waterWg([20, 0], { z2: SELF }, {}, { meters: [{ id: 'zw', unitId: 'wg', type: 'warmwasser', name: 'zw', unit: 'm³' }] })
+  assert.equal(taxItem(snapshotOf(warm, 2025)).privateCents, 60000)
+  assert.equal(guessSteps(snapshotOf(warm, 2025)).length, 1)
+  // Der Zähler der WG hängt nicht hinter dem Bezugszähler: Ihn teilt hier niemand. Rest 80 m³ nach Personen.
+  const apart = houseWg(80, { meterRest: { referenceMeterId: null, behindMeterIds: ['za'], key: 'persons', unitIds: null, subMeters: [] } }, { z2: SELF })
+  assert.deepEqual(guessSteps(snapshotOf(apart, 2025)), [])
+})
+
+test('#1615: Der Hinweis rät nicht zu „nicht beteiligt“, wo das Zimmer schon so steht, und nennt, was weiter mit 0 m² rechnet', () => {
+  const src = waterWg([20, 0], { z2: AWAY })
+  const s = computeSettlement(snapshotOf({ ...src, tenancies: [...src.tenancies, tenancy('t-z2', 'z2')] }, 2025))
+  const text = zeroNotices(s)[0]?.text ?? assert.fail('kein Hinweis')
+  assert.doesNotMatch(text, /wählen Sie/)
+  assert.match(text, /steht dort auf „nicht beteiligt“, hat aber ein Mietverhältnis/)
+  // Daneben eine Position nach Fläche: Dort zählt das Zimmer weiter mit 0 m², Zimmer 1 trägt sie ganz (#1627).
+  const plain = waterWg([20, 0])
+  const beside = computeSettlement(snapshotOf({ ...plain, costItems: [...plain.costItems, item({ id: 'steuer', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'area' })] }, 2025))
+  assert.equal(shareOf(beside, 't-z1'), 70000)
+  assert.match(zeroNotices(beside)[0]?.text ?? '', /nach Fläche, Einheiten oder Geräten.*weiter mit 0 m²/)
+  assert.doesNotMatch(zeroNotices(computeSettlement(snapshotOf(plain, 2025)))[0]?.text ?? '', /weiter mit 0 m²/)
+})
+
+test('Invariante (#1615): 0 m² rechnet in Abrechnung und Anlage V wie der von Hand eingetragene Durchschnitt der übrigen beteiligten Zimmer', () => {
+  const rng = makeRng(1615)
+  const int = (from: number, to: number): number => from + Math.floor(rng() * (to - from + 1))
+  const rests: (Partial<SnapshotCostItem> | null)[] = [null, null, restBy('area'), restBy('units'), restBy('landlord'), restBy('selfUse'), restBy('persons'), restBy('landlord', [{ meterId: 'zg', target: { key: 'area', unitIds: ['z1', 'z2', 'z3'] } }])]
+  let compared = 0
+  for (let i = 0; i < 400; i++) {
+    // Zwei bis vier Zimmer mit Fläche, das letzte ohne; z1 mitunter ein unbeteiligter Raum, der den Durchschnitt nicht ändert.
+    const known = int(2, 4)
+    const areas = Array.from({ length: known }, () => int(8, 30))
+    const last = `z${known + 1}`
+    const over: Record<string, Partial<SnapshotUnit>> = { [last]: [{}, SELF, { usageChanges: [{ from: `2025-0${int(2, 9)}-01`, usage: 'ausgenommen' as const }] }][int(0, 2)] ?? {}, z1: rng() < 0.3 ? SELF : rng() < 0.3 ? AWAY : {} }
+    const taking = over.z1 === AWAY ? areas.slice(1) : areas
+    const average = taking.reduce((a, x) => a + x, 0) / taking.length
+    const [rest, areaA, seen] = [rests[i % rests.length] ?? null, int(30, 90), rng()]
+    if (seen < 0.2) over.a = SELF
+    const meters: [string, string | null, number][] = [['zh', null, 150], ...(seen < 0.4 ? [] : [['za', 'a', 40] as [string, string, number]]), ...(seen > 0.8 ? [] : [['zw', 'wg', 60] as [string, string, number]]), ...(rest?.meterRest?.subMeters.length ? [['zg', null, 12] as [string, null, number]] : [])]
+    const amounts = { amountCents: 1000 + i * 737 }
+    const build = (size: number): Snapshot => {
+      const src = rest === null && i % 16 === 0 ? waterWg([...areas, size], over, amounts) : houseWg(areaA, { ...rest, ...amounts }, over, { areas: [...areas, size], meters })
+      return { ...snapshotOf({ ...src, units: src.units.map((u) => (u.id === 'wg' && i % 5 === 0 ? { ...u, areaM2: 0 } : u)), tenancies: src.tenancies.map((t, k) => (k === 1 ? { ...t, start: '2025-04-15' } : t)) }, 2025), ...(i % 3 === 0 ? { ownership: { from: '2025-05-01' } } : {}) }
+    }
+    const [zero, filled] = [build(0), build(average)]
+    // Auch die Flächen im Rechenweg sind dieselben, sie ergeben also zusammen die Wohnung; nur der Zusatz zur Schätzung kommt dazu.
+    const bare = (text: string): string => text.replaceAll(', geschätzt mit der durchschnittlichen Fläche der übrigen beteiligten Zimmer', '').replace(/, davon [\d.,]+ m² geschätzt für Zimmer \d in der Wohnung WG/g, '')
+    const money = (snap: Snapshot) => { const s = computeSettlement(snap); const t = taxReport(snap).expenses.items[0]
+      return { tenants: s.statements.map((st) => [st.tenancyId, st.totalShareCents, st.rows.map((r) => bare(r.basisText ?? ''))]), landlord: s.landlord.rows.map((r) => r.landlordParts),
+        // Verteilt die Abrechnung nichts, teilt die Anlage V wie ein gewöhnlicher Flächenschlüssel, der weiter mit 0 rechnet (#1627).
+        tax: s.landlord.rows.some((r) => r.landlordParts?.some((x) => x.reason === 'noBasis')) ? null : [t?.privateCents, t?.deductibleCents] } }
+    const [got, want] = [money(zero), money(filled)]
+    assert.deepEqual(got, want, `Lauf ${i}: ${areas.join('/')}`)
+    if (got.tax !== null) compared++
+  }
+  assert.ok(compared > 250, `nur ${compared} mit Anlage V`)
 })

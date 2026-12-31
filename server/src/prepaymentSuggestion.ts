@@ -58,6 +58,13 @@ const LEAST_FUEL_PERMILLE = 40
 // `partial`: Anlagen, deren Brennstoff daraus nicht zählt, weil er nach einem Tausch nur für einen Teil des Jahres steht (#1571).
 export type Previous = { period: BillingPeriod; items: readonly SnapshotCostItem[]; partial?: ReadonlySet<string> }
 
+// Ein Zwölftel eines Jahresbetrags in Cent, kaufmännisch auf volle Euro. Der Jahresbetrag ist mit Brüchen gerechnet (Tage, Gradtage)
+// und liegt als Gleitkommazahl um ein Milliardstel Cent neben dem genauen: 741,66 € × 1000/470 ist statt 157800 Cent etwas weniger, und
+// der halbe Euro fiele auf 131 € statt auf 132 € (#1614). Deshalb zuerst auf ganze Millionstel Cent, dann in ganzen Zahlen.
+const PARTS = 1_000_000
+export const monthlyFullEuros = (yearlyCents: number): number =>
+  Math.floor((Math.round(yearlyCents * PARTS) + 600 * PARTS) / (1200 * PARTS)) * 100
+
 const rangeOf = (c: SnapshotCostItem): Span | null =>
   c.serviceFrom !== undefined && c.serviceTo !== undefined ? { from: c.serviceFrom, to: c.serviceTo } : null
 const sum = (items: readonly SnapshotCostItem[]): number => items.reduce((a, c) => a + c.amountCents, 0)
