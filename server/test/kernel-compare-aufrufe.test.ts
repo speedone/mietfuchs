@@ -86,7 +86,7 @@ const EXPLAINED: Record<string, string> = {
   '4e29e6c3': 'privater-teil-der-besitzzeit', '52668106': 'privater-teil-ohne-einzelbetrag', '65393238': 'privater-teil-der-besitzzeit', '81ea396b': 'kuerzung-nach-flaeche-und-tagen',
   a63951a1: 'kuerzung-nach-flaeche-und-tagen', ab99ed9a: 'kuerzung-nach-flaeche-und-tagen', bbc01d58: 'kuerzung-nach-flaeche-und-tagen', c056a211: 'anlage-v-besitzzeit',
   cc447716: 'kuerzung-nach-flaeche-und-tagen', cef4a753: 'einheit-nimmt-nicht-teil', d65796ba: 'einheit-nimmt-nicht-teil', f04d22cf: 'privater-teil-vorwegabzug-ohne-menge',
-  '3538cc0c': 'rest-nach-flaeche-an-alle', aedf0bb5: 'zwischenzaehler-ohne-luecke-getauscht', f3a93ac3: 'privater-teil-der-besitzzeit',
+  d0ef0af6: 'mieter-nach-eigennutzung-mit-bewohnern', '3538cc0c': 'rest-nach-flaeche-an-alle', aedf0bb5: 'zwischenzaehler-ohne-luecke-getauscht', f3a93ac3: 'privater-teil-der-besitzzeit',
 }
 
 test('Abgewandelte Aufrufe der Anlage V: gegen 0.29.0 erklärt, ein Betrag, der von privat zu abziehbar wandert, nicht', () => {
@@ -98,13 +98,10 @@ test('Abgewandelte Aufrufe der Anlage V: gegen 0.29.0 erklärt, ein Betrag, der 
   }
 })
 
-// Bekannter offener Fall (#1588): 1.200 € nach Personen, der Mieter mit 0 Personen, daneben ist nur die eigene Wohnung bewohnt. Richtig ist alles
-// privat (1.200,00 €). 0.29.0 rechnete 855,00 € privat, heute sind es ebenso 855,00 €, nur gilt der Rest als unentgeltlich statt als abziehbar.
-// Kein Eintrag erklärt das. Ist #1588 behoben, schlägt dieser Test an: Dann gehört der Aufruf nach oben und 120000 hierher.
-test('Anlage V nach Personen, wenn der Mieter keine Person hat (#1588): bekannter offener Fall, der Betrag ist falsch und bleibt unerklärt', () => {
+// 1.200 € nach Personen, der Mieter mit 0 Personen, daneben ist nur die eigene Wohnung bewohnt (#1588): alles ist privat. 0.29.0 rechnete 855,00 €.
+test('Anlage V nach Personen, wenn der Mieter keine Person hat (#1588): Alles ist privat, und der Eintrag erklärt es', () => {
   const line = mutation('d0ef0af6')
   const of = (kernel: typeof CURRENT_KERNEL): number[] => { const e = expensesOf(callOutputs(kernel, () => decodeCall(line), 'd0ef0af6', COMPARE_TODAY)); return ['privateCents', 'gratuitousCents', 'deductibleCents'].map((key) => centsAt(e, key)) }
   assert.deepEqual(of(KERNELS.kern029), [85500, 0, 34500])
-  assert.deepEqual(of(CURRENT_KERNEL), [85500, 34500, 0])
-  assert.ok(compare('d0ef0af6').open.some((path) => path.endsWith('.expenses.deductibleCents')), 'ein Eintrag der Liste erklärt den falschen Betrag')
+  assert.deepEqual(of(CURRENT_KERNEL), [120000, 0, 0])
 })

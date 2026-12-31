@@ -97,7 +97,7 @@
    "privater-teil-der-besitzzeit": 755,
    "privater-teil-ohne-einzelbetrag": 32,
    "privater-teil-tage-ausserhalb": 5,
-   "quote-ohne-umlagen-ausserhalb": 46,
+   "quote-ohne-umlagen-ausserhalb": 45,
    "rest-nach-den-zaehlern": 137,
    "rest-nach-flaeche-und-tagen": 15,
    "rueckgabe-nennt-zahlung": 6,
@@ -137,6 +137,84 @@
    "zentrale-heizung-co2-summe": 41,
    "zimmer-nicht-ausserhalb": 4,
    "zimmer-ohne-flaeche-am-zaehler-der-wohnung": 38
+  }
+ },
+ "Eigene Wohnung, privater Teil im Verhältnis der Abrechnung": {
+  "1": {
+   "kuerzung-nach-flaeche-und-tagen": 25,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 3,
+   "mietverhaeltnis-ohne-abrechnung": 1,
+   "privater-teil-der-besitzzeit": 21,
+   "privater-teil-vorwegabzug-ohne-menge": 1,
+   "quote-ohne-umlagen-ausserhalb": 34,
+   "rest-nach-flaeche-und-tagen": 28,
+   "vorschlag-leerstand-vor-einzug": 2,
+   "wohnung-ohne-flaeche-am-zaehler": 19
+  },
+  "2": {
+   "eigene-wohnung-ohne-personenzahl-umbau": 15,
+   "kuerzung-nach-flaeche-und-tagen": 30,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
+   "privater-teil-tage-ausserhalb": 22,
+   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "wohnung-ohne-flaeche-am-zaehler": 17
+  },
+  "3": {
+   "eigene-wohnung-ohne-personenzahl-umbau": 22,
+   "kuerzung-nach-flaeche-und-tagen": 25,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
+   "mieter-nach-eigennutzung-mit-bewohnern": 19,
+   "quote-ohne-umlagen-ausserhalb": 31,
+   "vorschlag-leerstand-vor-einzug": 2,
+   "wohnung-ohne-flaeche-am-zaehler": 20
+  },
+  "4": {
+   "kuerzung-nach-flaeche-und-tagen": 29,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
+   "mieter-nach-eigennutzung-mit-bewohnern": 19,
+   "mietverhaeltnis-ohne-abrechnung": 3,
+   "privater-teil-der-besitzzeit": 21,
+   "rest-nach-flaeche-und-tagen": 9,
+   "tage-ohne-personen-nach-flaeche": 21,
+   "vorschlag-leerstand-vor-einzug": 2,
+   "wohnung-ohne-flaeche-am-zaehler": 19
+  },
+  "5": {
+   "eigene-wohnung-ohne-personenzahl-umbau": 21,
+   "kuerzung-nach-flaeche-und-tagen": 53,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
+   "mietverhaeltnis-ohne-abrechnung": 3,
+   "privater-teil-tage-ausserhalb": 24,
+   "privater-teil-vorwegabzug-ohne-menge": 1,
+   "vorwegabzug-umbau-und-laden": 9
+  },
+  "6": {
+   "kuerzung-nach-flaeche-und-tagen": 28,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 1,
+   "mietverhaeltnis-ohne-abrechnung": 1,
+   "privater-teil-tage-ausserhalb": 18,
+   "privater-teil-vorwegabzug-ohne-menge": 21,
+   "quote-ohne-umlagen-ausserhalb": 22,
+   "vorschlag-leerstand-vor-einzug": 2,
+   "wohnung-ohne-flaeche-am-zaehler": 1
+  },
+  "7": {
+   "eigene-wohnung-ohne-personenzahl-umbau": 15,
+   "kuerzung-nach-flaeche-und-tagen": 28,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 2,
+   "privater-teil-vorwegabzug-ohne-menge": 22,
+   "quote-ohne-umlagen-ausserhalb": 29,
+   "vorschlag-leerstand-vor-einzug": 2
+  },
+  "8": {
+   "eigene-wohnung-ohne-personenzahl-umbau": 22,
+   "kuerzung-nach-flaeche-und-tagen": 58,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
+   "mieter-nach-eigennutzung-mit-bewohnern": 19,
+   "mietverhaeltnis-ohne-abrechnung": 3,
+   "vorschlag-leerstand-vor-einzug": 2,
+   "vorwegabzug-umbau-und-laden": 9,
+   "wohnung-ohne-flaeche-am-zaehler": 19
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {
@@ -498,7 +576,7 @@
   "2": {
    "anlage-v-besitzzeit": 126,
    "privater-teil-der-besitzzeit": 197,
-   "quote-ohne-umlagen-ausserhalb": 461,
+   "quote-ohne-umlagen-ausserhalb": 449,
    "vorschlag-leerstand-vor-einzug": 6,
    "vorwegabzug-umbau-und-laden": 398
   },
@@ -510,7 +588,7 @@
   "4": {
    "anlage-v-besitzzeit": 235,
    "kaltmiete-fehlt": 4,
-   "quote-ohne-umlagen-ausserhalb": 307,
+   "quote-ohne-umlagen-ausserhalb": 289,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 279
   },
@@ -536,7 +614,7 @@
   "8": {
    "anlage-v-besitzzeit": 246,
    "privater-teil-der-besitzzeit": 198,
-   "quote-ohne-umlagen-ausserhalb": 374,
+   "quote-ohne-umlagen-ausserhalb": 359,
    "vorschlag-leerstand-vor-einzug": 4,
    "vorwegabzug-umbau-und-laden": 204
   }
@@ -788,7 +866,7 @@
   },
   "8": {
    "personen-tage-ohne-einheit": 220,
-   "privater-teil-tage-ausserhalb": 115
+   "privater-teil-tage-ausserhalb": 134
   }
  },
  "Ratenvereinbarung über einen Mietrückstand": {
@@ -915,9 +993,10 @@
  },
  "Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb": {
   "1": {
-   "leerstand-ist-eigenanteil-ohne-personenzahl": 78,
+   "kuerzung-nach-flaeche-und-tagen": 37,
+   "leerstand-ist-eigenanteil-ohne-personenzahl": 39,
    "privater-teil-der-besitzzeit": 210,
-   "privater-teil-vorwegabzug-ohne-menge": 32
+   "privater-teil-vorwegabzug-ohne-menge": 34
   },
   "2": {
    "privater-teil-tage-ausserhalb": 156,
@@ -937,9 +1016,8 @@
    "vorwegabzug-umbau-und-laden": 267
   },
   "5": {
-   "kuerzung-nach-flaeche-und-tagen": 89,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 15,
-   "privater-teil-der-besitzzeit": 299,
+   "privater-teil-der-besitzzeit": 381,
    "privater-teil-vorwegabzug-ohne-menge": 16
   },
   "6": {
@@ -1008,7 +1086,7 @@
   "1": {
    "kuerzung-nach-flaeche-und-tagen": 73,
    "mietverhaeltnis-ohne-abrechnung": 3,
-   "quote-ohne-umlagen-ausserhalb": 287,
+   "quote-ohne-umlagen-ausserhalb": 283,
    "vorschlag-leerstand-vor-einzug": 6
   },
   "2": {
@@ -1028,27 +1106,27 @@
    "eigennutzung-neben-einheit-ausserhalb": 18,
    "kuerzung-nach-flaeche-und-tagen": 30,
    "mietverhaeltnis-ohne-abrechnung": 3,
-   "quote-ohne-umlagen-ausserhalb": 212,
+   "quote-ohne-umlagen-ausserhalb": 207,
    "vorschlag-leerstand-vor-einzug": 6
   },
   "5": {
    "mietverhaeltnis-ohne-abrechnung": 1,
    "privater-teil-tage-ausserhalb": 18,
-   "quote-ohne-umlagen-ausserhalb": 310,
+   "quote-ohne-umlagen-ausserhalb": 300,
    "vorschlag-leerstand-vor-einzug": 16
   },
   "6": {
    "mietverhaeltnis-ohne-abrechnung": 3,
-   "quote-ohne-umlagen-ausserhalb": 264,
+   "quote-ohne-umlagen-ausserhalb": 260,
    "vorschlag-leerstand-vor-einzug": 6
   },
   "7": {
-   "quote-ohne-umlagen-ausserhalb": 197,
+   "quote-ohne-umlagen-ausserhalb": 189,
    "vorschlag-leerstand-vor-einzug": 12
   },
   "8": {
    "mietverhaeltnis-ohne-abrechnung": 1,
-   "quote-ohne-umlagen-ausserhalb": 336,
+   "quote-ohne-umlagen-ausserhalb": 324,
    "vorschlag-leerstand-vor-einzug": 18
   }
  },

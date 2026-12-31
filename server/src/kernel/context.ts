@@ -581,22 +581,34 @@ export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string>
     const carried = where(timeline(stay.cost, first.persons, h.slice(1).map((x) => ({ from: x.from, value: x.persons }))), (persons) => persons > 0)
     found.push(...counted(stay.tenancy.unitId, without && without.tenancyId === stay.tenancy.id ? minus(carried, without.span) : carried))
   }
+  // Hat kein Mieter und keine eigene Wohnung Personen, und fehlt die Angabe bei jeder eigenen, fehlt sie auch einer ohne Fläche und ohne gewählte Art: Dann
+  // weiß niemand, ob sie eine Wohnung oder eine Garage ist (#1590). Hat jemand Personen, bleibt sie außen vor, sonst gälte Leerstand neben einer Garage als privat.
+  const unknown = found.length === 0 && silent.every((u) => u.selfPersons == null) && ctx.occupancy.stays.some((s) => s.cost !== null && takes(s.tenancy.unitId))
   const vacant = ctx.persons().vacancies.flatMap((v) => (takes(v.unit.id) ? counted(v.unit.id, held(v.unit.id)?.vacant ?? []).map((span) => ({ span, persons: v.persons })) : []))
   found.push(...vacant.map((v) => v.span))
   const carrying = union(found)
   // Tage der Eigennutzung, an jeder Grenze einer solchen Eigennutzung geschnitten, damit je Stück feststeht, welche Einheiten es sind.
-  const piecesOf = (days: Spans, units: readonly SnapshotUnit[]): SelfPiece[] => {
-    const starts = [...new Set(units.flatMap((u) => selfSpans(u).flatMap((x) => [x.from, dayAfter(x.to)])))].sort(compareText)
+  const piecesOf = (days: Spans, units: readonly SnapshotUnit[], spansOf = selfSpans): SelfPiece[] => {
+    const starts = [...new Set(units.flatMap((u) => spansOf(u).flatMap((x) => [x.from, dayAfter(x.to)])))].sort(compareText)
     return days.flatMap((piece) => {
       const edges = [piece.from, ...starts.filter((d) => d > piece.from && d <= piece.to)]
       return edges.map((from, i): Span => ({ from, to: i + 1 < edges.length ? dayBefore(edges[i + 1] ?? from) : piece.to }))
-        .map((span) => ({ span, unitIds: units.filter((u) => selfSpans(u).some((x) => x.from <= span.from && span.to <= x.to)).map((u) => u.id) }))
+        .map((span) => ({ span, unitIds: units.filter((u) => spansOf(u).some((x) => x.from <= span.from && span.to <= x.to)).map((u) => u.id) }))
     })
   }
   const selfOnly = piecesOf(minus(union(silent.flatMap(selfSpans)), carrying), silent)
   // Einen Haushalt hat eine Wohnung; ausdrücklich als Wohnung gewählt ist sie das auch ohne eingetragene Fläche.
-  const asked = silent.filter((u) => u.selfPersons == null && u.kind !== 'gewerbe' && (u.kind === 'wohnung' || ctx.isDwelling(u)))
-  const missing = piecesOf(union(asked.flatMap(selfSpans)), asked)
+  // Gefragt wird je Tag: Wird ein eigener Laden im Jahr zur Wohnung, fehlt die Angabe ab dem Umbau (#1590).
+  const isHome = (u: SnapshotUnit, kind: UnitKind | null): boolean => kind === 'wohnung' || (kind !== 'gewerbe' && (ctx.isDwelling(u) || (kind === null && unknown)))
+  const homeSpans = (u: SnapshotUnit): readonly Span[] => {
+    const turns = (u.kindChanges ?? []).map((c) => c.from)
+    return selfSpans(u).flatMap((s) => {
+      const starts = [s.from, ...[...new Set(turns)].filter((d) => d > s.from && d <= s.to).sort(compareText)]
+      return union(starts.map((from, i): Span => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] ?? from) : s.to })).filter((x) => isHome(u, kindAt(u, x.from))))
+    })
+  }
+  const asked = silent.filter((u) => u.selfPersons == null && homeSpans(u).length > 0)
+  const missing = piecesOf(union(asked.flatMap(homeSpans)), asked, homeSpans)
   const vacantOwn = missing.flatMap((m) => vacant.flatMap((v) => { const span = cutSpan(v.span, m.span); return span ? [{ span, unitIds: m.unitIds, persons: v.persons }] : [] }))
   return { carrying, selfOnly, missing, vacantOwn }
 }

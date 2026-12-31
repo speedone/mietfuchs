@@ -1059,6 +1059,89 @@ export function looseStock(kind: LooseCase): CompareStock {
   if (kind === 'ohne Personen') return builtHouse({ units: [unit('a'), unit('eigen', { ...own, selfPersons: 0 })], tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-06-30' }, { ...builtTenancy('tb', 'a', 0), start: '2025-07-01' }], costItems: item({ key: 'persons' }) })
   return builtHouse({ units: two, tenancies: [{ ...builtTenancy('ta', 'a', 1), end: '2025-07-31' }, { ...builtTenancy('tb', 'a', 1), start: '2025-07-01' }], costItems: item({}) })
 }
+// #1556: Nach Personen, aber niemand hat welche; zwei eigene Einheiten, eine davon ohne Fläche (eingetragen mit 0 Personen). Privat ist der Teil der anderen nach Fläche.
+export function ownWithoutAreaStock(): CompareStock {
+  const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, ...over })
+  return builtHouse({ units: [unit('a', {}), unit('e', { participates: false, selfUsed: true, selfPersons: 0 }), unit('garage', { areaM2: 0, participates: false, selfUsed: true, selfPersons: 0 })], tenancies: [builtTenancy('ta', 'a', 0)],
+    costItems: [{ id: 'müll', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 120000, key: 'persons' }] })
+}
+// Lagen, in denen der private Teil dem Verhältnis der Abrechnung nicht folgte (#1588, #1590, #1592, #1593, #1609), je 1.200 €. `cents`: der private Teil von Hand,
+// die Rechnung steht in steuer-privater-teil.test.ts.
+export const OWN_PART_CASES = {
+  'Unterbrechung, zwei Personen': { issue: 1588, cents: 54502 }, 'Unterbrechung, keine Person': { issue: 1588, cents: 120000 },
+  'Umbau neben der eigenen Wohnung': { issue: 1590, cents: 72000 }, 'Umbau und Kauf': { issue: 1590, cents: 120000 }, 'eigener Laden wird Wohnung': { issue: 1590, cents: 84296 }, 'weder Personen noch Fläche': { issue: 1590, cents: 72000 },
+  'zeitweise außerhalb': { issue: 1592, cents: 25062 }, 'zeitweise außerhalb, Tage ohne Personen': { issue: 1593, cents: 43873 },
+  'nur der Hauptzähler': { issue: 1609, cents: 60000 }, 'nur der Hauptzähler, eigene ohne Fläche': { issue: 1609, cents: 60000 }, 'Zwischenzähler beim Vermieter': { issue: 1609, cents: 63923 }, 'niemand mit Fläche': { issue: 1609, cents: 39000 },
+  'Unterbrechung mit Vorwegabzug': { issue: 1588, cents: 32701 }, 'eigener Laden wird Wohnung, 0 Personen': { issue: 1588, cents: 66148 },
+  'Laden und Wohnung ohne Personen': { issue: 1590, cents: 72000 }, 'eigener Laden wird Wohnung, abgeschlossen': { issue: 1590, cents: 84296 },
+  'zweite eigene Wohnung mit 0 Personen': { issue: 1590, cents: 80329 }, 'zweite eigene neben dem Laden': { issue: 1590, cents: 102148 }, 'Umbau und Stellplatz außerhalb': { issue: 1592, cents: 43912 },
+  'Lager wird Wohnung': { issue: 1609, cents: 60000 }, 'leere Wohnung': { issue: 1609, cents: 60000 },
+} as const
+export type OwnPartCase = keyof typeof OWN_PART_CASES
+const OWN_PART_KINDS = Object.keys(OWN_PART_CASES) as OwnPartCase[]
+const OWN_PART_LABEL = 'Eigene Wohnung, privater Teil im Verhältnis der Abrechnung'
+export function ownPartStock(kind: OwnPartCase): CompareStock {
+  const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, propertyId: 'h', name: id, areaM2: 100, participates: true, ...over })
+  const own = (id: string, over: Record<string, unknown> = {}) => unit(id, { participates: false, selfUsed: true, ...over })
+  const used = (id: string, first: string, changes: [string, string][], over: Record<string, unknown> = {}) =>
+    unit(id, { participates: first === 'vermietet', usageChanges: [{ from: '2000-01-01', usage: first }, ...changes.map(([from, usage]) => ({ from, usage }))], ...over })
+  const item = (over: Record<string, unknown> = {}) => [{ id: 'müll', propertyId: 'h', period: '2025-01', category: 'Müllbeseitigung', description: 'Müll', amountCents: 120000, key: 'persons', ...over }]
+  const rebuilt = { kind: 'gewerbe', kindChanges: [{ from: '2025-07-01', kind: 'wohnung' }] }
+  const shops = { commercialShare: { mode: 'percent', basisPoints: 4000 } }
+  const metered = (over: Record<string, unknown>, list: [string, string | null, number][]) => ({
+    costItems: item({ category: 'Wasser/Abwasser', description: 'Wasser', key: 'meter', meterType: 'kaltwasser', ...over }),
+    meters: list.map(([id, unitId]) => ({ id, propertyId: 'h', unitId, type: 'kaltwasser', name: id, unit: 'm³', ...(id === 'garten' ? { scope: 'common' } : {}) })),
+    readings: list.flatMap(([meterId, , value]) => [{ id: `${meterId}0`, meterId, date: '2024-12-31', value: 0 }, { id: `${meterId}1`, meterId, date: '2025-12-31', value }]),
+  })
+  switch (kind) {
+    case 'Unterbrechung, zwei Personen': case 'Unterbrechung, keine Person':
+      return builtHouse({ units: [own('e', { selfPersons: 1 }), used('c', 'vermietet', [['2025-04-01', 'eigen'], ['2025-07-01', 'vermietet']], { selfPersons: 1 })],
+        tenancies: [builtTenancy('tc', 'c', kind === 'Unterbrechung, keine Person' ? 0 : 2)], costItems: item() })
+    case 'Umbau neben der eigenen Wohnung': case 'Umbau und Kauf':
+      return builtHouse({ ...(kind === 'Umbau und Kauf' ? { properties: [{ id: 'h', name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: '2025-07-01' }] } : {}),
+        units: [own('e'), unit('l', rebuilt)], tenancies: [builtTenancy('tl', 'l', 0)], costItems: item(shops) })
+    case 'eigener Laden wird Wohnung': return builtHouse({ units: [own('e', rebuilt), unit('b')], tenancies: [builtTenancy('tb', 'b', 0)], costItems: item(shops) })
+    case 'eigener Laden wird Wohnung, 0 Personen': return builtHouse({ units: [own('e', { ...rebuilt, selfPersons: 0 }), unit('b')], tenancies: [builtTenancy('tb', 'b', 0)], costItems: item(shops) })
+    case 'Laden und Wohnung ohne Personen': return builtHouse({ units: [own('e'), unit('s', { kind: 'gewerbe' }), unit('b')], tenancies: [builtTenancy('ts', 's', 1), builtTenancy('tb', 'b', 0)], costItems: item(shops) })
+    // Abgeschlossen mit einer Fassung, die das Feld für die fehlende Personenzahl noch nicht kannte
+    case 'eigener Laden wird Wohnung, abgeschlossen': {
+      const open = ownPartStock('eigener Laden wird Wohnung')
+      const settled = calc.computeSettlement(snapshot.snapshotFor(open, 'h', calendarYearPeriod(2025)), { asOf: COMPARE_TODAY })
+      const stored: unknown = JSON.parse(JSON.stringify(frozenStand.stampFrozen({ ...settled, letters: {} }, '0.29.0'), (key, value: unknown) => (key === 'selfWithoutBasisCents' ? undefined : value)))
+      return { ...open, closedSettlements: [{ id: 'abschluss', propertyId: 'h', period: '2025-01', closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, ...snapshot.frozenSettlementOf(stored), settlement: stored }] } as unknown as CompareStock
+    }
+    case 'zweite eigene Wohnung mit 0 Personen':
+      return builtHouse({ units: [used('e', 'vermietet', [['2025-07-01', 'eigen']]), own('b', { selfPersons: 0 }), unit('c')], tenancies: [builtTenancy('te', 'e', 0), builtTenancy('tc', 'c', 0)], costItems: item() })
+    case 'zweite eigene neben dem Laden': return builtHouse({ units: [own('e', rebuilt), own('b', { selfPersons: 0 }), unit('c')], tenancies: [builtTenancy('tc', 'c', 0)], costItems: item(shops) })
+    case 'Umbau und Stellplatz außerhalb':
+      return builtHouse({ units: [own('e', { ...rebuilt, selfPersons: 1 }), unit('s', { kind: 'gewerbe', areaM2: 50 }), unit('b'), used('g', 'ausgenommen', [['2025-09-10', 'vermietet']], { areaM2: 0.01, kind: 'stellplatz' })],
+        tenancies: [builtTenancy('ts', 's', 1), builtTenancy('tb', 'b', 1)], costItems: item(shops) })
+    case 'Unterbrechung mit Vorwegabzug':
+      return builtHouse({ units: [own('e', { selfPersons: 1 }), used('c', 'vermietet', [['2025-04-01', 'eigen'], ['2025-07-01', 'vermietet']], { selfPersons: 1 }), unit('s', { kind: 'gewerbe' })],
+        tenancies: [builtTenancy('tc', 'c', 2), builtTenancy('ts', 's', 1)], costItems: item(shops) })
+    case 'Lager wird Wohnung':
+      return builtHouse({ units: [own('e', { areaM2: 50, selfPersons: 1 }), unit('b', { areaM2: 0, kind: 'lager', kindChanges: [{ from: '2025-02-01', kind: 'wohnung' }] })], tenancies: [{ ...builtTenancy('tb', 'b', 1), start: '2025-02-01' }], ...metered({}, [['haupt', null, 100]]) })
+    case 'leere Wohnung':
+      return builtHouse({ units: [own('e', { areaM2: 50, selfPersons: 1 }), unit('b', { areaM2: 0, kind: 'wohnung' })], tenancies: [], ...metered({}, [['haupt', null, 100]]) })
+    case 'weder Personen noch Fläche':
+      return builtHouse({ units: [own('e', { areaM2: 0 }), unit('b', { areaM2: 60 }), unit('g', { areaM2: 40, participates: false })], tenancies: [builtTenancy('tb', 'b', 0)], costItems: item() })
+    case 'zeitweise außerhalb':
+      return builtHouse({ units: [own('e', { areaM2: 50, selfPersons: 1 }), unit('a', { areaM2: 50 }), used('c', 'vermietet', [['2025-07-01', 'ausgenommen']], { areaM2: 50 })],
+        tenancies: [{ ...builtTenancy('ta', 'a', 4), personHistory: [{ from: '2024-01-01', persons: 4 }, { from: '2025-07-01', persons: 1 }] }, builtTenancy('tc', 'c', 1)], costItems: item() })
+    case 'zeitweise außerhalb, Tage ohne Personen':
+      return builtHouse({ units: [used('e', 'vermietet', [['2025-03-01', 'eigen']], { selfPersons: 1 }), unit('l', { kind: 'gewerbe', kindChanges: [{ from: '2025-04-09', kind: 'wohnung' }] }), unit('s', { kind: 'gewerbe' }), used('g', 'ausgenommen', [['2025-09-10', 'vermietet']], { areaM2: 1 })],
+        tenancies: [builtTenancy('te', 'e', 0), builtTenancy('tl', 'l', 0), builtTenancy('ts', 's', 0)], costItems: item(shops) })
+    case 'nur der Hauptzähler': case 'nur der Hauptzähler, eigene ohne Fläche': {
+      const bare = kind === 'nur der Hauptzähler'
+      return builtHouse({ units: [own('e', { areaM2: bare ? 50 : 0, selfPersons: 1 }), unit('b', { areaM2: bare ? 0 : 50 })], tenancies: [builtTenancy('tb', 'b', 1)], ...metered({}, [['haupt', null, 100]]) })
+    }
+    case 'Zwischenzähler beim Vermieter':
+      return builtHouse({ units: [own('e', { areaM2: 95, selfPersons: 1 }), unit('l', { areaM2: 9 }), unit('b', { areaM2: 0 })], tenancies: [builtTenancy('tb', 'b', 1)],
+        ...metered({ meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [{ meterId: 'garten', target: 'landlord' }] } }, [['haupt', null, 100], ['garten', null, 30], ['ze', 'e', 35], ['zb', 'b', 35], ['zl', 'l', 0]]) })
+    case 'niemand mit Fläche':
+      return builtHouse({ units: [own('e', { areaM2: 0, selfPersons: 1 }), unit('b', { areaM2: 0 }), unit('c')], tenancies: [builtTenancy('tb', 'b', 1), builtTenancy('tc', 'c', 1)], ...metered({}, [['haupt', null, 100], ['zc', 'c', 35]]) })
+  }
+}
 // Kauf am 23.02., 40 % vorweg: Der Laden u0 liegt schon ab 27.01. außerhalb, die eigene Wohnung u1 wird am 24.05. zum Laden (#1528).
 export function rebuiltAfterPurchaseStock(): CompareStock {
   const unit = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'h', name: id, participates: true, ...over })
@@ -1165,6 +1248,12 @@ export function compareCases(seed: number): CompareCase[] {
   }
   if (runsBranch(BARE_ROOM_LABEL, seed)) for (let way = 0; way < BARE_ROOM_WAYS; way++) cases.push({ label: BARE_ROOM_LABEL, stock: bareRoomStock(seed * BARE_ROOM_WAYS + way), options: { asOf: COMPARE_TODAY } })
   if (runsBranch(HALF_EURO_LABEL, seed)) cases.push({ label: HALF_EURO_LABEL, stock: halfEuroStock(), options: { asOf: COMPARE_TODAY } })
+  // Privater Teil im Verhältnis der Abrechnung (#1588, #1590, #1592, #1593, #1609): feste Bestände der Reihe nach, im Wechsel mit verbilligter Miete
+  if (runsBranch(OWN_PART_LABEL, seed)) {
+    const turn = Math.floor(seed / 8)
+    const kind = OWN_PART_KINDS[turn % OWN_PART_KINDS.length]
+    if (kind) cases.push({ label: OWN_PART_LABEL, stock: Math.floor(turn / OWN_PART_KINDS.length) % 2 === 0 ? ownPartStock(kind) : withCheapRent(ownPartStock(kind)), options: { asOf: COMPARE_TODAY } })
+  }
   // Eine Miete ging zurück, und die Rückgabe nennt ihren Monat (#1532): feste Bestände der Reihe nach
   if (runsBranch(NAMED_RETURN_LABEL, seed)) {
     const which = NAMED_RETURNS[Math.floor(seed / 8) % NAMED_RETURNS.length]
