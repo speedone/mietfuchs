@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, callOutputs, compareCall, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, serviceCreditStock, zeroCostStock, servicePartsStock, mixedKeysStock, serviceAmountsStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, branchCase, bareRoomStock, halfEuroStock, compareCases, distributionCase, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, agreedAreaCase, estimatedChangeCase, otherPotMissingCase, overThresholdCase, meterGapHouse, overlappingRoomStock, separateSwapStock, creditOnlyStock, flatWithoutCo2Stock, separateEndedStock, smallLinkedStock, smallMarkedStock, halfSeparateSwapStock, shortUnmarkedStock, withoutGmodg, looseStock, withCheapRent, type CompareStock, smallLinkedOilStock, namedReturnStock, NAMED_RETURNS, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, calendarSwapStock, linkedCreditStock, shortTankStock, twoLinesStock, twoLinesTankStock, halfLastYearStock, halfLastYearApartStock, halfLastYearOwnStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, rebuiltAfterPurchaseStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, serviceCreditStock, zeroCostStock, servicePartsStock, mixedKeysStock, serviceAmountsStock, OWN_PART_CASES, ownPartStock, type OwnPartCase } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
@@ -248,6 +248,27 @@ test('Kosten, die niemand trägt, Vorwegabzug neben einer Einheit außerhalb und
       if (typeof expenses[field] !== 'number' || expenses[field] === 0) continue
       for (const x of all) { const cents = numberOf(x, field); const wrong = Math.round(cents * factor); x[field] = wrong; x.deductibleCents = numberOf(x, 'deductibleCents') + cents - wrong }
       assert.ok(open(broken).length > 0, `${kind}, ${cheap ? 'verbilligt' : 'normal vermietet'}: ${field} mal ${factor} ist gedeckt`)
+    }
+  }
+})
+
+test('Privater Teil im Verhältnis der Abrechnung (#1588, #1590, #1592, #1593, #1609): Sollwert von Hand, jede Lage erklärt; 1 € daneben und der Betrag von 0.29.0 nicht', () => {
+  for (const [kind, { cents, issue }] of Object.entries(OWN_PART_CASES)) for (const cheap of [false, true]) {
+    const made = ownPartStock(kind as OwnPartCase)
+    const stock = cheap ? withCheapRent(made) : made
+    const [old, now] = [outputsOf(KERNELS.kern029, stock, COMPARE_TODAY, {}), currentOutputs(stock, {})]
+    const open = (x: Outputs) => judge('kern029', stock, old, x, COMPARE_TODAY, null).unexplained
+    const label = `#${issue}, ${kind}, ${cheap ? 'verbilligt' : 'normal vermietet'}`
+    const expensesOf = (x: Outputs): Loose => (x['steuer/h/2025'] as Loose).expenses as Loose
+    assert.equal(numberOf(expensesOf(now), 'privateCents'), cents, label)
+    assert.deepEqual(open(now).slice(0, 3), [], `${label}: erklärt`)
+    for (const shift of [100, -100, numberOf(expensesOf(old), 'privateCents') - cents]) {
+      const broken = structuredClone(now)
+      const expenses = expensesOf(broken)
+      for (const x of [expenses, ...records(expenses.items), ...records(expenses.groups), ...records(expenses.groups).flatMap((g) => records(g.categories))]) { x.privateCents = numberOf(x, 'privateCents') + shift; x.deductibleCents = numberOf(x, 'deductibleCents') - shift }
+      const sheet = broken['steuer/h/2025'] as Loose
+      for (const key of ['surplusSollCents', 'surplusPaidCents', 'surplusReceivedCents']) if (typeof sheet[key] === 'number') sheet[key] = numberOf(sheet, key) + shift
+      assert.ok(open(broken).length > 0, `${label}: ${shift} Cent daneben ist gedeckt`)
     }
   }
 })

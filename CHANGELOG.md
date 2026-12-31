@@ -8,6 +8,33 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Anlage V: Eine kurze Eigennutzung mitten im Jahr machte Ihren privaten Anteil nach Personen falsch.** Haben Sie eine Wohnung zwischendurch selbst
+  genutzt und lief das Mietverhältnis danach weiter, zählte die Zeit danach mit einer Person, gleich wie viele dort wohnen. Beispiel: Müll 1.200 €, Sie wohnen allein, die zweite
+  Wohnung ist von April bis Juni ebenfalls Ihre, sonst mit zwei Personen vermietet: privat sind 545,02 €, bisher waren es 667,32 €. Wohnt im Mietverhältnis
+  niemand, war der private Anteil dagegen zu niedrig, 855 € statt 1.200 €. Jetzt zählen die wirklichen Bewohner, auch mit Vorwegabzug für Gewerbe, und der Rechenweg sagt es.
+  Ebenfalls zu niedrig war er mit Vorwegabzug, wenn Ihr eigener Laden im Jahr zu Ihrer Wohnung wurde und für alle Wohnungen 0 Personen eingetragen sind. Die Abrechnungen
+  Ihrer Mieter ändern sich nicht. Hatten Sie so einen Fall oder einen aus den nächsten vier Einträgen, öffnen Sie die Seite *Steuer* für das Jahr noch einmal und vergleichen Sie den Betrag mit Ihrer Erklärung ([#1588](https://github.com/speedone/mietfuchs/issues/1588)).
+- **Anlage V: Eine kleine Garage außerhalb der Abrechnung konnte Ihren privaten Anteil nach Personen stark verändern.** Lag eine Einheit außerhalb der Abrechnung,
+  rechnete Mietfuchs jeden Abschnitt des Jahres für sich, die Abrechnung dagegen das ganze Jahr zusammen. Beispiel: 1.200 € nach Personen, Sie ziehen am 1. Juli
+  in eine Wohnung, in der vorher vier Personen wohnten: privat sind 173,45 €, mit einer winzigen Garage außerhalb waren es 302,44 €. Jetzt geht zuerst der Teil der Einheit
+  außerhalb nach Fläche ab, den Rest teilen alle Bewohner des Jahres wie in der Abrechnung. Ebenso folgen Läden mit Vorwegabzug ihr jetzt auch dann, wenn im selben Jahr ein
+  Laden zur Wohnung wird. Dadurch kann sich auch der unentgeltliche Teil ändern
+  ([#1592](https://github.com/speedone/mietfuchs/issues/1592)).
+- **Anlage V: Lag eine Garage nur einen Teil des Jahres außerhalb der Abrechnung, war Ihr privater Anteil nach Personen oft zu niedrig.** Das geschah, wenn an manchen
+  Tagen für keine Wohnung Personen eingetragen sind, etwa vor einem Einzug, auch mit Vorwegabzug für Gewerbe. Beispiel: Müll 1.200 €, zwei gleich große Wohnungen. In die eine ziehen im April zwei
+  Mieter, in die andere am 1. Juli Sie zu zweit, davor ist niemand eingetragen. Privat sind 362,43 €. Zählte eine Garage mit 1 m² ab Februar nicht mehr zur Abrechnung, waren es
+  nur 300,81 €, jetzt sind es 360,53 € ([#1593](https://github.com/speedone/mietfuchs/issues/1593)).
+- **Anlage V: Fehlt die Personenzahl Ihrer eigenen Wohnung, zog Mietfuchs in einigen Fällen zu viel ab.** Das betraf Häuser mit Vorwegabzug für Gewerbe, in denen
+  ein Laden im Jahr zur Wohnung wurde, und eigene Wohnungen, für die auch die Fläche fehlt. Beispiel: Kauf am 1. Juli, ab da nur noch Wohnungen, Müll 1.200 €: privat ist
+  alles, bisher galten 480 € als unentgeltlich vermietet. Wird Ihr eigener Laden am 1. Juli zu Ihrer Wohnung, sind 842,96 € privat statt 480 €. Haben Sie daneben eine zweite
+  eigene Wohnung mit 0 Personen, zählt auch ihr Teil, und was privat ist, zieht Mietfuchs nicht noch einmal als unentgeltlich ab. Das gilt auch für Jahre, deren Abrechnung Sie schon
+  abgeschlossen haben. In einer offenen Abrechnung steht dieser Betrag auf Ihrer Vermieterseite jetzt als Eigennutzung statt als Leerstand, auch ohne Vorwegabzug: Wird Ihr Laden am 1. Juli zu Ihrer Wohnung und wohnt daneben
+  ein Mieter, sind es von 1.200 € 302,47 € statt 0 €. Ihre Mieter zahlen dasselbe. Bitte tragen Sie die Personenzahl
+  unter *Stammdaten* ein, dann rechnet Mietfuchs genau ([#1590](https://github.com/speedone/mietfuchs/issues/1590)).
+- **Anlage V: Fehlt einer Wohnung die Fläche und den Wohnungen der Zähler, zahlte Ihre eigene Wohnung den ganzen Verbrauch.** Ist nur der Hauptzähler abgelesen, teilt
+  Mietfuchs das Wasser für die Steuer nach Fläche auf, und eine Wohnung ohne eingetragene Fläche zählte mit 0 m². Beispiel: 1.200 €, Ihre Wohnung 50 m², die vermietete ohne
+  Fläche: privat waren 1.200 €, jetzt sind es 600 €. Fehlte die Fläche Ihrer eigenen, war gar nichts privat. Eine fehlende Fläche zählt jetzt mit der durchschnittlichen der übrigen, wie schon beim Rest des
+  Hauptzählers, und der Rechenweg bittet Sie, sie einzutragen ([#1609](https://github.com/speedone/mietfuchs/issues/1609)).
 - **CO₂-Kosten: Abzug nur noch nach dem Brennstoff, auch ohne Kennzeichen.** War die Brennstoffrechnung nicht als „Brennstoff/Energie“ gekennzeichnet, verteilte
   Mietfuchs Ihren Anteil an den CO₂-Kosten nach allen Heizkosten, auch nach Strom, Wartung und Ablesung. Stand eine Wohnung leer oder waren die Kosten nach
   verschiedenen Schlüsseln verteilt, bekam ein Mieter zu viel oder zu wenig abgezogen. Beispiel: 3.000 € Gas nach Fläche, 3.000 € Strom nur für eine Wohnung mit

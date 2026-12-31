@@ -2758,6 +2758,12 @@ function privateByMeter(db: Db, item: CostItem): number {
   }
   const [bill, isOwn, isOut] = [billOf(asWater ? null : item.meterRest), (u: Unit): boolean => u.selfUsed === true && !u.participates, (u: Unit) => !u.selfUsed && !u.participates]
   const area = (list: readonly Unit[], among = list): number => { const sized = among.some((u) => u.areaM2 > 0); return list.reduce((x, u) => x + (sized ? u.areaM2 : 1), 0) }
+  // Was zu keiner Wohnung gehört, geht nach Fläche. Eine bewohnte Wohnung ohne Fläche zählt dabei mit der durchschnittlichen aller übrigen (#1609); eine eigene ohne
+  // Bewohner neben einer eigenen mit Fläche und eine Einheit, in der nie jemand Personen hat, bleibt bei 0 m². Hat der Teil einen eigenen Schlüssel, gilt dieser.
+  const known = db.units.filter((u) => u.areaM2 > 0)
+  const lived = (u: Unit): boolean => (isOwn(u) && ((u.selfPersons ?? 0) > 0 || !known.some(isOwn)))
+    || db.tenancies.some((t) => t.unitId === u.id && t.start <= '2025-12-31' && (!t.end || t.end >= '2025-01-01') && t.personHistory.some((h) => h.persons > 0))
+  const filled = (u: Unit): Unit => (u.areaM2 > 0 || known.length === 0 || !lived(u) ? u : { ...u, areaM2: area(known) / known.length })
   const ownShare = (list: readonly Unit[]): number => (list.length === 0 ? 0 : area(list.filter(isOwn), list) / area(list))
   const named = (ids: readonly string[] | null): Unit[] => db.units.filter((u) => ids === null || ids.includes(u.id))
   // Hinter einem gewählten Bezugszähler zählt am Rest eine Einheit außerhalb nur, wenn sie dort genannt ist: mit einem Zähler dahinter oder als Empfänger.
@@ -2777,7 +2783,7 @@ function privateByMeter(db: Db, item: CostItem): number {
     if (sub.target === 'selfUse') return
     // Eine leere Liste nimmt das Formular nicht an. Nach Personen führt die Abrechnung den Zähler dann als Leerstand, sonst wie einen des Vermieters.
     if (list.length === 0 && typeof sub.target !== 'string' && !byLandlord) return
-    if (sub.target === 'landlord' || list.length === 0) own += all * ownShare(db.units)
+    if (sub.target === 'landlord' || list.length === 0) own += all * ownShare(db.units.map(filled))
     else own += byLandlord ? all * ownShare(list) : -settled * (1 - inside(list))
   })
   // Der Rest: beim Vermieter ganz unter `mainMeterRest`, wie viel auch immer davon Eigenanteil ist.
@@ -2803,19 +2809,19 @@ function privateByMeter(db: Db, item: CostItem): number {
   const lacking = db.units.filter(behindIt).map((u) => ({ u, days: openDays(u) })).filter((x) => x.days > 0)
   // Verteilt die Abrechnung den Rest im Verhältnis der Zähler, bleibt nichts beim Vermieter, und es fehlt nicht nur eigenen Wohnungen ein Messwert.
   // Bei einem anderen Bezugszähler als dem Hauptzähler fragt sie dabei nicht nach Einheiten außerhalb.
-  const lived = lacking.filter((x) => heldDays(x.u, '2025-12-31') > 0 && (rest.referenceMeterId === null || !isOut(x.u)))
+  const missed = lacking.filter((x) => heldDays(x.u, '2025-12-31') > 0 && (rest.referenceMeterId === null || !isOut(x.u)))
   // Im Verhältnis der Zähler trägt auch eine Einheit außerhalb ihren Teil; die Abrechnung legt ihn auf die übrigen.
   if (rest.key === 'meter') {
     const useOf = (u: Unit): number => read(u, rest.behindMeterIds).reduce((x, m) => { const v = db.readings.filter((y) => y.meterId === m.id).map((y) => y.value); return x + Math.max(...v) - Math.min(...v) }, 0)
     const use = (units: readonly Unit[]): number => units.reduce((x, u) => x + useOf(u), 0)
     return own - (bill.self - kept.self) * (use(list) > 0 ? use(list.filter(isOut)) / use(list) : 0)
   }
-  if ((Math.abs(bill.keeps - keptSubs) <= 2 && !(lived.length > 0 && lived.every((x) => isOwn(x.u))))) return own
+  if ((Math.abs(bill.keeps - keptSubs) <= 2 && !(missed.length > 0 && missed.every((x) => isOwn(x.u))))) return own
   // Ohne eingetragene Fläche zählt eine Einheit mit der durchschnittlichen der übrigen, je Tag ohne Messwert (#1605, #1613).
   const sized = lacking.filter((x) => x.u.areaM2 > 0)
   const average = sized.length > 0 ? sized.reduce((x, y) => x + y.u.areaM2 * y.days, 0) / sized.reduce((x, y) => x + y.days, 0) : 1
   const weigh = (list: typeof lacking): number => list.reduce((x, y) => x + (y.u.areaM2 > 0 ? y.u.areaM2 : average) * y.days, 0)
-  return own - (bill.self - kept.self) + restCents * (lacking.length > 0 ? weigh(lacking.filter((x) => isOwn(x.u))) / weigh(lacking) : ownShare(db.units.filter(behindIt)))
+  return own - (bill.self - kept.self) + restCents * (lacking.length > 0 ? weigh(lacking.filter((x) => isOwn(x.u))) / weigh(lacking) : ownShare(db.units.filter(behindIt).map(filled)))
 }
 
 test('Invariante: Steuer - bei umlagefähigen Kosten ist der private Teil der Eigenanteil der Abrechnung', () => {
@@ -2853,8 +2859,8 @@ test('Invariante: Steuer - bei umlagefähigen Kosten ist der private Teil der Ei
       const eigene = (u: Unit): boolean => u.selfUsed === true && !u.participates
       const leereTage = item.key !== 'persons' || x.allocation !== 'settlement' || !db.units.some(eigene) ? 0 : Array.from({ length: 365 }, (_, k) => addDays('2025-01-01', k)).filter((d) => db.units.every((u) => {
         const t = db.tenancies.find((y) => y.unitId === u.id && y.start <= d && (!y.end || d <= y.end))
-        // Eine Garage (ohne Fläche und nur mit 0 Personen genutzt) zählt auch leer niemanden.
-        const garage = u.areaM2 === 0 && db.tenancies.some((y) => y.unitId === u.id) && db.tenancies.every((y) => y.unitId !== u.id || y.persons === 0)
+        // Eine Garage (ohne Fläche und nie mit Personen genutzt) zählt auch leer niemanden.
+        const garage = u.areaM2 === 0 && db.tenancies.every((y) => y.unitId !== u.id || y.persons === 0)
         return (eigene(u) ? u.selfPersons ?? 1 : t ? t.persons : garage ? 0 : 1) === 0
       })).length
       const jeTag = (item.amountCents * leereTage) / 365

@@ -1,7 +1,7 @@
 // Unabhängiger Rechner für die Anlage V: der private Teil einer Position und der Anteil jeder verbilligten Wohnung, Tag für Tag (#1338).
 //
 // Er baut nur auf dayByDay.ts auf und teilt mit dem Kern keine Zeile. Die Regeln stehen in docs/entwicklung/steuer.md, „Verbilligte
-// Vermietung“: Jeder Tag der Besitzzeit wiegt gleich viel (nach Verbrauch zählt die ganze Zeit zusammen). An Tagen mit einer Einheit außerhalb gehen
+// Vermietung“: Jeder Tag der Besitzzeit wiegt gleich viel (nach Verbrauch und Personen zählt die ganze Zeit zusammen). An Tagen mit einer Einheit außerhalb gehen
 // deren Teil nach Fläche (oder vereinbartem Anteil) vorweg, den Rest teilen die übrigen, auch die eigene Wohnung (#1529), im Verhältnis der Abrechnung;
 // fehlt ein vereinbarter Anteil, geht der ganze Tag nach Fläche. Was Anteile, Beträge
 // oder Zähler niemandem zuordnen, gehört nach Fläche an jeden Tag jeder Wohnung (#1509), ebenso ein Tag, an dem niemand Personen hat (#1508). Ein Einzelbetrag gilt
@@ -91,8 +91,8 @@ export function taxByMeters(snapshot: Snapshot, item: SnapshotCostItem, cheap: R
 }
 
 // Nach Verbrauch mit verteiltem Rest des Hauptzählers und eigenen Zwischenzählern, wenn eine Einheit nur zeitweise außerhalb liegt (#1467): Jede
-// Wohnung trägt, was ihr Zähler misst. Einen Rest oder Zwischenzähler nach Personen oder Einheiten teilen sich die Einheiten je Abschnitt mit denselben Einheiten außerhalb: Was außerhalb
-// liegt, trägt seinen Teil nach Fläche, das Übrige geht nach dem Schlüssel. Nach Personen zählen die Personentage des Abschnitts. Nach Zählern gilt der Verbrauch, nach Fläche und beim Vermieter die Fläche.
+// Wohnung trägt, was ihr Zähler misst. Einen Rest oder Zwischenzähler nach Personen oder Einheiten teilen sich die Einheiten: Was außerhalb
+// liegt, trägt seinen Teil nach Fläche, das Übrige geht nach dem Schlüssel, nach Einheiten je Abschnitt mit denselben Einheiten außerhalb, nach Personen nach den Personentagen des ganzen Jahres (#1592). Nach Zählern gilt der Verbrauch, nach Fläche und beim Vermieter die Fläche.
 // Eine leere Wohnung zählt mit einer Person, ihr Teil gehört keinem Mieter.
 // `null`, wo eine Wohnung nicht lückenlos gemessen oder doppelt vermietet ist, bei Zimmern, Kauf oder Verkauf im Jahr und allem Übrigen.
 export function taxByRestAside(snapshot: Snapshot, item: SnapshotCostItem, cheap: ReadonlySet<string>, owned: { from: string; to: string }): TaxShares | null {
@@ -129,17 +129,26 @@ export function taxByRestAside(snapshot: Snapshot, item: SnapshotCostItem, cheap
     const weighOn = (u: SnapshotUnit, d: string): number => { const t = tenanciesOn(snapshot, u.id, d)[0]; return key === 'units' ? 1 : usageOn(u, d) === 'eigen' ? u.selfPersons ?? 0 : t ? personsOn(t, d) : 1 }
     const area = (list: readonly { u: SnapshotUnit }[]): number => total(list.map((x) => x.u.areaM2))
     // Alle Tage ohne Einheit außerhalb sind zusammen ein Abschnitt; liegt eine außerhalb, trennt jeder Wechsel der Nutzung (docs/entwicklung/steuer.md, #1442).
-    // Im Abschnitt geht nach Personentagen oder Einheiten, was nach dem Teil der Einheiten außerhalb nach Fläche bleibt.
-    const spans = new Map<string, number[]>()
-    for (const [k, d] of days.entries()) {
-      const name = key === 'persons' || key === 'units' ? (among.some((x) => usageOn(x.u, d) === 'ausgenommen') ? among.map((x) => usageOn(x.u, d)).join() : '') : ''
-      spans.set(name, [...(spans.get(name) ?? []), k])
-    }
+    // Im Abschnitt geht nach Einheiten, was nach dem Teil der Einheiten außerhalb nach Fläche bleibt.
     const whole = area(among)
     if (!(whole > 0)) return false
+    if (key === 'persons') {
+      const out = among.flatMap(({ u, i }) => days.flatMap((d, k) => (usageOn(u, d) === 'ausgenommen' ? [{ i, k, x: u.areaM2 / whole / days.length }] : [])))
+      const persons = among.flatMap(({ u, i }) => days.flatMap((d, k) => (usageOn(u, d) === 'ausgenommen' ? [] : [{ i, k, x: weighOn(u, d) }])))
+      if (persons.some((c) => !(c.x > 0))) return false
+      const [taken, weights] = [total(out.map((c) => c.x)), total(persons.map((c) => c.x))]
+      for (const { i, k, x } of out) add(i, k, amount * x)
+      for (const { i, k, x } of persons) add(i, k, (amount * (1 - taken) * x) / weights)
+      return true
+    }
+    const spans = new Map<string, number[]>()
+    for (const [k, d] of days.entries()) {
+      const name = key === 'units' ? (among.some((x) => usageOn(x.u, d) === 'ausgenommen') ? among.map((x) => usageOn(x.u, d)).join() : '') : ''
+      spans.set(name, [...(spans.get(name) ?? []), k])
+    }
     for (const span of spans.values()) {
       const first = days[span[0] ?? 0] ?? ''
-      const away = key === 'persons' || key === 'units' ? among.filter((x) => usageOn(x.u, first) === 'ausgenommen') : among
+      const away = key === 'units' ? among.filter((x) => usageOn(x.u, first) === 'ausgenommen') : among
       const inside = among.filter((x) => !away.includes(x))
       const cellsIn = inside.flatMap(({ u, i }) => span.map((k) => ({ i, k, x: weighOn(u, days[k] ?? '') })))
       if (cellsIn.some((c) => !(c.x > 0))) return false
@@ -401,10 +410,12 @@ export function taxByDay(snapshot: Snapshot, item: SnapshotCostItem, cheap: Read
 
   // Gruppen von Tagen: alle ohne Einheit außerhalb zusammen, sonst jeder Abschnitt mit gleicher Lage für sich. Jede wiegt so viel wie ihre Tage.
   const state = (k: number): string => units.map((_, i) => ((portion[i] ?? 0) > 0 ? use[i]?.[k] : '')).join()
-  const groups: number[][] = [window.filter((k) => !outDay[k])]
+  // Nach Personen zählt die Abrechnung das ganze Jahr zusammen, also auch hier alle Tage in einer Gruppe (#1592).
+  const together = item.key === 'persons'
+  const groups: number[][] = [window.filter((k) => together || !outDay[k])]
   let before: number | null = null
   for (const k of window) {
-    if (outDay[k]) { if (before === k - 1 && outDay[k - 1] && state(k - 1) === state(k)) groups.at(-1)?.push(k); else groups.push([k]) }
+    if (outDay[k] && !together) { if (before === k - 1 && outDay[k - 1] && state(k - 1) === state(k)) groups.at(-1)?.push(k); else groups.push([k]) }
     before = k
   }
   let privateShare = 0
@@ -416,8 +427,8 @@ export function taxByDay(snapshot: Snapshot, item: SnapshotCostItem, cheap: Read
     const sumOver = (f: (i: number, k: number) => number): number => { let x = 0; each(list, (i, k) => { x += f(i, k) }); return x }
     let left = list.length / length
     if (g > 0 && item.key === 'custom' && !allAgreed) { each(list, (i, k) => { if (own(i, k)) privateShare += byDay(i); else give(i, k, byDay(i)) }); continue }
-    if (g > 0) each(list, (i, k) => { if (out(i, k)) { give(i, k, byDay(i)); left -= byDay(i) } })
-    const weighs = (i: number, k: number): boolean => g === 0 || !out(i, k)
+    if (g > 0 || together) each(list, (i, k) => { if (out(i, k)) { give(i, k, byDay(i)); left -= byDay(i) } })
+    const weighs = (i: number, k: number): boolean => (g === 0 && !together) || !out(i, k)
     const loose = total(list.map((k) => (['area', 'units', 'devices', 'external'].includes(item.key) ? 0 : rest[k] ?? 0)))
     const sum = sumOver((i, k) => (weighs(i, k) ? mass[i]?.[k] ?? 0 : 0)) + loose
     if (sum === 0) {
@@ -426,10 +437,8 @@ export function taxByDay(snapshot: Snapshot, item: SnapshotCostItem, cheap: Read
       each(list, (i, k) => { if (!weighs(i, k)) return; const x = present > 0 ? (byDay(i) * left) / present : 0; if (own(i, k)) privateShare += x; else give(i, k, x) })
       continue
     }
-    // Ohne Kauf und ohne Zeit außerhalb steht der Eigenanteil in der Abrechnung fest; ein Mieter nach ihrem Abschnitt zählt dort als eine Person.
-    const fixed = item.key === 'persons' && length === days.length && groups.length === 1
-    const billed = (i: number, k: number): number => (fixed && !own(i, k) && !settled(i, k) && holder(i, k) !== undefined ? 1 : mass[i]?.[k] ?? 0)
-    const self = (left * sumOver((i, k) => (weighs(i, k) && own(i, k) ? mass[i]?.[k] ?? 0 : 0))) / (sumOver((i, k) => (weighs(i, k) ? billed(i, k) : 0)) + loose)
+    // Ein Mieter zählt auch nach dem Abschnitt der Abrechnung mit seinen wirklichen Personen (#1588).
+    const self = (left * sumOver((i, k) => (weighs(i, k) && own(i, k) ? mass[i]?.[k] ?? 0 : 0))) / (sumOver((i, k) => (weighs(i, k) ? mass[i]?.[k] ?? 0 : 0)) + loose)
     privateShare += self
     left -= self
     // Hinter einem Hauptzähler zählen nur bewohnte Tage: Eine leere Wohnung verbraucht kaum etwas (#1509).

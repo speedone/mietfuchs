@@ -111,7 +111,7 @@ type Split = { tenancyId: string; tenantName: string; rate: number; days: number
 export type Placed = { said: number; compare?: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'side'; idle?: { cents: number; kind: 'idle' | 'nobody' }; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
 // `all`: Alles geht nach Fläche, weil die Abrechnung die Position nicht verteilt hat oder ihr Schlüssel in der Besitzzeit nichts misst; Karte
 // und Rechenweg sagen es (#1441). `period`: die Zeit, die an der Abrechnung zählt, wenn sie nicht über das Steuerjahr geht; `partly`: nur ihr Teil im Besitz, `later`: Sie liegt ganz nach dem Verkauf, gezählt ist das letzte Jahr im Besitz. `agreed`: nach dem vereinbarten Anteil statt der Fläche, `sided`: nach Fläche auf der Seite der Einheit beim Vorwegabzug. `reason`: warum `share` sonst abweicht.
-export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; moved: boolean; period?: Span & { partly: boolean; later?: true }; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
+export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; moved: boolean; period?: Span & { partly: boolean; later?: true }; sided?: true; sizes?: ReadonlyMap<string, number>; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
 
 // Warum die Kürzung nicht einfach dem Anteil laut Abrechnung folgt. An der Karte steht je Grund ein Satz mit allen Positionen, im Rechenweg
 // derselbe mit der einen.
@@ -544,9 +544,11 @@ function cutItems(input: CheapRentInput, units: WorkUnit[], quoteYear: number, o
       const participants = participantsOf(item)
       const affected = participants ? input.units.filter((x) => participants.includes(x.id)) : input.units
       if (!affected.some((x) => x.id === unit.id)) continue
-      const area = affected.reduce((a, x) => a + (x.areaM2 || 0), 0)
+      // Eine fehlende Fläche zählt nach Verbrauch mit der durchschnittlichen der übrigen (`estimatedAreas`, #1609).
+      const sizeOf = (x: { id: string; areaM2: number }): number => placed?.sizes?.get(x.id) ?? (x.areaM2 || 0)
+      const area = affected.reduce((a, x) => a + sizeOf(x), 0)
       const agreed = placed?.agreed ? agreedPortion(item, unit.id) : null
-      if (agreed === null && (!(unit.areaM2 > 0) || !(area > 0))) {
+      if (agreed === null && (!(sizeOf(unit) > 0) || !(area > 0))) {
         if (placed === null || !known) u.unallocated.push({ costItemId: item.id, description: item.description })
         // Keine der Einheiten, unter denen dieser Teil aufgeht, hat eine Fläche: zu gleichen Teilen (#1502)
         else if (real > 0) {
@@ -556,11 +558,11 @@ function cutItems(input: CheapRentInput, units: WorkUnit[], quoteYear: number, o
         continue
       }
       if (byArea === 0) continue
-      const portion = agreed ?? unit.areaM2 / area
+      const portion = agreed ?? sizeOf(unit) / area
       const rate = placed === null ? Math.min(1, byArea) : byArea / portion
       const raw = placed === null ? item.amountCents * portion * rate : item.amountCents * real
       // Vereinbarte Anteile sagen selbst, was auf die Wohnung entfällt, auch wenn die Abrechnung sie nicht oder nicht ganz kennt.
-      const what = agreed === null ? `${fmtNum(unit.areaM2)}/${fmtNum(area)} m² (${unit.name})` : `${fmtPct(agreed)} vereinbarter Anteil (${unit.name})`
+      const what = agreed === null ? `${fmtNum(sizeOf(unit))}/${fmtNum(area)} m² (${unit.name})` : `${fmtPct(agreed)} vereinbarter Anteil (${unit.name})`
       const factor = Math.abs(raw - item.amountCents * portion * rate) > 1 ? ` × ${fmtPct(real / byArea)} (${real < byArea ? 'nur dieser Teil ist übrig' : 'mit dem Teil, den die Abrechnung keiner Wohnung zuordnet'})` : ''
       if (placed?.sided) raws.push({ unit: u, raw, why: `${fmtCents(roundShare(item.amountCents * full))} nach Fläche und Tagen auf dieser Seite des Vorwegabzugs für Gewerbe (${unit.name}) × ${fmtPct(full === 0 ? 0 : real / full)}`, leer })
       else raws.push({ unit: u, raw, why: `${fmtCents(item.amountCents)} × ${what} × ${fmtPct(rate)}${factor}`, leer })

@@ -106,14 +106,14 @@ test('Vereinbarte Anteile, die nicht 100 % ergeben: Der Anteil der Wohnung bleib
 })
 
 test('Wohnung außerhalb bei Kosten nach Personen: Ihr Teil geht nach Fläche, die übrigen teilen den Rest des Abziehbaren (#1442)', () => {
-  // 1.200 €, A eine, C drei Personen, C ab 01.07. außerhalb. Jeder Tag wiegt gleich viel. Bis 30.06. sind es 1.200 € × 181/365 = 595,07 € im
-  // Verhältnis 1 : 3: 148,77 € und 446,30 €. Danach 604,93 €: C nach Fläche die Hälfte, A der Rest, je 302,47 €.
+  // 1.200 €, A eine, C drei Personen, C ab 01.07. außerhalb. Von den 604,93 € dieser Tage geht nach Fläche die Hälfte an C, 302,47 €. Den Rest,
+  // 897,53 €, teilen die Personentage des ganzen Jahres (#1592): A 365 von 365 + 543, 360,79 €, C 536,74 €.
   const s = (more: SnapshotUnit[]): SnapshotSource => house([unit('A'), unit('C', { usageChanges: OUT_FROM_JULY }), ...more], [tenancy('a', 'A'), tenancy('c', 'C', { persons: 3 })], cost({ category: 'Müllbeseitigung', key: 'persons' }))
-  assert.deepEqual(cuts(s([])), { a: 45123, c: 74877 })
-  // Dazu eine eigene Wohnung mit einer Person: Bis 30.06. teilen sich 595,07 € im Verhältnis 1 : 3 : 1 (119,01 €, 357,04 €, 119,01 €), danach
-  // 604,93 € zu je einem Drittel (201,64 €): privat 320,66 €, A ebenso, C 558,68 €.
+  assert.deepEqual(cuts(s([])), { a: 36079, c: 83921 })
+  // Dazu eine eigene Wohnung mit einer Person: C nimmt ab 01.07. ein Drittel vorweg, 201,64 €. Den Rest, 998,36 €, teilen 365 + 365 + 543
+  // Personentage: privat 286,25 €, A ebenso, C den Rest des Abziehbaren, 627,49 €.
   const own = taxSharesOf(s([unit('S', { participates: false, selfUsed: true, selfPersons: 1 })]), YEAR, 'p')
-  assert.deepEqual([own.privateCents, own.cuts.get('a'), own.cuts.get('c')], [32066, 32066, 55868])
+  assert.deepEqual([own.privateCents, own.cuts.get('a'), own.cuts.get('c')], [28625, 28625, 62749])
 })
 
 test('Wohnung ohne Zähler, der Rest des Hauptzählers bleibt beim Vermieter: Der Rest ist ihr Verbrauch (#1451)', () => {

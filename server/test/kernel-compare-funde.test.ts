@@ -30,6 +30,7 @@ const NO_PERSONS = 'Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Pe
 const SHOPS_SOLD = 'Kauf und Verkauf mit Vorwegabzug Gewerbe'
 const ROOMS_SOLD = 'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis'
 const HALF_SPLIT = 'hälftige Teilung nach § 5a CO2KostAufG'
+const REBUILT = 'Umbau zwischen Wohnen und Gewerbe mit Zeit außerhalb'
 const RANDOM = 'Zufallsbestand'
 const CARETAKER = 'Arbeit selbst erledigt und Wohnung zeitweise außerhalb der Abrechnung'
 const namedCase = (label: string, seed: number): CompareCase => compareCases(seed).find((x) => x.label === label) ?? assert.fail(`${label} fehlt`)
@@ -90,7 +91,9 @@ const FOUND: { entry: string; why: string; cases: () => CompareCase[] }[] = [
   { entry: 'ablesungsfrage-nur-flaeche', why: 'dazu liegt der Anteil des Vermieters am CO₂ genau auf einem halben Cent (#1484, #1432)', cases: () => [namedCase('nur nach Fläche verteilt, ferne Ablesung', 2417)] },
   { entry: 'vorschlag-eigene-heizperiode', why: 'der Vorschlag liegt genau auf einem halben Euro (#1456)', cases: () => [namedCase('Vorschlag im Rumpf mit einer Rechnung über die Heizperiode hinaus', 2415)] },
   { entry: 'anlage-v-besitzzeit', why: 'eine Wohnung hat keine Kürzung mehr, ihre Zeile im Rechenweg entfällt (#1330)', cases: () => [straightCase(105)] },
-  { entry: 'eigene-einheit-ohne-flaeche', why: 'keine Verteilung in der Abrechnung, und einer eigenen Einheit fehlt die Fläche (#1556)', cases: () => [2471, 2688, 3455].map((seed) => branchCase(MISSING, seed)) },
+  { entry: 'eigene-einheit-ohne-flaeche', why: 'keine Verteilung in der Abrechnung, und einer eigenen Einheit fehlt die Fläche (#1556)', cases: () => [branchCase(MISSING, 2471)] },
+  { entry: 'wohnung-ohne-flaeche-am-zaehler', why: 'keine Verteilung in der Abrechnung, eine eigene Wohnung ohne Fläche (#1609)', cases: () => [2688, 3455].map((seed) => branchCase(MISSING, seed)) },
+  { entry: 'privater-teil-der-besitzzeit', why: 'Vorwegabzug, Umbau und Kauf, niemand hat Personen, und der eigenen Wohnung fehlt die Zahl (#1590)', cases: () => [45, 69].map((seed) => branchCase(REBUILT, seed)) },
   { entry: 'zimmer-ohne-flaeche-am-zaehler-der-wohnung', why: 'das eigene Zimmer ohne Fläche, neben Lücken am Zähler (#1615)', cases: () => [branchCase(MISSING, 3258)] },
   { entry: 'eigene-einheit-ohne-flaeche', why: 'nur der Rechenweg nennt die fehlende Fläche (#1605)', cases: () => [1264, 2547, 4522].map((seed) => branchCase(MISSING, seed)) },
   { entry: 'einheit-nimmt-nicht-teil', why: 'das eigene Zimmer neben Warmwasserzählern, neben einer Einheit außerhalb, neben einem Rest des Hauptzählers und neben zwei Mietverhältnissen zugleich (#1488)', cases: () => [1979, 2051, 2919, 5679, 10130, 10336].map((seed) => branchCase(MISSING, seed)) },
@@ -745,13 +748,14 @@ test('Überschneidung (#1514), Zeilen im Export (#1424), selbst genutzte Fläche
 })
 
 test('Verteilter Rest des Hauptzählers neben einer Wohnung, die im Juni nach außerhalb wechselt (#1467): Sollwerte von Hand, ein anderer Betrag ist nicht gedeckt', () => {
-  // Rest nach Personen, 2.437,70 € für 288 (8,4642 € je Einheit). Außerhalb trägt W1 ab Juni ihren Teil nach Fläche (73 von 253 und von 167 m²), das Übrige geht
-  // nach Personen: W0 31 + 17,24 + 12,03 = 60,27, also 510,14 €; W1 111 + 16,76 + 10,95 = 138,71, also 1.174,08 €; W2 mit Eigenverbrauch 89,02, also 753,48 €.
+  // Rest nach Personen, 2.437,70 € für 288 (8,4642 € je Einheit). W1 trägt ab Juni (214 von 366 Tagen) ihren Teil nach Fläche: vom Zwischenzähler (34) 73/167, vom Rest (31)
+  // 73/253. Was bleibt, 25,31 und 25,77, teilen alle Personentage des Jahres (#1592): W0 3 × 366 = 1.098, W1 4 × 152 = 608, W2 2 × 366 = 732.
+  // W0 31 + 16,29 + 11,61 = 58,90, also 498,51 €; W1 111 + 17,71 + 11,66 = 140,37, also 1.188,10 €; W2 mit Eigenverbrauch 88,74, also 751,09 €.
   const made = branchCase(SPREAD_REST, 340)
   const sheet = 'steuer/objekt-1/2024'
   const item = list((currentOutputs(made.stock, made.options)[sheet] as Loose).expenses, 'items').find((x) => x.costItemId === 'rest-persons') ?? assert.fail('rest-persons fehlt')
-  // 510,14 × 88,34 % + 1.174,08 × 86,66 % + 279,80 × 96,27 %; privat 753,48 − 279,80.
-  assert.deepEqual([item.gratuitousCents, item.privateCents], [173752, 47368])
+  // 498,51 × 88,34 % + 1.188,10 × 86,66 % + 281,59 × 96,27 %; privat 751,09 − 281,59.
+  assert.deepEqual([item.gratuitousCents, item.privateCents], [174111, 46951])
   for (const id of ['rest-meter', 'rest-area', 'rest-persons', 'rest-units', 'rest-landlord']) for (const cents of [500, -500]) mustNotCover(made.stock, made.options, `${cents} Cent Kürzung an ${id}`, (now) => shiftCut(now, sheet, id, cents))
 })
 
@@ -1006,13 +1010,23 @@ test('Hälftige Teilung nach § 5a, Lohnanteile, Übersicht und Nutzungswechsel 
   mustNotCover(boiler.stock, boiler.options, 'andere Zahl im Hinweis', (now) => { const n = list(now['abrechnung/objekt-1/2027-01'], 'notices').find((x) => x.code === 'meter.main-gap') ?? assert.fail('kein Hinweis'); n.text = String(n.text).replace('143', '144') })
 })
 
+test('Vorwegabzug, Umbau und Kauf, die Personenzahl der eigenen Wohnung fehlt (#1590): Sollwert von Hand, 1 € daneben und der Betrag vor der Änderung sind nicht gedeckt', () => {
+  // 1.648 € nach Personen, 50 % Vorwegabzug. Besitz ab 01.06.2024, 214 Tage, davon 122 mit Laden. Laden 824 € × 122/214 = 469,76 €, Wohnseite 824 €, beide auf 1.648 € gebracht:
+  // 1.648 € × 824/1.293,76 = 1.049,62 € privat. Die verbilligte Wohnung liegt auf der Wohnseite, also ist nichts zu kürzen.
+  const made = branchCase(REBUILT, 45)
+  const sheet = 'steuer/objekt-1/2024'
+  const item = list((currentOutputs(made.stock, made.options)[sheet] as Loose).expenses, 'items').find((x) => x.costItemId === 'personen') ?? assert.fail('personen fehlt')
+  assert.deepEqual([item.privateCents, item.gratuitousCents], [104962, undefined])
+  for (const cents of [100, -100, 104962 - 82400]) mustNotCover(made.stock, made.options, `${cents} Cent weniger privat`, (now) => shiftPrivate(now, sheet, 'personen', cents))
+})
+
 test('Fehlende Fläche, Zimmer neben anderen Zählern und Boiler aus dem langen Lauf: ein anderer Betrag ist nicht gedeckt', () => {
   const privateOf = (c: CompareCase, year: number, id: string): unknown => list((currentOutputs(c.stock, c.options)[`steuer/objekt-1/${year}`] as Loose).expenses, 'items').find((x) => x.costItemId === id)?.privateCents
   for (const [seed, year, id, cents] of [
     // Alles gehört dem Vermieter, eine der beiden Einheiten hat keine Fläche: 1.000 € × 90/90.
     [2471, 2025, 'wasser', 100000],
-    // 365 € × 81,59/82, die übrigen Tage vermietet.
-    [2688, 2027, 'wasser', 36317],
+    // U0 ohne Fläche zählt mit 41 m² (#1609), U1 mit 30 m² ist an 5 Tagen vermietet: 365 € × (41 + 52 + 30 × 360/365)/123.
+    [2688, 2027, 'wasser', 36378],
     // Eigenanteil der Abrechnung 43,36 € und das Zimmer daneben: 236,20 € × 313/365 Tage = 202,55 €.
     [2051, 2025, 'auswahl', 24591],
     // Halb so teuer wie „wasser“ mit 196,95 € privat, nach demselben Zähler.
