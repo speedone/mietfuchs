@@ -216,13 +216,13 @@ export const lacksPersons = (snapshot: Snapshot, item: SnapshotCostItem, t: Snap
 }
 
 // Alles als Bruchteil der Position. `cheap`: die Mietverhältnisse, deren Wohnung gekürzt wird. `asks`: Wem davon die Personenzahl fehlt, zählt nach Fläche
-// und Tagen, höchstens mit dem, was neben dem Eigenanteil übrig ist (#1617).
-export function taxByDay(snapshot: Snapshot, item: SnapshotCostItem, cheap: ReadonlySet<string>, owned: { from: string; to: string } = snapshot.period, asks = false): TaxShares | null {
+// und Tagen, höchstens mit dem, was neben dem Eigenanteil übrig ist (#1617). `anyPeriod`: auch für eine Abrechnung, die nicht über das Kalenderjahr geht (#1604).
+export function taxByDay(snapshot: Snapshot, item: SnapshotCostItem, cheap: ReadonlySet<string>, owned: { from: string; to: string } = snapshot.period, asks = false, anyPeriod = false): TaxShares | null {
   const without = new Set(asks ? snapshot.tenancies.filter((t) => cheap.has(t.id) && lacksPersons(snapshot, item, t)).map((t) => t.id) : [])
   const { units, tenancies, period } = snapshot
   const allocable = item.category !== 'Nicht umlagefähig'
   if (!KEYS.includes(item.key) || units.some((u) => u.parentUnitId || (item.key !== 'amounts' && !(u.areaM2 > 0))) || item.commercialShare || item.operatingPower || item.roomSplit || byDegreeDays(snapshot, item)) return null
-  if (!period.from.endsWith('-01-01') || !period.to.endsWith('-12-31') || (item.meterRest && item.meterRest.key !== 'landlord')) return null
+  if ((!anyPeriod && (!period.from.endsWith('-01-01') || !period.to.endsWith('-12-31'))) || (item.meterRest && item.meterRest.key !== 'landlord')) return null
   // Neben Gewerbe, Stellplatz oder Lager rechnet er nur Personen, und nur, wo einem gekürzten Mietverhältnis die Zahl fehlt (#1617).
   if (item.serviceFrom || item.serviceTo || (!(without.size > 0) && units.some((u) => u.kind && u.kind !== 'wohnung'))) return null
   // Geräte und Miteigentumsanteile nur, wo sie das ganze Jahr dieselben sind; sie wiegen dann wie die Fläche oder die Einheiten.

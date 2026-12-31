@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import InfoTip from './InfoTip'
 import { api, errorText, fmtEuro } from '../api'
 import { withProperty } from '../property'
-import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeStart, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, ownedText, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
+import { buildDirectCharges, buildLocalRents, cutTexts, directChargeLine, directChargeStart, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, ownedText, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
 import type { CheapRentReport, Tenancy, Unit } from '../types'
 import Card, { CardHeader } from './Card'
 import Drawer from './Drawer'
@@ -179,12 +179,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
                 </div>
               )
             })}
-            {result && result.gratuitousCents !== 0 && (
-              <p>
-                Nicht abziehbar als unentgeltlicher Teil: <strong>{fmtEuro(result.gratuitousCents)}</strong> der erfassten Werbungskosten dieser
-                Wohnung; die Abschreibung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
-              </p>
-            )}
+            {result && report && cutTexts(result, report, year).map((text) => <p key={text}>{text}</p>)}
             {result?.notes?.map((text) => <p key={text} className="muted">{text}</p>)}
             {result && result.unallocated.length > 0 && (
               <p className="muted">Ohne Wohnfläche lässt sich {result.unallocated.length === 1 ? 'eine Position' : `${result.unallocated.length} Positionen`} nach Fläche nicht zuordnen; sie {result.unallocated.length === 1 ? 'bleibt' : 'bleiben'} ungekürzt.</p>

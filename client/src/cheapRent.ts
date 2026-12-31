@@ -4,7 +4,7 @@
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { MONTH_NAMES, monthLabel, parseMonthText } from './monthText'
 import type { Problem } from './formProblems'
-import type { CheapRentReport, CheapRentTenancy, LocalRentEntry, PrepaymentEntry, Tenancy, Unit } from './types'
+import type { CheapRentReport, CheapRentTenancy, CheapRentUnit, LocalRentEntry, PrepaymentEntry, Tenancy, Unit } from './types'
 
 export type LocalRentForm = {
   unitId: string
@@ -92,9 +92,36 @@ export const localRentLine = (e: LocalRentEntry): string =>
 export function ownedText(r: CheapRentReport, year: number): string | null {
   if (r.owned) return `Kauf oder Verkauf im Jahr: Quote und Kürzung gelten für die Zeit Ihres Besitzes, ${fmtDate(r.owned.from)} bis ${fmtDate(r.owned.to)}.`
   if (r.quoteYear === undefined) return null
+  if (r.quoteYear === null && r.units.some((u) => u.gratuitousCents !== 0)) {
+    return `Das Objekt gehört Ihnen ${year} nicht mehr, und eine Quote aus dem letzten Jahr Ihres Besitzes gibt es nicht. Gekürzt sind nur die Anteile von Mietverhältnissen, für die eine Quote feststeht; klären Sie die übrigen mit Ihrem Steuerberater.`
+  }
   return r.quoteYear === null
     ? `Das Objekt gehört Ihnen ${year} nicht mehr, und eine Quote aus dem letzten Jahr Ihres Besitzes gibt es nicht. Mietfuchs kürzt die Kosten ${year} deshalb nicht; war die Wohnung verbilligt vermietet, klären Sie die Kürzung mit Ihrem Steuerberater.`
-    : `Das Objekt gehört Ihnen ${year} nicht mehr. Für Kosten, die Sie noch zahlen, gilt die Quote aus ${r.quoteYear}, dem letzten Jahr Ihres Besitzes.`
+    : `Das Objekt gehört Ihnen ${year} nicht mehr. Für Kosten, die Sie noch zahlen, gilt die Quote aus ${r.quoteYear}, dem letzten Jahr Ihres Besitzes${r.units.some((u) => u.earlier) ? '; für ein Mietverhältnis, das es dann nicht mehr gab, die seines Jahres' : ''}.`
+}
+
+// Welche Wohnungen eine Karte bekommen: auch eine ohne Mietverhältnis im Steuerjahr, wenn von einem früheren etwas gekürzt ist oder ein Hinweis steht (#1604).
+export const cheapRentCards = (r: CheapRentReport): CheapRentUnit[] => r.units.filter((u) => (u.tenancies.length > 0 && r.quoteYear !== null) || u.gratuitousCents !== 0 || (u.notes ?? []).length > 0)
+
+// Was gekürzt ist, je Satz: der Teil des Steuerjahrs mit seiner Quote, der Teil früherer oder späterer Mietverhältnisse mit ihrer (#1604). Die Abschreibung
+// gehört zum Steuerjahr, die Quote eines anderen Jahres gilt für sie nicht.
+export function cutTexts(u: CheapRentUnit, r: CheapRentReport, year: number): string[] {
+  if (u.gratuitousCents === 0) return []
+  const again = 'die Spalte „abziehbar“ zeigt sie schon gekürzt, bitte nicht ein zweites Mal kürzen.'
+  const rest = 'Die Abschreibung der Wohnung und Schuldzinsen, die nicht unter den Kosten stehen,'
+  const same = `${rest} kürzen Sie nach derselben Quote.`
+  const earlier = u.earlier ?? []
+  if (earlier.length === 0) return [`${fmtEuro(u.gratuitousCents)} der Werbungskosten dieser Wohnung sind als unentgeltlicher Teil nicht abziehbar (entgeltlich ${percentText(u.paidFactor)}); ${again} ${same}`]
+  const now = u.gratuitousCents - earlier.reduce((a, e) => a + e.gratuitousCents, 0)
+  const quoteYear = r.quoteYear ?? year
+  return [
+    `${fmtEuro(u.gratuitousCents)} der Werbungskosten dieser Wohnung sind als unentgeltlicher Teil nicht abziehbar; ${again}`,
+    ...earlier.map((e) => `Davon ${fmtEuro(e.gratuitousCents)} für ${e.tenantName}: Dieser Teil der Kosten entfällt auf ein Mietverhältnis, das es ${quoteYear} nicht gab. Für ihn gilt die Quote aus ${e.year}${e.quotePercent === null ? '' : `, ${e.quotePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`}.`),
+    ...(now !== 0 ? [`Davon ${fmtEuro(now)} für die Mietverhältnisse von ${quoteYear} (entgeltlich ${percentText(u.paidFactor)}).`] : []),
+    ...(r.quoteYear !== undefined ? [] : [u.paidFactor < 1
+      ? `${rest} kürzen Sie nur nach der Quote von ${year} (entgeltlich ${percentText(u.paidFactor)}).`
+      : `${rest} kürzen Sie nicht nach der Quote eines anderen Jahres; für sie zählen nur die Mietverhältnisse von ${year}.`]),
+  ]
 }
 
 // Zeit, für die die Abrechnung dem Mieter keine Umlagen zuteilt (#1423): außerhalb der Abrechnung, auch die Zeit danach (#1452). Vereinbarte

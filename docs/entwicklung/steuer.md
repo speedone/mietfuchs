@@ -130,11 +130,20 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   (`Tenancy.directCharges`, Tabelle `tenancy_direct_charges`, derselbe Schritt 0066; Staffel, weil die Quote je Monat
   des Mietverhältnisses rechnet), geht nur ins Entgelt (`directChargesCents`), nie in Werbungskosten, Mietkonto oder
   Abrechnung, und hebt `lowerBound` auf. Eingetragen in derselben Karte wie die ortsübliche Miete. Fehlt für einen Monat der Wert, `incomplete`. **Kürzung je
-  Position**: Umlagefähiges, das die Abrechnung über genau das Kalenderjahr dem Mietverhältnis zubucht, mit seinem
+  Position**: Umlagefähiges, das eine Abrechnung dem Mietverhältnis zubucht, mit seinem
   Anteil laut Abrechnung × (1 − Quote) (`settledShare`; der Anteil deckt schon seine Tage und folgt dem Schlüssel,
-  Durchsicht von PR #422, S1); sonst (nicht umlagefähig, Pauschale, Inklusivmiete, kein Kalenderzeitraum) Betrag ×
+  Durchsicht von PR #422, S1); sonst (nicht umlagefähig) Betrag ×
   Gewicht (direkt 1, sonst Fläche über die betroffenen Einheiten, IX R 26/06, Auslegung) × Σ (1 − Quote) × Tage /
-  Tage des Jahres. Ebenso nach Fläche und Tagen, wenn die Abrechnung die Position nicht verteilt hat (`noBasis`, wie beim privaten Teil) oder
+  Tage des Jahres. **Jede Position folgt der Abrechnung, die sie verteilt** (`billOf` in `taxReport`, #1604), wie beim privaten Teil (`splitForTax`):
+  der des Hauses oder der getrennten der Heizung, mit deren Zeitraum und Tagen im Besitz. Eine eigene Heizperiode in der Abrechnung des Hauses zählt mit ihren Tagen (`heatingPeriodView`, #1608);
+  getrennt, im Haus ab Januar oder ab Oktober abgerechnet ergibt dieselbe Kürzung (steuer-kuerzung-heizperiode.test.ts). Die Quote bleibt die des Steuerjahrs und nimmt neben einer getrennten
+  Heizkostenabrechnung weiter das Soll der Vorauszahlungen, denn dem Haus fehlen dort die Heizumlagen. **Bestand ein Mietverhältnis nur im Zeitraum der Abrechnung, nicht im
+  Steuerjahr**, zählt für seinen Anteil die Quote des nächstgelegenen Jahres im Zeitraum, in dem es bestand und eine feststeht (`quotesOf`, `otherYears`);
+  gibt es keins, bleibt er ungekürzt, und Karte und Rechenweg sagen es. Das gilt auch für spät bezahlte umlagefähige Kosten eines anderen Kalenderjahrs (nicht umlagefähige folgen noch dem Jahr der Zahlung, #1631): Maßgeblich ist die Zeit, auf die die Kosten
+  entfallen (BFH IX R 16/99; die Übertragung auf § 21 Abs. 2 ist Auslegung). Besteht das Mietverhältnis im Steuerjahr, bleibt es bei dessen Quote (Auslegung): § 21 Abs. 2 EStG bestimmt sie je
+  Veranlagungszeitraum, und sie gilt für die Werbungskosten dieses Jahres (§ 11 EStG); nur wo sie fehlt, tritt die nächstgelegene an ihre Stelle. Stand im Jahr der Kosten eine andere
+  Quote fest und ergäbe sie eine andere Kürzung, nennt ein Hinweis beides (`otherQuotes`), gerechnet nach Tagen je Jahr:
+  im Rechenweg jeder Position, auf der Karte und im Druck ein Satz je Wohnung mit ihren Summen, erst ab 10 € Unterschied (`OTHER_QUOTE_CARD_CENTS`). Die Karte trennt den Teil anderer Jahre (`CheapRentUnit.earlier`), weil dessen Quote nicht für die Abschreibung gilt. Ebenso nach Fläche und Tagen, wenn die Abrechnung die Position nicht verteilt hat (`noBasis`, wie beim privaten Teil) oder
   ihr Schlüssel in der Besitzzeit nichts misst; ein Einzelbetrag bleibt bei seinem Mieter (#1441, Auslegung, `notes` an der Wohnung).
   Fehlt nur für die verbilligte Wohnung die Menge (kein Stand, kein Miteigentumsanteil, kein Einzelbetrag), ebenso; eine abgelesene 0 bleibt 0
   (`KeyUsage.missing`, #1451). Ebenso beim Schlüssel nach Personen die Tage eines gekürzten Mietverhältnisses, das im ganzen
@@ -216,10 +225,12 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Zimmern geht wie in `splitFlat` nach Fläche oder Personentagen auf sie. Wechselt eine Wohnung im selben Jahr zwischen „ausgenommen“ und
   „vermietet“, zählt jeder Abschnitt mit seiner eigenen Verteilbasis, der des ganzen Jahres: Ein Gerätetag oder ein Quadratmetertag zählt in der Besitzzeit, was er im Abschnitt der Abrechnung kostet, auch wenn Geräte davor ausgebaut wurden. **Die Aufteilung nach Tagen und Verbrauch in der Besitzzeit ist eine
   Auslegung**: § 21 Abs. 2 EStG regelt die Aufteilung in einen entgeltlichen und einen unentgeltlichen Teil, aber nicht, wie sich eine
-  Jahresposition auf die Zeit vor und nach dem Übergang verteilt. Näherung nach Fläche und Tagen bleibt die eigene Heizkostenabrechnung.
+  Jahresposition auf die Zeit vor und nach dem Übergang verteilt.
   Nur Einzelbeträge gelten für den Leistungszeitraum der Position; die übrigen Schlüssel verteilt die Abrechnung immer über das
   Jahr. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
-  folgen der Quote des letzten Jahres im Besitz (`lastOwned`, `quoteYear`; Auslegung), sonst bleibt es ungekürzt mit Hinweis.
+  folgen der Quote des letzten Jahres im Besitz (`lastOwned`, `quoteYear`; Auslegung), sonst bleibt es ungekürzt mit Hinweis. Umlagefähiges geht dabei nach dem Schlüssel seiner Abrechnung in
+  der Besitzzeit (#1604), damit dasselbe herauskommt wie bei Zahlung vor dem Verkauf; liegt der Zeitraum ganz danach, nach Fläche und Tagen des letzten Jahres im Besitz (`later`).
+  Welche Wohnungen zählen, sagt das Blatt jenes Jahres, nicht die Nutzung im Steuerjahr (Invariante: vor oder nach dem Verkauf bezahlt, dieselbe Aufteilung).
   Invariante: invariant-besitzzeit.test.ts, darin „jeder Tag“ mit einem Maßstab, der Tag für Tag unabhängig nachrechnet. Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
   zählen ohne verrechnete CO₂-Erstattung (`recurringShareCents`, K4). Geprüft wird jede nicht selbstgenutzte Wohnung,
   auch eine vermietete außerhalb der Abrechnungseinheit (K3). Sie steht als `gratuitousCents` an Position, Kostenart, Gruppe und Summe, wird aus dem **abziehbaren** Teil

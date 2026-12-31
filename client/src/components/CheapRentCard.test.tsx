@@ -35,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const card = (onSaved = () => {}) => render(<UIProvider><CheapRentCard propertyId="p" year={2025} report={REPORT} onSaved={onSaved} /></UIProvider>)
+const card = (onSaved = () => {}, report = REPORT) => render(<UIProvider><CheapRentCard propertyId="p" year={2025} report={report} onSaved={onSaved} /></UIProvider>)
 
 test('zeigt den Eintrag und die Quote; nur vermietete Wohnungen stehen zur Wahl', async () => {
   card()
@@ -47,6 +47,13 @@ test('zeigt den Eintrag und die Quote; nur vermietete Wohnungen stehen zur Wahl'
   const select = within(drawer).getByLabelText(/Wohnung/)
   if (!(select instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
   expect([...select.options].map((o) => o.value)).toEqual(['a'])
+})
+
+test('Gekürzt nur für einen früheren Mieter: Die Karte nennt ihn mit seiner Quote und rät nicht, die Abschreibung danach zu kürzen (#1604)', async () => {
+  card(undefined, { ...REPORT, units: [{ unitId: 'a', unitName: 'DG', paidFactor: 1, gratuitousCents: 45000, unallocated: [], sources: [], tenancies: [], earlier: [{ tenancyId: 'alt', tenantName: 'Alt', year: 2024, quotePercent: 25, gratuitousCents: 45000 }] }] })
+  expect(await screen.findByText(/450,00\s€ für Alt.*Quote aus 2024, 25 %/)).toBeTruthy()
+  expect(screen.getByText(/Abschreibung.*zählen nur die Mietverhältnisse von 2025/)).toBeTruthy()
+  expect(screen.queryByText(/nach derselben Quote/)).toBeNull()
 })
 
 test('Anlegen ohne Angaben: Meldungen am Feld, nichts gesendet; mit Angaben die ganze Staffel per PUT', async () => {

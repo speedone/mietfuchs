@@ -63,6 +63,7 @@ import { coversDate, createLawLog, germanDate, law, yearStart } from '../../shar
 import { dayAfter } from '../../shared/time/day.ts'
 import { lastDay, monthOf } from '../../shared/time/month.ts'
 import { monthShare, rateInMonth, tenancySpan } from '../../shared/monthRate.ts'
+import { andList } from '../../shared/wording.ts'
 import { roundShare } from '../../shared/numbers.ts'
 import { clip, days as spanDays, daysIn, minus, union, type Span } from '../../shared/time/span.ts'
 import { selfUsedThroughout, usageDays } from '../../shared/unitUsage.ts'
@@ -83,14 +84,15 @@ export type CheapRentInput = {
   // die übrigen sind kein Leerstand. `to` vor `from`: kein Tag im Besitz, dann gilt `lastOwned`.
   owned?: Span
   lastOwned?: LastOwned
+  // Die Quoten eines anderen Jahres, für Mietverhältnisse, die es im Steuerjahr nicht gab (#1604); `null` ohne eingetragene ortsübliche Miete.
+  quotesOf?: (year: number) => CheapRentReport | null
   // Die Mieterzeilen der Abrechnung über genau das Kalenderjahr, sonst `null`.
   statements: readonly Statement[] | null
   items: readonly CheapItem[]
   // Der abziehbare Teil einer Position nach der Aufteilung bei Eigennutzung.
   deductible: (costItemId: string) => number | undefined
-  // Wem eine umlagefähige Position gehört, die die Abrechnung des Kalenderjahres kennt (`PlacedItem`), oder `null`, wenn sie sie nicht kennt
-  // (nicht umlagefähig, keine Abrechnung über genau das Kalenderjahr, Position aus einem anderen Teil). Dann gilt die Fläche (Durchsicht von
-  // PR #422, S1).
+  // Wem eine umlagefähige Position nach der Abrechnung gehört, die sie verteilt (`PlacedItem`), auch der einer getrennten Heizkostenabrechnung (#1604),
+  // oder `null`, wenn keine etwas über sie sagt (nicht umlagefähig). Dann gilt die Fläche.
   // Mit `reduced` (den gekürzten Mietverhältnissen) geht der Teil derer, denen die Personenzahl fehlt, nach Fläche (#1617); `null`, wenn das niemanden betrifft.
   placed?: (costItemId: string, reduced?: ReadonlySet<string>) => PlacedItem | null
   // Die Tage, für die die Abrechnung diesem Mietverhältnis Kosten zubucht
@@ -99,25 +101,29 @@ export type CheapRentInput = {
   // Teil, der auf die Besitzzeit entfällt.
   chargesOf?: (statement: Statement) => number
 }
-type WorkUnit = CheapRentUnit & { unpaid: number; averaged?: string; splits: { tenancyId: string; tenantName: string; rate: number; days: number }[] }
+type WorkUnit = CheapRentUnit & { unpaid: number; averaged?: string; splits: Split[] }
+// `earlier`: Die Quote stammt aus diesem Jahr, nicht aus dem Steuerjahr.
+type Split = { tenancyId: string; tenantName: string; rate: number; days: number; earlier?: { year: number; quotePercent: number | null } }
 // Der Teil eines Mietverhältnisses. `said`: sein Anteil laut Abrechnung, `share`: was davon zählt (meist dasselbe); `aside`: was die Abrechnung
 // für diese Wohnung beim Vermieter führt, `asideKind` sagt, warum: `carried` trägt der Mieter nicht, `later` die Tage nach einer Zeit außerhalb,
 // `measured` dort gemessen, `aloof` eine Wohnung oder ein Zimmer, das nicht teilnimmt, `idle` die Zeit, in der auf seiner Seite des Vorwegabzugs niemand eine Menge hat, `nobody` dasselbe ohne Vorwegabzug, `side` die andere Seite, wenn die Abrechnung deshalb nichts verteilt. `area`: was nach Fläche geht, als Bruchteil der Position, `nominal` nach
 // Fläche und Tagen allein. `compare`: womit Hinweis und Rechenweg `share` vergleichen, wenn nicht mit `said` (Vorwegabzug, `sidedShares`). `idle`: was von `aside` auf eine Zeit entfällt, in der niemand eine Menge hat; `asideKind` gilt dann nur dem Übrigen (#1589). `rest`: sein Teil am nicht umgelegten Rest in Cent (#1509). `missing`: Ihm fehlt eine Angabe. `silent`: Seine Abrechnung nennt die Position ohnehin nicht.
 export type Placed = { said: number; compare?: number; share: number; aside: number; asideKind: 'carried' | 'later' | 'measured' | 'aloof' | 'side'; idle?: { cents: number; kind: 'idle' | 'nobody' }; area: number; nominal: number; rest?: number; missing?: true; silent?: true }
 // `all`: Alles geht nach Fläche, weil die Abrechnung die Position nicht verteilt hat oder ihr Schlüssel in der Besitzzeit nichts misst; Karte
-// und Rechenweg sagen es (#1441). `agreed`: nach dem vereinbarten Anteil statt der Fläche, `sided`: nach Fläche auf der Seite der Einheit beim Vorwegabzug. `reason`: warum `share` sonst abweicht.
-export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; moved: boolean; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
+// und Rechenweg sagen es (#1441). `period`: die Zeit, die an der Abrechnung zählt, wenn sie nicht über das Steuerjahr geht; `partly`: nur ihr Teil im Besitz, `later`: Sie liegt ganz nach dem Verkauf, gezählt ist das letzte Jahr im Besitz. `agreed`: nach dem vereinbarten Anteil statt der Fläche, `sided`: nach Fläche auf der Seite der Einheit beim Vorwegabzug. `reason`: warum `share` sonst abweicht.
+export type PlacedItem = { of: ReadonlyMap<string, Placed>; agreed: boolean; moved: boolean; period?: Span & { partly: boolean; later?: true }; sided?: true; all?: 'undistributed' | 'noQuantity'; reason?: 'residents' | 'unshared' | 'overlap' }
 
 // Warum die Kürzung nicht einfach dem Anteil laut Abrechnung folgt. An der Karte steht je Grund ein Satz mit allen Positionen, im Rechenweg
 // derselbe mit der einen.
-type CutReason = 'undistributed' | 'unread' | 'noQuantity' | 'missing' | 'carried' | 'alongside' | 'agreed' | 'shifted' | 'residents' | 'unshared' | 'idle' | 'side' | 'nobody' | 'rest' | 'overlap'
+type CutReason = 'undistributed' | 'unread' | 'noQuantity' | 'missing' | 'carried' | 'alongside' | 'agreed' | 'shifted' | 'residents' | 'unshared' | 'idle' | 'side' | 'nobody' | 'rest' | 'overlap' | 'otherYear' | 'sold'
 const CUT_REASONS: Record<CutReason, (unitName: string) => string> = {
   undistributed: () => 'Die Betriebskostenabrechnung hat diese Kosten nicht verteilt. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen.',
   side: () => 'Die Betriebskostenabrechnung hat diese Kosten nicht verteilt, weil der Schlüssel auf einer Seite des Vorwegabzugs für Gewerbe nichts misst. Der Vorwegabzug sagt trotzdem, welcher Teil dem Gewerbe und welcher den übrigen Einheiten gehört; danach kürzt Mietfuchs.',
   nobody: (u) => `Zeitweise misst der Schlüssel für keine beteiligte Einheit etwas, etwa weil niemand mit Personen eingetragen ist. Die Betriebskostenabrechnung lässt den Teil dieser Zeit bei Ihnen. Mietfuchs rechnet ihn nach Wohnfläche und Tagen den beteiligten Einheiten zu, auch ${u}.`,
   rest: (u) => `Ein Teil dieser Kosten ist in der Betriebskostenabrechnung keiner Wohnung zugeordnet und bleibt dort bei Ihnen, etwa weil die vereinbarten Anteile unter 100 % oder die Einzelbeträge unter dem Rechnungsbetrag liegen oder der Hauptzähler mehr misst als die Wohnungszähler. Angefallen ist er trotzdem für alle beteiligten Einheiten. Mietfuchs teilt ihn nach Wohnfläche und Tagen auf, auch auf ${u}.`,
   overlap: (u) => `Zwei Mietverhältnisse in derselben Wohnung überschneiden sich. Die Betriebskostenabrechnung bucht diese Tage bei beiden. Für die Steuer zählt die Wohnung an jedem Tag einmal, bei dem Mietverhältnis, das früher begann; für ${u} kann deshalb ein anderer Betrag gelten als der Anteil laut Abrechnung.`,
+  otherYear: (u) => `Die Abrechnung dieser Kosten liegt nicht ganz im Steuerjahr, und ein Teil gehört zu einem früheren oder späteren Mietverhältnis in ${u}. Diesen Teil kürzt Mietfuchs mit der Quote des nächstgelegenen Jahres, in dem es bestand und eine Quote feststeht.`,
+  sold: () => 'Die Betriebskostenabrechnung für die Zeit nach dem Verkauf sagt nichts über Ihre Besitzzeit. Gekürzt ist deshalb nach Wohnfläche und Tagen.',
   unread: () => 'Die Betriebskostenabrechnung hat diese Kosten nicht verteilt, etwa weil Zählerstände fehlen oder kein Verbrauch gemessen ist. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen.',
   noQuantity: () => 'Für Ihre Besitzzeit gibt es nichts, wonach sich diese Kosten verteilen ließen, etwa keinen gemessenen Verbrauch. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen.',
   missing: (u) => `Für ${u} fehlt eine Angabe, etwa der Zählerstand, die Personenzahl, der Miteigentumsanteil oder der Einzelbetrag. In der Betriebskostenabrechnung stehen dafür 0 €. Damit Sie nicht zu viel abziehen, kürzt Mietfuchs trotzdem, nach Wohnfläche und Tagen; gibt es einen Hauptzähler, zählt dessen Rest, bei Einzelbeträgen, was sie vom Rechnungsbetrag offen lassen.`,
@@ -178,13 +184,14 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
   const from = yearStart(year)
   const to = `${year}-12-31`
   const checked = input.units.filter((u) => !selfUsedThroughout(u, from, to) && (u.localRents ?? []).length > 0)
-  if (checked.length === 0) return null
+  if (!input.units.some((u) => (u.localRents ?? []).length > 0)) return null
   const cuts = new Map<string, CheapRentCut>()
-  if (!coversDate(estgCheapRent, yearStart(year))) return { report: { law: null, units: [] }, cuts }
+  if (!coversDate(estgCheapRent, yearStart(year))) return checked.length === 0 ? null : { report: { law: null, units: [] }, cuts }
   const version = estgCheapRent.versions.find((v) => (v.validFrom ?? '') <= from && (v.validTo ?? '9999') >= from)
   const limits = law(estgCheapRent, { period: { from, to } }, createLawLog())
   // Die Tage des Jahres, bei Kauf oder Verkauf nur die der Besitzzeit
   const owned = input.owned ?? { from, to }
+  // Nach dem Verkauf sagt die Nutzung im Steuerjahr nichts mehr; welche Wohnung zählt, sagt das Blatt des letzten Jahres im Besitz.
   if (isEmptyWindow(owned)) return afterSale(input, checked, { split: limits.split, paid: limits.paid, cite: version?.source.cite ?? estgCheapRent.norm, text: estgCheapRent.describe(limits) })
   const ownedDays = spanDays(owned)
   const rowOf = new Map(input.ledgerRows.map((r) => [r.tenancyId, r]))
@@ -335,15 +342,20 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
     return { unitId: u.id, unitName: u.name, paidFactor: 1 - unpaid, gratuitousCents: 0, unallocated: [], tenancies, sources, unpaid, splits, ...(averaged.length > 0 ? { averaged: averagedText(averaged, input.owned !== undefined && input.owned !== null) } : {}) }
   })
 
-  cutItems(input, units, ownedDays, cuts, (item) => (input.owned
-    ? [{ label: 'Besitzzeit', value: `Kauf oder Verkauf im Jahr: Gerechnet ist mit der Zeit vom ${germanDate(owned.from)} bis ${germanDate(owned.to)}.${item.key === 'amounts' ? ' Ein Einzelbetrag gilt dabei für die Tage, an denen das Mietverhältnis läuft und die Wohnung vermietet ist; steht an der Position ein Leistungszeitraum, nur für dessen Tage.' : ''}`, term: 'cheapRent' }]
+  cutItems(input, units, year, ownedDays, cuts, (item, period) => (period && !period.partly
+    ? [{ label: 'Zeitraum', value: `Die Abrechnung dieser Kosten geht vom ${germanDate(period.from)} bis ${germanDate(period.to)}. Gekürzt ist nach den Mietverhältnissen dieser Zeit.`, term: 'cheapRent' }]
+    : input.owned || period
+    ? [{ label: 'Besitzzeit', value: `Kauf oder Verkauf im ${period ? 'Zeitraum' : 'Jahr'}: Gerechnet ist mit der Zeit vom ${germanDate((period ?? owned).from)} bis ${germanDate((period ?? owned).to)}.${item.key === 'amounts' ? ' Ein Einzelbetrag gilt dabei für die Tage, an denen das Mietverhältnis läuft und die Wohnung vermietet ist; steht an der Position ein Leistungszeitraum, nur für dessen Tage.' : ''}`, term: 'cheapRent' }]
     : []))
 
-  for (const u of units) if (u.averaged) u.notes = [u.averaged, ...u.notes ?? []]
+  // Eine Karte nur für ein anderes Jahr steht da, wenn sie etwas sagt.
+  const shown = units.filter((u) => checked.some((x) => x.id === u.unitId) || u.gratuitousCents !== 0 || u.notes !== undefined)
+  if (shown.length === 0) return null
+  for (const u of shown) if (u.averaged) u.notes = [u.averaged, ...u.notes ?? []]
   return {
     report: {
       law: { split: limits.split, paid: limits.paid, cite: version?.source.cite ?? estgCheapRent.norm, text: estgCheapRent.describe(limits) },
-      units: units.map(({ unpaid: _, splits: __, averaged: ___, ...u }) => u),
+      units: shown.map(({ unpaid: _, splits: __, averaged: ___, ...u }) => u),
       ...(input.owned ? { owned } : {}),
     },
     cuts,
@@ -364,42 +376,143 @@ const ASIDE_TEXT: Record<AsideKind, (name: string) => string> = {
 }
 const asideText = (cents: number, t: { tenantName: string; rate: number }, kind: AsideKind): string => `${fmtCents(roundShare(cents))} ${ASIDE_TEXT[kind](t.tenantName)} × ${fmtPct(t.rate)}`
 
-function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: number, cuts: Map<string, CheapRentCut>, notes: (item: CheapItem) => CalcStep[]): void {
+// **Mietverhältnisse, die im Zeitraum einer Abrechnung bestanden, aber nicht im Steuerjahr (#1604):** Ihr Anteil gehört zu den Kosten dieses Jahres, eine
+// Quote haben sie nur in einem anderen. Es zählt das nächstgelegene Jahr des Zeitraums, in dem sie bestanden und eine Quote feststeht (Auslegung).
+// `open`: In keinem steht eine fest; der Anteil bleibt ungekürzt, und Karte und Rechenweg sagen es.
+type OtherYear = { unitId: string; tenancyId: string; split?: Split; open?: string }
+function otherYears(input: CheapRentInput, units: readonly WorkUnit[]): (period: Span) => OtherYear[] {
+  const quoted = new Set(units.flatMap((u) => u.tenancies.map((t) => t.tenancyId)))
+  const known = new Map<string, OtherYear | null | 'unknown'>()
+  // `null`: nichts zu kürzen; `unknown`: Dort steht keine Quote fest.
+  const quoteIn = (t: CheapTenancy, year: number): OtherYear | null | 'unknown' => {
+    const key = `${t.id}|${year}`
+    const before = known.get(key)
+    if (before !== undefined) return before
+    const report = input.quotesOf?.(year)
+    // Vor 2012 gab es keine solche Regel; ohne Bericht fragt der Aufrufer nach keinem anderen Jahr.
+    const quote = report?.law == null ? undefined : report.units.find((u) => u.unitId === t.unitId)?.tenancies.find((x) => x.tenancyId === t.id)
+    const found = report?.law == null ? null
+      : quote === undefined || quote.verdict === 'incomplete' || quote.verdict === 'lowerBound' ? 'unknown' as const
+      : quote.verdict !== 'split' ? null
+      : { unitId: t.unitId, tenancyId: t.id, split: { tenancyId: t.id, tenantName: t.tenantName, rate: 1 - Math.max(0, quote.entgeltCents / quote.comparisonCents), days: 0, earlier: { year, quotePercent: quote.quotePercent } } }
+    known.set(key, found)
+    return found
+  }
+  return (period) => input.tenancies.flatMap((t): OtherYear[] => {
+    if (quoted.has(t.id) || !input.units.some((u) => u.id === t.unitId && (u.localRents ?? []).length > 0)) return []
+    const held = clip(tenancySpan(t), period)
+    if (held === null) return []
+    const [first, last] = [Number(held.from.slice(0, 4)), Number(held.to.slice(0, 4))]
+    const years = Array.from({ length: last - first + 1 }, (_, i) => first + i).filter((y) => y !== input.year).sort((a, b) => Math.abs(a - input.year) - Math.abs(b - input.year))
+    if (years[0] === undefined) return []
+    for (const y of years) { const found = quoteIn(t, y); if (found !== 'unknown') return found === null ? [] : [found] }
+    return [{ unitId: t.unitId, tenancyId: t.id, open: `Für ${t.tenantName} steht in der Anlage V ${years[0]} keine Quote fest, etwa weil dort die ortsübliche Miete oder die Umlagen fehlen. Der Anteil an Kosten, deren Abrechnung nicht ganz im Steuerjahr liegt, bleibt deshalb ungekürzt, und Sie ziehen womöglich zu viel ab. Bitte ergänzen Sie die Angabe für ${years[0]}.` }]
+  })
+}
+
+// **Mietverhältnisse, die auch im Steuerjahr bestehen:** Es bleibt bei der Quote des Steuerjahrs (`quoteYear`), denn § 21 Abs. 2 EStG bestimmt sie je
+// Veranlagungszeitraum, und die Kosten zählen im Jahr der Zahlung (§ 11 EStG; Auslegung). Stand im Jahr der Kosten eine andere Quote fest, nennt ein Hinweis den
+// anderen Betrag (#1604). Reicht der Zeitraum in mehrere Jahre, zählen deren Tage; ein Jahr ohne feststehende Quote rechnet mit der des Steuerjahrs.
+type OtherQuote = { unitId: string; tenancyId: string; tenantName: string; delta: number; high: boolean; text: string }
+// Ab diesem Unterschied der Jahressumme einer Wohnung steht der Hinweis auf der Karte und im Druck. Schon andere Umlagen verschieben die Quote jedes Jahr ein
+// wenig; Unterschiede von Cent bis wenigen Euro verdeckten dort die wichtigen Hinweise. Der Rechenweg jeder Position nennt auch sie.
+const OTHER_QUOTE_CARD_CENTS = 1000
+// Was der Hinweis in Rechenweg und Karte gemeinsam sagt. Bei Gutschriften sind die Beträge negativ: Zu viel abgezogen ist, wo mehr unentgeltlich wäre, mit Vorzeichen.
+function otherQuoteText(what: string, quotes: readonly OtherQuote[], quoteYear: number, other: number, booked: number, where: string): string {
+  // Hat die Quote die Grenze zur Kürzung überschritten, fällt sie ganz weg; das sagt der Satz ausdrücklich.
+  const names = [...new Set(quotes.map((x) => x.tenancyId))]
+  const high = [...new Map(quotes.filter((x) => x.high && x.delta > 0).map((x) => [x.tenancyId, x.tenantName])).values()]
+  return `${what} entfallen ganz oder teilweise auf ein anderes Jahr, und dort galt eine andere Quote: ${[...new Set(quotes.map((x) => x.text))].join('; ')}. Mietfuchs rechnet mit der Quote aus ${quoteYear}, weil sie je Steuerjahr gilt; das ist eine Auslegung. Mit der Quote des Jahres, auf das die Kosten entfallen, wären ${where}${fmtCents(other)} statt ${fmtCents(booked)} unentgeltlich.${high.length > 0 ? ` Im Jahr ${quoteYear} ist die Quote so hoch, dass Mietfuchs für ${names.length === 1 ? 'dieses Mietverhältnis' : andList(high)} nichts kürzt.` : ''}${other > booked ? ' Sie ziehen womöglich zu viel ab.' : ''} Bitte klären Sie das mit Ihrem Steuerberater.`
+}
+function otherQuotes(input: CheapRentInput, units: readonly WorkUnit[], quoteYear: number, period: Span): OtherQuote[] {
+  const settled = (q: CheapRentTenancy | undefined): q is CheapRentTenancy => q !== undefined && q.comparisonCents > 0 && q.verdict !== 'incomplete' && q.verdict !== 'lowerBound'
+  const rateOf = (q: CheapRentTenancy): number => (q.verdict === 'split' ? 1 - Math.max(0, q.entgeltCents / q.comparisonCents) : 0)
+  const percent = (q: CheapRentTenancy): string => fmtPct((q.quotePercent ?? floor2(q.entgeltCents / q.comparisonCents)) / 100)
+  return units.flatMap((u) => u.tenancies.flatMap((own): OtherQuote[] => {
+    const t = input.tenancies.find((x) => x.id === own.tenancyId)
+    const held = t === undefined ? null : clip(tenancySpan(t), period)
+    if (held === null || !settled(own)) return []
+    const [first, last] = [Number(held.from.slice(0, 4)), Number(held.to.slice(0, 4))]
+    const found = Array.from({ length: last - first + 1 }, (_, i) => first + i).flatMap((y) => {
+      const report = y === quoteYear ? null : input.quotesOf?.(y)
+      const quote = report?.law == null ? undefined : report.units.find((x) => x.unitId === u.unitId)?.tenancies.find((x) => x.tenancyId === own.tenancyId)
+      const delta = settled(quote) ? ((rateOf(quote) - rateOf(own)) * daysIn(held, { from: yearStart(y), to: `${y}-12-31` })) / spanDays(held) : 0
+      return settled(quote) && delta !== 0 ? [{ delta, text: `${y} ${percent(quote)}` }] : []
+    })
+    return found.length === 0 ? [] : [{ unitId: u.unitId, tenancyId: own.tenancyId, tenantName: own.tenantName, delta: found.reduce((a, x) => a + x.delta, 0), high: own.verdict !== 'split', text: `${own.tenantName} ${found.map((x) => x.text).join(' und ')} statt ${percent(own)} im Jahr ${quoteYear}` }]
+  }))
+}
+
+function cutItems(input: CheapRentInput, units: WorkUnit[], quoteYear: number, ownedDays: number, cuts: Map<string, CheapRentCut>, notes: (item: CheapItem, period: PlacedItem['period'], fromOther: boolean) => CalcStep[]): void {
   // Die Kürzung je Position. Umlagefähiges, das die Abrechnung dem Mietverhältnis zubucht: sein Anteil laut Abrechnung ×
   // (1 − Quote); der Anteil deckt schon nur seine Tage (Durchsicht S1: Einzelbeträge, Verbrauch, Personen folgen so ihrem
   // Schlüssel). Sonst: Betrag × Gewicht der Wohnung (direkt 1, sonst Fläche) × (1 − Quote) × Tage / Tage des Jahres.
-  const reduced = units.filter((u) => u.unpaid > 0)
+  const inYear: readonly WorkUnit[] = units.filter((u) => u.unpaid > 0)
+  const others = otherYears(input, units)
+  const openNotes = new Map<WorkUnit, Set<string>>()
+  // Je Wohnung die Positionen, die mit der Quote ihres Jahres anders gekürzt wären, und beide Summen
+  const differs = new Map<WorkUnit, { items: string[]; quotes: OtherQuote[]; other: number; booked: number }>()
+  const partOf = (p: Placed, item: CheapItem): number => p.share + p.aside + (p.rest ?? 0) + p.area * item.amountCents
   const said = new Map<WorkUnit, Map<CutReason, string[]>>()
-  const reducedIds = new Set(reduced.flatMap((u) => u.splits.map((t) => t.tenancyId)))
-  const cutOf = (placed: PlacedItem | null, item: CheapItem): number => reduced.flatMap((u) => u.splits).reduce((a, t) => {
+  // Was von der Kürzung einer Wohnung auf ein Mietverhältnis eines anderen Jahres entfällt
+  const earlier = new Map<WorkUnit, Map<Split, number>>()
+  const cutOf = (placed: PlacedItem | null, item: CheapItem, splits: readonly Split[]): number => splits.reduce((a, t) => {
     const p = placed?.of.get(t.tenancyId)
-    return p === undefined ? a : a + (p.share + p.aside + (p.rest ?? 0) + p.area * item.amountCents) * t.rate
+    return p === undefined ? a : a + partOf(p, item) * t.rate
   }, 0)
   for (const item of input.items) {
+    const usual = input.placed?.(item.id) ?? null
+    const elsewhere = usual?.period ? others(usual.period) : []
+    // Wer im Steuerjahr nicht bestand, hat dort keine Karte; seine Wohnung bekommt eine, sobald von ihm etwas zu kürzen ist.
+    const cardOf = (unitId: string): WorkUnit => {
+      const own = units.find((x) => x.unitId === unitId)
+      if (own !== undefined) return own
+      const made: WorkUnit = { unitId, unitName: input.units.find((x) => x.id === unitId)?.name ?? '', paidFactor: 1, gratuitousCents: 0, unallocated: [], tenancies: [], sources: [], unpaid: 0, splits: [] }
+      units.push(made)
+      return made
+    }
+    const reduced = elsewhere.length === 0 ? inYear : [...new Set([...inYear, ...elsewhere.flatMap((x) => (x.split ? [cardOf(x.unitId)] : []))])]
+    const open: string[] = []
+    for (const x of elsewhere) {
+      const p = usual?.of.get(x.tenancyId)
+      if (x.open === undefined || p === undefined || roundShare(partOf(p, item)) === 0) continue
+      open.push(x.open)
+      openNotes.set(cardOf(x.unitId), (openNotes.get(cardOf(x.unitId)) ?? new Set()).add(x.open))
+    }
+    const openSteps = open.map((value) => ({ label: 'Hinweis', value, term: 'cheapRent' as const }))
+    const splitsOf = (u: WorkUnit): readonly Split[] => (elsewhere.length === 0 ? u.splits : [...u.splits, ...elsewhere.flatMap((x) => (x.unitId === u.unitId && x.split ? [x.split] : []))])
+    const all = reduced.flatMap(splitsOf)
     const raws: { unit: WorkUnit; raw: number; why: string; leer: boolean; settled?: true }[] = []
     const reasons = new Map<WorkUnit, CutReason>()
     // Dass der Mieter die Kosten nicht trägt, steht neben jedem anderen Grund.
     const carried = new Set<WorkUnit>()
     // Ebenso, dass ein Teil am nicht umgelegten Rest dazukommt
     const rested = new Set<WorkUnit>()
-    const reasonsOf = (u: WorkUnit): CutReason[] => { const own = reasons.get(u); return [...(own === undefined ? [] : [own]), ...(carried.has(u) ? ['carried' as const] : []), ...(rested.has(u) ? ['rest' as const] : [])] }
+    // Ebenso, dass ein Teil zu einem Mietverhältnis eines anderen Jahres gehört
+    const fromOther = new Set<WorkUnit>()
+    const reasonsOf = (u: WorkUnit): CutReason[] => { const own = reasons.get(u); return [...(own === undefined ? [] : [own]), ...(carried.has(u) ? ['carried' as const] : []), ...(rested.has(u) ? ['rest' as const] : []), ...(fromOther.has(u) ? ['otherYear' as const] : [])] }
     // Wohnungen, von denen ein Teil nach Fläche dazukommt, während die Abrechnung die Position kennt
     const beside = new Set<WorkUnit>()
-    const usual = input.placed?.(item.id) ?? null
-    const filled = usual === null ? null : input.placed?.(item.id, reducedIds) ?? null
+    const filled = usual === null ? null : input.placed?.(item.id, new Set(all.map((t) => t.tenancyId))) ?? null
     // Was nach Fläche an die eine Wohnung geht, fehlt auch einer anderen gekürzten. Dadurch darf die Kürzung zusammen nie sinken.
-    const placed = filled !== null && Math.abs(cutOf(filled, item)) >= Math.abs(cutOf(usual, item)) ? filled : usual
+    const placed = filled !== null && Math.abs(cutOf(filled, item, all)) >= Math.abs(cutOf(usual, item, all)) ? filled : usual
     for (const u of reduced) {
       const unit = input.units.find((x) => x.id === u.unitId)
       if (!unit) continue
-      const leer = u.splits.reduce((a, t) => a + t.days, 0) < ownedDays
+      const splits = splitsOf(u)
+      const period = placed?.period
+      const daysOf = (t: Split): number => { const own = input.tenancies.find((x) => x.id === t.tenancyId); return period === undefined || own === undefined ? t.days : daysIn(tenancySpan(own), period) }
+      const leer = splits.reduce((a, t) => a + daysOf(t), 0) < (period === undefined ? ownedDays : spanDays(period))
+      // Keines der gekürzten Mietverhältnisse bestand im Zeitraum dieser Abrechnung.
+      if (period !== undefined && splits.every((t) => daysOf(t) === 0)) continue
       // Der Anteil an der Zeit, der nach Fläche geht, mal der Kürzung; `real` mit dem Rest der Abrechnung, wo eine Angabe fehlt
-      let [byArea, real, full, known] = [0, 0, 0, false]
-      for (const t of u.splits) {
+      let [byArea, real, full, known] = [placed === null ? u.unpaid : 0, 0, 0, false]
+      for (const t of splits) {
         const p = placed?.of.get(t.tenancyId)
-        if (placed === null) { byArea += (t.rate * t.days) / ownedDays; continue }
+        if (placed === null) continue
         if (!p) continue
         known = true
+        if (elsewhere.some((x) => x.split === t) && roundShare(partOf(p, item)) !== 0) fromOther.add(u)
         if (p.share) {
           const compare = p.compare ?? p.said
           const same = !placed.moved || roundShare(p.share) === roundShare(compare)
@@ -420,7 +533,7 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
         byArea += p.nominal * t.rate
         real += p.area * t.rate
         full += p.area
-        if (placed.all && !p.silent) reasons.set(u, placed.all === 'undistributed' && item.key === 'meter' ? 'unread' : placed.all)
+        if (placed.all && !p.silent) reasons.set(u, period?.later ? 'sold' : placed.all === 'undistributed' && item.key === 'meter' ? 'unread' : placed.all)
         else if (p.missing) reasons.set(u, 'missing')
       }
       if (item.key === 'direct' && item.directUnitId) {
@@ -456,15 +569,37 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
         if (agreed !== null) reasons.set(u, 'agreed')
       }
     }
-    if (raws.length === 0) continue
+    const deductible = input.deductible(item.id) ?? item.amountCents
+    const clamped = (raw: number): number => { const c = roundShare(raw); return deductible >= 0 ? Math.min(Math.max(c, 0), deductible) : Math.max(Math.min(c, 0), deductible) }
+    const total = raws.reduce((a, r) => a + r.raw, 0)
+    const cents = clamped(total)
+    const differing = placed?.period === undefined ? [] : otherQuotes(input, units, quoteYear, placed.period).flatMap((x) => {
+      const p = placed.of.get(x.tenancyId)
+      const raw = p === undefined ? 0 : partOf(p, item) * x.delta
+      return roundShare(raw) === 0 ? [] : [{ ...x, raw }]
+    })
+    const whole = differing.reduce((a, x) => a + x.raw, total)
+    const otherCents = clamped(whole)
+    const hinted: WorkUnit[] = []
+    if (otherCents !== cents) {
+      openSteps.push({ label: 'Hinweis', value: otherQuoteText(`„${item.description}“: Diese Kosten`, differing, quoteYear, otherCents, cents, ''), term: 'cheapRent' as const })
+      // Endet die Kürzung am abziehbaren Teil, schrumpft jeder Anteil im selben Verhältnis.
+      const scale = otherCents === roundShare(whole) ? 1 : otherCents / whole
+      for (const u of units) {
+        const quotes = differing.filter((x) => x.unitId === u.unitId)
+        if (quotes.length === 0) continue
+        const raw = raws.reduce((a, r) => a + (r.unit === u ? r.raw : 0), 0) + quotes.reduce((a, x) => a + x.raw, 0)
+        const sums = differs.get(u) ?? { items: [], quotes: [], other: 0, booked: 0 }
+        differs.set(u, { ...sums, items: [...sums.items, item.description], quotes: [...sums.quotes, ...quotes], other: sums.other + roundShare(raw * scale) })
+        hinted.push(u)
+      }
+    }
+    if (raws.length === 0) { if (openSteps.length > 0) cuts.set(item.id, { cents: 0, steps: openSteps }); continue }
     if (raws.some((r) => r.settled) && raws.some((r) => !r.settled)) for (const u of beside) {
       const reason = reasons.get(u)
       if (reason === undefined || reason === 'shifted') reasons.set(u, 'alongside')
     }
-    const deductible = input.deductible(item.id) ?? item.amountCents
-    let cents = roundShare(raws.reduce((a, r) => a + r.raw, 0))
-    cents = deductible >= 0 ? Math.min(Math.max(cents, 0), deductible) : Math.max(Math.min(cents, 0), deductible)
-    if (cents === 0) continue
+    if (cents === 0) { if (openSteps.length > 0) cuts.set(item.id, { cents: 0, steps: openSteps }); continue }
     for (const unit of new Set(raws.map((r) => r.unit))) {
       for (const reason of reasonsOf(unit)) {
         const list = said.get(unit) ?? new Map<CutReason, string[]>()
@@ -473,13 +608,22 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
       }
     }
     // Auf die Wohnungen nach ihrem Anteil, der Rest an die letzte; nur für die Summe je Wohnung.
-    const total = raws.reduce((a, r) => a + r.raw, 0)
     let left = cents
+    const perUnit = new Map<WorkUnit, number>()
     raws.forEach((r, i) => {
       const part = i === raws.length - 1 ? left : roundShare(cents * r.raw / total)
       r.unit.gratuitousCents += part
       left -= part
+      perUnit.set(r.unit, (perUnit.get(r.unit) ?? 0) + part)
     })
+    for (const u of hinted) { const sums = differs.get(u); if (sums) sums.booked += perUnit.get(u) ?? 0 }
+    for (const u of fromOther) {
+      const partsOf = splitsOf(u).map((t) => { const p = placed?.of.get(t.tenancyId); return { t, raw: p === undefined ? 0 : partOf(p, item) * t.rate } })
+      const whole = partsOf.reduce((a, x) => a + x.raw, 0)
+      const list = earlier.get(u) ?? new Map<Split, number>()
+      earlier.set(u, list)
+      if (whole !== 0) for (const { t, raw } of partsOf) if (t.earlier) list.set(t, (list.get(t) ?? 0) + ((perUnit.get(u) ?? 0) * raw) / whole)
+    }
     cuts.set(item.id, {
       cents,
       steps: [
@@ -488,27 +632,42 @@ function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: 
         ...[...new Set(raws.flatMap((r) => reasonsOf(r.unit).map((reason) => reasonText(reason, r.unit.unitName, [item.description]))))].map((value) => ({ label: 'Hinweis', value, term: 'cheapRent' as const })),
         ...(raws.some((r) => r.leer) ? [{ label: 'Hinweis', value: 'Tage ohne verbilligtes Mietverhältnis, auch Leerstand, zählen als entgeltlich; das ist eine Auslegung von Mietfuchs.', term: 'cheapRent' as const }] : []),
         ...[...new Set(raws.flatMap((r) => r.unit.averaged ?? []))].map((value) => ({ label: 'Hinweis', value, term: 'cheapRent' as const })),
-        ...notes(item),
+        ...openSteps,
+        ...notes(item, placed?.period, fromOther.size > 0),
         { label: 'unentgeltlicher Teil, nicht abziehbar', value: fmtCents(cents), term: 'cheapRent' as const },
       ],
     })
   }
   for (const [unit, list] of said) unit.notes = [...list].map(([reason, descriptions]) => reasonText(reason, unit.unitName, descriptions))
+  for (const [unit, list] of earlier) {
+    const rows = [...list].flatMap(([t, cents]) => (t.earlier === undefined || roundShare(cents) === 0 ? [] : [{ tenancyId: t.tenancyId, tenantName: t.tenantName, year: t.earlier.year, quotePercent: t.earlier.quotePercent, gratuitousCents: roundShare(cents) }]))
+    if (rows.length > 0) unit.earlier = rows
+  }
+  for (const [unit, { items, quotes, other, booked }] of differs) {
+    if (Math.abs(other - booked) < OTHER_QUOTE_CARD_CENTS) continue
+    const text = otherQuoteText(`${[...new Set(items)].map((d) => `„${d}“`).join(', ')}: Diese Kosten`, quotes, quoteYear, other, booked, 'für diese Wohnung ')
+    openNotes.set(unit, (openNotes.get(unit) ?? new Set()).add(text))
+  }
+  for (const [unit, list] of openNotes) unit.notes = [...unit.notes ?? [], ...list]
 }
 
 // Kein Tag im Besitz (verkauft am 01.01. oder früher, #1161): Die Kosten gehören zur Vermietung davor und werden mit dem
-// entgeltlichen Anteil jenes Jahres gekürzt. Fehlt er, bleibt es ungekürzt, und der Bericht sagt es (`quoteYear: null`).
-function afterSale(input: CheapRentInput, checked: readonly CheapUnit[], law: NonNullable<CheapRentReport['law']>): { report: CheapRentReport; cuts: Map<string, CheapRentCut> } {
+// entgeltlichen Anteil jenes Jahres gekürzt, Umlagefähiges nach dem Schlüssel seiner Abrechnung in der Besitzzeit (#1604), also wie bei Zahlung vor dem Verkauf. Fehlt er, bleibt es ungekürzt, und der Bericht sagt es (`quoteYear: null`).
+function afterSale(input: CheapRentInput, rented: readonly CheapUnit[], law: NonNullable<CheapRentReport['law']>): { report: CheapRentReport; cuts: Map<string, CheapRentCut> } | null {
   const cuts = new Map<string, CheapRentCut>()
   const last = input.lastOwned
-  const units = checked.map((u): WorkUnit => {
+  const units = input.units.filter((u) => (u.localRents ?? []).length > 0).map((u): WorkUnit => {
     const before = last?.units.find((x) => x.unitId === u.id)
     const unpaid = before ? 1 - before.paidFactor : 0
     return {
       unitId: u.id, unitName: u.name, paidFactor: 1 - unpaid, gratuitousCents: 0, unallocated: [], tenancies: before?.tenancies ?? [], sources: before?.sources ?? [],
-      unpaid, splits: unpaid > 0 ? [{ tenancyId: '', tenantName: '', rate: unpaid, days: 1 }] : [],
+      unpaid, // Ohne Abrechnung zählt `unpaid`, die Tage braucht dann niemand.
+      splits: (before?.tenancies ?? []).flatMap((t) => (t.verdict === 'split' ? [{ tenancyId: t.tenancyId, tenantName: t.tenantName, rate: 1 - Math.max(0, t.entgeltCents / t.comparisonCents), days: 1 }] : [])),
     }
   })
-  cutItems(input, units, 1, cuts, () => [{ label: 'Besitzzeit', value: `Das Objekt war schon verkauft oder übertragen: Gekürzt ist mit der Quote aus ${last?.year}, dem letzten Jahr Ihres Besitzes. Das ist eine Auslegung von Mietfuchs.`, term: 'cheapRent' }])
-  return { report: { law, units: units.map(({ unpaid: _, splits: __, ...u }) => u), quoteYear: last?.year ?? null }, cuts }
+  const quoted = last ? `Gekürzt ist mit der Quote aus ${last.year}, dem letzten Jahr Ihres Besitzes` : 'Eine Quote aus dem letzten Jahr Ihres Besitzes gibt es nicht'
+  cutItems(input, units, last?.year ?? input.year, 1, cuts, (_, period, fromOther) => [{ label: 'Besitzzeit', value: `Das Objekt war schon verkauft oder übertragen. ${period ? `Gerechnet ist ${period.later ? '' : 'nach der Abrechnung dieser Kosten '}mit der Zeit vom ${germanDate(period.from)} bis ${germanDate(period.to)}. ` : ''}${quoted}${fromOther ? '; für ein Mietverhältnis, das es dann nicht mehr gab, gilt die seines Jahres' : ''}. Das ist eine Auslegung von Mietfuchs.`, term: 'cheapRent' }])
+  // Eine durchgehend selbst genutzte Wohnung ohne Mietverhältnis und ohne Aussage bekommt keine leere Karte.
+  const shown = units.filter((u) => rented.some((x) => x.id === u.unitId) || u.tenancies.length > 0 || u.gratuitousCents !== 0 || u.earlier !== undefined || u.notes !== undefined)
+  return shown.length === 0 ? null : { report: { law, units: shown.map(({ unpaid: _, splits: __, ...u }) => u), quoteYear: last?.year ?? null }, cuts }
 }

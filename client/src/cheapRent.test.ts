@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ownedText, percentText, buildDirectCharges, buildLocalRents, directChargeStart, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentToForm, rentedUnits, verdictText, withoutLocalRent } from './cheapRent'
+import { cheapRentCards, cutTexts, ownedText, percentText, buildDirectCharges, buildLocalRents, directChargeStart, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentToForm, rentedUnits, verdictText, withoutLocalRent } from './cheapRent'
 import type { CheapRentTenancy, Tenancy, Unit } from './types'
 
 const unit = (over: Partial<Unit> = {}): Unit => ({ id: 'a', propertyId: 'p', name: 'DG', areaM2: 60, participates: true, ...over })
@@ -108,6 +108,25 @@ test('Kauf oder Verkauf: Der Bericht sagt, für welche Zeit oder aus welchem Jah
   expect(ownedText({ ...report, owned: { from: '2026-07-01', to: '2026-12-31' } }, 2026)).toBe('Kauf oder Verkauf im Jahr: Quote und Kürzung gelten für die Zeit Ihres Besitzes, 01.07.2026 bis 31.12.2026.')
   expect(ownedText({ ...report, quoteYear: 2025 }, 2026)).toMatch(/gilt die Quote aus 2025/)
   expect(ownedText({ ...report, quoteYear: null }, 2026)).toMatch(/kürzt die Kosten 2026 deshalb nicht/)
+})
+
+test('Karte trennt, was für frühere und was für heutige Mieter gilt; die Abschreibung folgt nur der heutigen Quote (#1604)', () => {
+  const report = { law: null, units: [] }
+  const alt = { tenancyId: 'alt', tenantName: 'Alt', year: 2025, quotePercent: 25, gratuitousCents: 45000 }
+  const unit = { unitId: 'a', unitName: 'DG', paidFactor: 1, gratuitousCents: 45000, unallocated: [], sources: [], tenancies: [], earlier: [alt] }
+  const only = cutTexts(unit, report, 2026).join('\n').replace(/\u00a0/g, ' ')
+  expect(only).toMatch(/Davon 450,00 € für Alt: .*Quote aus 2025, 25 %/)
+  expect(only).not.toMatch(/entgeltlich 100 %|nach derselben Quote/)
+  expect(only).toMatch(/Abschreibung .* zählen nur die Mietverhältnisse von 2026/)
+  const both = cutTexts({ ...unit, paidFactor: 0.4, gratuitousCents: 75000 }, report, 2026).join('\n').replace(/\u00a0/g, ' ')
+  expect(both).toMatch(/Davon 300,00 € für die Mietverhältnisse von 2026 \(entgeltlich 40 %\)/)
+  expect(both).toMatch(/Abschreibung .* nur nach der Quote von 2026 \(entgeltlich 40 %\)/)
+  const { earlier: _, ...plain } = unit
+  expect(cutTexts({ ...plain, paidFactor: 0.4 }, report, 2026).join()).toMatch(/entgeltlich 40 %\).*nach derselben Quote/)
+  // Nach dem Verkauf ohne Quote des letzten Jahres, aber mit gekürztem Vormieter: Der Satz sagt nicht, es sei nichts gekürzt.
+  const sold = { law: null, units: [unit], quoteYear: null }
+  expect(ownedText(sold, 2027)).not.toMatch(/deshalb nicht;/)
+  expect(cheapRentCards(sold).map((u) => u.unitId)).toEqual(['a'])
 })
 
 test('Quote: Endet die Zeit ohne Umlagen im Jahr, sagt der Satz, dass der Betrag weitergilt und wann er enden muss (#1423)', () => {

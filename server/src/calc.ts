@@ -121,7 +121,7 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
 import { baseUsage, leavesRentalWithin, rentedWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
+import type { CheapRentReport, EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
@@ -393,8 +393,7 @@ function areaWeights(units: readonly SnapshotUnit[]): ReadonlyMap<string, number
 // (ownedWindow.ts). Dieselben Zähler, Einheiten, Personen, Geräte und Gradtage wie in der Verteilung (`consumptionFor`, `keyRaws`,
 // `deviceRaws`, `splitFlat`); **ändert sich dort, wonach geteilt wird, gehört es auch hierher** (Invariante „jeder Tag“ in
 // invariant-besitzzeit.test.ts). Der Vorwegabzug für Gewerbe (`commercialUsage`) und der verteilte Rest des Hauptzählers
-// (`meterRestUsage`) setzen sich aus den Mengen ihrer Teile zusammen (#1418). Näherung nach Fläche und Tagen bleibt nur die eigene
-// Heizkostenabrechnung.
+// (`meterRestUsage`) setzen sich aus den Mengen ihrer Teile zusammen (#1418).
 // Ausgeführt für die Invariante in invariant-schluesselmenge.test.ts: Betrag je Menge ist bei allen Mietern einer Position gleich.
 export function keyUsageOf(entered: Snapshot, item: SnapshotCostItem, year: Span, options: UsageOptions = {}): PartUsage {
   // Nach Zähler mit den ergänzten Flächen der Zimmer, auch für den Rest und die Zwischenzähler (#1615). Ob ein Zimmer eine Wohnung ist, sagt weiter die
@@ -2545,7 +2544,7 @@ const isInclusiveModel = (m: { cold: CostModel; heat: CostModel }): boolean => m
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
 // `lastOwned` (#1161): die Quoten des letzten Jahres im Besitz, wenn das Objekt im Jahr keinen Tag mehr dem Vermieter gehört.
-export type TaxReportOptions = { lastOwned?: LastOwned; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: SpreadEnds; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+export type TaxReportOptions = { lastOwned?: LastOwned; quotesOf?: (year: number) => CheapRentReport | null; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: SpreadEnds; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -3209,13 +3208,37 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const wholeYear = { from: `${year}-01-01`, to: `${year}-12-31` }
   const owned = ownedWindow(snapshot.ownership, year)
   const ownedByItem = new Map<string, Map<string, number> | null>()
+  // **Jede Position folgt der Abrechnung, die sie verteilt (#1604)**, wie beim privaten Teil (`splitForTax`): der des Hauses oder der Heizung, mit deren
+  // Zeitraum und deren Tagen im Besitz. `window`: die Tage, die zählen; `other`: Der Zeitraum ist nicht das Steuerjahr.
+  type Bill = { snapshot: Snapshot; items: readonly SnapshotCostItem[]; settlement: ComputedSettlement; period: Span; window: Span; partly: boolean; other: boolean; later?: true; heating: boolean }
+  const billByItem = new Map<string, Bill | null>()
+  const billOf = (item: SnapshotCostItem): Bill | null => {
+    const known = billByItem.get(item.id)
+    if (known !== undefined) return known
+    const found = ((): Bill | null => {
+      const at = settled.find(({ part }) => part.items.some((c) => c.id === item.id))
+      if (at === undefined || isNotAllocable(item.category)) return null
+      const { part: { snapshot: whole, items }, settlement } = at
+      // Eine eigene Heizperiode in der Abrechnung des Hauses zählt mit ihren Tagen, nicht mit dem Zeitraum des Hauses (#1608).
+      const own = ownHeatingPeriods(whole).find((x) => x.items.some((c) => c.id === item.id))
+      const billed = own ? heatingPeriodView(whole, own) : whole
+      const heating = billed.scope !== undefined
+      const sold = owned !== null && isEmptyWindow(owned)
+      if (!heating && !sold && sameSpan(billed.period, calendar)) return { snapshot, items, settlement, period: wholeYear, window: owned ?? wholeYear, partly: owned !== null, other: false, heating }
+      // Nach dem Verkauf zählen die Tage des Zeitraums im Besitz; liegt er ganz danach, wie beim privaten Teil die des letzten Jahres im Besitz (`later`).
+      const part = ownedPartOf(billed.ownership, billed.period)
+      const period = { from: billed.period.from, to: billed.period.to }
+      return { snapshot: billed, items, settlement, period, window: part?.window ?? period, partly: part !== null, other: sold || !sameSpan(period, calendar), ...(part?.later ? { later: true as const } : {}), heating }
+    })()
+    billByItem.set(item.id, found)
+    return found
+  }
   const usageByItem = new Map<string, KeyUsage>()
-  const usageOf = (item: SnapshotCostItem): KeyUsage => {
-    const known = usageByItem.get(item.id) ?? keyUsageOf(snapshot, item, wholeYear)
+  const usageOf = (bill: Bill, item: SnapshotCostItem): KeyUsage => {
+    const known = usageByItem.get(item.id) ?? keyUsageOf(bill.snapshot, item, bill.period)
     usageByItem.set(item.id, known)
     return known
   }
-  const settledInput = (item: SnapshotCostItem, settlement: ComputedSettlement, window: Span): OwnedShareInput => settledInputOf(snapshot, item, settlement, wholeYear, window, usageOf(item))
   // „Ohne Basis“ gilt immer der ganzen Position, auch beim Vorwegabzug: Dann hat kein Mieter einen Anteil.
   const undistributed = (settlement: ComputedSettlement, costItemId: string): boolean =>
     settlement.landlord.rows.some((r) => r.costItemId === costItemId && (r.landlordParts ?? []).some((x) => x.reason === 'noBasis' && x.cents !== 0))
@@ -3237,15 +3260,16 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   }
   const placedItems = new Map<string, PlacedItem | null>()
   // Fehlt einem gekürzten Mietverhältnis bei dieser Position die Personenzahl? (#1617)
-  const asksReduced = (item: SnapshotCostItem, ids: ReadonlySet<string>): boolean => {
-    const usage = usageOf(item)
-    return [usage, ...(usage.within?.(owned ?? wholeYear, true)?.keyed ?? []).map((x) => x.usage)].some((x) => snapshot.units.some((u) => (x.unasked?.(u, ids).length ?? 0) > 0))
+  const asksReduced = (bill: Bill, item: SnapshotCostItem, ids: ReadonlySet<string>): boolean => {
+    const usage = usageOf(bill, item)
+    return [usage, ...(usage.within?.(bill.window, true)?.keyed ?? []).map((x) => x.usage)].some((x) => bill.snapshot.units.some((u) => (x.unasked?.(u, ids).length ?? 0) > 0))
   }
-  const settledItem = (id: string): SnapshotCostItem | undefined => { const item = same?.part.items.find((c) => c.id === id); return item && !isNotAllocable(item.category) ? item : undefined }
+  const itemById = new Map(items.map((c) => [c.id, c]))
   const cheap = cheapRentOf({
     year,
     ...(owned ? { owned } : {}),
     ...(options.lastOwned ? { lastOwned: options.lastOwned } : {}),
+    ...(options.quotesOf ? { quotesOf: options.quotesOf } : {}),
     units: snapshot.units,
     tenancies: snapshot.tenancies,
     ledgerRows: ledger.rows,
@@ -3273,28 +3297,27 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const known = placedItems.get(costItemId)
       if (reduced === undefined && known !== undefined) return known
       const value = ((): PlacedItem | null => {
-        const item = settledItem(costItemId)
-        if (same === undefined || !item) return null
-        const window = owned ?? wholeYear
-        // Nach dem Verkauf sagt die Abrechnung nichts über die Besitzzeit; dann gilt die Fläche mit der Quote des letzten Jahres (`afterSale`).
-        if (isEmptyWindow(window)) return null
-        if (reduced !== undefined && !asksReduced(item, reduced)) return null
-        const input = { ...settledInput(item, same.settlement, window), ...(reduced ? { reduced } : {}) }
-        const none = undistributed(same.settlement, item.id)
+        const item = itemById.get(costItemId)
+        const bill = item === undefined ? null : billOf(item)
+        if (item === undefined || bill === null) return null
+        if (reduced !== undefined && !asksReduced(bill, item, reduced)) return null
+        const { settlement, window, period, partly } = bill
+        const input = { ...settledInputOf(bill.snapshot, item, settlement, period, window, usageOf(bill, item)), ...(reduced ? { reduced } : {}) }
+        const none = undistributed(settlement, item.id)
         // Der Vorwegabzug oder die fehlende Personenzahl der eigenen Wohnung sagen es auch, wo die Abrechnung nichts verteilt.
-        const asksPersons = same.settlement.landlord.rows.some((r) => r.costItemId === item.id && r.selfWithoutBasisCents !== undefined)
-        const sides = none ? sidesOf(input) ?? (asksPersons && outsideRanges(input.units.filter((u) => participantsOf(item)?.includes(u.id) ?? true), window).length > 0 ? ownPersonsOf(input, () => keyUsageOf(snapshot, item, wholeYear, { nobody: true })) : null) : null
+        const asksPersons = settlement.landlord.rows.some((r) => r.costItemId === item.id && r.selfWithoutBasisCents !== undefined)
+        const sides = none ? sidesOf(input) ?? (asksPersons && outsideRanges(input.units.filter((u) => participantsOf(item)?.includes(u.id) ?? true), window).length > 0 ? ownPersonsOf(input, () => keyUsageOf(bill.snapshot, item, period, { nobody: true })) : null) : null
         const found = distribute(sides ?? input, none && sides === null)
         const total = [...input.shares.values(), ...input.landlord.map((x) => x.cents)].reduce((a, x) => a + x, 0)
-        const billedInput = input.overlaps ? settledInputOf(snapshot, item, same.settlement, wholeYear, window, keyUsageOf(snapshot, item, wholeYear), true) : input
-        const usual = none || !owned ? null : ownedShares(billedInput)
-        const compare = none || !owned ? null : sidedShares(billedInput)
-        const { notAgreed, caretakers } = contractOf(same.part.items, item, snapshot.tenancies, wholeYear, unitsById(snapshot.units))
+        const billedInput = input.overlaps ? settledInputOf(bill.snapshot, item, settlement, period, window, keyUsageOf(bill.snapshot, item, period), true) : input
+        const usual = none || !partly ? null : ownedShares(billedInput)
+        const compare = none || !partly ? null : sidedShares(billedInput)
+        const { notAgreed, caretakers } = contractOf(bill.items, item, bill.snapshot.tenancies, period, unitsById(bill.snapshot.units))
         const of = new Map([...found.held].map(([id, x]): [string, Placed] => {
           const t = tenancyById.get(id)
           const carried = t !== undefined && (modelFor(t, item) !== 'settlement' || notAgreed.has(id) || caretakers.has(id))
-          const said = owned ? usual?.get(id) ?? 0 : billedInput.shares.get(id) ?? 0
-          const billed = same.settlement.statements.some((st) => st.tenancyId === id && st.scope !== 'heating')
+          const said = partly ? usual?.get(id) ?? 0 : billedInput.shares.get(id) ?? 0
+          const billed = settlement.statements.some((st) => st.tenancyId === id && (bill.heating || st.scope !== 'heating'))
           return [id, {
             // Verteilt die Abrechnung nichts, ist auch der Teil der anderen Seite keiner laut Abrechnung.
             said, ...(compare ? { compare: compare.get(id) ?? 0 } : {}), share: sides ? 0 : found.plain ? said : x.settled * total, aside: (sides ? x.settled + x.aside : x.aside) * total, area: x.area, nominal: x.nominal, ...(x.rest !== 0 ? { rest: x.rest * item.amountCents } : {}),
@@ -3304,12 +3327,12 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
           }]
         }))
         // Ein Anteil von 0 laut Abrechnung ist auch zugeordnet, etwa der einer Garage ohne Fläche; nur eine fehlende Angabe bleibt offen.
-        if (!none) for (const st of same.settlement.statements) {
-          const u = snapshot.units.find((x) => x.id === tenancyById.get(st.tenancyId)?.unitId)
+        if (!none) for (const st of settlement.statements) {
+          const u = bill.snapshot.units.find((x) => x.id === tenancyById.get(st.tenancyId)?.unitId)
           const known = item.key === 'amounts' ? Object.hasOwn(item.tenancyAmounts ?? {}, st.tenancyId) : u !== undefined && !input.usage.missing(u)
           if (known && !of.has(st.tenancyId)) of.set(st.tenancyId, { said: 0, share: 0, aside: 0, area: 0, nominal: 0, asideKind: 'later' })
         }
-        return { of, agreed: found.agreed, moved: found.moved, ...(found.sided ? { sided: true as const } : {}), ...(sides ? {} : none ? { all: 'undistributed' as const } : found.empty ? { all: 'noQuantity' as const } : {}), ...(found.reason ? { reason: found.reason } : {}) }
+        return { of, ...(bill.other ? { period: { from: window.from, to: window.to, partly, ...(bill.later ? { later: true as const } : {}) } } : {}), agreed: found.agreed, moved: found.moved, ...(found.sided ? { sided: true as const } : {}), ...(sides ? {} : none ? { all: 'undistributed' as const } : found.empty ? { all: 'noQuantity' as const } : {}), ...(found.reason ? { reason: found.reason } : {}) }
       })()
       if (reduced === undefined) placedItems.set(costItemId, value)
       return value
@@ -3320,6 +3343,8 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   for (const [id, cut] of cheap?.cuts ?? []) {
     const entry = split.items.get(id)
     if (!entry) continue
+    // Nichts gekürzt, aber ein Anteil ohne feststehende Quote (#1604)
+    if (cut.cents === 0) { split.items.set(id, { ...entry, steps: [...entry.steps, ...cut.steps] }); continue }
     const deductibleCents = entry.deductibleCents - cut.cents
     const spreadNote = entry.spread !== undefined || entry.spreadFrom !== undefined
       ? [{ label: 'Hinweis', value: 'Gekürzt wird jeder Anteil im Jahr seines Abzugs mit der Quote dieses Jahres (Anleitung zur Anlage V, Zeilen 87 und 88).', term: 'cheapRent' as const }]
@@ -3868,7 +3893,7 @@ function vatNotYetOf(
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
 }
 
-export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked' | 'asOf' | 'settlementVat'> & { carried?: false } = {}): TaxReport {
+export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked' | 'asOf' | 'settlementVat'> & { carried?: false; otherYears?: false } = {}): TaxReport {
   const calendar = snapshotFor(source, propertyId, calendarYearPeriod(year))
   // Durchsicht M1 zu #268: Ein Abzug kann auf eine Heizposition in einem anderen Steuerjahr zeigen; der Schnappschuss
   // kennt nur die Positionen seines Zeitraums. Deshalb bekommt die Übersicht alle Positionen des Objekts für Verweise.
@@ -3877,7 +3902,7 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   // Beim Verkauf folgt es aus dem Übergang, wenn kein früheres eingetragen ist (#1521, `spreadEndYears`).
   const property = source.properties?.find((p) => p.id === propertyId) ?? {}
   const restYear = spreadEndYears(property)
-  const { carried, ...rest } = options
+  const { carried, otherYears, ...rest } = options
   const carriedRatesOf = carried === false ? [] : carriedRates(source, propertyId, year, all, restYear)
   // #982, #1035: was Mieter für Kleinreparaturen erstattet haben, aus den Zahlungen der Art „Forderung“ der
   // Mietverhältnisse des Objekts (gezahlt kann in einem späteren Jahr sein als repariert).
@@ -3895,8 +3920,17 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   }, 0)
   const lastOwned = lastOwnedOf(source, propertyId, calendar)
   const ended = carried === false ? [] : endedBySale(property, year, all)
+  // Die Quoten anderer Jahre, für Mietverhältnisse, die im Zeitraum einer Abrechnung bestanden, aber nicht im Steuerjahr (#1604). Jener Bericht fragt selbst
+  // nach keinem weiteren Jahr.
+  const quotes = new Map<number, CheapRentReport | null>()
+  const quotesOf = (y: number): CheapRentReport | null => {
+    const known = quotes.get(y)
+    const found = known === undefined ? taxReportFor(source, propertyId, y, undefined, { carried: false, received: false, otherYears: false }).cheapRent ?? null : known
+    quotes.set(y, found)
+    return found
+  }
   const report = taxReport(calendar, parts, {
-    ...(lastOwned ? { lastOwned } : {}),
+    ...(lastOwned ? { lastOwned } : {}), ...(otherYears === false ? {} : { quotesOf }),
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),
     ...(arrearsClaimCents !== 0 ? { arrearsClaimCents, arrearsClaimVatCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
@@ -4110,19 +4144,27 @@ function taxUsage(units: readonly SnapshotUnit[], from: string, to: string) {
   }
 }
 
+// Die Heizperioden, die in der Abrechnung des Objekts stehen und nicht deren Zeitraum haben
+const ownHeatingPeriods = (snapshot: Snapshot) => (snapshot.heatingParts ?? []).filter((x) => !x.separate && !sameSpan(x.period, snapshot.period))
+// Eine davon als Schnappschuss: derselbe Ausschnitt wie die Teilabrechnung in `computeSettlement`
+function heatingPeriodView(snapshot: Snapshot, x: ReturnType<typeof ownHeatingPeriods>[number]): Snapshot {
+  const plant = snapshot.heatingPlants?.find((p) => p.id === x.plantId)
+  return {
+    ...snapshot, period: x.period, previousPeriod: x.previous, year: Number(x.period.from.slice(0, 4)), costItems: x.items, previousCostItems: x.previousItems,
+    heatingParts: [], ...(plant ? { scope: { kind: 'heatingPart' as const, plant } } : {}),
+  }
+}
+
 // **Jede Position mit dem Zeitraum ihrer Abrechnung (#1603).** Eine Heizanlage mit eigener Heizperiode kann in der Abrechnung des Objekts stehen; verteilt
 // ist sie dort über ihre Heizperiode (`heatingParts`). Mit den Tagen, Personen und der Besitzzeit des Objektzeitraums käme ein anderer privater Teil heraus.
 function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: ComputedSettlement, calendar: Pick<BillingPeriod, 'from' | 'to'>): TaxSplit {
-  const partOf = new Map((snapshot.heatingParts ?? []).filter((x) => !x.separate && !sameSpan(x.period, snapshot.period)).flatMap((x) => x.items.map((c) => [c.id, x] as const)))
+  const partOf = new Map(ownHeatingPeriods(snapshot).flatMap((x) => x.items.map((c) => [c.id, x] as const)))
   const parts = [...new Set(items.flatMap((c) => partOf.get(c.id) ?? []))]
   if (parts.length === 0) return splitPeriod(snapshot, items, settlement, calendar, items)
   const splits = [
     splitPeriod(snapshot, items.filter((c) => !partOf.has(c.id)), settlement, calendar, items),
-    // Derselbe Ausschnitt wie die Teilabrechnung in `computeSettlement`; der abgeschlossene Stand ist der des Objekts.
-    ...parts.map((x) => splitPeriod({
-      ...snapshot, period: x.period, previousPeriod: x.previous, year: Number(x.period.from.slice(0, 4)), costItems: x.items, previousCostItems: x.previousItems,
-      heatingParts: [], ...((plant) => (plant ? { scope: { kind: 'heatingPart' as const, plant } } : {}))(snapshot.heatingPlants?.find((p) => p.id === x.plantId)),
-    }, items.filter((c) => partOf.get(c.id) === x), settlement, calendar, items, snapshot.period)),
+    // Der abgeschlossene Stand ist der des Objekts.
+    ...parts.map((x) => splitPeriod(heatingPeriodView(snapshot, x), items.filter((c) => partOf.get(c.id) === x), settlement, calendar, items, snapshot.period)),
   ]
   const byId = new Map(splits.flatMap((x) => [...x.items]))
   return {

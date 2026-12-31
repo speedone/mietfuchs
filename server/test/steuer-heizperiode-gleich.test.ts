@@ -7,38 +7,12 @@ import assert from 'node:assert/strict'
 import { computeSettlement, taxReportFor } from '../src/calc.ts'
 import { frozenSettlementOf, heatingSnapshotFor, snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod, periodsBetween } from '../../shared/period.ts'
-import type { Unit } from '../../shared/types.ts'
 import { compareCases, type CompareStock } from '../testing/kernelStocks.ts'
+import { example, gas, P, stockOf, unit, WAYS, type Item, type Way } from '../testing/heatingWays.ts'
 
-const P = 'objekt-1'
-const WAYS = { getrennt: [true, 1], 'im Haus ab Januar': [false, 1], 'Haus ab Oktober': [false, 10] } as const
-type Way = keyof typeof WAYS
-type Item = CompareStock['costItems'][number]
-
-// Der Bestand mit einer Anlage, deren Heizperiode im Oktober `year` − 1 beginnt; `items` sind ihre Positionen.
-function stockOf(stock: CompareStock, items: readonly Item[], year: number, way: Way): CompareStock {
-  const [separate, startMonth] = WAYS[way]
-  return {
-    ...stock, closedSettlements: [], payments: [], heatingPeriodRows: [],
-    properties: (stock.properties ?? []).map((p) => ({ ...p, periodRules: { startMonth, changes: [] } })),
-    costItems: items.map((c) => ({ ...c, propertyId: P, category: 'Heizung und Warmwasser', heatingPlantId: 'h', period: `${year - 1}-10`, taxYear: year })),
-    heatingPlants: [{
-      id: 'h', propertyId: P, name: 'Kessel', method: 'manual', source: 'building', supply: 'central', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null,
-      periodStartMonth: 10, periodChanges: [], separateSettlement: separate, separateSpans: separate ? [{ from: '2015-10', until: null }] : [], endsOn: null, replacesPlantId: null,
-    }],
-  } as unknown as CompareStock
-}
 const heatingPeriodFrom = (year: number) => periodsBetween({ startMonth: 10, changes: [] }, `${year}-10-01`, `${year}-10-31`)[0] ?? assert.fail('Heizperiode fehlt')
 const privateOf = (stock: CompareStock, year: number): Map<string, number> =>
   new Map(taxReportFor(stock, P, year, undefined, { asOf: '2031-03-15' }).expenses.items.map((i) => [i.costItemId, i.privateCents]))
-
-// 1.200 € Gas, M 50 m² vermietet, E 50 m² selbst genutzt, jeweils eine Person
-const unit = (id: string, over: Partial<Unit> = {}) => ({ id, propertyId: P, name: id, areaM2: 50, participates: true, kind: 'wohnung', ...over })
-const example = (e: Partial<Unit>, more: ReturnType<typeof unit>[] = [], property: Record<string, unknown> = {}): CompareStock => ({
-  properties: [{ id: P, kind: 'mfh', ...property }], units: [unit('M'), unit('E', { selfPersons: 1, ...e }), ...more], meters: [], readings: [], payments: [], closedSettlements: [], costItems: [],
-  tenancies: [{ id: 'm', unitId: 'M', tenantName: 'M', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }],
-} as unknown as CompareStock)
-const gas = (key: string): Item => ({ id: 'gas', description: 'Gas', amountCents: 120000, key } as unknown as Item)
 
 for (const way of Object.keys(WAYS) as Way[]) {
   test(`Eigene Heizperiode, eine Einheit außerhalb, ${way}: Nach deren Teil teilen Mieter und eigene Wohnung den Rest (#1603)`, () => {
