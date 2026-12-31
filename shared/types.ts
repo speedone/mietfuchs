@@ -5029,8 +5029,9 @@ export type Co2Adjustment = 'nonResidential' | 'restrictionHalf' | 'restrictionN
 
 // § 5a CO2KostAufG im Ausweis (Heizung PR 18, Entwurf 9.5 „§ 5a anteilig“): der Anteil der CO₂-Kosten, der
 // in die hälftige Teilung fällt (‰ der Heizperiode nach Anfall), die Anteile des Vermieters an Netzentgelten
-// und Biobrennstoff (`null`, wenn eine Angabe fehlt) und ob § 5d Abs. 3 (Zweifamilienhaus) griff.
-export type Co2HalfSplit = { co2SharePermille: number; landlordGridFeeCents: number | null; landlordBioCents: number | null; basis: 'existing' | 'newBuilding'; twoFamily: 'excepted' | 'split' | null }
+// und Biobrennstoff (`null`, wenn eine Angabe fehlt) und ob § 5d Abs. 3 (Zweifamilienhaus) griff. `refused`: Der
+// Abzug ist ganz oder für einzelne Wohnungen abgelehnt, weil die Brennstoffkosten ihn nicht tragen (#1624).
+export type Co2HalfSplit = { co2SharePermille: number; landlordGridFeeCents: number | null; landlordBioCents: number | null; basis: 'existing' | 'newBuilding'; twoFamily: 'excepted' | 'split' | null; refused?: 'all' | 'some' }
 
 export type Co2Assessment = {
   method: Co2Method
@@ -5336,6 +5337,8 @@ export type Co2SheetHalfSplit = {
   landlordGridFeeCents: number | null
   landlordBioCents: number | null
   twoFamily: 'excepted' | 'split' | null
+  // Wie `Co2HalfSplit.refused`.
+  refused?: 'all' | 'some'
 }
 
 // Eine Gradtagzahl des Deutschen Wetterdienstes für den Ort des Objekts und einen Monat ('JJJJ-MM').

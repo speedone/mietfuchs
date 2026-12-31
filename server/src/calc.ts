@@ -10805,13 +10805,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const reason = list.length === 1 ? 'darin auch Kaltwasser und Abwasser, auf die sich die Kürzung nicht bezieht' : 'die Beträge enthalten auch Kaltwasser und Abwasser, auf die sich die Kürzung nicht bezieht'
     return `, ${lead.includes('bis zu') ? lead : `${lead} höchstens`}: ${andList(list)} (${reason})`
   }
-  const cutsOn = (ids: ReadonlySet<string>, pct: number): string => {
+  const cutsOn = (ids: ReadonlySet<string>, pct: number, tenancyIds?: readonly string[]): string => {
     const list = [...statements.values()].flatMap((st) => {
-      if (selfSupplied.has(st.tenancyId)) return []
+      if (selfSupplied.has(st.tenancyId) || (tenancyIds !== undefined && !tenancyIds.includes(st.tenancyId))) return []
       const sum = st.rows.filter((r) => ids.has(r.costItemId)).reduce((a, r) => a + r.shareCents, 0)
       return sum > 0 ? [`${st.tenantName} (${st.unitName}) ${fmtCents(Math.round((sum * pct) / 100))}`] : []
     })
-    return cutList('hier', list, onCombinedLine((r) => ids.has(r.costItemId)))
+    return cutList('hier', list, onCombinedLine((r) => ids.has(r.costItemId), tenancyIds))
   }
   // Die Grundlage einer Kürzung, wenn nach § 11 nur die Wärme ausgenommen ist (Durchsicht von #243, G-W2): je Mieter
   // sein Anteil am Topf Warmwasser der Anlagen, nach dem CO₂-Abzug (Entwurf 6.5). Bei der eigenen Abrechnung der
@@ -10978,6 +10978,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         emissionsKg: own.reduce((a, l) => a + (l.emissionsKg ?? 0), 0),
         co2Cents: own.reduce((a, l) => a + (l.co2Cents ?? 0), 0),
         fuelCents: mine.reduce((a, c) => a + c.amountCents, 0),
+        possibleCents: mine.filter((c) => c.fuelDeliveryId != null || c.heatingPart == null || c.heatingPart === 'fuel').reduce((a, c) => a + c.amountCents, 0),
         shares: [...shares].map(([tenancyId, exact]) => ({ tenancyId, exact })),
       }
     })
@@ -11754,6 +11755,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Angabe der ganze Topf. Das setzt voraus, dass die Rechnung unter den Positionen ohne Angabe stecken kann: Trügen auch sie, alle als Brennstoff
       // gelesen, die CO₂-Kosten nicht, passen die Angaben nicht zusammen (`co2.exceeds-heating`); Betriebskosten und Messung zählen dafür nicht (#1622).
       // Ebenso, wenn jede Lieferung schon an einer Position hängt: Dann fehlt keine Rechnung, und was ohne Angabe danebensteht, ist kein Brennstoff.
+      // Ist gar nichts gekennzeichnet, gilt dieselbe Voraussetzung (#1623): Sind alle Positionen ausdrücklich Betrieb oder Messung, haben die Mieter keinen
+      // Brennstoff bezahlt, und es gibt nichts abzuziehen. Beim Messdienst nicht: Dort sagt der Haken an der Lieferung, dass sie in seinen Beträgen steckt.
       const linked = new Set([...pot.items, ...snapshot.costItems].map((c) => c.fuelDeliveryId))
       // Öl und andere Brennstoffe mit Vorrat haben keine Zeilen der Abgrenzung: Dort zählen die Lieferungen der Heizperiode, auch mit Bestandsrechnung (#1550).
       const deliveredIds = isStockEnergy(pot.energy)
@@ -11762,16 +11765,39 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const unlinked = deliveredIds.some((id) => !linked.has(id))
       const loose = afterService ? [] : pot.items.filter((c) => c.fuelDeliveryId == null && c.heatingPart == null && c.amountCents > 0)
       const looseText = `an ${andList(loose.map((c) => `„${c.description}“`))} fehlt die Angabe, ob es Brennstoff ist`
-      const [markedCents, possibleCents] = [marked, pot.items.filter((c) => c.fuelDeliveryId != null || c.heatingPart == null || c.heatingPart === 'fuel')].map((list) => list.reduce((a, c) => a + c.amountCents, 0)) as [number, number]
-      const unmarked = marked.length === 0 || (loose.length > 0 && possibleCents > 0 && C <= possibleCents && (markedCents <= 0 || (unlinked && C > markedCents)))
-      const approx = afterService || unmarked
-      const base = unmarked ? pot.items : marked
-      const F = base.reduce((a, c) => a + c.amountCents, 0)
-      const baseIds = new Set(base.map((c) => c.id))
-      const shares: ReliefShare[] = [...statements.values()].flatMap((s) => {
-        const cents = s.rows.filter((r) => baseIds.has(r.costItemId)).reduce((a, r) => a + r.shareCents, 0)
-        return cents > 0 ? [{ tenancyId: s.tenancyId, cents }] : []
-      })
+      const possible = pot.items.filter((c) => c.fuelDeliveryId != null || c.heatingPart == null || c.heatingPart === 'fuel')
+      const [markedCents, possibleCents] = [marked, possible].map((list) => list.reduce((a, c) => a + c.amountCents, 0)) as [number, number]
+      // `need`: was in den Brennstoffkosten stecken muss; `missing`: ob eine Lieferung mit solchen Kosten an keiner Position hängt.
+      const basisFor = (need: number, missing: boolean) => {
+        const whole = marked.length === 0 ? afterService || need <= Math.max(0, possibleCents)
+          : loose.length > 0 && possibleCents > 0 && need <= possibleCents && (markedCents <= 0 || (missing && need > markedCents))
+        const items = whole ? pot.items : marked.length > 0 ? marked : possible
+        const ids = new Set(items.map((c) => c.id))
+        const shares: ReliefShare[] = [...statements.values()].flatMap((s) => {
+          const cents = s.rows.filter((r) => ids.has(r.costItemId)).reduce((a, r) => a + r.shareCents, 0)
+          return cents > 0 ? [{ tenancyId: s.tenancyId, cents }] : []
+        })
+        return { whole, items, cents: items.reduce((a, c) => a + c.amountCents, 0), shares, approximated: afterService || whole }
+      }
+      const { whole: unmarked, items: base, cents: F, shares, approximated: approx } = basisFor(C, unlinked)
+      // Grund und Weg, wenn an der Anlage nur Betrieb und Messung stehen. Nicht beim Messdienst: Dort zählt die Kennzeichnung seiner Position nicht (#1624).
+      const noFuel = !afterService && possible.length === 0
+      const noFuelText = 'Alle Positionen der Heizanlage sind als Betrieb oder Messung gekennzeichnet, und darin steckt kein Brennstoff. '
+      const noFuelTodo = 'Kennzeichnen Sie die Brennstoffrechnung auf der Seite Kosten unter „Teil der Heizkosten“ als „Brennstoff/Energie“; fehlt sie noch, erfassen Sie sie. Stimmt das schon, prüfen Sie die Lieferungen auf der Seite Heizkosten.'
+      const carrierName = afterService ? 'Beträge des Messdienstes' : 'Brennstoffkosten'
+      const carrierText = afterService ? 'Die Kosten der Lieferungen mit dem Haken „vom Messdienst angesetzt“ müssen in seinen Beträgen stecken. ' : loose.length > 0 ? '' : noFuel ? noFuelText : ''
+      // Neben einer gekennzeichneten Schlussrechnung sind es meist Abschläge: Sie zählen erst mit ihrer eigenen Kennzeichnung.
+      const looseTodo = `${loose.length > 0 ? ' und verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung' : ''}.` +
+        (loose.length > 0 && marked.length > 0 ? ' Sind unter den Positionen ohne Angabe Abschläge an den Versorger, kennzeichnen Sie auch die Abschläge als „Brennstoff/Energie“ (Seite Kosten, „Teil der Heizkosten“).' : '')
+      const checkTodo = (own: string): string => (afterService
+        ? 'Prüfen Sie auf der Seite Heizkosten, ob der Haken „vom Messdienst angesetzt“ an den Lieferungen stimmt und ob ihre Beträge richtig sind, und auf der Seite Kosten den Betrag des Messdienstes.'
+        : noFuel ? noFuelTodo : `${own}${looseTodo}`)
+      // Etagenheizung: Kürzen kann nur, wer Heizkosten der Wohnung trägt. Fehlt ihre Heizposition noch, bleibt es bei ihrem Mieter; steht sie leer, ist nichts abzuziehen (#1624).
+      const unitTenancies = (u: PerUnitFuel): string[] => {
+        const own = [...statements.values()].filter((st) => st.unitId === u.unitId && !selfSupplied.has(st.tenancyId))
+        return (u.fuelCents <= 0 ? own : own.filter((st) => st.rows.some((r) => ids.has(r.costItemId) && r.shareCents > 0))).map((st) => st.tenancyId)
+      }
+      const vacantText = 'Die Heizkosten der Wohnung trägt in dieser Heizperiode kein Mieter, deshalb ist für sie nichts abzuziehen. '
       const gaps: string[] = []
       // Brennstoff ohne Lieferung neben dem Vorrat (I2a): Seine kg und CO₂-Kosten fehlen der Rechnung.
       const unlinkedHere = stockUnlinked.get(pot.plantId) ?? []
@@ -11792,32 +11818,88 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // ist: Auch ohne CO₂-Angaben bleiben die Netzentgelte zu teilen.
       const amounts = halfAmounts(halfList, half.piecesOf, half.applicable, half.share, half.gas)
       const halfRaw = amounts.gridFeeRaw + amounts.bioRaw
+      // Netzentgelte, Biobrennstoff und CO₂-Kosten sind je ein Bestandteil des Preises auf der Brennstoffrechnung (§ 40 Abs. 3 Nr. 4 EnWG:
+      // „Kalkulationsbestandteile“; § 3 Abs. 1 Nr. 2 und 6 CO2KostAufG: „Preisbestandteil“). Zusammen und ganz, nicht nur zur Hälfte, müssen sie
+      // deshalb in den Brennstoffkosten Platz haben; sonst fehlt eine Rechnung oder eine Angabe ist falsch, und Mietfuchs zieht nichts ab (#1624).
+      const priceParts = (list: readonly HalfDelivery[]): { grid: number; bio: number } => ({
+        grid: half.gas ? list.reduce((a, d) => a + (d.gridFeeCents ?? 0) * d.portion, 0) : 0, bio: list.reduce((a, d) => a + (d.bioCostCents ?? 0) * d.portion, 0),
+      })
+      const parts = priceParts(halfList)
+      const halfNeed = Math.round(C + parts.grid + parts.bio)
+      const halfBase = basisFor(halfNeed, unlinked || halfList.some((d) => !linked.has(d.id) && ((half.gas ? d.gridFeeCents ?? 0 : 0) > 0 || (d.bioCostCents ?? 0) > 0)))
+      const partsText = (grid: number, bio: number, co2: number): string =>
+        `${andList([...(grid > 0 ? [`Netzentgelte ${fmtExactEuro(grid)}`] : []), ...(bio > 0 ? [`Biobrennstoff ${fmtExactEuro(bio)}`] : []), ...(co2 > 0 ? [`CO₂-Kosten ${fmtCents(co2)}`] : [])])}`
+      // Ohne Betrieb und Messung (#1623); sonst der Satz über alle Heizkosten der Wohnung.
+      const unitCarrier = (u: PerUnitFuel | undefined): string => (u && u.possibleCents < u.fuelCents
+        ? `Brennstoffkosten, die ihr zugeordnet sind (${fmtCents(u.possibleCents)}; Betrieb und Messung zählen dafür nicht)`
+        : `Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)})`)
+      // Was wegen dieser Prüfung nicht abgezogen ist; der Ausweis nennt es nicht als getragen.
+      const dropped = { grid: 0, bio: 0 }
+      const halfRefused: { text: string; todo: string; tenancyIds?: string[] }[] = []
       let halfBooked = false
       const bookHalf = (perUnitList: readonly PerUnitFuel[] | null): void => {
-        // `F` gilt nur für den ganzen Topf; je Wohnung zählen deren Direktpositionen (`fuelCents`), gekennzeichnet oder nicht (#1505).
-        if (halfBooked || !(halfRaw > 0) || (perUnitList === null && !(F > 0))) return
+        if (halfBooked || !(halfRaw > 0)) return
         halfBooked = true
         const deliveryUnit = new Map((snapshot.fuel?.deliveries ?? []).map((d) => [d.id, d.unitId ?? null]))
-        const raws = perUnitList
-          ? perUnitList.filter((u) => u.rented && u.fuelCents > 0).flatMap((u) => {
-            const own = halfAmounts(halfList.filter((d) => deliveryUnit.get(d.id) === u.unitId), half.piecesOf, half.applicable, half.share, half.gas)
-            const amount = own.gridFeeRaw + own.bioRaw
-            return u.shares.map((s) => ({ tenancyId: s.tenancyId, raw: (amount * s.exact) / u.fuelCents, approximated: false }))
+        const refused = (what: string, held: string, grid: number, bio: number, todo: string, tenancyIds?: string[]): void => {
+          dropped.grid += grid
+          dropped.bio += bio
+          halfRefused.push({
+            text: `${where}: ${what} müssen in den Brennstoffkosten enthalten sein, sind aber höher als ${held}. Das passt nicht zusammen${tenancyIds?.length === 0 ? `. ${vacantText}`
+              : `; Mietfuchs zieht deshalb Ihren Anteil an Netzentgelten und Biobrennstoff (${fmtExactEuro(grid + bio)}) nicht ab. ${perUnitList ? '' : carrierText}`}`,
+            todo, ...(tenancyIds ? { tenancyIds } : {}),
           })
-          : reliefsByShare(halfRaw, shares, F).map((x) => ({ ...x, approximated: approx }))
-        const gmodgShares = perUnitList
-          ? perUnitList.flatMap((u) => u.shares.map((s) => ({ tenancyId: s.tenancyId, cents: Math.round(s.exact) })))
-          : shares
-        bookReliefs(pot, raws, gmodgShares, perUnitList ? perUnitItems : base, new Map(), {
-          basis: () => (perUnitList ? 'nach Ihrem Anteil an den Heizkosten Ihrer Wohnung' : approx ? 'nach Ihrem Anteil an den Heizkosten' : 'nach Ihrem Anteil an den Brennstoffkosten'),
-          steps: (x, c, share) => [
-            { label: 'Anteil des Vermieters nach § 5a', value: `Netzentgelte ${fmtExactEuro(amounts.gridFeeRaw)} + Biobrennstoff ${fmtExactEuro(amounts.bioRaw)} = ${fmtExactEuro(halfRaw)}`, term: 'co2HalfSplit' },
-            perUnitList
-              ? { label: 'Ihr Teil davon', value: `${fmtExactEuro(x.raw)} nach den Rechnungen Ihrer Wohnung` }
-              : { label: 'Ihr Teil davon', value: `${fmtExactEuro(halfRaw)} × ${fmtCents(share)} ÷ ${fmtCents(F)} = ${fmtExactEuro(x.raw)}` },
-            { label: 'Ergebnis, auf Cent gerundet', value: fmtCents(-c) },
-          ],
-        }, { kind: 'gmodgRelief', key: gmodgKeyOf(pot.reliefKey), label: GMODG_RELIEF_LABEL, keyLabel: 'Kostenaufteilung nach § 5a', reason: 'gmodgShare' })
+        }
+        const book = (raws: { tenancyId: string; raw: number; approximated: boolean }[], bookShares: ReliefShare[], items: readonly SnapshotCostItem[], approximated: boolean): void => {
+          // Etagenheizung: ohne die Wohnungen, deren Abzug abgelehnt ist, wie im Ausweis.
+          const [grid, bio] = [amounts.gridFeeRaw - dropped.grid, amounts.bioRaw - dropped.bio]
+          bookReliefs(pot, raws, bookShares, items, new Map(), {
+            basis: () => (perUnitList ? 'nach Ihrem Anteil an den Heizkosten Ihrer Wohnung' : approximated ? 'nach Ihrem Anteil an den Heizkosten' : 'nach Ihrem Anteil an den Brennstoffkosten'),
+            steps: (x, c, share) => [
+              { label: 'Anteil des Vermieters nach § 5a', value: `Netzentgelte ${fmtExactEuro(grid)} + Biobrennstoff ${fmtExactEuro(bio)} = ${fmtExactEuro(grid + bio)}`, term: 'co2HalfSplit' },
+              perUnitList
+                ? { label: 'Ihr Teil davon', value: `${fmtExactEuro(x.raw)} nach den Rechnungen Ihrer Wohnung` }
+                : { label: 'Ihr Teil davon', value: `${fmtExactEuro(halfRaw)} × ${fmtCents(share)} ÷ ${fmtCents(halfBase.cents)} = ${fmtExactEuro(x.raw)}` },
+              { label: 'Ergebnis, auf Cent gerundet', value: fmtCents(-c) },
+            ],
+          }, { kind: 'gmodgRelief', key: gmodgKeyOf(pot.reliefKey), label: GMODG_RELIEF_LABEL, keyLabel: 'Kostenaufteilung nach § 5a', reason: 'gmodgShare' })
+        }
+        if (perUnitList) {
+          // Je Wohnung zählen deren Direktpositionen (`fuelCents`), gekennzeichnet oder nicht (#1505).
+          const raws = perUnitList.filter((u) => u.rented).flatMap((u) => {
+            const list = halfList.filter((d) => deliveryUnit.get(d.id) === u.unitId)
+            const own = halfAmounts(list, half.piecesOf, half.applicable, half.share, half.gas)
+            const amount = own.gridFeeRaw + own.bioRaw
+            const { grid, bio } = priceParts(list)
+            if (amount > 0 && Math.round(u.co2Cents + grid + bio) > Math.max(0, Math.min(u.fuelCents, u.possibleCents))) {
+              refused(`Die Kosten laut den Rechnungen für die Wohnung ${unitById.get(u.unitId)?.name} (${partsText(grid, bio, u.co2Cents)})`, `die ${unitCarrier(u)}`,
+                own.gridFeeRaw, own.bioRaw, 'Prüfen Sie die Rechnungen und die Positionen der Wohnung.', unitTenancies(u))
+              return []
+            }
+            return u.fuelCents > 0 ? u.shares.map((s) => ({ tenancyId: s.tenancyId, raw: (amount * s.exact) / u.fuelCents, approximated: false })) : []
+          })
+          book(raws, perUnitList.flatMap((u) => u.shares.map((s) => ({ tenancyId: s.tenancyId, cents: Math.round(s.exact) }))), perUnitItems, false)
+          return
+        }
+        if (halfNeed > Math.max(0, halfBase.cents)) {
+          refused(`Die Kosten laut den Lieferungen (${partsText(parts.grid, parts.bio, C)})`, `die ${carrierName}, die verteilt werden (${fmtCents(halfBase.cents)}${loose.length > 0 ? `; ${looseText}` : ''})`,
+            amounts.gridFeeRaw, amounts.bioRaw,
+            checkTodo('Prüfen Sie Netzentgelte, Biobrennstoff und CO₂-Kosten der Lieferungen und die Beträge der Positionen'))
+          return
+        }
+        book(reliefsByShare(halfRaw, halfBase.shares, halfBase.cents).map((x) => ({ ...x, approximated: halfBase.approximated })), halfBase.shares, halfBase.items, halfBase.approximated)
+        // Steht nicht schon `co2.share-approximated` da: weil CO₂-Angaben fehlen oder weil nur § 5a den ganzen Topf braucht.
+        if (halfBase.approximated && (gaps.length > 0 || !approx)) {
+          const markedText = 'Die Positionen der Heizanlage, die als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft sind, ergeben zusammen'
+          const reason = afterService ? 'Der Messdienst weist den Brennstoffanteil je Nutzer nicht aus.'
+            : marked.length === 0 ? 'Keine Position der Heizanlage ist als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft.'
+              : markedCents <= 0 ? `${markedText} keine Kosten; ${looseText}.`
+                : `${markedText} nur ${fmtCents(markedCents)}, weniger als die Kosten laut den Lieferungen (${partsText(parts.grid, parts.bio, C)}); ${looseText}.`
+          warn('co2.half-split-approximated',
+            `${where}: ${reason} Mietfuchs verteilt Ihren Anteil an Netzentgelten und Biobrennstoff deshalb nach dem Anteil an ${afterService ? 'den Heiz- und Warmwasserkosten des Messdienstes' : 'allen Heizkosten'}. Das ist eine Näherung.` +
+              (afterService ? '' : ` ${TODO}Verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung.`),
+            plantSubject)
+        }
       }
       // Vor den Hinweisen mit Kürzungsbeträgen, denn die rechnen auf die Heizkosten nach beiden Abzügen (6.5).
       // Etagenheizungen mit CO₂-Angaben erst nach deren Abzug, ohne sie schon hier (#1505).
@@ -11835,8 +11917,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         for (const unitId of perUnitExceeding(perUnit)) {
           const u = perUnit.find((x) => x.unitId === unitId)
           warn('co2.exceeds-heating',
-            `${where}: Die CO₂-Kosten der Rechnungen für ${unitById.has(unitId) ? `die Wohnung ${unitById.get(unitId)?.name}` : DELETED_UNIT} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
-              `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). ${TODO}Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
+            `${where}: Die CO₂-Kosten der Rechnungen für ${unitById.has(unitId) ? `die Wohnung ${unitById.get(unitId)?.name}` : DELETED_UNIT} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den ${unitCarrier(u)}, oder es gibt keine Heizposition für sie. ` +
+              `${u && unitTenancies(u).length === 0 ? vacantText : `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). `}${TODO}Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
             plantSubject)
         }
         // Je Wohnung nach ihren eigenen Rechnungen (§ 5 Abs. 1 Satz 2; Heizung PR 18).
@@ -11869,8 +11951,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         bookHalf(perUnit)
       } else if (C > 0 && (F <= 0 || C > F)) {
         warn('co2.exceeds-heating',
-          `${where}: Die CO₂-Kosten der Lieferungen (${fmtCents(C)}) sind höher als die Brennstoffkosten, die verteilt werden (${fmtCents(F)}). Das passt nicht zusammen; Mietfuchs bucht keine CO₂-Aufteilung. ${loose.length > 0 ? `Und ${looseText}. ` : ''}` +
-            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen${loose.length > 0 ? ' und verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung' : ''}.`,
+          `${where}: Die CO₂-Kosten der Lieferungen (${fmtCents(C)}) sind höher als die ${carrierName}, die verteilt werden (${fmtCents(F)}). Das passt nicht zusammen; Mietfuchs bucht keine CO₂-Aufteilung. ${loose.length > 0 ? `Und ${looseText}. ` : carrierText}` +
+            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}${checkTodo('Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen')}`,
           plantSubject)
       } else {
         booked = true
@@ -11920,6 +12002,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
       }
       const cut5a = law(co2CutMissing, { period: hPeriod }, lawLog)
+      // Erst hier, nach beiden Abzügen, stehen die Kürzungsbeträge fest.
+      for (const { text, todo, tenancyIds } of halfRefused) {
+        warn('co2.half-split-exceeds',
+          `${text}${tenancyIds?.length === 0 ? '' : `Ohne diesen Abzug darf ${tenancyIds ? 'ihr' : 'jeder'} Mieter seinen Anteil an den Heizkosten um ${cut5a} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut5a, tenancyIds)}. `}${TODO}${todo}`,
+          plantSubject)
+      }
       if (amounts.missingGrid.length > 0) {
         warn('co2.half-split-missing',
           `${where}: Für ${andList(amounts.missingGrid.map((l) => `„${l}“`))} fehlen die Netzentgelte. Ab dem ${fmtDay(halfSplitFirstDay())} tragen Sie bei dieser Heizung die Hälfte davon (§ 5a Abs. 1 Nr. 1, Abs. 3 CO2KostAufG). ` +
@@ -12009,14 +12097,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Ob die Fläche die gemeinsame mehrerer Anlagen eines Gebäudes ist (Nachprüfung von #246): das Blatt
         // für den Messdienst liest es, statt es aus einer Abweichung zu schließen. Kein Betrag hängt daran.
         areaScope: building.length > 0 ? 'building' : 'plant',
-        // § 5a im Ausweis (Heizung PR 18, Entwurf 9.5); `null` beim Betrag, wenn eine Angabe fehlt.
+        // § 5a im Ausweis (Heizung PR 18, Entwurf 9.5); `null` beim Betrag, wenn eine Angabe fehlt oder nichts abgezogen ist (#1624).
         ...(half.status.kind === 'applies' ? {
           halfSplit: {
             co2SharePermille: termsWeight(co2Terms) * 1000,
-            landlordGridFeeCents: amounts.missingGrid.length > 0 ? null : Math.round(amounts.gridFeeRaw),
-            landlordBioCents: amounts.missingBio.length > 0 ? null : Math.round(amounts.bioRaw),
+            landlordGridFeeCents: amounts.missingGrid.length > 0 || (dropped.grid > 0 && dropped.grid >= amounts.gridFeeRaw) ? null : Math.round(amounts.gridFeeRaw - dropped.grid),
+            landlordBioCents: amounts.missingBio.length > 0 || (dropped.bio > 0 && dropped.bio >= amounts.bioRaw) ? null : Math.round(amounts.bioRaw - dropped.bio),
             basis: half.status.basis,
             twoFamily: half.two.kind === 'excepted' ? 'excepted' as const : half.two.kind === 'split' ? 'split' as const : null,
+            ...(halfRefused.length > 0 ? { refused: halfRaw - dropped.grid - dropped.bio < 0.005 ? 'all' as const : 'some' as const } : {}),
           },
         } : {}),
       }

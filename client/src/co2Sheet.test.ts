@@ -216,6 +216,13 @@ test('§ 5a (Heizung PR 18): das Blatt nennt Einbau, Teilung nach Anfall, Netzen
   expect(notfall.some((f) => f.includes('Nach § 5a Abs. 4 CO2KostAufG keine Teilung bis 15.06.2028'))).toBe(true)
   const zfh = sheetFacts({ ...sheet, halfSplit: { installedOn: '2027-03-01', status: 'applies', newBuilding: false, excluded: [], sharePermille: 0, landlordGridFeeCents: null, landlordBioCents: null, twoFamily: 'excepted' } })
   expect(zfh.some((f) => f.includes('§ 5d Abs. 3 CO2KostAufG'))).toBe(true)
+  // Abgelehnt, weil die Brennstoffkosten sie nicht tragen (#1624): Das Blatt behauptet keinen Abzug und nennt keine Beträge.
+  const split = { installedOn: '2027-03-01', status: 'applies' as const, newBuilding: false, excluded: [], sharePermille: 530, twoFamily: null }
+  const refused = sheetFacts({ ...sheet, halfSplit: { ...split, landlordGridFeeCents: null, landlordBioCents: 0, refused: 'all' } }).find((f) => f.includes('§ 5a')) ?? ''
+  expect(refused).toContain('Den Anteil des Vermieters an Netzentgelten und Biobrennstoff zieht die Abrechnung nicht ab, denn die Angaben passen nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.')
+  expect(refused).not.toMatch(/zieht er|nicht berechnet|0,00/)
+  const some = sheetFacts({ ...sheet, halfSplit: { ...split, landlordGridFeeCents: 40000, landlordBioCents: 0, refused: 'some' } }).find((f) => f.includes('§ 5a')) ?? ''
+  expect(some).toContain('Netzentgelte ' + fmtEuro(40000) + ', Biobrennstoff ' + fmtEuro(0) + '. Für einzelne Wohnungen zieht die Abrechnung nichts ab, denn dort passen die Angaben nicht zu den Brennstoffkosten; den Grund nennt ein Fehler in der Abrechnung.')
   // Ohne Heizung nach § 43 keine Angabe.
   expect(sheetFacts(sheet).some((f) => f.includes('§ 43'))).toBe(false)
 })

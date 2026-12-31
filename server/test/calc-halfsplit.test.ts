@@ -2,9 +2,11 @@
 // Biobrennstoff als Abzugszeilen.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAI, codesOf, delivery, item, partsOf, plant, reliefOf, settle, sumOf, textOf, textsOf } from '../testing/halfSplitSnapshot.ts'
+import { MAI, codesOf, delivery, item, partsOf, plant, reliefOf, settle, sumOf, textOf, textsOf, three } from '../testing/halfSplitSnapshot.ts'
+import { makeDice } from '../../shared/testing/random.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { ComputedSettlement } from '../src/calc.ts'
+import type { Co2Statement } from '../../shared/types.ts'
 import { valueAt } from '../../shared/law/register.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
@@ -622,11 +624,288 @@ test('#1622: Der ganze Topf zählt nur, wenn die Positionen ohne Angabe die CO�
     assert.ok(codesOf(r).includes('co2.share-approximated') && !codesOf(r).includes('co2.exceeds-heating'), `${gas} ${open}`)
     assert.ok(Math.abs(relief(r, 'co2Relief') + 56866) <= 1, `${gas} ${open}`)
   }
-  // Netzentgelte nach § 5a: 400 €, die Hälfte trägt der Vermieter; mit und ohne CO₂-Angaben.
+  // Netzentgelte nach § 5a: 400 €, die Hälfte trägt der Vermieter; mit und ohne CO₂-Angaben. 100 € Gas können sie nicht enthalten, 400 € schon (#1624).
   for (const co2 of [{ co2CostCents: 0 }, { co2CostCents: null, emissionsKg: null }]) {
     const half = (gas: number, open: number | null) => relief(run(gas, open, { gridFeeCents: 40000, bioCostCents: 0, ...co2 }, '2029'), 'gmodgRelief')
-    assert.deepEqual([half(-5000, null), half(-5000, 1000), half(-5000, 600000), half(10000, null)], [0, 0, -20000, -20000])
+    assert.deepEqual([half(-5000, null), half(-5000, 1000), half(-5000, 600000), half(10000, null), half(40000, null)], [0, 0, -20000, 0, -20000])
   }
+})
+
+const sumRelief = (r: ComputedSettlement, kind: 'co2Relief' | 'gmodgRelief') => reliefs(r, kind).reduce((a, x) => a + x, 0)
+const tenantSum = (r: ComputedSettlement) => r.statements.reduce((a, x) => a + x.rows.reduce((b, row) => b + row.shareCents, 0), 0)
+
+test('#1623: Ist alles Betrieb oder Messung, wird nichts abgezogen, und der Fehler nennt Grund und Weg', () => {
+  // Strom 400 € und Zählermiete 260 € = 660 €; CO₂-Kosten 598,59 €, höchste Stufe: 95 % = 568,66 €. Vorher zahlten die Mieter 660 − 568,66 = 91,34 €.
+  const run = (open: number | null) => settle('2025-05', {
+    heatingPlants: [plant({ gmodg43InstalledOn: null })],
+    costItems: ([['strom', 40000, 'operating'], ['miete', 26000, 'metering'], ...(open === null ? [] : [['offen', open, undefined]])] as [string, number, 'operating' | 'metering' | undefined][])
+      .map(([id, amountCents, heatingPart]) => item({ id, amountCents, heatingPart, period: periodKey('2025-05'), fuelDeliveryId: null, description: id })),
+    fuelDeliveries: [delivery({ invoiceFrom: '2025-05-01', invoiceTo: '2026-04-30', emissionsKg: 60000, co2CostCents: 59859 })],
+  })
+  const none = run(null)
+  assert.deepEqual([tenantSum(none), sumRelief(none, 'co2Relief'), sumOf(none)], [66000, 0, 66000])
+  assert.ok(!codesOf(none).includes('co2.share-approximated'))
+  assert.match(textOf(none, 'co2.exceeds-heating'), /\(598,59\s€\).+\(0,00\s€\).+Alle Positionen der Heizanlage sind als Betrieb oder Messung gekennzeichnet.+um 3 % kürzen.+„Teil der Heizkosten“ als „Brennstoff\/Energie“/)
+  // Eine Position ohne Angabe, die die CO₂-Kosten nicht tragen kann: ebenso, und der Fehler nennt sie. 660 € + 10 € und + 598,58 €.
+  for (const [open, cents] of [[1000, 67000], [59858, 125858], [-1000, 65000]] as const) {
+    const r = run(open)
+    assert.equal(tenantSum(r), cents, String(open))
+    assert.equal(/„offen“ fehlt die Angabe/.test(textOf(r, 'co2.exceeds-heating')), open > 0, String(open))
+    assert.doesNotMatch(textOf(r, 'co2.exceeds-heating'), /Alle Positionen/, String(open))
+  }
+  // Kann sie es, bleibt der Abzug nach allen Heizkosten.
+  for (const open of [59859, 600000]) {
+    const r = run(open)
+    assert.equal(sumRelief(r, 'co2Relief'), -56866, String(open))
+    assert.ok(codesOf(r).includes('co2.share-approximated') && !codesOf(r).includes('co2.exceeds-heating'), String(open))
+  }
+})
+
+test('#1623: Etagenheizung: Wartung und Messung einer Wohnung tragen keine CO₂-Kosten; die übrigen Wohnungen behalten ihren Abzug', () => {
+  // Je Wohnung 200 € CO₂-Kosten, die Hälfte trägt der Vermieter. Wohnung b hat nur eine Wartung über 2.000 €, sonst dazu 150 € oder 200 € ohne Angabe.
+  const run = (open: number | null) => settle('2029-05', {
+    heatingPlants: [plant({ supply: 'perUnit' })],
+    costItems: [...flats.map(([unit]) => item({ id: `g${unit}`, ...later, amountCents: 200000, key: 'direct', directUnitId: unit, fuelDeliveryId: unit === 'b' ? null : `d${unit}`, heatingPart: unit === 'b' ? 'operating' : 'fuel' })),
+      ...(open === null ? [] : [item({ id: 'offen', ...later, ...loose, amountCents: open, key: 'direct', directUnitId: 'b' })])],
+    fuelDeliveries: flats.map(([unit]) => delivery({ id: `d${unit}`, unitId: unit, invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 0, bioCostCents: 0, emissionsKg: 8000, co2CostCents: 20000 })),
+  })
+  for (const [open, relief] of [[null, 0], [15000, 0], [20000, -10000]] as const) {
+    const r = run(open)
+    assert.deepEqual(reliefs(r, 'co2Relief'), [-10000, relief, -10000], String(open))
+    assert.equal(codesOf(r).filter((c) => c === 'co2.exceeds-heating').length, relief === 0 ? 1 : 0, String(open))
+  }
+  assert.match(textOf(run(15000), 'co2.exceeds-heating'), /Wohnung B \(200,00\s€\).+Brennstoffkosten, die ihr zugeordnet sind \(150,00\s€; Betrieb und Messung zählen dafür nicht\)/)
+})
+
+test('#1623: Heizöl mit Bestandsrechnung: Öl aus dem Vorrat, das niemand bezahlt hat, gibt keinen Abzug; ein schon umgelegter Anfangsbestand keinen Fehler', () => {
+  // 1.000 l im Vorrat mit 140 € CO₂-Kosten, 500 l verbraucht: 70 €. An der Anlage steht nur eine Wartung über 200 €; den Vorrat trägt der Vermieter, denn er hat keinen Schlüssel.
+  const run = (settled: boolean, heatingPart: 'operating' | undefined) => settle('2025-05', {
+    heatingPlants: [plant({ energy: 'oil', gmodg43InstalledOn: null })], fuelDeliveries: [],
+    heatingPeriodRows: [{ plantId: 'hp', period: periodKey('2025-05'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l', openingQuantity: 1000, openingCostCents: 95000, openingEmissionsKg: 26760, openingCo2Cents: 14000,
+      openingInvoicedBefore2023: false, openingAlreadySettled: settled, closingQuantity: 500, closingMeasuredOn: '2026-04-30' }],
+    costItems: [item({ id: 'wartung', period: periodKey('2025-05'), amountCents: 20000, fuelDeliveryId: null, heatingPart })],
+  })
+  const unpaid = run(false, 'operating')
+  assert.deepEqual([tenantSum(unpaid), codesOf(unpaid).includes('co2.exceeds-heating')], [20000, true])
+  // Schon umgelegt zählt der Bestand ohne CO₂-Kosten: Es gibt nichts abzuziehen und nichts zu melden.
+  const settled = run(true, 'operating')
+  assert.deepEqual([tenantSum(settled), codesOf(settled).includes('co2.exceeds-heating')], [20000, false])
+  // Fehlt die Angabe, kann die Position das Öl sein: 13.380 kg auf 600 m² sind 22,3 kg je m², 30 % von 70 € = 21 €.
+  const open = run(false, undefined)
+  assert.deepEqual([tenantSum(open), sumRelief(open, 'co2Relief'), codesOf(open).includes('co2.exceeds-heating')], [17900, -2100, false])
+})
+
+const central = (bills: readonly (readonly [string, number, 'fuel' | 'operating' | undefined])[], over: Partial<ReturnType<typeof delivery>> = {}, plantOver: Parameters<typeof plant>[0] = {}) => settle('2029-05', {
+  heatingPlants: [plant(plantOver)],
+  costItems: bills.map(([id, amountCents, heatingPart]) => item({ id, ...later, amountCents, heatingPart, fuelDeliveryId: null, description: id })),
+  fuelDeliveries: [delivery({ invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 120000, bioCostCents: 0, co2CostCents: null, emissionsKg: null, ...over })],
+})
+const serviceStatement: Co2Statement = {
+  heatingPeriodId: 'h', plantId: 'hp', period: later.period, method: 'selfAfterService', areaM2: null, serviceEmissionsKg: null, serviceAreaM2: null, serviceKgPerM2: null, serviceLandlordPermille: null,
+  serviceTotalCents: null, serviceLandlordCents: null, serviceUsersTotalCents: null, serviceUsersTotalApprox: false, serviceUnitsCount: null, serviceCostItemId: null, serviceSelfLandlordCents: null,
+  serviceFuelGrossCents: null, serviceFuelNetCents: null, reliefs: [],
+}
+const splitOf = (r: ComputedSettlement) => r.heating?.[0]?.co2?.halfSplit ?? assert.fail('kein § 5a im Ausweis')
+
+test('#1624: Netzentgelte und Biobrennstoff über den Brennstoffkosten werden nicht abgezogen, und ein Fehler sagt es', () => {
+  // Netzentgelte 1.200 €, die Hälfte sind 600 €. Gutschrift −50 €, 100 € ohne Angabe, Betrieb 660 €: zusammen 710 €, vorher zahlten die Mieter 110 €.
+  const credit = central([['gut', -5000, 'fuel'], ['offen', 10000, undefined], ['strom', 66000, 'operating']])
+  assert.deepEqual([tenantSum(credit), sumRelief(credit, 'gmodgRelief'), sumOf(credit)], [71000, 0, 71000])
+  assert.match(textOf(credit, 'co2.half-split-exceeds'), /Netzentgelte 1\.200,00\s€.+höher als die Brennstoffkosten, die verteilt werden \(-?−?50,00\s€; an „offen“ fehlt die Angabe.+\(600,00\s€\) nicht ab.+um 3 % kürzen \(§ 7 Abs\. 5 Satz 3, Abs\. 4 CO2KostAufG\), hier: Mieter A \(A\) 10,65\s€/)
+  assert.deepEqual([splitOf(credit).landlordGridFeeCents, splitOf(credit).landlordBioCents], [null, 0])
+  // Gekennzeichnete und offene Positionen ergeben genau 0 €, CO₂-Kosten 0 €.
+  const zero = central([['gut', -10000, 'fuel'], ['offen', 10000, undefined], ['strom', 66000, 'operating']], { co2CostCents: 0, emissionsKg: 0 })
+  assert.deepEqual([tenantSum(zero), codesOf(zero).includes('co2.half-split-exceeds'), codesOf(zero).includes('co2.exceeds-heating')], [66000, true, false])
+  // Nur Betrieb: Der Fehler nennt den Weg.
+  assert.match(textOf(central([['strom', 66000, 'operating']]), 'co2.half-split-exceeds'), /Alle Positionen der Heizanlage sind als Betrieb oder Messung gekennzeichnet.+„Brennstoff\/Energie“/)
+  // Die Grenze: ganze Netzentgelte, nicht nur die Hälfte; ebenso für Biobrennstoff und beide zusammen (900 € + 300 €).
+  for (const over of [{}, { gridFeeCents: 0, bioCostCents: 120000 }, { gridFeeCents: 90000, bioCostCents: 30000 }]) {
+    for (const [gas, relief] of [[10000, 0], [119999, 0], [120000, -60000]] as const) {
+      const r = central([['gas', gas, 'fuel'], ['strom', 66000, 'operating']], over)
+      assert.deepEqual([sumRelief(r, 'gmodgRelief'), codesOf(r).includes('co2.half-split-exceeds')], [relief, relief === 0], `${JSON.stringify(over)} ${gas}`)
+    }
+  }
+  // Ohne Heizung nach § 43 GModG gibt es nichts zu teilen und nichts zu melden.
+  assert.ok(!codesOf(central([['gas', 10000, 'fuel']], {}, { gmodg43InstalledOn: null })).some((c) => c.startsWith('co2.half-split')))
+})
+
+test('#1624: Zusammen mit den CO₂-Kosten: Reicht es nur für diese, bleibt ihr Abzug; der für Netzentgelte und Biobrennstoff entfällt', () => {
+  // 1.200 € + 600 € CO₂-Kosten = 1.800 €; abgezogen werden 600 € und 300 €.
+  for (const [gas, grid, co2] of [[180000, -60000, -30000], [179999, 0, -30000], [60000, 0, -30000], [59999, 0, 0]] as const) {
+    const r = central([['gas', gas, 'fuel'], ['strom', 66000, 'operating']], { co2CostCents: 60000, emissionsKg: 24000 })
+    assert.deepEqual([sumRelief(r, 'gmodgRelief'), sumRelief(r, 'co2Relief')], [grid, co2], String(gas))
+    assert.deepEqual([codesOf(r).includes('co2.half-split-exceeds'), codesOf(r).includes('co2.exceeds-heating')], [grid === 0, co2 === 0], String(gas))
+  }
+  // Heizperiode 2027/2028: Geteilt wird erst ab 2028, in der Rechnung stecken aber die ganzen Netzentgelte. 9.000 € − 773,79 € = 8.226,21 €.
+  const early = (gridFeeCents: number) => settle('2027-05', { fuelDeliveries: [delivery({ gridFeeCents })] })
+  // 53 % von 8.226,21 € fallen auf 2028, davon die Hälfte: 2.179,95 €.
+  assert.deepEqual([sumRelief(early(822621), 'gmodgRelief'), sumRelief(early(822622), 'gmodgRelief')], [-217995, 0])
+  // Gekennzeichnet sind 700 €, die Rechnung über 6.000 € trägt keine Angabe: Dann gilt für § 5a der ganze Topf, und ein Hinweis sagt es.
+  const partly = central([['gas', 600000, undefined], ['klein', 70000, 'fuel']], { co2CostCents: 60000, emissionsKg: 24000 })
+  assert.deepEqual([sumRelief(partly, 'gmodgRelief'), sumRelief(partly, 'co2Relief')], [-60000, -30000])
+  assert.match(textOf(partly, 'co2.half-split-approximated'), /nur 700,00\s€.+1\.200,00\s€.+600,00\s€.+„gas“ fehlt die Angabe/)
+  assert.ok(!codesOf(partly).includes('co2.half-split-exceeds'))
+})
+
+test('#1624: Etagenheizung und Messdienst: dieselbe Prüfung je Wohnung und an den Beträgen des Messdienstes', () => {
+  // Je Wohnung 400 € Netzentgelte und 200 € CO₂-Kosten; Wohnung b hat statt 2.000 € nur 500 €, 600 € oder eine Gutschrift gebucht.
+  const run = (cents: number, open = 0) => settle('2029-05', {
+    heatingPlants: [plant({ supply: 'perUnit' })],
+    costItems: [...flats.map(([unit]) => item({ id: `g${unit}`, ...later, amountCents: unit === 'b' ? cents : 200000, key: 'direct', directUnitId: unit, fuelDeliveryId: unit === 'b' && cents < 0 ? null : `d${unit}` })),
+      ...(open === 0 ? [] : [item({ id: 'wartung', ...later, amountCents: open, key: 'direct', directUnitId: 'b', fuelDeliveryId: null, heatingPart: 'operating' })])],
+    fuelDeliveries: flats.map(([unit]) => delivery({ id: `d${unit}`, unitId: unit, invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 40000, bioCostCents: 0, emissionsKg: 8000, co2CostCents: 20000 })),
+  })
+  for (const [cents, open, grid, co2] of [[60000, 0, -20000, -10000], [50000, 0, 0, -10000], [50000, 100000, 0, -10000], [-5000, 0, 0, 0]] as const) {
+    const r = run(cents, open)
+    assert.deepEqual([reliefs(r, 'gmodgRelief'), reliefs(r, 'co2Relief')], [[-20000, grid, -20000], [-10000, co2, -10000]], `${cents} ${open}`)
+    assert.deepEqual(textsOf(r, 'co2.half-split-exceeds').map((t) => /die Wohnung B \(Netzentgelte 400,00\s€ und CO₂-Kosten 200,00\s€\)/.test(t)), grid === 0 ? [true] : [], `${cents} ${open}`)
+    assert.equal(splitOf(r).landlordGridFeeCents, grid === 0 ? 40000 : 60000)
+  }
+  const service = (cents: number) => settle('2029-05', {
+    heatingPlants: [plant({ method: 'service' })],
+    costItems: [item({ id: 'mess', ...later, amountCents: cents, key: 'amounts', tenancyAmounts: { ta: cents / 2, tb: cents / 4, tc: cents / 4 }, fuelDeliveryId: null, heatingPart: undefined })],
+    fuelDeliveries: [delivery({ invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 120000, bioCostCents: 0, co2CostCents: 60000 })],
+    co2Statements: [serviceStatement],
+  })
+  assert.deepEqual([180000, 179996].map((cents) => [sumRelief(service(cents), 'gmodgRelief'), codesOf(service(cents)).includes('co2.half-split-exceeds')]), [[-60000, false], [0, true]])
+})
+
+// Etagenheizung wie oben, je Wohnung 200 € CO₂-Kosten, 400 € Netzentgelte und 100 € Biobrennstoff; `cents`: das Gas je Wohnung, `empty`: leere Wohnungen.
+const floors = (cents: Partial<Record<string, number>>, empty: readonly string[] = []) => settle('2029-05', {
+  tenancies: three().tenancies.filter((t) => !empty.includes(t.unitId)),
+  heatingPlants: [plant({ supply: 'perUnit' })],
+  costItems: flats.map(([unit]) => item({ id: `g${unit}`, ...later, amountCents: cents[unit] ?? 200000, key: 'direct', directUnitId: unit, fuelDeliveryId: `d${unit}` })),
+  fuelDeliveries: flats.map(([unit]) => delivery({ id: `d${unit}`, unitId: unit, invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 40000, bioCostCents: 10000, emissionsKg: 8000, co2CostCents: 20000 })),
+})
+
+test('#1624: Etagenheizung: Kürzen darf nur der Mieter der betroffenen Wohnung; steht sie leer, verlangt niemand etwas', () => {
+  // B zahlt 699,99 € Gas, 700 € müssten es sein. Nach dem CO₂-Abzug von 100 € bleiben 599,99 €, davon 3 % = 18,00 €.
+  const one = textsOf(floors({ b: 69999 }), 'co2.half-split-exceeds')
+  assert.equal(one.length, 1)
+  assert.match(one[0] ?? '', /darf ihr Mieter seinen Anteil an den Heizkosten um 3 % kürzen \(§ 7 Abs\. 5 Satz 3, Abs\. 4 CO2KostAufG\), hier: Mieter B \(B\) 18,00\s€\. /)
+  assert.doesNotMatch(one[0] ?? '', /Mieter [AC] \(|jeder Mieter/)
+  // Zwei Wohnungen: je eine Meldung mit ihrem Mieter. C: 600 € − 100 € = 500 €, davon 3 % = 15,00 €.
+  const two = textsOf(floors({ b: 69999, c: 60000 }), 'co2.half-split-exceeds')
+  assert.deepEqual(two.map((t) => /hier: (.*?€)/.exec(t)?.[1]?.replace(/\s/g, ' ')), ['Mieter B (B) 18,00 €', 'Mieter C (C) 15,00 €'])
+  // B steht leer: Niemand kann kürzen, und es fehlt kein Abzug.
+  const vacant = floors({ b: 69999 }, ['b'])
+  assert.deepEqual([reliefs(vacant, 'gmodgRelief'), textsOf(vacant, 'co2.half-split-exceeds').length], [[-25000, 0, -25000], 1])
+  assert.match(textOf(vacant, 'co2.half-split-exceeds'), /die Wohnung B.+Heizkosten der Wohnung trägt in dieser Heizperiode kein Mieter/)
+  assert.doesNotMatch(textOf(vacant, 'co2.half-split-exceeds'), /kürzen|nicht ab\b|Mieter [ABC] \(/)
+  // Ebenso, wenn schon die CO₂-Kosten nicht passen: Gas 150 €, CO₂-Kosten 200 €.
+  assert.match(textOf(floors({ b: 15000 }), 'co2.exceeds-heating'), /zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um 3 % kürzen/)
+  const vacantCo2 = textOf(floors({ b: 15000 }, ['b']), 'co2.exceeds-heating')
+  assert.match(vacantCo2, /Heizkosten der Wohnung trägt in dieser Heizperiode kein Mieter/)
+  assert.doesNotMatch(vacantCo2, /kürzen|zieht Mietfuchs/)
+})
+
+test('#1624: Etagenheizung: Der gedruckte Rechenweg nennt nur, was abgezogen ist, wie der Ausweis', () => {
+  // A und C je 200 € Netzentgelte und 50 € Biobrennstoff: 400 € + 100 € = 500 €; mit B wären es 600 € + 150 €.
+  const r = floors({ b: 69999 })
+  const step = r.statements[0]?.rows.find((row) => row.kind === 'gmodgRelief')?.steps?.find((x) => x.label.startsWith('Anteil des Vermieters'))
+  assert.match(step?.value ?? '', /^Netzentgelte 400,00\s€ \+ Biobrennstoff 100,00\s€ = 500,00\s€$/)
+  assert.deepEqual([splitOf(r).landlordGridFeeCents, splitOf(r).landlordBioCents, splitOf(r).refused], [40000, 10000, 'some'])
+  assert.equal(splitOf(floors({ a: 60000, b: 60000, c: 60000 })).refused, 'all')
+  assert.equal(splitOf(floors({})).refused, undefined)
+})
+
+test('#1624: Messdienst: Grund und Weg der Fehler passen zu ihm, gleich wie seine Position gekennzeichnet ist', () => {
+  // Netzentgelte 400 €, CO₂-Kosten 200 €; der Messdienst verteilt 160 € (beides zu hoch) oder 400 € (zusammen zu hoch).
+  for (const heatingPart of [undefined, 'operating', 'metering'] as const) for (const [cents, codes] of [[16000, ['co2.exceeds-heating', 'co2.half-split-exceeds']], [40000, ['co2.half-split-exceeds']]] as const) {
+    const r = settle('2029-05', {
+      heatingPlants: [plant({ method: 'service' })], co2Statements: [serviceStatement],
+      costItems: [item({ id: 'mess', ...later, description: 'Messdienst', amountCents: cents, key: 'amounts', tenancyAmounts: { ta: cents / 2, tb: cents / 4, tc: cents / 4 }, fuelDeliveryId: null, heatingPart })],
+      fuelDeliveries: [delivery({ invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 40000, bioCostCents: 0, emissionsKg: 8000, co2CostCents: 20000 })],
+    })
+    assert.deepEqual(codesOf(r).filter((c) => /exceeds/.test(c)), codes, `${heatingPart} ${cents}`)
+    for (const code of codes) {
+      assert.match(textOf(r, code), /höher als die Beträge des Messdienstes, die verteilt werden.+„vom Messdienst angesetzt“.+Prüfen Sie.+Betrag des Messdienstes/, `${heatingPart} ${cents} ${code}`)
+      assert.doesNotMatch(textOf(r, code), /Betrieb oder Messung|Kennzeichnen Sie|kennzeichnen Sie/, `${heatingPart} ${cents} ${code}`)
+    }
+  }
+})
+
+test('#1624: Fehlen die CO₂-Angaben und trägt das Gas keine Angabe, sagt ein Hinweis, dass der Abzug nach § 5a eine Näherung ist', () => {
+  // Hälfte der Netzentgelte 600 €. Nach dem Gas (Fläche, A 50 %) bekäme A 300 €, nach allen Heizkosten 600 × (625 + 220) ÷ 1.910 = 265,45 €.
+  const costItems = [item({ id: 'gas', ...later, description: 'gas', amountCents: 125000, heatingPart: undefined, fuelDeliveryId: null }), item({ id: 'strom', ...later, amountCents: 66000, key: 'units', heatingPart: 'operating', fuelDeliveryId: null })]
+  const bill = (over = {}) => [delivery({ invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 120000, bioCostCents: 0, emissionsKg: null, co2CostCents: null, ...over })]
+  const r = settle('2029-05', { costItems, fuelDeliveries: bill() })
+  assert.deepEqual([reliefOf(r, 'ta', 'gmodgRelief'), sumRelief(r, 'gmodgRelief'), codesOf(r).includes('co2.incomplete')], [-26545, -60000, true])
+  assert.match(textOf(r, 'co2.half-split-approximated'), /Keine Position der Heizanlage ist als Brennstoff gekennzeichnet.+nach dem Anteil an allen Heizkosten.+Näherung/)
+  // Mit CO₂-Angaben sagt es schon der Hinweis zu den CO₂-Kosten; mit gekennzeichnetem Gas ist es keine Näherung.
+  assert.deepEqual(codesOf(settle('2029-05', { costItems, fuelDeliveries: bill({ emissionsKg: 1000, co2CostCents: 5000 }) })).filter((c) => /approximated/.test(c)), ['co2.share-approximated'])
+  assert.deepEqual(codesOf(settle('2029-05', { costItems: costItems.map((c) => (c.id === 'gas' ? { ...c, heatingPart: 'fuel' as const } : c)), fuelDeliveries: bill() })).filter((c) => /approximated/.test(c)), [])
+  // Auch neben einer Gutschrift, der einzigen gekennzeichneten Position.
+  const credit = settle('2029-05', { costItems: [...costItems, item({ id: 'gut', ...later, amountCents: -5000, fuelDeliveryId: null })], fuelDeliveries: bill() })
+  assert.match(textOf(credit, 'co2.half-split-approximated'), /ergeben zusammen keine Kosten; an „gas“ fehlt die Angabe/)
+  // Beim Messdienst folgt der Abzug seinen Beträgen. Heizperiode 2027/2028: Für den Teil vor 2028 gelten die Stufen, und der Ausstoß in kg fehlt.
+  const service = settle('2027-05', { heatingPlants: [plant({ method: 'service' })], co2Statements: [{ ...serviceStatement, period: periodKey('2027-05') }],
+    fuelDeliveries: [delivery({ gridFeeCents: 120000, bioCostCents: 0, emissionsKg: null, co2CostCents: 5000 })],
+    costItems: [item({ id: 'mess', amountCents: 200000, key: 'amounts', tenancyAmounts: { ta: 100000, tb: 50000, tc: 50000 }, fuelDeliveryId: null, heatingPart: undefined })] })
+  // 53 % der Netzentgelte fallen auf 2028, die Hälfte davon: 318,00 €.
+  assert.deepEqual([codesOf(service).filter((c) => /incomplete|approximated/.test(c)).sort(), sumRelief(service, 'gmodgRelief')], [['co2.half-split-approximated', 'co2.incomplete'], -31800])
+  assert.match(textOf(service, 'co2.half-split-approximated'), /Messdienst weist den Brennstoffanteil je Nutzer nicht aus/)
+})
+
+test('#1623, #1624: Stehen Abschläge ohne Angabe neben der gekennzeichneten Schlussrechnung, nennt der Fehler sie und den Weg', () => {
+  // Schlussrechnung 100 €, Abschlag 300 €; Netzentgelte 1.200 €, CO₂-Kosten 600 €: Auch zusammen reicht es für beides nicht.
+  const r = central([['schluss', 10000, 'fuel'], ['abschlag', 30000, undefined]], { co2CostCents: 60000, emissionsKg: 24000 })
+  // Mit der Lieferung verknüpfte Schlussrechnung 100 €: Der Abschlag über 3.000 € trüge beides, zählt aber erst mit Kennzeichen.
+  const linked = settle('2029-05', { costItems: [item({ id: 'schluss', ...later, amountCents: 10000 }), item({ id: 'abschlag', ...later, description: 'abschlag', amountCents: 300000, heatingPart: undefined, fuelDeliveryId: null })],
+    fuelDeliveries: [delivery({ invoiceFrom: '2029-05-01', invoiceTo: '2030-04-30', gridFeeCents: 120000, bioCostCents: 0, co2CostCents: 60000, emissionsKg: 24000 })] })
+  for (const x of [r, linked]) for (const code of ['co2.exceeds-heating', 'co2.half-split-exceeds']) {
+    assert.match(textOf(x, code), /„abschlag“ fehlt die Angabe.+Abschläge.+kennzeichnen Sie auch die Abschläge als „Brennstoff\/Energie“/, code)
+  }
+  // Der genannte Weg hilft: 3.100 € tragen 1.800 €.
+  const marked = central([['schluss', 10000, 'fuel'], ['abschlag', 300000, 'fuel']], { co2CostCents: 60000, emissionsKg: 24000 })
+  assert.deepEqual([codesOf(marked).filter((c) => /exceeds/.test(c)), sumRelief(marked, 'gmodgRelief')], [[], -60000])
+})
+
+test('Invariante #1623, #1624: Die Abzüge sind nie höher als die Brennstoffkosten, die die Mieter getragen haben; entfällt einer, sagt es ein Fehler', () => {
+  const die = makeDice(1624)
+  const int = (lo: number, hi: number): number => lo + die(hi - lo + 1)
+  const chance = (p: number): boolean => die(1000) < p * 1000
+  const pick = <T>(list: readonly T[]): T => list[die(list.length)] as T
+  const seen = { both: 0, co2: 0, half: 0, none: 0 }
+  for (let i = 0; i < 400; i++) {
+    const perUnit = chance(0.4)
+    const year = pick([2025, 2027, 2028, 2029])
+    const own = { period: periodKey(`${year}-05`) }
+    const bills = Array.from({ length: int(1, 5) }, (_, k) => {
+      const unit = pick(['a', 'b', 'c'])
+      // Eine Lieferung, zu der nur eine Gutschrift gehört, zählt Mietfuchs gar nicht (`fuel.credit-only`); das ist eine andere Lage.
+      const linked = chance(0.25)
+      return item({ id: `p${k}`, ...own, amountCents: !linked && chance(0.2) ? -int(1, 60000) : int(1, 150000), heatingPart: pick(['fuel', 'operating', 'metering', undefined]), fuelDeliveryId: linked ? (perUnit ? `d${unit}` : 'd') : null,
+        ...(perUnit ? { key: 'direct' as const, directUnitId: unit } : {}) })
+    })
+    const bill = (id: string, unitId: string | null) => delivery({ id, unitId, invoiceFrom: `${year}-05-01`, invoiceTo: `${year + 1}-04-30`, emissionsKg: int(15000, 40000), co2CostCents: int(100, 60000), gridFeeCents: int(100, 90000), bioCostCents: chance(0.5) ? 0 : int(0, 30000) })
+    const base = three()
+    const r = settle(`${year}-05`, {
+      heatingPlants: [plant(perUnit ? { supply: 'perUnit' } : {})], costItems: bills,
+      // Alle Positionen haben denselben Schlüssel. Nach dem ganzen Topf mit verschiedenen Schlüsseln und Leerstand gilt die Schranke nicht.
+      // Manchmal steht eine Wohnung leer: Ihren Teil trägt der Vermieter, und dafür gibt es keinen Abzug.
+      tenancies: chance(0.3) ? base.tenancies.filter((t) => t.id !== 'tc') : base.tenancies,
+      fuelDeliveries: perUnit ? flats.map(([unit]) => bill(`d${unit}`, unit)) : [bill('d', null)],
+    })
+    const canBeFuel = new Set(bills.filter((b) => b.fuelDeliveryId !== null || b.heatingPart === 'fuel' || b.heatingPart === undefined).map((b) => b.id))
+    const label = `${i} ${perUnit} ${year} ${JSON.stringify(bills.map((b) => [b.amountCents, b.heatingPart, b.fuelDeliveryId, b.directUnitId]))}`
+    // Je Wohnung bei der Etagenheizung, sonst über alle Mieter; je Abzug ein halber Cent Rundung.
+    const groups = perUnit ? r.statements.map((st) => [st]) : [r.statements]
+    for (const group of groups) {
+      const rows = group.flatMap((st) => st.rows)
+      const relief = -rows.filter((row) => row.kind === 'co2Relief' || row.kind === 'gmodgRelief').reduce((a, row) => a + row.shareCents, 0)
+      const fuel = rows.filter((row) => canBeFuel.has(row.costItemId)).reduce((a, row) => a + row.shareCents, 0)
+      assert.ok(relief <= Math.max(0, fuel) + 2, `${label}: ${relief} > ${fuel}`)
+    }
+    const [co2, half] = [sumRelief(r, 'co2Relief') < 0, sumRelief(r, 'gmodgRelief') < 0]
+    const split = r.heating?.[0]?.co2?.halfSplit
+    seen[co2 && half ? 'both' : co2 ? 'co2' : half ? 'half' : 'none']++
+    if (!perUnit && !half && year >= 2028) assert.ok(codesOf(r).includes('co2.half-split-exceeds'), label)
+    if (!perUnit && !co2) assert.ok(codesOf(r).includes('co2.exceeds-heating'), label)
+    if (!perUnit && half) assert.ok(!codesOf(r).includes('co2.half-split-exceeds') && (split?.landlordGridFeeCents ?? 0) + (split?.landlordBioCents ?? 0) > 0, label)
+    assert.equal(sumOf(r), bills.reduce((a, b) => a + b.amountCents, 0), label)
+  }
+  assert.ok(seen.both > 40 && seen.co2 > 40 && seen.none > 40, JSON.stringify(seen))
 })
 
 test('Invariante #1505: Ob eine Gutschrift gekennzeichnet ist, ändert die Abzüge nie um mehr als einen Rest-Cent', () => {

@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- **CO₂-Kosten: Abzug, obwohl die Mieter keinen Brennstoff bezahlt haben.** Waren an einer Heizung alle Positionen als Betrieb oder Messung gekennzeichnet und
+  keine als Brennstoff, zog Mietfuchs Ihren Anteil an den CO₂-Kosten trotzdem von Strom, Wartung und Ablesung ab, und die Mieter zahlten zu wenig. Ebenso, wenn
+  nur eine kleine Position ohne Angabe danebenstand, und bei Etagenheizungen je Wohnung. Beispiel: Strom und Zählermiete 660 €, CO₂-Kosten 598,59 €, davon 95 %
+  für Sie: Die Mieter zahlten zusammen 91,34 €, jetzt 660 €. Statt des Abzugs steht dort jetzt ein Fehler, der den Grund nennt. Was zu tun ist: Wählen Sie bei der
+  Brennstoffrechnung auf der Seite *Kosten* unter „Teil der Heizkosten“ „Brennstoff/Energie“, oder erfassen Sie sie, wenn sie noch fehlt; dann stimmt der Abzug.
+  Steht eine größere Position ohne Angabe daneben, die die Brennstoffrechnung sein kann, bleibt es beim Abzug mit Hinweis; auch bei Abrechnungen eines
+  Messdienstes ändert sich nichts ([#1623](https://github.com/speedone/mietfuchs/issues/1623)).
+- **Hälfte von Netzentgelten und Biobrennstoff: kein Abzug, den die Brennstoffkosten nicht tragen.** Bei Heizungen nach § 43 GModG tragen Sie ab 2028 die Hälfte
+  der Gasnetzentgelte, ab 2029 auch die des Pflichtanteils an Biobrennstoff. Mietfuchs zog sie bisher auch ab, wenn die erfassten Brennstoffkosten niedriger
+  waren. Beispiel: Netzentgelte 1.200 €, erfasst sind aber nur 100 € Gas, eine Gutschrift von 50 € und Betriebskosten von 660 €: Die Mieter zahlten
+  zusammen 110 €, jetzt 710 €. Netzentgelte, Biobrennstoff und CO₂-Kosten müssen jetzt zusammen in den Brennstoffkosten Platz haben, bei Etagenheizungen je Wohnung.
+  Sonst entfällt der Abzug für Netzentgelte und Biobrennstoff, und ein Fehler nennt die Beträge und die mögliche Kürzung der betroffenen Mieter; auch das Blatt mit den
+  CO₂-Angaben sagt es. Verteilt Mietfuchs den Abzug nach allen Heizkosten, weil die Brennstoffrechnung nicht gekennzeichnet ist, sagt ein Hinweis, dass das eine
+  Näherung ist, auch wenn die CO₂-Angaben fehlen. Was zu tun ist: Vergleichen Sie
+  die Angaben der Lieferung auf der Seite *Heizkosten* mit der Rechnung, und prüfen Sie, ob die Brennstoffrechnung vollständig erfasst und als „Brennstoff/Energie“
+  gekennzeichnet ist ([#1624](https://github.com/speedone/mietfuchs/issues/1624)).
+
 ## [0.30.0] – 2026-12-31
 
 ### Hinzugefügt

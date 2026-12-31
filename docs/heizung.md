@@ -1169,11 +1169,19 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Ausnahme des § 5d Abs. 3 (selbst bewohnt, höchstens zwei Wohnungen) nur bei festgestellten
   Voraussetzungen. Contracting eingeschlossen; ob Gas, entscheidet `generatorEnergy`.
   Den Härtefall des § 5d Abs. 1 rechnet Mietfuchs nicht; der Hinweis `co2.half-split` und das Lexikon sagen es.
-- **Teils gekennzeichnete Positionen** (#1505, #1540, #1550, #1622): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
+- **Teils gekennzeichnete Positionen** (#1505, #1540, #1550, #1622, #1623): Ergeben die als Brennstoff gekennzeichneten zusammen keine Kosten (nur eine Gutschrift) oder weniger
   als die CO₂-Kosten, während eine Lieferung an keiner Position hängt, und steht eine Position ohne Angabe daneben, zählt
   der Anteil am ganzen Topf, für CO₂ und § 5a, mit `co2.share-approximated`. Das gilt für jede Heizung, nicht nur nach § 43 GModG, und auch mit Bestandsrechnung.
   Voraussetzung: Gekennzeichnete und Positionen ohne Angabe tragen zusammen die CO₂-Kosten. Sonst bleibt `co2.exceeds-heating`; Betriebskosten und Messung zählen
-  dafür nicht, denn darin steckt kein Brennstoff. Ist gar nichts gekennzeichnet, gilt der ganze Topf ohne diese Voraussetzung. Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht.
+  dafür nicht, denn darin steckt kein Brennstoff. Ist gar nichts gekennzeichnet, gilt dasselbe (#1623): Sind alle Positionen Betrieb oder Messung oder tragen die ohne Angabe die
+  CO₂-Kosten nicht, bleibt der Fehler. Beim Messdienst (`selfAfterService`) gilt das nicht, denn dort sagt der Haken an der Lieferung, dass sie in seinen Beträgen steckt. Mit Bestandsrechnung
+  gilt es auch: Ein schon umgelegter Anfangsbestand zählt ohne CO₂-Kosten, einen anderen ohne Schlüssel haben die Mieter nicht bezahlt.
+  Je Wohnung zählen deren Direktpositionen, gekennzeichnet oder nicht, aber ohne Betrieb und Messung (`possibleCents`).
+- **Netzentgelte und Biobrennstoff müssen in den Brennstoffkosten Platz haben** (#1624): ganz, nicht nur zur Hälfte, und zusammen mit den CO₂-Kosten, denn alle drei sind Bestandteile des
+  Preises auf der Rechnung (§ 40 Abs. 3 Nr. 4 EnWG, § 3 Abs. 1 Nr. 2 und 6 CO2KostAufG). Sonst entfällt nur dieser Abzug, mit `co2.half-split-exceeds` (Fehler, 3 % nach § 7 Abs. 5 Satz 3); der
+  CO₂-Abzug bleibt, solange die Brennstoffkosten ihn allein tragen. Worauf verteilt wird, entscheidet `basisFor` für beide Abzüge getrennt; braucht nur dieser den ganzen Topf, sagt es
+  `co2.half-split-approximated`, ebenso, wenn CO₂-Angaben fehlen und `co2.share-approximated` deshalb nicht dasteht. Ausweis und Rechenweg nennen als getragen nur, was abgezogen ist;
+  `refused` im Ausweis (`all`, `some`) sagt dem Blatt für den Messdienst, dass der Abzug abgelehnt ist. Bei der Etagenheizung nennt der Fehler nur den Mieter der betroffenen Wohnung, bei leerer keinen.
 - Zeilen `gmodgRelief` unter `gmodg:<Anlage>:<Heizperiode>` (Grund `gmodgShare`); **jede Stelle, die
   die CO₂-Abzugszeile an `reliefKey` erkennt, fragt `reliefKeysOf`**. Fehlende Netzentgelte oder
   Biobrennstoff: `co2.half-split-missing` mit 3 %; Biobrennstoff aus dem Vorrat rechnet Mietfuchs nicht.

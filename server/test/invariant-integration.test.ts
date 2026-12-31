@@ -318,7 +318,7 @@ function checkSettlement(g: Gen, P: BillingPeriod, where: string, s: ComputedSet
       if (!item && !plant) continue
       const ofPlant = (id: string) => plant !== undefined && (byId.get(id)?.heatingPlantId === plant.id || deliveryOf(id)?.plantId === plant.id || id.startsWith(`stock:${plant.id}:`))
       // Die Kürzung nach § 7 Abs. 4/5 CO2KostAufG rechnet auf den Anteil nach Abzug der Entlastung (§ 5a).
-      const withRelief = n.code === 'co2.half-split-missing'
+      const withRelief = n.code === 'co2.half-split-missing' || n.code === 'co2.half-split-exceeds'
       const heat = st.rows.filter((r) => (item
         ? r.costItemId === item.id || (r.costItemId.startsWith('fuel:') && r.costItemId.endsWith(`:${item.id}`))
         : (withRelief || (r.kind !== 'co2Relief' && r.kind !== 'gmodgRelief')) && (ofPlant(r.costItemId) || (withRelief && plant !== undefined && r.costItemId.includes(`:${plant.id}:`))))).reduce((a, r) => a + r.shareCents, 0)
@@ -458,4 +458,26 @@ test('Integration: Abrechnung je Mieter, Abschluss und Steuer über alle Heizung
   assert.deepEqual(fails.slice(0, 20), [], `${fails.length} Befunde`)
   // Der Generator muss Erstattungen und Ausgleichszeilen erzeugen, sonst prüfen S8 und T1 nichts.
   if (SEEDS.length >= 10) assert.ok(refundsChecked > 0 && balanceLines > 0, `Erstattungen ${refundsChecked}, Ausgleichszeilen ${balanceLines}`)
+})
+
+// Die Netzentgelte so hoch wie die Rechnung: Für die CO₂-Kosten reichen die Brennstoffkosten, für beides zusammen nicht (#1624). Der Fehler
+// nennt dann eine Kürzung vom Anteil **nach** dem CO₂-Abzug; der Zufall oben (Netzentgelte 50 bis 400 €) trifft das nicht.
+test('Integration: Netzentgelte über den Brennstoffkosten: Der Kürzungsbetrag rechnet auf den Anteil nach dem CO₂-Abzug', () => {
+  const fails: string[] = []
+  let named = 0
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = gen(makeRng(seed))
+    const amountOf = (id: string): number => g.source.costItems.filter((c) => c.fuelDeliveryId === id).reduce((a, c) => a + c.amountCents, 0)
+    const high: Gen = { ...g, source: { ...g.source, fuelDeliveries: g.source.fuelDeliveries.map((d) => (d.gridFeeCents == null ? d : { ...d, gridFeeCents: Math.max(0, amountOf(d.id)) })) as Stock['fuelDeliveries'] } }
+    if (!high.source.fuelDeliveries.some((d) => d.gridFeeCents != null)) continue
+    for (const key of high.keys) {
+      const P = periodOf(high, key)
+      const s = settle(high.source, P)
+      const booked = s.statements.some((st) => st.rows.some((r) => r.kind === 'co2Relief' && r.shareCents !== 0))
+      if (booked) named += s.notices.filter((n) => n.code === 'co2.half-split-exceeds' && /, hier: /.test(n.text)).length
+      checkSettlement(high, P, `Startwert ${seed}`, s, fails)
+    }
+  }
+  assert.ok(named > 0, 'kein Fall mit Abzug für CO₂ und abgelehntem Abzug für Netzentgelte')
+  assert.deepEqual(fails.slice(0, 20), [], `${fails.length} Befunde`)
 })

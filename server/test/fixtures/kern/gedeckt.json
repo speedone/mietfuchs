@@ -63,6 +63,7 @@
    "co2-abzug-halber-cent": 15,
    "co2-etage-ohne-angaben": 18,
    "co2-nur-gutschrift-gekennzeichnet": 138,
+   "co2-ohne-brennstoff": 79,
    "eigene-einheit-ohne-flaeche": 56,
    "eigene-zaehlerluecke-hauptzaehler-kurz-oder-teilnehmer": 166,
    "eigene-zaehlerluecke-nicht-an-mieter": 13,
@@ -87,6 +88,7 @@
    "leeres-zimmer-leerstand": 75,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
    "mietverhaeltnis-ohne-abrechnung": 152,
+   "netzentgelte-ueber-brennstoff": 21,
    "nicht-vereinbart-ohne-restcent": 4,
    "nicht-vereinbart-trotzdem-gekuerzt": 1164,
    "personen-tage-ohne-einheit": 55,
@@ -130,7 +132,7 @@
    "zaehlerluecke-eines-mieters-nicht-an-andere": 56,
    "zaehlerluecke-nach-lage": 16,
    "zaehlertausch-in-der-uebersicht": 7,
-   "zentrale-heizung-co2-summe": 42,
+   "zentrale-heizung-co2-summe": 41,
    "zimmer-nicht-ausserhalb": 4
   }
  },
