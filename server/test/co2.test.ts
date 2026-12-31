@@ -220,8 +220,8 @@ test('Nachstufung: der Messdienst mit 50 % für die ganze Heizperiode passt nich
 
 test('Etagenheizung: der Anteil je Wohnung kann verschieden sein', () => {
   const list = [
-    { unitId: 'eg', rented: true, delivered: true, areaM2: 100, emissionsKg: 0, co2Cents: 10000, fuelCents: 100000, shares: [{ tenancyId: 't1', exact: 100000 }] },
-    { unitId: 'og', rented: true, delivered: true, areaM2: 100, emissionsKg: 0, co2Cents: 10000, fuelCents: 100000, shares: [{ tenancyId: 't2', exact: 100000 }] },
+    { unitId: 'eg', rented: true, delivered: true, areaM2: 100, emissionsKg: 0, co2Cents: 10000, fuelCents: 100000, possibleCents: 100000, shares: [{ tenancyId: 't1', exact: 100000 }] },
+    { unitId: 'og', rented: true, delivered: true, areaM2: 100, emissionsKg: 0, co2Cents: 10000, fuelCents: 100000, possibleCents: 100000, shares: [{ tenancyId: 't2', exact: 100000 }] },
   ]
   const raws = perUnitReliefs((unitId) => (unitId === 'eg' ? 400 : 500), list)
   assert.deepEqual(raws.map((x) => [x.tenancyId, x.raw]), [['t1', 4000], ['t2', 5000]])

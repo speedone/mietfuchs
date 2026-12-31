@@ -135,6 +135,21 @@ export function creditOnlyStock(): CompareStock {
   return { ...stock, costItems: stock.costItems.flatMap((c) => (c.heatingPart === 'fuel'
     ? [{ ...c, heatingPart: undefined, fuelDeliveryId: null }, { ...c, id: `${c.id}-gut`, description: 'Gutschrift', amountCents: -5000, fuelDeliveryId: null }] : [c])) } as unknown as CompareStock
 }
+// Dieselbe Heizung, an der die Gasrechnung als Betrieb steht und nichts als Brennstoff (#1623); `open`: dazu eine Position ohne Angabe, in Cent.
+export function operatingOnlyStock(open: number | null = null, supply: 'central' | 'perUnit' = 'central'): CompareStock {
+  const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', 1)
+  const direct = supply === 'perUnit' ? { key: 'direct', directUnitId: 'a' } : {}
+  const gas = stock.costItems.filter((c) => c.heatingPart === 'fuel').map((c) => ({ ...c, ...direct, heatingPart: 'operating', fuelDeliveryId: null }))
+  return { ...stock, heatingPlants: stock.heatingPlants?.map((p) => ({ ...p, supply })), fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, ...(supply === 'perUnit' ? { unitId: 'a' } : {}), gridFeeCents: null, bioCostCents: null })),
+    costItems: [...stock.costItems.filter((c) => c.heatingPart !== 'fuel'), ...gas, ...(open === null ? [] : gas.map((c) => ({ ...c, id: `${c.id}-offen`, description: 'Klein', amountCents: open, heatingPart: undefined })))] } as unknown as CompareStock
+}
+// Dieselbe Heizung, deren Lieferungen 50.000 € Netzentgelte nennen, mehr als die Gasrechnung (#1624); `perUnit`: als Etagenheizung der Wohnung a.
+export function gridExceedsStock(supply: 'central' | 'perUnit' = 'central', gridFeeCents = 5000000): CompareStock {
+  const { stock } = branchCase('hälftige Teilung nach § 5a CO2KostAufG', 1)
+  const flat = supply === 'perUnit'
+  return { ...stock, heatingPlants: stock.heatingPlants?.map((p) => ({ ...p, supply })), fuelDeliveries: stock.fuelDeliveries?.map((d) => ({ ...d, ...(flat ? { unitId: 'a' } : {}), gridFeeCents })),
+    costItems: stock.costItems.map((c) => (flat && c.heatingPart === 'fuel' ? { ...c, key: 'direct', directUnitId: 'a' } : c)) } as unknown as CompareStock
+}
 // Dieselbe Heizung, gekennzeichnet nur 1 € und weniger als die CO₂-Kosten (#1540).
 export function smallMarkedStock(): CompareStock {
   const stock = creditOnlyStock()
@@ -338,6 +353,28 @@ export function reliefOfNothingStock(start = '2020-01-01', gasCents = 146000): C
 }
 // Dieselben Lagen für die Messung der Abdeckung (coverageDriver.ts).
 export const SUGGESTION_STOCKS: readonly (() => CompareStock)[] = [shortCarryStock, () => swapCarryStock(false), () => swapCarryStock(true), () => swapUnmarkedStock(false), () => swapUnmarkedStock(true), reliefOfNothingStock]
+const listed = (list: unknown): Loose[] => (Array.isArray(list) ? list as Loose[] : [])
+// Rumpf Januar bis Juni 2025 mit Messdienst, dazu eine Wartung ohne Leistungszeitraum: Der CO₂-Abzug geht nach allen Heizkosten, die sich verschieden hochrechnen.
+function shortServiceStock(): CompareStock {
+  const stock = partlyMarkedStock('operating') as unknown as Draft
+  const statement = { heatingPeriodId: 'h', plantId: 'hp', period: periodKey('2025-01'), method: 'selfAfterService', areaM2: null, serviceEmissionsKg: null, serviceAreaM2: null, serviceKgPerM2: null, serviceLandlordPermille: null,
+    serviceTotalCents: null, serviceLandlordCents: null, serviceUsersTotalCents: null, serviceUsersTotalApprox: false, serviceUnitsCount: null, serviceCostItemId: null, serviceSelfLandlordCents: null, serviceFuelGrossCents: null, serviceFuelNetCents: null, reliefs: [] }
+  return { ...stock, heatingPlants: stock.heatingPlants.map((p) => ({ ...p, method: 'service' })), co2Statements: [statement],
+    fuelDeliveries: [gasDelivery('d', 'hp', '2025-01-01', '2025-06-30', { emissionsKg: 3000, co2CostCents: 19500 })] } as unknown as CompareStock
+}
+// Heizung nach § 43 GModG: Gekennzeichnet sind 1.500 €, sie tragen die CO₂-Kosten, aber nicht auch die Netzentgelte; das Gas trägt keine Angabe (#1624).
+export function halfSplitWholePotStock(): CompareStock {
+  const stock = smallMarkedStock() as unknown as Draft
+  return { ...stock, costItems: stock.costItems.map((c) => (c.description === 'Nachtrag' ? { ...c, amountCents: 150000 } : c)), fuelDeliveries: listed(stock.fuelDeliveries).map((d) => ({ ...d, gridFeeCents: 200000 })) } as unknown as CompareStock
+}
+// Biobrennstoff über den Brennstoffkosten, ohne Netzentgelte und CO₂-Kosten; als Etagenheizung dazu mit Netzentgelten und einer Wartung (#1624).
+function bioExceedsStock(supply: 'central' | 'perUnit'): CompareStock {
+  const stock = gridExceedsStock(supply, supply === 'perUnit' ? 5000000 : 0) as unknown as Draft
+  return { ...stock, fuelDeliveries: listed(stock.fuelDeliveries).map((d) => ({ ...d, bioCostCents: 5000000, ...(supply === 'central' ? { co2CostCents: 0, emissionsKg: 0 } : {}) })),
+    costItems: stock.costItems.flatMap((c) => (supply === 'perUnit' && c.heatingPart === 'fuel' ? [{ ...c, fuelDeliveryId: null }, { ...c, id: `${c.id}-w`, amountCents: 10000, heatingPart: 'operating', fuelDeliveryId: null }] : [c])) } as unknown as CompareStock
+}
+// Lagen, in denen der Abzug für CO₂-Kosten, Netzentgelte und Biobrennstoff entfällt oder nach allen Heizkosten geht, für die Messung der Abdeckung.
+export const RELIEF_STOCKS: readonly (() => CompareStock)[] = [shortServiceStock, halfSplitWholePotStock, () => bioExceedsStock('central'), () => bioExceedsStock('perUnit'), () => operatingOnlyStock(), () => operatingOnlyStock(1000, 'perUnit')]
 // Je Startwert mit anderen Beträgen und anderem Einzug.
 const SUGGESTION_CASES: Record<string, (seed: number, start: string, cents: number) => CompareStock> = {
   'Vorschlag im Rumpf mit einer Rechnung über die Heizperiode hinaus': (_seed, start, cents) => shortCarryStock(start, 6000 + cents, 150000 + 40 * cents),

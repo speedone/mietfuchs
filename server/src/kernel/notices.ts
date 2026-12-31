@@ -475,6 +475,8 @@ const noticeKinds = {
   // Heizung PR 18 (#215): §§ 5a, 5b, 5d CO2KostAufG (Entwurf 10.1; `co2.half-split-missing` nach Abweichung 9 des Plans).
   'co2.half-split': { level: 'hint', title: 'Hälftige Teilung nach § 5a', rule: 'co2-half-split', terms: ['co2HalfSplit', 'co2Split'] },
   'co2.half-split-two-family': { level: 'hint', title: 'Zweifamilienhaus: Teilung nach § 5d Abs. 3', rule: 'co2-half-split', terms: ['co2HalfSplit'] },
+  'co2.half-split-exceeds': { level: 'error', title: 'Netzentgelte und Biobrennstoff höher als die Brennstoffkosten', rule: 'co2-half-split', terms: ['co2HalfSplit'] },
+  'co2.half-split-approximated': { level: 'hint', title: 'Abzug nach § 5a nach einer Näherung verteilt', rule: 'co2-half-split', terms: ['co2HalfSplit'] },
   'co2.half-split-missing': { level: 'warning', title: 'Angaben für die Teilung nach § 5a fehlen', rule: 'co2-half-split', terms: ['co2HalfSplit'] },
   // Heizung PR 19 (#97): Mieter, die selbst heizen (Prüfung M3).
   'co2.self-supply-items': { level: 'hint', title: 'Heizkosten bei einem Mieter, der selbst heizt', rule: 'co2-self-supply', terms: ['co2Refund', 'co2Split'] },

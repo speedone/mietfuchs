@@ -53,3 +53,9 @@ test('Zweifamilienhaus beim Messdienst: Ausnahme nach § 5d Abs. 3, kein Anteil 
   assert.equal(h.sharePermille, 0)
   assert.equal(h.twoFamily, 'excepted')
 })
+
+test('#1624: Lehnt die Abrechnung den Abzug für Netzentgelte und Biobrennstoff ab, sagt es das Blatt', () => {
+  const sheet = (gridFeeCents: number) => co2SheetFor(quelle(plant(), [delivery({ gridFeeCents, bioCostCents: 0 })]), 'objekt-1', 'hp', H27, '2028-06-01')?.halfSplit ?? assert.fail('keine Angaben zu § 5a')
+  assert.deepEqual([sheet(5000000).refused, sheet(5000000).landlordGridFeeCents], ['all', null])
+  assert.equal('refused' in sheet(30000), false)
+})

@@ -540,6 +540,9 @@ test('G-A3 (F13): Messdienst ohne Aufteilung, Gasrechnung als Lieferung; Entlast
   assert.match(textOf(r, 'co2.share-approximated'), /weist den Brennstoffanteil je Nutzer nicht aus/)
   assert.ok(!codes(r).includes('co2.service-fuel-mismatch'))
   assert.match(textOf(settle('2025-05', ueber({ serviceFuelGrossCents: 320000 })), 'co2.service-fuel-mismatch'), /Brennstoffkosten von 3\.200,00 € angesetzt, die Rechnungen, die Sie als angesetzt gekennzeichnet haben, ergeben 3\.117,47 €/)
+  // Welche Rechnungen in seinen Beträgen stecken, sagt der Haken an der Lieferung und nicht der „Teil der Heizkosten“ (#1623).
+  const alsBetrieb = settle('2025-05', { ...ueber(), costItems: (ueber().costItems ?? []).map((c) => ({ ...c, heatingPart: 'operating' as const })) })
+  assert.deepEqual([abzugVon(alsBetrieb, 'ta'), abzugVon(alsBetrieb, 'tb')], [-14400, -9600])
   // Beim Messdienst zählen nur seine Beträge, nie der ganze Topf: weniger als die CO₂-Kosten oder eine Gutschrift neben einer anderen Position.
   const betrag = (amountCents: number) => position({ id: 'hz', description: 'Messdienst', amountCents, key: 'amounts', tenancyAmounts: { ta: amountCents, tb: 0 }, fuelDeliveryId: null })
   const daneben = position({ id: 'neben', description: 'Daneben', amountCents: 800000, fuelDeliveryId: null })

@@ -40,9 +40,9 @@ test('Über zwei Anlagen: die übrigen Anlagen mit den Wohnungen, die an ihnen h
 // F8: zwei Wohnungen mit eigener Gasrechnung. EG 60 m², ganzjährig vermietet; OG 40 m², Mieter bis
 // 30.04.2025 (120 Tage), Leerstand Mai und Juni (61 Tage), neuer Mieter ab 01.07.2025 (184 Tage).
 // Je Wohnung eine Gasrechnung als Direktzuordnung: EG 1.500 €, OG 1.000 €.
-const EG: PerUnitFuel = { unitId: 'eg', rented: true, delivered: true, areaM2: 60, emissionsKg: 1800, co2Cents: 20000, fuelCents: 150000, shares: [{ tenancyId: 't1', exact: 150000 }] }
+const EG: PerUnitFuel = { unitId: 'eg', rented: true, delivered: true, areaM2: 60, emissionsKg: 1800, co2Cents: 20000, fuelCents: 150000, possibleCents: 150000, shares: [{ tenancyId: 't1', exact: 150000 }] }
 const OG: PerUnitFuel = {
-  unitId: 'og', rented: true, delivered: true, areaM2: 40, emissionsKg: 1200, co2Cents: 12000, fuelCents: 100000,
+  unitId: 'og', rented: true, delivered: true, areaM2: 40, emissionsKg: 1200, co2Cents: 12000, fuelCents: 100000, possibleCents: 100000,
   shares: [{ tenancyId: 't2', exact: (100000 * 120) / 365 }, { tenancyId: 't3', exact: (100000 * 184) / 365 }],
 }
 
@@ -74,8 +74,10 @@ test('CO₂-Kosten über den Heizkosten einer Wohnung: kein Abzug für sie, geme
   const zuviel: PerUnitFuel = { ...OG, co2Cents: 120000 }
   assert.deepEqual(perUnitExceeding([EG, zuviel]), ['og'])
   assert.deepEqual(perUnitReliefs(400, [EG, zuviel]).map((x) => x.tenancyId), ['t1'])
-  const ohnePosition: PerUnitFuel = { ...OG, fuelCents: 0, shares: [] }
+  const ohnePosition: PerUnitFuel = { ...OG, fuelCents: 0, possibleCents: 0, shares: [] }
   assert.deepEqual(perUnitExceeding([ohnePosition]), ['og'])
+  // 120 € CO₂-Kosten: Von 1.000 € sind 119,99 € kein Betrieb, das reicht nicht; 120 € reichen.
+  assert.deepEqual([11999, 12000].map((possibleCents) => perUnitExceeding([{ ...OG, possibleCents }])), [['og'], []])
 })
 
 // Fester Startwert: jeder Lauf prüft dieselben Bestände.
@@ -97,7 +99,7 @@ test('Invariante (Entwurf 12.3 Nr. 9): 0 ≤ r_t ≤ x_t, Σ r je Wohnung ≤ �
       const parts = Array.from({ length: n }, () => rnd())
       const sum = parts.reduce((a, p) => a + p, 0) + rnd()
       return {
-        unitId: `u${i}`, rented: rnd() < 0.8, delivered: rnd() < 0.9, areaM2: int(20, 120), emissionsKg: int(0, 8000), co2Cents: int(0, 40000), fuelCents,
+        unitId: `u${i}`, rented: rnd() < 0.8, delivered: rnd() < 0.9, areaM2: int(20, 120), emissionsKg: int(0, 8000), co2Cents: int(0, 40000), fuelCents, possibleCents: fuelCents,
         shares: parts.map((p, k) => ({ tenancyId: `t${i}-${k}`, exact: sum > 0 ? (fuelCents * p) / sum : 0 })),
       }
     })

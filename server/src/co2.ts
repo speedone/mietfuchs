@@ -453,6 +453,8 @@ export type PerUnitFuel = {
   emissionsKg: number
   co2Cents: number
   fuelCents: number
+  // Was davon Brennstoff ist oder sein kann: ohne die Positionen, die ausdrücklich Betrieb oder Messung sind (#1623).
+  possibleCents: number
   shares: { tenancyId: string; exact: number }[]
 }
 
@@ -469,9 +471,10 @@ export function perUnitClassification(list: readonly PerUnitFuel[]): { emissions
 }
 
 // Wohnungen, deren CO₂-Kosten nicht in ihren Heizkosten aufgehen: C_u über A_u, oder CO₂-Kosten ohne
-// Heizposition. Sie bekommen keinen Abzug; der Aufrufer meldet `co2.exceeds-heating`.
+// Heizposition. Sie bekommen keinen Abzug; der Aufrufer meldet `co2.exceeds-heating`. Betrieb und Messung tragen
+// keine CO₂-Kosten (#1623).
 export function perUnitExceeding(list: readonly PerUnitFuel[]): string[] {
-  return list.filter((u) => u.co2Cents > 0 && (u.fuelCents <= 0 || u.co2Cents > u.fuelCents)).map((u) => u.unitId)
+  return list.filter((u) => u.co2Cents > 0 && u.co2Cents > Math.max(0, Math.min(u.fuelCents, u.possibleCents))).map((u) => u.unitId)
 }
 
 // Der Abzug je Mietverhältnis (Entwurf 9.3): r_t = ‰/1000 · C_u · x_t / A_u, **ohne** Normierung auf
