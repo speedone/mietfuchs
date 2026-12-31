@@ -8,6 +8,38 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Anlage V bei verbilligter oder unentgeltlicher Vermietung: Neben einer getrennten Heizkostenabrechnung war die Kürzung aller Kosten
+  falsch verteilt.** Mietfuchs kürzte dort jede Position nach Wohnfläche statt nach dem Anteil laut Abrechnung, auch Versicherung, Wasser
+  oder Müll. Dasselbe geschah, wenn die Abrechnung des Hauses nicht von Januar bis Dezember geht. Beispiel: zwei gleich große Wohnungen mit drei
+  und einer Person, beide verbilligt vermietet zu 40 und 20 % der ortsüblichen Miete, Versicherung 1.200 € nach Personen. Laut Abrechnung entfallen
+  900 und 300 € darauf, nicht abziehbar sind also 780 €; bisher waren es 840 €. Es kann auch umgekehrt sein, dann haben Sie zu viel abgezogen. Jetzt folgt
+  jede Position der Abrechnung, die sie verteilt; nur was diese nicht verteilt oder für eine Wohnung nicht kennt, geht weiter nach Fläche. Der private Teil und die Abrechnungen Ihrer
+  Mieter ändern sich nicht. Haben Sie verbilligt vermietet und rechnen die Heizung getrennt oder nicht nach dem Kalenderjahr ab, öffnen Sie die Seite
+  *Steuer* für die betroffenen Jahre noch einmal und vergleichen Sie den Betrag „unentgeltlich“ mit Ihrer Erklärung
+  ([#1604](https://github.com/speedone/mietfuchs/issues/1604)).
+- **Anlage V bei verbilligter oder unentgeltlicher Vermietung: Umlagefähige Kosten eines anderen Jahres kürzte Mietfuchs nach den falschen
+  Mietern.** Bezahlten Sie eine Rechnung erst im Folgejahr oder nach dem Verkauf, zählten die Wohnfläche und die Mieter des Jahres der Zahlung, nach dem
+  Verkauf die des letzten Jahres im Besitz. Beispiel: Versicherung 1.200 € für 2026, bezahlt 2027, zwei gleich große Wohnungen. In einer wohnte bis Ende
+  2026 ein Angehöriger für ein Viertel der ortsüblichen Miete, danach ein Mieter zum ortsüblichen Preis. Nicht abziehbar sind 450 €; bisher war es
+  nichts, und Sie zogen zu viel ab. Es kann auch umgekehrt sein. Jetzt zählt die Zeit, für die die Kosten sind, soweit Ihnen das Haus da gehörte. Für einen Mieter, der
+  im Steuerjahr nicht dort wohnte, gilt die Quote eines Jahres, in dem er dort wohnte, sonst die des Steuerjahrs; das ist eine
+  Auslegung. War die Quote desselben Mieters im Jahr der Kosten eine andere, nennt der Rechenweg beide und den Betrag, der sich damit ergäbe, die Karte und der Druck ab 10 € Unterschied je Wohnung. Die Karte „Verbilligte
+  Vermietung“ trennt frühere von heutigen Mietverhältnissen und erscheint auch für eine Wohnung, die im Steuerjahr leer steht oder die Sie selbst nutzen.
+  Nicht umlagefähige Kosten eines früheren Jahres, etwa eine Reparatur, kürzt Mietfuchs weiter nach den Mietern des Jahres der Zahlung
+  ([#1631](https://github.com/speedone/mietfuchs/issues/1631)). Haben Sie verbilligt vermietet und Kosten in einem anderen Jahr bezahlt, als sie entstanden
+  sind, prüfen Sie die Seite *Steuer* für das Jahr der Zahlung ([#1604](https://github.com/speedone/mietfuchs/issues/1604)).
+- **Anlage V bei verbilligter oder unentgeltlicher Vermietung: Nach dem Verkauf fehlte die Kürzung, wenn Sie die Wohnung zuletzt selbst nutzten.** Kosten, die Sie erst im Jahr
+  nach dem Verkauf bezahlten, blieben dann für die verbilligte Zeit davor ungekürzt, ohne Hinweis. Beispiel: verkauft im Mai 2027, eine von zwei gleich großen Wohnungen bis
+  Februar 2027 für ein Fünftel der ortsüblichen Miete an Angehörige vermietet, Versicherung 1.200 € für 2027, bezahlt 2028. Nicht abziehbar sind neben Ihrem privaten Teil
+  181,87 €; bisher war es nichts. Trifft das auf Sie zu, prüfen Sie die Seite *Steuer* für die Jahre nach dem Verkauf
+  ([#1604](https://github.com/speedone/mietfuchs/issues/1604)).
+- **Anlage V bei verbilligter oder unentgeltlicher Vermietung: Bei einer eigenen Heizperiode in der Abrechnung des Hauses rechnete die Kürzung
+  der Heizkosten mit den falschen Tagen**, nämlich mit dem Zeitraum des Hauses statt mit der Heizperiode. Beispiel: Heizperiode Oktober 2026
+  bis September 2027, zwei gleich große Wohnungen, Gas 1.200 €, eine Wohnung unentgeltlich überlassen, erst an den einen und ab Januar 2027 an einen anderen
+  Angehörigen. Nicht abziehbar sind 600 €; bisher fehlten die 151,23 € aus der Zeit bis Dezember, und Sie zogen zu viel ab. Jetzt ist die Kürzung dieselbe, ob Sie die
+  Heizung getrennt oder mit dem Haus abrechnen. Haben Sie verbilligt vermietet und beginnt Ihre Heizperiode nicht mit der Abrechnung des
+  Hauses, öffnen Sie die Seite *Steuer* für die betroffenen Jahre noch einmal und vergleichen Sie den Betrag „unentgeltlich“ bei den
+  Heizkosten mit Ihrer Erklärung ([#1608](https://github.com/speedone/mietfuchs/issues/1608)).
 - Vorschlag für die neue Vorauszahlung: Lag ein Zwölftel der Kosten eines Jahres genau auf einem halben Euro, schlug Mietfuchs nach
   einem verkürzten Zeitraum oder einem Einzug im Jahr manchmal 1 € zu wenig vor, zum Beispiel 131 € statt 132 € bei 131,50 € im Monat.
   Jetzt wird ein halber Euro immer aufgerundet. Die Abrechnung selbst ändert sich nicht, und zu tun ist nichts; eine schon

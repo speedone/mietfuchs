@@ -3918,6 +3918,9 @@ export type CheapRentUnit = {
   notes?: string[]
   tenancies: CheapRentTenancy[]
   sources: LocalRentEntry[] // die Einträge, die im Jahr gelten
+  // Der Teil von `gratuitousCents`, der auf Mietverhältnisse entfällt, die es im Steuerjahr nicht gab, je mit dem Jahr und der Quote, die für sie
+  // gilt (#1604): Kosten, deren Abrechnung nicht ganz im Steuerjahr liegt. Für die Abschreibung des Steuerjahrs zählen sie nicht.
+  earlier?: { tenancyId: string; tenantName: string; year: number; quotePercent: number | null; gratuitousCents: number }[]
 }
 export type CheapRentReport = {
   // Die Grenzen des Jahres aus dem Rechtsregister; `null`, wenn das Register für das Jahr keine Fassung führt (vor 2012).

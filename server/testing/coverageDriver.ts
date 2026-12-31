@@ -23,7 +23,8 @@ import * as caretaker from '../src/caretaker.ts'
 import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
 import { BRANCH_STOCKS, BRANCH_STOCK_TODAY, ownershipDistributionStock, settleAll, type BranchStock } from './branchStocks.ts'
-import { bareRoomStock, BARE_ROOM_WAYS, SUGGESTION_STOCKS, RELIEF_STOCKS } from './kernelStocks.ts'
+import { formerTenant, formerTenantNowOwn, rents, lateHouse, lateRaised, lateRaisedTwo, movedInBeforeSale, paidAfterSale } from './heatingWays.ts'
+import { bareRoomStock, BARE_ROOM_WAYS, randomCompareStock, RELIEF_STOCKS, SUGGESTION_STOCKS } from './kernelStocks.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { TAX_STOCK_PROPERTY } from './taxStock.ts'
 
@@ -52,6 +53,17 @@ export function runAllStocks(seeds: number): { stocks: number, settlements: numb
   // Lagen des Vorschlags nach § 560, die nur der Vergleich mit 0.29.0 trägt; an ihnen zählt allein die Abrechnung.
   for (const make of SUGGESTION_STOCKS) {
     settlements += settleAll(make(), { from: 2025, to: 2025 }).length
+    stocks++
+  }
+  // Kürzung nach der Abrechnung, die die Position verteilt (#1604, #1608): Die Heizperiode reicht in die Zeit eines früheren Mieters; Verkauf im Rumpf,
+  // fehlende Personenzahl und eine Heizperiode ab Oktober in der Abrechnung des Hauses.
+  for (const source of [formerTenant(rents(200000)), formerTenant(rents(200000, '2027-01')), formerTenant(rents(50000)), formerTenantNowOwn(), ...[1, 6, 8, 578, 6133, 10665].map((seed) => randomCompareStock(seed))]) {
+    taxes(source, [2024, 2026, 2027])
+    stocks++
+  }
+  // Spät und nach dem Verkauf bezahlt (#1604), auch für eine Zeit ganz nach dem Verkauf
+  for (const source of [lateHouse(2027), lateHouse(2028, true), lateHouse(2027, false, '2027-01'), lateHouse(2028, true, '2028-01'), lateRaised(), lateRaised(80000), lateRaisedTwo(), lateRaisedTwo(-1), movedInBeforeSale(), movedInBeforeSale({ category: 'Nicht umlagefähig' }), paidAfterSale(), paidAfterSale({ period: '2028-01' })]) {
+    taxes(source, [2027, 2028])
     stocks++
   }
   // Zimmer ohne Fläche am Zähler ihrer Wohnung (#1615), jede Lage einmal, mit der Anlage V.

@@ -9,6 +9,7 @@ import { branchCase, compareCases, crookedCase, distributionCase, heatingPeriodS
 import { statementFaults, statementHoldsAt } from '../testing/kernelDifferences.ts'
 import { statementFault } from '../testing/statementHolds.ts'
 import { KERNELS } from '../testing/kernelRun.ts'
+import { lateHouse, lateRaised, lateRaisedTwo, movedInBeforeSale, ownAfterHeatingPeriod, paidAfterSale } from '../testing/heatingWays.ts'
 import { periodKey, periodsBetween } from '../../shared/period.ts'
 
 type Loose = Record<string, unknown>
@@ -33,7 +34,8 @@ const RANDOM = 'Zufallsbestand'
 const CARETAKER = 'Arbeit selbst erledigt und Wohnung zeitweise außerhalb der Abrechnung'
 const namedCase = (label: string, seed: number): CompareCase => compareCases(seed).find((x) => x.label === label) ?? assert.fail(`${label} fehlt`)
 const FOUND: { entry: string; why: string; cases: () => CompareCase[] }[] = [
-  { entry: 'anlage-v-besitzzeit', why: 'die Quote aus ungerundeten Beträgen liegt knapp unter, die aus den Cent des Blatts knapp über einer zweiten Stelle (#1330)', cases: () => [7038, 7649].map((seed) => branchCase(PURCHASE, seed)) },
+  { entry: 'anlage-v-besitzzeit', why: 'die Quote aus ungerundeten Beträgen liegt knapp unter, die aus den Cent des Blatts knapp über einer zweiten Stelle (#1330)', cases: () => [branchCase(PURCHASE, 7038)] },
+  { entry: 'kuerzung-je-abrechnung', why: 'dieselbe Kante der Quote, daneben nach dem Verkauf bezahlte Kosten (#1330, #1604)', cases: () => [branchCase(PURCHASE, 7649)] },
   { entry: 'zimmer-nicht-ausserhalb', why: 'dieselbe Kante der Quote, und ein Zimmer zählt nicht mehr als außerhalb', cases: () => [10202, 11560].map((seed) => branchCase(PURCHASE, seed)) },
   { entry: 'kuerzung-nach-flaeche-und-tagen', why: 'die Quote lag auf der Kante, bis sich die Umlagen der Abrechnung änderten', cases: () => [552, 8446, 12328].map((seed) => branchCase(PURCHASE, seed)) },
   { entry: 'personentage-vor-einzug', why: 'der Hinweis auf die Kürzung nach § 12 HeizkostenV entfällt, weil der einzige Genannte 0 Cent trägt (#1362)', cases: () => [distributionCase(1034)] },
@@ -679,7 +681,8 @@ test('Kauf und Verkauf: Eine falsche Kürzung neben einem leeren Laden (#1418), 
     const item = list(e, 'items').find((x) => x.costItemId === 'muell') ?? assert.fail('muell fehlt')
     const groups = list(e, 'groups').filter((g) => g.key === item.group || g.group === item.group)
     for (const level of [e, item, ...groups, ...groups.flatMap((g) => list(g, 'categories').filter((x) => x.category === item.category))]) {
-      level.gratuitousCents = numberOf(level, 'gratuitousCents') + cents
+      // Ohne Kürzung fehlt das Feld
+      level.gratuitousCents = Number(level.gratuitousCents ?? 0) + cents
       level.deductibleCents = numberOf(level, 'deductibleCents') - cents
     }
     const unit = list(report.cheapRent, 'units').find((u) => typeof u.gratuitousCents === 'number') ?? assert.fail('keine Wohnung')
@@ -702,10 +705,11 @@ function shiftCut(outputs: Outputs, sheet: string, itemId: string, cents: number
   const e = isRecord(report.expenses) ? report.expenses : assert.fail('keine Kosten')
   const item = list(e, 'items').find((x) => x.costItemId === itemId) ?? assert.fail(`${itemId} fehlt`)
   for (const level of [e, item, ...list(e, 'groups').filter((g) => g.key === item.group).flatMap((g) => [g, ...list(g, 'categories').filter((x) => x.category === item.category)])]) {
-    level.gratuitousCents = numberOf(level, 'gratuitousCents') + cents
+    // Ohne Kürzung fehlt das Feld
+    level.gratuitousCents = Number(level.gratuitousCents ?? 0) + cents
     level.deductibleCents = numberOf(level, 'deductibleCents') - cents
   }
-  const unit = list(report.cheapRent, 'units').find((u) => numberOf(u, 'gratuitousCents') !== 0) ?? assert.fail('keine Wohnung')
+  const unit = list(report.cheapRent, 'units').find((u) => numberOf(u, 'gratuitousCents') !== 0) ?? list(report.cheapRent, 'units')[0] ?? assert.fail('keine Wohnung')
   unit.gratuitousCents = numberOf(unit, 'gratuitousCents') + cents
   for (const key of ['surplusSollCents', 'surplusPaidCents', 'surplusReceivedCents']) if (typeof report[key] === 'number') report[key] = report[key] + cents
 }
@@ -761,24 +765,21 @@ test('Zwischenzähler nach Personen für zwei Wohnungen, die nie außerhalb lieg
   for (const { costItemId } of items) for (const cents of [100, -100]) mustNotCover(made.stock, made.options, `${cents} Cent Kürzung an ${costItemId}`, (now) => shiftCut(now, sheet, String(costItemId), cents))
 })
 
-// Bekannter offener Fall (#1604), schon in 0.29.0: Neben einer getrennten Heizkostenabrechnung kürzt die Anlage V jede Position nach Fläche statt nach
-// dem Anteil laut Abrechnung. Versicherung 1.200 € nach Einheiten, zwei verbilligte Wohnungen mit 73 und 44 m² neben zwei außerhalb. Der Betrag ist
-// derselbe wie in 0.29.0 und deshalb keine Abweichung; der Vergleich hält ihn damit nicht für richtig. Ist #1604 behoben, schlägt dieser Test an.
-test('Verbilligte Vermietung neben getrennter Heizkostenabrechnung (#1604): bekannter offener Fall, und ein geänderter Betrag ist nicht gedeckt', () => {
+// Neben einer getrennten Heizkostenabrechnung (#1604): Versicherung 1.200 € nach Einheiten, zwei verbilligte Wohnungen mit 73 und 44 m² neben zwei außerhalb.
+// Nach dem Anteil laut Abrechnung je 1.091,69 € × 117/262 / 2: mit den Quoten 145,30 + 177,33 = 322,63 €. 0.29.0 teilte nach Fläche.
+test('Verbilligte Vermietung neben getrennter Heizkostenabrechnung (#1604): Sollwert von Hand, 1 € daneben und der Betrag von 0.29.0 sind nicht gedeckt', () => {
   const made = branchCase('Kauf und Verkauf', 151)
   const sheet = 'steuer/objekt-1/2027'
   const cut = (side: Outputs): unknown => list((side[sheet] as Loose).expenses, 'items').find((x) => x.costItemId === 'vs2027-01')?.gratuitousCents
-  // Richtig wären nach dem Anteil laut Abrechnung je 1.091,69 € × 117/262 / 2: mit denselben Quoten 145,30 + 177,33 = 322,63 €.
-  assert.equal(cut(currentOutputs(made.stock, made.options)), 31469)
+  assert.equal(cut(currentOutputs(made.stock, made.options)), 32263)
   assert.equal(cut(outputsOf(KERNELS.kern029, made.stock, made.options.asOf ?? COMPARE_TODAY, made.options)), 31469)
-  for (const cents of [500, -500]) mustNotCover(made.stock, made.options, `${cents} Cent Kürzung`, (now) => shiftCut(now, sheet, 'vs2027-01', cents))
+  for (const cents of [100, -100, 31469 - 32263]) mustNotCover(made.stock, made.options, `${cents} Cent Kürzung`, (now) => shiftCut(now, sheet, 'vs2027-01', cents))
 })
 
-// Bekannter offener Fall (#1608), schon in 0.29.0: Eine Heizung mit eigener Heizperiode, die in der Abrechnung des Hauses steht, kürzt die Anlage V mit dem
-// Zeitraum des Hauses. Zwei Wohnungen mit je 50 m² und einer Person, in M wechselt der Mieter zum 01.01.2027, beide zahlen dort fast nichts. Gas 1.200 € für
-// Oktober 2026 bis September 2027: Auf M entfallen 600 €, davon auf den früheren Mieter 92 von 365 Tagen, 151,23 €. Richtig sind 600 € gekürzt wie bei
-// getrennter Abrechnung; heute fehlt der Teil des früheren Mieters, es wird zu viel abgezogen. Ist #1608 behoben, schlägt dieser Test an.
-test('Verbilligte Vermietung, Heizung mit eigener Heizperiode in der Abrechnung des Hauses (#1608): bekannter offener Fall, und ein geänderter Betrag ist nicht gedeckt', () => {
+// Eine Heizung mit eigener Heizperiode, die in der Abrechnung des Hauses steht (#1608): 0.29.0 kürzte mit dem Zeitraum des Hauses. Zwei Wohnungen mit je 50 m² und einer Person, in M wechselt der Mieter zum 01.01.2027, beide zahlen dort fast nichts. Gas 1.200 € für
+// Oktober 2026 bis September 2027: Auf M entfallen 600 €, davon auf den früheren Mieter 92 von 365 Tagen, 151,23 €. Gekürzt sind 600 € wie bei
+// getrennter Abrechnung; in 0.29.0 fehlte der Teil des früheren Mieters.
+test('Verbilligte Vermietung, Heizung mit eigener Heizperiode in der Abrechnung des Hauses (#1608): Sollwert von Hand, 1 € daneben und der Betrag von 0.29.0 sind nicht gedeckt', () => {
   const almostFree = { baseRents: [{ from: '2020-01', monthlyCents: 1 }] }
   const make = (separate: boolean): CompareStock => ({
     ...house({
@@ -793,8 +794,107 @@ test('Verbilligte Vermietung, Heizung mit eigener Heizperiode in der Abrechnung 
   const sheet = 'steuer/h/2027'
   const cut = (side: Outputs): unknown => list((side[sheet] as Loose).expenses, 'items').find((x) => x.costItemId === 'gas')?.gratuitousCents
   assert.equal(cut(currentOutputs(make(true), options)), 60000)
-  assert.deepEqual([cut(currentOutputs(make(false), options)), cut(outputsOf(KERNELS.kern029, make(false), '2028-06-30', options))], [44877, 44877])
-  for (const cents of [500, -500]) mustNotCover(make(false), options, `${cents} Cent Kürzung`, (now) => shiftCut(now, sheet, 'gas', cents))
+  assert.deepEqual([cut(currentOutputs(make(false), options)), cut(outputsOf(KERNELS.kern029, make(false), '2028-06-30', options))], [60000, 44877])
+  for (const separate of [true, false]) for (const cents of [100, -100, 44877 - 60000]) mustNotCover(make(separate), options, `${cents} Cent Kürzung`, (now) => shiftCut(now, sheet, 'gas', cents))
+})
+
+// Eine Abrechnung ab Mai und eine Heizperiode ab Oktober im Haus; je Position gilt die Tagesrechnung
+test('Kürzung nach der Abrechnung, die die Position verteilt (#1604, #1608): 1 € daneben ist nicht gedeckt', () => {
+  for (const [seed, year, id] of [[8, 2024, 'vs2023-05'], [6133, 2024, 'gas2023-10']] as const) {
+    const made = namedCase(RANDOM, seed)
+    const options: CompareOptions = { asOf: made.options.asOf ?? COMPARE_TODAY, year }
+    const sheet = `steuer/objekt-1/${year}`
+    const [old, now] = [outputsOf(KERNELS.kern029, made.stock, options.asOf ?? COMPARE_TODAY, options), currentOutputs(made.stock, options)]
+    const open = (side: Outputs): number => judge('kern029', made.stock, old, side, options.asOf ?? COMPARE_TODAY, null, undefined, sheet).unexplained.length
+    assert.equal(open(now), 0, `${seed}: ohne den Fehler erklärt`)
+    for (const cents of [100, -100]) {
+      const broken = structuredClone(now)
+      shiftCut(broken, sheet, id, cents)
+      assert.ok(open(broken) > 0, `gedeckt, obwohl falsch: ${seed}, ${cents} Cent an ${id}`)
+    }
+  }
+})
+
+// Kosten eines anderen Kalenderjahrs, erst im Folgejahr oder nach dem Verkauf bezahlt; die Beträge sind in steuer-kuerzung-spaet.test.ts von Hand gerechnet. 0.29.0 kürzte
+// nach Fläche mit den Mietverhältnissen des Jahres der Zahlung: 0 € und, mit der Umlage der Quote nach Tagen (151/365), 600 × 56,28 % + 600 × 78,76 % = 810,21 €.
+test('Spät oder nach dem Verkauf bezahlte Hausposition bei verbilligter Miete (#1604): Sollwert von Hand, 1 € daneben und der Betrag von 0.29.0 sind nicht gedeckt', () => {
+  for (const [what, stock, year, cut, before] of [['Folgejahr', lateHouse(2027), 2027, 45000, 0], ['Vormieter, nach dem Verkauf', lateHouse(2028, true), 2028, 45000, 0], ['nach dem Verkauf', paidAfterSale(), 2028, 74250, 81021]] as const) {
+    const options: CompareOptions = { asOf: '2029-06-30', year }
+    const sheet = `steuer/objekt-1/${year}`
+    const cutOf = (side: Outputs): number => Number(list((side[sheet] as Loose).expenses, 'items')[0]?.gratuitousCents ?? 0)
+    const now = currentOutputs(stock, options)
+    assert.deepEqual([cutOf(now), cutOf(outputsOf(KERNELS.kern029, stock, '2029-06-30', options))], [cut, before], what)
+    for (const cents of [100, -100, before - cut]) mustNotCover(stock, options, `${what}, ${cents} Cent Kürzung`, (side) => shiftCut(side, sheet, 'vs', cents))
+    // Ein falscher Betrag, ein falsches Jahr und eine falsche Quote an der Karte des früheren Mieters
+    if (before === 0) for (const [field, value] of [['gratuitousCents', cut + 100], ['year', 2025], ['quotePercent', 26]] as const) mustNotCover(stock, options, `${what}, ${field}`, (side) => {
+      const row = list(list((side[sheet] as Loose).cheapRent, 'units').find((u) => u.earlier !== undefined), 'earlier')[0] ?? assert.fail('früherer Mieter fehlt')
+      row[field] = value
+    })
+  }
+})
+
+// Der Mieter bleibt, seine Miete steigt: Gebucht ist die Quote des Steuerjahrs, der Hinweis nennt 450 € mit der Quote aus 2026.
+test('Andere Quote im Jahr der Kosten (#1604): Der Hinweis ist nachgerechnet, falsche Beträge oder Quoten darin und ein fehlender Hinweis sind nicht gedeckt', () => {
+  const sheet = 'steuer/objekt-1/2027'
+  const options: CompareOptions = { asOf: '2029-06-30', year: 2027 }
+  for (const [stock, booked] of [[lateRaised(), 0], [lateRaised(80000), 36000]] as const) {
+    const reword = (side: Outputs, change: (text: string) => string): void => {
+      const report = side[sheet] as Loose
+      for (const u of list(report.cheapRent, 'units')) if (Array.isArray(u.notes)) u.notes = u.notes.map((x) => change(String(x)))
+      for (const x of list(list(report.expenses, 'items')[0], 'steps')) x.value = change(String(x.value))
+    }
+    for (const [from, to] of [['wären 450,00', 'wären 500,00'], ['2026 25 %', '2026 30 %'], ['im Jahr 2027', 'im Jahr 2028'], ['Sie ziehen womöglich zu viel ab', 'alles in Ordnung']] as const) mustNotCover(stock, options, `${from} → ${to}`, (side) => reword(side, (x) => x.replace(from, to)))
+    mustNotCover(stock, options, 'anderer Betrag auf der Karte', (side) => reword(side, (x) => x.replace('Wohnung 450,00', 'Wohnung 500,00')))
+    // Ohne Hinweis im Rechenweg; ohne Kürzung bliebe daneben nichts Geändertes übrig, an dem es auffiele.
+    if (booked > 0) mustNotCover(stock, options, 'Hinweis nur an der Karte', (side) => {
+      const item = list((side[sheet] as Loose).expenses, 'items')[0] ?? assert.fail('Position fehlt')
+      item.steps = list(item, 'steps').filter((x) => !String(x.value).includes('dort galt eine andere Quote'))
+    })
+  }
+})
+
+test('Andere Quote im Jahr der Kosten, zwei Wohnungen (#1604): Jede Karte nennt ihre Summen; die der anderen, die falsche Richtung und ein fehlender Satz sind nicht gedeckt', () => {
+  const sheet = 'steuer/objekt-1/2027'
+  const options: CompareOptions = { asOf: '2029-06-30', year: 2027 }
+  for (const stock of [lateRaisedTwo(), lateRaisedTwo(-1)]) {
+    const cards = (side: Outputs): Loose[] => list((side[sheet] as Loose).cheapRent, 'units')
+    const notesOf = (u: Loose | undefined): string[] => (Array.isArray(u?.notes) ? u.notes.map(String) : [])
+    assert.deepEqual(cards(currentOutputs(stock, options)).map((u) => notesOf(u).filter((x) => x.includes('dort galt eine andere Quote')).length), [1, 1])
+    for (const i of [0, 1]) {
+      const change = (what: string, to: (text: string) => string): void => mustNotCover(stock, options, `${what}, Karte ${i}`, (side) => { const u = cards(side)[i] ?? assert.fail('Karte fehlt'); u.notes = notesOf(u).map(to) })
+      change('Betrag', (x) => x.replace(/(Wohnung -?)(\d)/, (_, a: string, b: string) => `${a}${Number(b) + 1}`))
+      change('gebucht', (x) => x.replace(/statt (-?\S+) € unent/, 'statt 99,99 € unent'))
+      change('Richtung', (x) => (x.includes('womöglich') ? x.replace(' Sie ziehen womöglich zu viel ab.', '') : x.replace(' Bitte', ' Sie ziehen womöglich zu viel ab. Bitte')))
+      change('Position', (x) => x.replace('„Grundsteuer“', '„Müll“'))
+      mustNotCover(stock, options, `kein Satz, Karte ${i}`, (side) => { delete (cards(side)[i] ?? {}).notes })
+      mustNotCover(stock, options, `Satz der anderen Karte ${i}`, (side) => { const all = cards(side); const u = all[i] ?? assert.fail('Karte fehlt'); u.notes = notesOf(all[1 - i]) })
+    }
+  }
+})
+
+test('Vergleich nach Wohnfläche bei eigener Heizperiode (#1603): auch ohne anderen privaten Teil gedeckt, 1 € daneben und die ganze Heizperiode nicht', () => {
+  const options: CompareOptions = { year: 2027 }
+  // E ab Oktober 2027 selbst genutzt, nach dem Ende der Heizperiode: nach Fläche 0 €. Ab April sind es 183 von 365 Tagen: 600 × 183/365 = 300,82 €.
+  for (const [stock, cents] of [[ownAfterHeatingPeriod(), 0], [ownAfterHeatingPeriod('2027-04-01'), 30082]] as const) {
+    const item = (side: Outputs): Loose => list((side['steuer/objekt-1/2027'] as Loose).expenses, 'items')[0] ?? assert.fail('Position fehlt')
+    assert.equal(item(currentOutputs(stock, options)).areaPrivateCents, cents)
+    mustNotCover(stock, options, '1 € daneben', (side) => { item(side).areaPrivateCents = cents + 100 })
+    mustNotCover(stock, options, 'die ganze Heizperiode', (side) => { item(side).areaPrivateCents = 60000 })
+  }
+})
+
+test('Nach dem Verkauf bezahlt, die Wohnung zuletzt selbst genutzt (#1604): Die neue Karte und die Kürzung sind gedeckt, falsche Werte nicht', () => {
+  const sheet = 'steuer/objekt-1/2028'
+  const options: CompareOptions = { asOf: '2029-06-30', year: 2028 }
+  for (const [stock, cut] of [[movedInBeforeSale(), 17601], [movedInBeforeSale({ category: 'Nicht umlagefähig' }), 18169], [movedInBeforeSale({ period: '2026-01' }), 46500]] as const) {
+    const report = currentOutputs(stock, options)[sheet] as Loose
+    assert.equal(list(report.expenses, 'items')[0]?.gratuitousCents, cut)
+    const card = (side: Outputs): Loose => list((side[sheet] as Loose).cheapRent, 'units')[0] ?? assert.fail('Karte fehlt')
+    mustNotCover(stock, options, 'Quote', (side) => { const t = list(card(side), 'tenancies')[0] ?? assert.fail('Mieter fehlt'); t.quotePercent = Number(t.quotePercent) + 1 })
+    mustNotCover(stock, options, 'Umlagen', (side) => { const t = list(card(side), 'tenancies')[0] ?? assert.fail('Mieter fehlt'); t.baseRentCents = Number(t.baseRentCents) + 5000 })
+    mustNotCover(stock, options, 'Betrag der Karte', (side) => { card(side).gratuitousCents = cut + 100 })
+    mustNotCover(stock, options, 'gar keine Karte', (side) => { ((side[sheet] as Loose).cheapRent as Loose).units = [] })
+  }
 })
 
 test('Ausgleich für den Betriebsstrom und Umlagen weniger Tage: Sollwerte von Hand, ein anderer Betrag ist nicht gedeckt', () => {

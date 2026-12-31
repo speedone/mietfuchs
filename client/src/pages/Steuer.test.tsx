@@ -772,6 +772,27 @@ test('verbilligte Vermietung: der Satz zur Totalüberschussprognose steht druckb
   expect(screen.getAllByText(/Mietspiegel Musterstadt/).some((e) => e.closest('.no-print') === null)).toBe(true)
 })
 
+// Kosten eines früheren Jahres (#1604): Die Wohnung ist im Steuerjahr selbst genutzt oder leer, gekürzt ist trotzdem.
+test('verbilligte Vermietung: die Kürzung für einen früheren Mieter steht auch ohne Mietverhältnis im Steuerjahr in der Übersicht und im Druck', async () => {
+  await zeige(REPORT({
+    cheapRent: {
+      law: { split: 50, paid: 66, cite: '§ 21 Abs. 2 Satz 1 und 2 EStG', text: '' },
+      units: [
+        { unitId: 'a', unitName: 'DG', paidFactor: 1, gratuitousCents: 45000, unallocated: [], sources: [], tenancies: [], notes: ['„Versicherung“: Die Abrechnung liegt nicht ganz im Steuerjahr.'],
+          earlier: [{ tenancyId: 'alt', tenantName: 'Alt', year: JAHR - 1, quotePercent: 25, gratuitousCents: 45000 }] },
+        { unitId: 'b', unitName: 'EG', paidFactor: 1, gratuitousCents: 0, unallocated: [], sources: [], tenancies: [] },
+      ],
+    },
+  }))
+  const title = await screen.findByText(/Verbilligte Vermietung: DG/)
+  expect(title.closest('.no-print')).toBeNull()
+  const printed = (text: RegExp) => screen.getAllByText(text).filter((e) => e.closest('.no-print') === null).length
+  expect(printed(/450,00\s€ für Alt.*Quote aus \d{4}, 25 %/)).toBe(1)
+  expect(printed(/liegt nicht ganz im Steuerjahr/)).toBe(1)
+  expect(screen.queryByText(/laut \./)).toBeNull()
+  expect(screen.queryByText(/Verbilligte Vermietung: EG/)).toBeNull()
+})
+
 // Reihenfolge der Steuerseite wie der Vordruck (#96 PR 1, Durchsicht Abschnitt 8): Kopf → Einnahmen (13–32) →
 // Werbungskosten mit Erhaltung (55–72) → übrige → 87/88 → Gesamtsicht. Angelegt mit den Blöcken, die es gibt; der Kopf
 // der Anlage V (#96 PR 2), die Einnahmentabelle (#312), der verteilte Erhaltungsaufwand (#262) und die Gesamtsicht

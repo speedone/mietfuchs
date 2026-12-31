@@ -58,7 +58,7 @@
   "alle": {
    "ablesungsfrage-flaeche": 2,
    "ablesungsfrage-schaetzung": 8,
-   "anlage-v-besitzzeit": 190,
+   "anlage-v-besitzzeit": 140,
    "boiler-nicht-doppelt": 31,
    "co2-abzug-halber-cent": 15,
    "co2-etage-ohne-angaben": 18,
@@ -83,7 +83,8 @@
    "hinweis-zimmer-ohne-personenzahl": 4,
    "hinweise-zu-zaehlerstaenden": 9,
    "kaltmiete-fehlt": 18,
-   "kuerzung-nach-flaeche-und-tagen": 699,
+   "kuerzung-je-abrechnung": 114,
+   "kuerzung-nach-flaeche-und-tagen": 746,
    "leeres-zimmer-ist-eigenanteil-ohne-personenzahl": 5,
    "leeres-zimmer-leerstand": 56,
    "leerstand-ist-eigenanteil-ohne-personenzahl": 4,
@@ -92,7 +93,7 @@
    "nicht-vereinbart-ohne-restcent": 4,
    "nicht-vereinbart-trotzdem-gekuerzt": 1164,
    "personen-tage-ohne-einheit": 55,
-   "privater-teil-der-besitzzeit": 857,
+   "privater-teil-der-besitzzeit": 755,
    "privater-teil-ohne-einzelbetrag": 32,
    "privater-teil-tage-ausserhalb": 5,
    "quote-ohne-umlagen-ausserhalb": 46,
@@ -447,34 +448,43 @@
  "Kauf und Verkauf": {
   "1": {
    "anlage-v-besitzzeit": 2,
-   "eigennutzung-neben-einheit-ausserhalb": 39,
    "kaltmiete-fehlt": 16,
-   "privater-teil-der-besitzzeit": 201
+   "kuerzung-je-abrechnung": 335,
+   "kuerzung-nach-flaeche-und-tagen": 27,
+   "privater-teil-der-besitzzeit": 22
   },
   "2": {
-   "anlage-v-besitzzeit": 11,
    "kaltmiete-fehlt": 14,
-   "privater-teil-der-besitzzeit": 155
+   "kuerzung-je-abrechnung": 194,
+   "kuerzung-nach-flaeche-und-tagen": 26,
+   "privater-teil-der-besitzzeit": 9
   },
-  "3": {},
+  "3": {
+   "kuerzung-je-abrechnung": 114
+  },
   "4": {
    "anlage-v-besitzzeit": 48,
+   "kuerzung-je-abrechnung": 23,
    "kuerzung-nach-flaeche-und-tagen": 92
   },
   "5": {
    "kaltmiete-fehlt": 2,
-   "kuerzung-nach-flaeche-und-tagen": 91,
-   "privater-teil-der-besitzzeit": 164
+   "kuerzung-je-abrechnung": 174,
+   "kuerzung-nach-flaeche-und-tagen": 117,
+   "privater-teil-der-besitzzeit": 4
   },
   "6": {
-   "anlage-v-besitzzeit": 23,
    "kaltmiete-fehlt": 10,
-   "privater-teil-der-besitzzeit": 288
+   "kuerzung-je-abrechnung": 368,
+   "kuerzung-nach-flaeche-und-tagen": 28,
+   "privater-teil-der-besitzzeit": 29
   },
-  "7": {},
+  "7": {
+   "kuerzung-je-abrechnung": 71
+  },
   "8": {
-   "anlage-v-besitzzeit": 2,
-   "privater-teil-der-besitzzeit": 82
+   "kuerzung-je-abrechnung": 151,
+   "privater-teil-der-besitzzeit": 32
   }
  },
  "Kauf und Verkauf mit Vorwegabzug Gewerbe": {
@@ -532,54 +542,59 @@
  },
  "Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis": {
   "1": {
-   "eigennutzung-neben-einheit-ausserhalb": 36,
    "kaltmiete-fehlt": 10,
-   "kuerzung-nach-flaeche-und-tagen": 347,
+   "kuerzung-je-abrechnung": 258,
+   "kuerzung-nach-flaeche-und-tagen": 393,
    "leerstand-ohne-flaeche-mit-wechsel": 192,
-   "privater-teil-der-besitzzeit": 188,
+   "privater-teil-der-besitzzeit": 19,
    "vorschlag-leerstand-vor-einzug": 3,
    "zaehler-lueckenlos-bei-ueberschneidung": 3
   },
   "2": {
    "anlage-v-besitzzeit": 120,
    "kaltmiete-fehlt": 4,
+   "kuerzung-je-abrechnung": 109,
+   "kuerzung-nach-flaeche-und-tagen": 15,
    "leerstand-ohne-flaeche-mit-wechsel": 357,
-   "privater-teil-der-besitzzeit": 296,
+   "privater-teil-der-besitzzeit": 263,
    "vorschlag-leerstand-vor-einzug": 3
   },
   "3": {
-   "eigennutzung-neben-einheit-ausserhalb": 9,
+   "kuerzung-je-abrechnung": 115,
    "kuerzung-nach-flaeche-und-tagen": 79
   },
   "4": {
-   "anlage-v-besitzzeit": 147,
+   "anlage-v-besitzzeit": 141,
+   "kuerzung-je-abrechnung": 124,
+   "kuerzung-nach-flaeche-und-tagen": 24,
    "leerstand-ohne-flaeche-mit-wechsel": 200,
-   "privater-teil-der-besitzzeit": 383,
+   "privater-teil-der-besitzzeit": 302,
    "vorschlag-brennstoffvorrat": 2,
    "vorschlag-leerstand-vor-einzug": 4
   },
   "5": {
    "kaltmiete-fehlt": 8,
+   "kuerzung-je-abrechnung": 57,
    "kuerzung-nach-flaeche-und-tagen": 526,
    "leerstand-ohne-flaeche-mit-wechsel": 115,
-   "privater-teil-der-besitzzeit": 31,
+   "privater-teil-der-besitzzeit": 17,
    "vorschlag-leerstand-vor-einzug": 4
   },
   "6": {
-   "anlage-v-besitzzeit": 155,
+   "anlage-v-besitzzeit": 148,
+   "kuerzung-je-abrechnung": 78,
    "leerstand-ohne-flaeche-mit-wechsel": 63,
-   "privater-teil-der-besitzzeit": 121,
+   "privater-teil-der-besitzzeit": 99,
    "vorschlag-leerstand-vor-einzug": 6
   },
   "7": {
-   "eigennutzung-neben-einheit-ausserhalb": 21,
-   "kuerzung-nach-flaeche-und-tagen": 93,
+   "kuerzung-je-abrechnung": 114,
+   "kuerzung-nach-flaeche-und-tagen": 66,
    "vorschlag-keine-heizkosten-erfasst": 1
   },
   "8": {
-   "anlage-v-besitzzeit": 2,
-   "eigennutzung-neben-einheit-ausserhalb": 72,
-   "privater-teil-der-besitzzeit": 28,
+   "kuerzung-je-abrechnung": 241,
+   "kuerzung-nach-flaeche-und-tagen": 27,
    "vorschlag-keine-heizkosten-erfasst": 1
   }
  },
@@ -1534,12 +1549,14 @@
  },
  "Zufallsbestand": {
   "1": {
-   "anlage-v-besitzzeit": 90,
-   "eigennutzung-neben-einheit-ausserhalb": 147,
+   "anlage-v-besitzzeit": 19,
+   "eigennutzung-neben-einheit-ausserhalb": 72,
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
-   "nicht-vereinbart-trotzdem-gekuerzt": 43,
-   "privater-teil-der-besitzzeit": 155,
+   "kuerzung-je-abrechnung": 655,
+   "kuerzung-nach-flaeche-und-tagen": 18,
+   "nicht-vereinbart-trotzdem-gekuerzt": 89,
+   "privater-teil-der-besitzzeit": 17,
    "rueckstand-evtl-mehr": 8,
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-eigene-heizperiode": 4,
@@ -1547,24 +1564,27 @@
   },
   "2": {
    "abrechnung-bleibt-bezahlt": 9,
-   "eigennutzung-neben-einheit-ausserhalb": 40,
+   "eigennutzung-neben-einheit-ausserhalb": 18,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 24,
-   "kuerzung-nach-flaeche-und-tagen": 42,
-   "nicht-vereinbart-trotzdem-gekuerzt": 291,
-   "privater-teil-der-besitzzeit": 275,
+   "kuerzung-je-abrechnung": 716,
+   "kuerzung-nach-flaeche-und-tagen": 40,
+   "nicht-vereinbart-trotzdem-gekuerzt": 195,
+   "privater-teil-der-besitzzeit": 28,
    "rueckstand-evtl-mehr": 10,
    "vorschlag-leerstand-vor-einzug": 9,
    "vorschlag-nicht-verteilt": 4,
    "zaehlerluecke-nach-lage": 1
   },
   "3": {
-   "anlage-v-besitzzeit": 198,
-   "eigennutzung-neben-einheit-ausserhalb": 115,
+   "anlage-v-besitzzeit": 132,
+   "eigennutzung-neben-einheit-ausserhalb": 54,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
-   "nicht-vereinbart-trotzdem-gekuerzt": 278,
-   "privater-teil-der-besitzzeit": 225,
+   "kuerzung-je-abrechnung": 451,
+   "kuerzung-nach-flaeche-und-tagen": 105,
+   "nicht-vereinbart-trotzdem-gekuerzt": 230,
+   "privater-teil-der-besitzzeit": 21,
    "rueckstand-evtl-mehr": 7,
    "zaehlerluecke-nach-lage": 3
   },
@@ -1572,20 +1592,23 @@
    "eigennutzung-neben-einheit-ausserhalb": 159,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
-   "nicht-vereinbart-trotzdem-gekuerzt": 105,
-   "privater-teil-der-besitzzeit": 439,
+   "kuerzung-je-abrechnung": 688,
+   "kuerzung-nach-flaeche-und-tagen": 81,
+   "nicht-vereinbart-trotzdem-gekuerzt": 122,
+   "privater-teil-der-besitzzeit": 55,
    "rueckstand-evtl-mehr": 9,
    "vorschlag-brennstoffvorrat": 2,
    "zaehlerluecke-nach-lage": 2
   },
   "5": {
    "anlage-v-besitzzeit": 32,
-   "eigennutzung-neben-einheit-ausserhalb": 313,
+   "eigennutzung-neben-einheit-ausserhalb": 228,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 16,
-   "kuerzung-nach-flaeche-und-tagen": 6,
-   "nicht-vereinbart-trotzdem-gekuerzt": 37,
-   "privater-teil-der-besitzzeit": 295,
+   "kuerzung-je-abrechnung": 678,
+   "kuerzung-nach-flaeche-und-tagen": 24,
+   "nicht-vereinbart-trotzdem-gekuerzt": 54,
+   "privater-teil-der-besitzzeit": 22,
    "rueckstand-evtl-mehr": 6,
    "vorschlag-eigene-heizperiode": 3,
    "vorschlag-leerstand-vor-einzug": 3,
@@ -1593,23 +1616,25 @@
   },
   "6": {
    "abrechnung-bleibt-bezahlt": 28,
-   "anlage-v-besitzzeit": 36,
-   "eigennutzung-neben-einheit-ausserhalb": 303,
+   "eigennutzung-neben-einheit-ausserhalb": 276,
    "guthaben-nach-auszug": 2,
    "kaltmiete-fehlt": 21,
-   "privater-teil-der-besitzzeit": 288,
+   "kuerzung-je-abrechnung": 677,
+   "kuerzung-nach-flaeche-und-tagen": 14,
+   "nicht-vereinbart-trotzdem-gekuerzt": 19,
+   "privater-teil-der-besitzzeit": 38,
    "rueckstand-evtl-mehr": 7,
    "vorschlag-brennstoffvorrat": 4,
    "zaehlerluecke-nach-lage": 1
   },
   "7": {
-   "anlage-v-besitzzeit": 9,
-   "eigennutzung-neben-einheit-ausserhalb": 129,
+   "eigennutzung-neben-einheit-ausserhalb": 65,
    "guthaben-nach-auszug": 3,
    "kaltmiete-fehlt": 20,
-   "kuerzung-nach-flaeche-und-tagen": 84,
-   "nicht-vereinbart-trotzdem-gekuerzt": 40,
-   "privater-teil-der-besitzzeit": 201,
+   "kuerzung-je-abrechnung": 478,
+   "kuerzung-nach-flaeche-und-tagen": 90,
+   "nicht-vereinbart-trotzdem-gekuerzt": 65,
+   "privater-teil-der-besitzzeit": 116,
    "rueckstand-evtl-mehr": 8,
    "vorschlag-keine-heizkosten-erfasst": 2,
    "vorschlag-leerstand-vor-einzug": 4,
@@ -1618,12 +1643,13 @@
   },
   "8": {
    "abrechnung-bleibt-bezahlt": 21,
-   "eigennutzung-neben-einheit-ausserhalb": 167,
+   "eigennutzung-neben-einheit-ausserhalb": 54,
    "guthaben-nach-auszug": 1,
    "kaltmiete-fehlt": 18,
-   "kuerzung-nach-flaeche-und-tagen": 65,
-   "nicht-vereinbart-trotzdem-gekuerzt": 302,
-   "privater-teil-der-besitzzeit": 222,
+   "kuerzung-je-abrechnung": 651,
+   "kuerzung-nach-flaeche-und-tagen": 109,
+   "nicht-vereinbart-trotzdem-gekuerzt": 222,
+   "privater-teil-der-besitzzeit": 37,
    "rueckstand-evtl-mehr": 9,
    "vorschlag-brennstoffvorrat": 1,
    "vorschlag-keine-heizkosten-erfasst": 2,

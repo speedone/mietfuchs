@@ -102,8 +102,9 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     // Die krumm geschriebenen Bestände haben keine festen Zahlen (kernel-compare-krumm.test.ts); dass der Eintrag greift, steht unten am Beispiel.
     // Eine eigene Einheit ohne Fläche und ohne Verteilung und ein eigenes Zimmer, das an einer Position nicht teilnimmt, kommen erst im langen Lauf vor,
     // ebenso eine Vermieterzeile über 0 €, die kein genauerer Eintrag erklärt; ihre Beispiele stehen in kernel-compare-funde.test.ts.
+    // Ein Wechsel der Nutzung nahe einer eigenen Heizperiode ohne anderen Betrag (#1603) kommt dort nicht vor; Gegenprobe ebenfalls in kernel-compare-funde.test.ts.
     // Netzentgelte ohne gekennzeichnete Brennstoffrechnung kommen in den Zufallsbeständen nicht vor; Beispiel und Gegenprobe stehen unten („Näherung nach § 5a“).
-    if (!['krumme-daten', 'eigene-einheit-ohne-flaeche', 'einheit-nimmt-nicht-teil', 'vermieterzeile-ueber-null', 'netzentgelte-naeherung'].includes(a.id)) assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
+    if (!['krumme-daten', 'eigene-einheit-ohne-flaeche', 'einheit-nimmt-nicht-teil', 'vermieterzeile-ueber-null', 'netzentgelte-naeherung', 'vergleich-nach-flaeche-heizperiode'].includes(a.id)) assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
     // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
     if (a.exampleCall !== undefined) continue
     const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})

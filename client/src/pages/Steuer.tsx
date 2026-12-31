@@ -31,7 +31,7 @@ import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
 import { NoticeBox, TextNotice } from '../components/Notice'
 import CheapRentCard from '../components/CheapRentCard'
-import { ownedText, percentText, verdictText } from '../cheapRent'
+import { cheapRentCards, cutTexts, ownedText, verdictText } from '../cheapRent'
 import { andList } from '../../../shared/wording.ts'
 import { LOAN_INTEREST_NOTE, LOAN_INTEREST_SPLIT_NOTE } from '../../../shared/surplusYears.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
@@ -518,23 +518,18 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               if (!cheap || !law) return null
               const owned = ownedText(cheap, year)
               // Nicht mehr im Besitz und keine Quote davor: Der Hinweis steht dann allein, damit nichts still ungekürzt bleibt.
-              if (cheap.quoteYear === null) return data.expenses.items.length > 0 && owned ? <NoticeBox level="hint" title="Verbilligte Vermietung" action={owned} /> : null
-              return cheap.units.filter((u) => u.tenancies.length > 0).map((u) => (
+              const cards = cheapRentCards(cheap)
+              if (cheap.quoteYear === null && cards.length === 0) return data.expenses.items.length > 0 && owned ? <NoticeBox level="hint" title="Verbilligte Vermietung" action={owned} /> : null
+              return cards.map((u) => (
                 <NoticeBox key={u.unitId} level="hint"
                   title={<>Verbilligte Vermietung: {u.unitName}{u.tenancies.some((t) => t.verdict === 'lowerBound') ? (u.gratuitousCents === 0 ? ', Angabe fehlt, nicht gekürzt' : ', Angabe fehlt') : ''}</>}
                   action={<>
                     {owned && <span className="block">{owned}</span>}
                     {u.tenancies.map((t) => <span key={t.tenancyId} className="block">{verdictText(t, law, cheap.owned !== undefined)}</span>)}
-                    {u.gratuitousCents !== 0 && (
-                      <span className="block">
-                        {fmtEuro(u.gratuitousCents)} der Werbungskosten dieser Wohnung sind als unentgeltlicher Teil nicht abziehbar
-                        (entgeltlich {percentText(u.paidFactor)}); die Spalte „abziehbar“ zeigt sie schon gekürzt, bitte nicht ein zweites Mal
-                        kürzen. Die Abschreibung der Wohnung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
-                      </span>
-                    )}
+                    {cutTexts(u, cheap, year).map((text) => <span key={text} className="block">{text}</span>)}
                     {u.notes?.map((text) => <span key={text} className="block">{text}</span>)}
                   </>}
-                  more={<>Ortsübliche Warmmiete laut {u.sources.map((e) => `${e.source}, Stand ${fmtDate(e.sourceDate)}`).join('; ')}. {law.cite}.</>}
+                  more={<>{u.sources.length > 0 && `Ortsübliche Warmmiete laut ${u.sources.map((e) => `${e.source}, Stand ${fmtDate(e.sourceDate)}`).join('; ')}. `}{law.cite}.</>}
                 />
               ))
             })()}
