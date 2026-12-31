@@ -64,7 +64,7 @@ export function co2Block(h: HeatingStatement, tenancyId: string): Co2BlockView |
   }
   // Laienprobe B23: Beim Messdienst eine Näherung, die der Mieter neben dessen Einzelabrechnung liest.
   const approx = own
-    ? ' (nach Ihrem Anteil an den Heizkosten)'
+    ? ` (nach Ihrem Anteil an den Heizkosten${c.shareBasis === 'possibleFuel' ? ' ohne Betrieb und Messung' : ''})`
     : ' (näherungsweise nach Ihrem Anteil an den Heizkosten; maßgeblich ist der Betrag in der Einzelabrechnung des Messdienstes)'
   // Eigene Aufteilung: Der Abzug folgt dem Anteil am Brennstoff (Entwurf 9.4), sonst den Heizkosten.
   const basis = own && !tenant.approximated ? ' (nach Ihrem Anteil an den Brennstoffkosten)' : approx

@@ -337,6 +337,22 @@ export function co2Assessment(
 // ohne dass Mietfuchs nachfragt. Eine Festlegung ohne Rechtsfolge (Entwurf 7.6, 15.2 F6).
 export const SERVICE_FUEL_TOLERANCE_CENTS = 100
 
+// Ab welchem Anteil der CO₂-Kosten an den gekennzeichneten Brennstoffkosten Mietfuchs vermutet, dass dort eine Rechnung fehlt (#1626).
+// Eine Festlegung ohne Rechtsfolge. Hergeleitet aus dem CO₂-Preis und den Standardwerten der EBeV 2030 (`co2Price`, `co2EbevFactors`), mit 19 % Umsatzsteuer:
+// 65 €/t (2027) sind bei Heizöl (2,68 t je 1.000 l) 207 € je 1.000 l, bei einem niedrigen Preis von 700 € also 30 %; bei Erdgas (0,181 t/MWh)
+// 14 €/MWh, bei 60 €/MWh 23 %. Die Hälfte erreichte Heizöl bei diesem Preis erst ab einem CO₂-Preis von rund 110 €/t.
+export const CO2_SHARE_LIMIT = 0.5
+
+// Alle Summen, die sich aus einem Teil der Beträge bilden lassen, aufsteigend; `null`, wenn es zu viele sind.
+export function subsetSums(amounts: readonly number[], limit = 20000): number[] | null {
+  let sums = new Set([0])
+  for (const a of amounts) {
+    sums = new Set([...sums, ...[...sums].map((x) => x + a)])
+    if (sums.size > limit) return null
+  }
+  return [...sums].sort((a, b) => a - b)
+}
+
 export type SelfSplitInput = {
   emissionsKg: number | null
   co2Cents: number

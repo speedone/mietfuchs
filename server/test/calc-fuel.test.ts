@@ -500,10 +500,11 @@ test('Review Focus 5: Heizpauschale bei B; nur wer Brennstoffzeilen hat, bekommt
   assert.equal(summe(r), 1000000)
 })
 
-test('Ohne Verknüpfung: nach dem ganzen Topf und co2.share-approximated; ohne CO₂-Angaben co2.incomplete', () => {
+test('Ohne Verknüpfung: nach allen Positionen ohne Angabe und co2.fuel-unclear; ohne CO₂-Angaben co2.incomplete', () => {
   const lose = settle('2025-05', drei({ costItems: [position({ id: 'gas', amountCents: 900000, fuelDeliveryId: null }), position({ id: 'mess', description: 'Messkosten', amountCents: 100000, key: 'units', fuelDeliveryId: null })] }))
   assert.ok(Math.abs(abzugVon(lose, 'ta') + 22440) <= 1, `A: ${abzugVon(lose, 'ta')}`)
-  assert.match(textOf(lose, 'co2.share-approximated'), /Keine Position der Heizanlage ist als Brennstoff gekennzeichnet/)
+  // Gas nach Fläche und Messkosten je Wohnung, beide ohne Angabe: Nur nach dem Gas wäre es ein anderer Betrag (#1626).
+  assert.match(textOf(lose, 'co2.fuel-unclear'), /An .+ und „Messkosten“ fehlt die Angabe, ob es Brennstoff ist/)
   const ohne = settle('2025-05', drei({ fuelDeliveries: [lieferung({ invoiceFrom: '2025-05-01', invoiceTo: '2026-04-30' })] }))
   assert.match(textOf(ohne, 'co2.incomplete'), /die CO₂-Angaben der Rechnung „Gas 2025\/2026“/)
   assert.equal(abzugVon(ohne, 'ta'), 0)

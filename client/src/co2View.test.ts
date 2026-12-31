@@ -104,3 +104,12 @@ test('Ausweis: § 5a anteilig mit Netzentgelten (Entwurf 9.5)', () => {
   expect(neu.lines).toEqual(expect.arrayContaining([{ label: 'Biobrennstoff: Anteil des Vermieters', value: fmtEuro(1200) }]))
   expect(neu.notes).toContain('Neubau: hälftige Teilung nach § 5b CO2KostAufG.')
 })
+
+test('#1626: Der Ausdruck nennt den Maßstab, nach dem verteilt ist; ein älterer Abschluss behält seinen Text', () => {
+  const texts = (over: Partial<Co2Assessment>) => co2Block(anlage(bewertung({ basis: 'deliveries', ...over })), 'ta')?.lines.map((l) => l.value).filter((v) => /nach Ihrem Anteil/.test(v)) ?? []
+  const withNew = texts({ shareBasis: 'possibleFuel' })
+  expect(withNew.length).toBe(2)
+  for (const v of withNew) expect(v).toMatch(/\(nach Ihrem Anteil an den Heizkosten ohne Betrieb und Messung\)$/)
+  for (const v of texts({})) expect(v).toMatch(/\(nach Ihrem Anteil an den Heizkosten\)$/)
+  expect(texts({}).length).toBe(2)
+})

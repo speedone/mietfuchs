@@ -14,7 +14,7 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, asKernel, currentOutputs, outputsOf, type AllowedDifference, type Difference, type DifferenceContext, judge } from './kernelCompare.ts'
-import { randomCompareStock, baseCompareStock, branchCase, bareRoomStock, halfEuroStock, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, outsideSideStock, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock } from './kernelStocks.ts'
+import { randomCompareStock, baseCompareStock, branchCase, bareRoomStock, halfEuroStock, commercialMoveStock, crookedCase, distributionCase, earlierSelfUseStock, emptySideStock, orderedOf, outsideSideStock, meterGapHouse, participantsRestStock, ownGapStock, unsplitRoomsStock, ownRoomStock, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, agreedAreaCase, missingReadingCase, estimatedChangeCase, heatingPeriodStock, overThresholdCase, plantEndStock, unreadMeterStock, plantSwapStock, creditOnlyStock, flatWithoutCo2Stock, halfSeparateSwapStock, shortUnmarkedStock, shortStockCase, undistributedHeatingStock, unbilledHeatingStock, otherPotMissingCase, sameDayBackCase, separateSwapStock, COMPARE_TODAY, looseStock, openAmountsStock, type CompareStock, tenantGapStock, overlappingMainStock, namedReturnStock, vacantBeforeStock, partlyMarkedStock, unmarkedOilStock, twoLinesStock, halfLastYearStock, twoSwapsOwnStock, linkedShortStock, looseSwapStock, swappedSubMeterStock, twoConnectionsStock, notAgreedCentStock, gridExceedsStock, halfSplitWholePotStock, operatingOnlyStock, zeroCostStock, servicePartsStock, serviceCreditStock, mixedKeysStock, serviceAmountsStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem, type SnapshotUnit, type SnapshotTenancy } from '../src/snapshot.ts'
 import { ownAfterHeatingPeriod } from './heatingWays.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
@@ -1670,12 +1670,23 @@ function suggestionOf(stock: CompareStock, settlement: unknown, statement: Loose
     if (made(x.row) === null || x.plant === undefined || x.plant.method === 'self') return x
     const pot = perRow.filter((y) => made(y.row) === null && y.plant === x.plant && y.own?.from === x.own?.from && num(y.row, 'shareCents') !== 0)
     // Bei einer Etagenheizung zählt die Rechnung der Wohnung, eine Gutschrift über das Haus nicht.
-    const fuel = pot.filter((y) => x.plant?.method === 'service' ? y.item?.key === 'amounts' : x.plant?.supply === 'perUnit' ? y.item?.key === 'direct' : y.item?.heatingPart === 'fuel' || y.item?.fuelDeliveryId != null)
+    // Beim Messdienst ohne Einzelbeträge zählt der gekennzeichnete Brennstoff, wenn er die Kosten der Lieferungen trägt (#1626).
+    const isFuel = (y: Loose | undefined): boolean => y?.heatingPart === 'fuel' || y?.fuelDeliveryId != null
+    const mine = (stock.costItems as readonly unknown[]).filter(isRecord).filter((y) => y.heatingPlantId === x.plant?.id && y.period === pot[0]?.item?.period)
+    const carries = !mine.some((y) => y.key === 'amounts') && sum(mine.filter(isFuel).map((y) => num(y, 'amountCents'))) >= sum(listOf(stock, 'fuelDeliveries').filter((y) => y.plantId === x.plant?.id).map((y) => num(y, 'co2CostCents')))
+    const fuel = pot.filter((y) => x.plant?.method === 'service' ? (carries ? isFuel(y.item) : y.item?.key === 'amounts') : x.plant?.supply === 'perUnit' ? y.item?.key === 'direct' : y.item?.heatingPart === 'fuel' || y.item?.fuelDeliveryId != null)
     const list = fuel.length > 0 ? fuel : pot
     const total = sum(list.map((y) => num(y.row, 'shareCents')))
     if (total === 0 || list.some((y) => y.factor.low !== y.factor.high)) return x
     const yearlyFactor = sum(list.map((y) => num(y.row, 'shareCents') * y.factor.low * y.annual)) / total
     const annual = list.every((y) => y.annual === list[0]?.annual) ? list[0]?.annual ?? 1 : 1
+    // Aufs Jahr geht der Abzug beim Messdienst mit dem gekennzeichneten Brennstoff, wenn er Kosten ergibt (#1630); verteilt ist er nach allen Beträgen.
+    const marked = x.plant.method === 'service' ? pot.filter((y) => y.item?.heatingPart === 'fuel' || y.item?.fuelDeliveryId != null) : []
+    const cents = sum(marked.map((y) => num(y.row, 'shareCents')))
+    if (cents > 0) {
+      const spread = sum(list.map((y) => num(y.row, 'shareCents') * y.factor.low)) / total
+      return { ...x, factor: { low: spread, high: spread }, annual: sum(marked.map((y) => num(y.row, 'shareCents') * y.annual)) / cents }
+    }
     return { ...x, factor: { low: yearlyFactor / annual, high: yearlyFactor / annual }, annual }
   })
   if (rump && measured.some((x) => follows(x.row) && num(x.row, 'shareCents') !== 0 && x === perRow.find((y) => y.row === x.row))) return null
@@ -2379,8 +2390,8 @@ function matchesRun(d: Difference, run: Loose, c: DifferenceContext, apart?: Reg
 }
 // Netzentgelte und Biobrennstoff einer Lieferung, die in den Brennstoffkosten keinen Platz haben (#1624): Das Maß ist 0.29.0 ohne sie (0 €). Welche das
 // sind, sagt der Fehler von heute, und er muss stimmen: Ganz und mit den CO₂-Kosten liegen sie über den Positionen, die 0.29.0 oder heute zählt.
-const HALF_FIELDS = /^(?:refused|landlordGridFeeCents|landlordBioCents|gridFeeCents|bioCostCents)$/
-const HALF_FLAT_FIELDS = /^(?:refused|landlordGridFeeCents|landlordBioCents|gridFeeCents|bioCostCents|tenantCents)$/
+const HALF_FIELDS = /^(?:refused|refusedVacant|landlordGridFeeCents|landlordBioCents|gridFeeCents|bioCostCents)$/
+const HALF_FLAT_FIELDS = /^(?:refused|refusedVacant|landlordGridFeeCents|landlordBioCents|gridFeeCents|bioCostCents|tenantCents)$/
 const halfCache = new WeakMap<object, ReadonlySet<string>>()
 function halfRefused(stock: CompareStock, c: DifferenceContext): ReadonlySet<string> {
   const known = halfCache.get(c.all.now)
@@ -2484,6 +2495,10 @@ function creditOnly(d: Difference, stock: CompareStock, c: DifferenceContext): b
   const open = plantsWith(c.all.now[key], 'co2.exceeds-heating').map(plantOf)
   if (plantsWith(c.all.old[key], 'co2.exceeds-heating').some((n) => !open.includes(plantOf(n)) && !told.some((x) => plantOf(x) === plantOf(n)))) return false
   if (told.some((n) => [...sums.keys()].some((pot) => pot.startsWith(`${plantOf(n)}|`)) && !right(n))) return false
+  // Kein Abzug ohne ein Wort dazu: eine Näherung, auch nur für § 5a, oder die Warnung mit der Spanne (#1624, #1626).
+  const hinted = new Set(['co2.share-approximated', 'co2.half-split-approximated', 'co2.fuel-unclear'].flatMap((code) => plantsWith(c.all.now[key], code).map(plantOf)))
+  const reliefs = records(at(c.all.now[key], '.statements')).flatMap((st) => records(st.rows)).filter((r) => r.kind === 'co2Relief' || r.kind === 'gmodgRelief').map((r) => String(r.costItemId).split(':'))
+  if (reliefs.some(([, plantId = '', period = '']) => sums.has(`${plantId}|${period}`) && !hinted.has(plantId))) return false
   if (/\.notices\{/.test(d.path)) return /\{(?:-co2\.exceeds-heating|\+co2\.share-approximated)(?:@|\}|#)/.test(d.path)
   // Ohne die Verknüpfungen meldet jener Lauf unter `co2Check` eine Lieferung ohne Rechnung. Weicht `co2Check` selbst von 0.29.0 ab, ist das eine eigene Stelle.
   return matchesRun(d, run, c, /^co2Check$/)
@@ -2529,6 +2544,123 @@ function halfApproximated(d: Difference, stock: CompareStock, c: DifferenceConte
   const costItemId = row === undefined ? null : String(at(c.now, `${root}${row}.costItemId`))
   const delta = change((id) => (costItemId === null ? id.startsWith(`${tenancyId}|`) : id === `${tenancyId}|${costItemId}`))
   return delta !== 0 && d.now - d.old === (/balance/i.test(inner) ? -delta : delta)
+}
+// Ergibt der gekennzeichnete Brennstoff eines Messdienstes zusammen keine Kosten (nur eine Gutschrift), geht der Abzug im Rumpf mit dem Durchschnitt aller
+// Heizpositionen des Mieters aufs Jahr, nicht mehr mit dem Faktor der Gutschrift (#1630). Beide Beträge aus den Zeilen nachgerechnet, der alte und der neue.
+// Ergibt er genau 0 €, gab es keinen Faktor: 0.29.0 ließ den Abzug weg und nannte den Rechenweg „mixed“. Heute zählen dafür nur Zeilen mit einem Betrag:
+// Gehen alle mit demselben Faktor aufs Jahr, gilt „days“.
+function serviceCredit(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const [, place, field] = /^((?:\.json)?\.statements\[\d+\])\.(suggestedMonthlyCents|suggestionScaling)$/.exec(c.inner) ?? []
+  const [st, period] = [at(c.now, place ?? '.'), at(c.now, c.at.startsWith('export/') ? '.json.period' : '.period')]
+  const factors = annualFactorsAt(stock, c)
+  if (place === undefined || !isRecord(st) || factors === undefined || st.prepaymentBasis === 'net') return false
+  if (num(st, 'days') !== eachDay(String(at(period, '.from')), String(at(period, '.to'))).length) return false
+  const items = new Map((stock.costItems as readonly unknown[]).filter(isRecord).map((x) => [String(x.id), x]))
+  const service = new Set(listOf(stock, 'heatingPlants').filter((p) => p.method === 'service').map((p) => p.id))
+  const [reliefs, plain] = [records(st.rows).filter((r) => r.kind === 'co2Relief' || r.kind === 'gmodgRelief'), records(st.rows).filter((r) => r.kind !== 'co2Relief' && r.kind !== 'gmodgRelief')]
+  const heating = plain.filter((r) => service.has(items.get(String(r.costItemId))?.heatingPlantId))
+  const marked = heating.filter((r) => { const x = items.get(String(r.costItemId)); return x?.heatingPart === 'fuel' || x?.fuelDeliveryId != null })
+  const cents = (list: readonly Loose[]): number => sum(list.map((r) => num(r, 'shareCents')))
+  const yearly = (list: readonly Loose[]): number => sum(list.map((r) => num(r, 'shareCents') * (factors.get(String(r.costItemId)) ?? 0)))
+  if (reliefs.length === 0 || marked.length === 0 || cents(marked) > 0 || cents(heating) <= 0) return false
+  const suggested = (by: readonly Loose[]): number => Math.max(0, Math.round((yearly(plain) + (cents(by) === 0 ? 0 : (cents(reliefs) * yearly(by)) / cents(by))) / 1200) * 100)
+  if (field === 'suggestionScaling') {
+    const used = new Set(plain.filter((r) => num(r, 'shareCents') !== 0).map((r) => factors.get(String(r.costItemId))))
+    return cents(marked) === 0 && num(st, 'suggestedMonthlyCents') === suggested(heating) && d.old === 'mixed' && d.now === 'days' && used.size === 1
+  }
+  return d.old === suggested(marked) && d.now === suggested(heating)
+}
+// Beim Messdienst ohne Einzelbeträge zählt der gekennzeichnete Brennstoff, wenn er die Kosten trägt (#1626). Maß ist 0.29.0 ohne Messdienst: Dort
+// zählte er schon so. Nur die Art der Aufteilung im Ausweis und die Angaben nach § 6a sind dann andere.
+const servicePartsCache = new WeakMap<object, Loose | null>()
+function servicePartsMarked(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  let run = servicePartsCache.get(c.all.now)
+  if (run === undefined) {
+    const exact = new Set(Object.entries(c.all.now).filter(([k]) => k.startsWith('abrechnung/')).flatMap(([, x]) => records(at(x, '.heating'))
+      .filter((h) => at(h, '.co2.method') === 'selfAfterService' && records(at(h, '.co2.tenants')).some((t) => t.approximated === false)).map((h) => String(h.plantId))))
+    const manual = { ...stock, heatingPlants: listOf(stock, 'heatingPlants').map((p) => (exact.has(String(p.id)) ? { ...p, method: 'manual' } : p)),
+      co2Statements: listOf(stock, 'co2Statements').filter((x) => !exact.has(String(x.plantId))) } as unknown as CompareStock
+    run = c.snapshot !== undefined || exact.size === 0 ? null : run029With(manual, c, (x) => x)
+    servicePartsCache.set(c.all.now, run)
+  }
+  if (run === null) return false
+  if (/\.notices\{/.test(d.path)) return /\{-co2\.(?:share|half-split)-approximated(?:@|\}|#)/.test(d.path)
+  const same = (x: unknown): Loose => JSON.parse(JSON.stringify(x ?? null).replaceAll('"method":"selfAfterService"', '"method":"self"').replaceAll('"method":"service"', '"method":"manual"')) as Loose
+  if (!(c.at in run) || c.all.now[c.at] === undefined) return false
+  return matchesRun(d, { [c.at]: same(run[c.at]) }, { ...c, all: { ...c.all, now: { ...c.all.now, [c.at]: same(c.all.now[c.at]) } } }, /^(?:info|inPeriodCents)$/)
+}
+// Bei CO₂-Kosten von 0 € entfällt der Hinweis auf die Näherung (#1626), an der Anlage, die er nennt.
+function zeroCostHint(d: Difference, _stock: CompareStock, c: DifferenceContext): boolean {
+  const heating = records(at(c.all.now[c.at.replace(/^(export|probelauf)/, 'abrechnung').replace(/\.json$/, '')], '.heating')).filter((h) => h.plantId === at(d.old, '.subject.id'))
+  return heating.length > 0 && heating.every((h) => at(h, '.co2.totalCents') === 0 && at(h, '.co2.booked') === true)
+}
+// Der Abzug geht nur nach den Positionen, die Brennstoff sein können (ohne Betrieb und Messung), oder eine Warnung sagt, dass verschiedene Beträge möglich
+// sind (#1626). Maß ist 0.29.0, in dem alle diese Positionen der Anlage mit einer Lieferung verknüpft sind, die es nicht gibt: Dann zählen auch dort nur sie.
+const possibleCache = new WeakMap<object, { run: Loose, plants: ReadonlySet<string> } | null>()
+const ONLY_POSSIBLE = 'nach dem Anteil an den Positionen, die Brennstoff sein können (ohne Betrieb und Messung)'
+function possibleFuel(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  const codes = /^co2\.(?:share-approximated|half-split-approximated|fuel-unclear)$/
+  const canBeFuel = (x: Loose): boolean => x.heatingPart == null || x.heatingPart === 'fuel' || x.fuelDeliveryId != null
+  const items = (c.snapshot === undefined ? (stock.costItems as readonly unknown[]).filter(isRecord) : records(at(c.snapshot, '.costItems'))).filter((x) => x.heatingPlantId != null)
+  const toldIn = (side: unknown): Loose[] => records(at(side, '.notices')).filter((n) => codes.test(String(n.code)) && (n.code === 'co2.fuel-unclear' || String(n.text).includes(ONLY_POSSIBLE)))
+  let known = possibleCache.get(c.all.now)
+  if (known === undefined) {
+    const plants = new Set(Object.entries(c.all.now).filter(([k]) => k.startsWith('abrechnung/')).flatMap(([, x]) => toldIn(x).map((n) => String(at(n, '.subject.id')))))
+    const link = (x: Loose): Loose => (plants.has(String(x.heatingPlantId)) && canBeFuel(x) ? { ...x, fuelDeliveryId: 'ohne-lieferung' } : x)
+    known = plants.size === 0 ? null : { plants, run: run029With(stock, c, link) }
+    possibleCache.set(c.all.now, known)
+  }
+  if (known === null) return false
+  const { plants } = known
+  const key = `abrechnung/${c.at.slice(c.at.indexOf('/') + 1).replace(/\.json$/, '')}`
+  // Die Warnung nennt jede Position ohne Angabe, und der abgezogene Betrag jedes Mieters steht so in seiner Zeile.
+  const right = (n: Loose): boolean => {
+    if (n.code !== 'co2.fuel-unclear') return items.some((x) => String(x.heatingPlantId) === String(at(n, '.subject.id')) && !canBeFuel(x))
+    const text = String(n.text)
+    const kind = text.includes('Netzentgelten und Biobrennstoff') ? 'gmodgRelief' : 'co2Relief'
+    const heating = records(at(c.all.now[key], '.heating')).filter((h) => String(h.plantId) === String(at(n, '.subject.id')))
+    const periods = new Set(heating.map((h) => String(h.period)))
+    // Neben gekennzeichnetem Brennstoff, den die CO₂-Kosten zu mehr als der Hälfte ausmachen, reicht eine Position ohne Angabe. Beim Messdienst ohne
+    // Einzelbeträge ist jede offen, die nicht als Brennstoff gekennzeichnet ist.
+    const beside = /machen mehr als die Hälfte der Positionen aus/.test(text)
+    const service = heating.some((h) => at(h, '.co2.method') === 'selfAfterService')
+    const open = items.filter((x) => String(x.heatingPlantId) === String(at(n, '.subject.id')) && periods.has(String(x.period)) && (service ? x.heatingPart !== 'fuel' : x.heatingPart == null) && x.fuelDeliveryId == null && num(x, 'amountCents') !== 0)
+    const booked = records(at(c.all.now[key], '.statements')).map((st) => [String(st.tenantName), -sum(records(st.rows).filter((r) => r.kind === kind).map((r) => num(r, 'shareCents')))] as const)
+    const ranges = [...text.matchAll(/([^;.:]+) \([^()]*\): abgezogen ([\d.]+,\d\d)\s€, möglich (?:etwa )?([\d.]+,\d\d)\s€ bis ([\d.]+,\d\d)\s€/g)]
+    const cents = (x: string | undefined): number => Math.round(factorOf(x) * 100)
+    return open.length > (beside || service ? 0 : 1) && open.every((x) => text.includes(`„${String(x.description)}“`)) && ranges.length > 0
+      && ranges.every((m) => cents(m[3]) <= cents(m[2]) && cents(m[2]) <= cents(m[4]) && cents(m[3]) < cents(m[4]) && booked.some(([name, x]) => (m[1] ?? '').trim() === name && x === cents(m[2])))
+  }
+  const told = toldIn(c.all.now[key])
+  if (c.all.now[key] !== undefined && (told.length === 0 || !told.every(right))) return false
+  if (/\.notices\{/.test(d.path)) return /\{[+-]co2\.(?:share-approximated|half-split-approximated|fuel-unclear|exceeds-heating)(?:@|\}|#)/.test(d.path) && [...plants].some((id) => d.path.includes(id))
+  // Den Maßstab im Ausweis kannte 0.29.0 nicht; er steht nur da, wenn ein Hinweis zu den CO₂-Kosten ihn auch nennt.
+  if (/\.co2\.shareBasis$/.test(d.path)) return d.old === undefined && d.now === 'possibleFuel' && told.some((n) => String(n.text).includes(ONLY_POSSIBLE) && /CO₂-(?:Anteil|Kosten)/.test(String(n.text)))
+  // 0.29.0 nennt die verknüpften Positionen Brennstoffkosten ohne Näherung; nur diese Worte und die Angabe `approximated` dürfen abweichen.
+  const words = (x: unknown): Loose => JSON.parse(JSON.stringify(x).replaceAll(/nach Ihrem Anteil an den (?:Brennstoffkosten|Heizkosten(?: ohne Betrieb und Messung)?)/g, 'nach Ihrem Anteil').replaceAll(/"approximated":(?:true|false)/g, '"approximated":true').replaceAll(',"shareBasis":"possibleFuel"', '')) as Loose
+  if (/\.basis$/.test(d.path)) return /^nach Ihrem Anteil an den Heizkosten(?: ohne Betrieb und Messung)?$/.test(String(d.now)) && String(d.old).startsWith('nach Ihrem Anteil an den ')
+  if (!(c.at in known.run) || c.all.now[c.at] === undefined) return false
+  return matchesRun(d, { [c.at]: words(known.run[c.at]) }, { ...c, all: { ...c.all, now: { ...c.all.now, [c.at]: words(c.all.now[c.at]) } } }, /^co2Check$/)
+}
+// Im Rumpf geht der CO₂-Abzug auch dann mit dem gekennzeichneten Brennstoff aufs Jahr, wenn der Messdienst Einzelbeträge je Mieter nennt (#1630). Maß ist
+// 0.29.0 mit denselben Beträgen als Direktpositionen der Wohnungen: Neben anderen Schlüsseln als Einzelbeträgen rechnete es schon so.
+const serviceCache = new WeakMap<object, Loose | null>()
+function serviceShort(d: Difference, stock: CompareStock, c: DifferenceContext): boolean {
+  let run = serviceCache.get(c.all.now)
+  if (run === undefined) {
+    const service = new Set(listOf(stock, 'heatingPlants').filter((p) => p.method === 'service').map((p) => p.id))
+    const unitOf = new Map(listOf(stock, 'tenancies').map((t) => [String(t.id), t.unitId]))
+    const items = (stock.costItems as readonly unknown[]).filter(isRecord).filter((x) => service.has(x.heatingPlantId))
+    const direct = (x: Loose): Loose | Loose[] => (x.key !== 'amounts' || !service.has(x.heatingPlantId) || !isRecord(x.tenancyAmounts) ? x
+      : Object.entries(x.tenancyAmounts).map(([t, cents]) => ({ ...x, id: `${String(x.id)}|${t}`, key: 'direct', directUnitId: unitOf.get(t), tenancyAmounts: undefined, amountCents: cents })))
+    const fits = items.some((x) => x.key === 'amounts' && (x.heatingPart === 'fuel' || x.fuelDeliveryId != null)) && items.some((x) => x.heatingPart !== 'fuel' && x.fuelDeliveryId == null)
+    run = c.snapshot === undefined && fits ? run029With(stock, c, direct) : null
+    serviceCache.set(c.all.now, run)
+  }
+  const place = /^(.*\.statements\[\d+\])\.(?:suggestedMonthlyCents|suggestionScaling)$/.exec(c.inner)?.[1]
+  if (run === null || place === undefined || !(c.at in run)) return false
+  const sums = (side: unknown): string => { const st = at(side, place); return JSON.stringify([at(st, '.tenancyId'), at(st, '.totalShareCents'), at(st, '.balanceCents')]) }
+  return sums(run[c.at]) === sums(c.all.now[c.at]) && at(run[c.at], c.inner) === d.now
 }
 // Nichts ist als Brennstoff gekennzeichnet, und die Positionen ohne Angabe tragen die CO₂-Kosten nicht (#1623). Maß ist 0.29.0, in dem diese Positionen
 // oder, ohne sie, eine Position über 0 € mit einer Lieferung verknüpft sind: Dann zählen auch dort nur sie, und es zieht nichts ab. Je Wohnung einer
@@ -6139,6 +6271,26 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     example: () => partlyMarkedStock(),
   },
   {
+    id: 'vorschlag-rumpf-messdienst',
+    issue: 1630,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: /^(abrechnung|export)\/[^/]+\/(anlage:[^/]+\/)?[^/.]+(\.json)?\.statements\[\d+\]\.(suggestedMonthlyCents|suggestionScaling)$/,
+    when: serviceShort,
+    sentence: 'Vorschlag für die Vorauszahlung: Teilt Mietfuchs die CO₂-Kosten nach der Abrechnung eines Messdienstes mit Einzelbeträgen je Mieter auf oder zieht es den dort ausgewiesenen Anteil ab, rechnet es den Abzug nach einem verkürzten Zeitraum jetzt mit dem Brennstoff auf ein Jahr hoch, nicht mehr auch mit Betrieb und Messung. Der Vorschlag ändert sich um wenige Euro, die Abrechnung nicht (#1630).',
+    example: () => serviceAmountsStock(),
+  },
+  {
+    id: 'vorschlag-rumpf-messdienst-gutschrift',
+    issue: 1630,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export'],
+    path: /^(abrechnung|export)\/[^/]+\/(anlage:[^/]+\/)?[^/.]+(\.json)?\.statements\[\d+\]\.(suggestedMonthlyCents|suggestionScaling)$/,
+    when: serviceCredit,
+    sentence: 'Vorschlag für die Vorauszahlung: War bei der Abrechnung eines Messdienstes nur eine Gutschrift oder eine Position über 0 € als Brennstoff gekennzeichnet, rechnete Version 0.29.0 den CO₂-Abzug nach einem verkürzten Zeitraum mit dem Leistungszeitraum der Gutschrift auf ein Jahr hoch oder ließ ihn im Vorschlag weg. Jetzt zählt der Durchschnitt aller Heizkosten. Der Vorschlag ändert sich um wenige Euro, die Abrechnung nicht (#1630).',
+    example: () => serviceCreditStock(),
+  },
+  {
     id: 'vorrat-position-ohne-angabe',
     issue: 1557,
     kernel: 'kern029',
@@ -6165,8 +6317,38 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
     path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
     when: creditOnly,
-    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet und fehlte die Angabe an der eigentlichen Rechnung, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach dem Anteil an allen Heizkosten (#1505, #1540, #1550). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
+    sentence: 'Heizkosten: War von den Positionen einer Heizung nur eine Gutschrift oder nur eine kleine Rechnung als Brennstoff gekennzeichnet und fehlte die Angabe an der eigentlichen Rechnung, zog Version 0.29.0 den Anteil des Vermieters an den CO₂-Kosten oder Netzentgelten nicht ab. Jetzt wird er abgezogen, verteilt nach den Positionen, die Brennstoff sein können, ohne Betrieb und Messung (#1505, #1540, #1550, #1626). Haben Sie so abgerechnet, bekommt der Mieter den Abzug noch.',
     example: () => creditOnlyStock(),
+  },
+  {
+    id: 'messdienst-brennstoff-gekennzeichnet',
+    issue: 1626,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
+    when: servicePartsMarked,
+    sentence: 'Heizkosten: Teilt Mietfuchs die CO₂-Kosten nach der Abrechnung eines Messdienstes auf und sind keine Einzelbeträge je Mieter eingetragen, verteilte Version 0.29.0 den Anteil des Vermieters nach allen Heizkosten, auch wenn der Brennstoff gekennzeichnet war. Jetzt zählt der gekennzeichnete Brennstoff, wenn er die CO₂-Kosten trägt (#1626). Bei verschiedenen Schlüsseln oder Leerstand ändert sich der Abzug der Mieter.',
+    example: () => servicePartsStock(true),
+  },
+  {
+    id: 'co2-naeherung-ohne-kosten',
+    issue: 1626,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf'],
+    path: /^(abrechnung|export|probelauf)\/.+\.notices\{-co2\.share-approximated@[^{}]*\}$/,
+    when: zeroCostHint,
+    sentence: 'Heizkosten: Nannten die Lieferungen CO₂-Kosten von 0 €, meldete Version 0.29.0 trotzdem, dass ihr Abzug nur eine Näherung ist. Abzuziehen war nichts; der Hinweis entfällt, die Beträge bleiben (#1626).',
+    example: () => zeroCostStock(),
+  },
+  {
+    id: 'co2-moeglicher-brennstoff',
+    issue: 1626,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'co2-blatt', 'export', 'probelauf', 'rechnung', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|co2-blatt|export|probelauf|rechnung|rohwerte|steuer)\/.+$/,
+    when: possibleFuel,
+    sentence: 'Heizkosten: War die Brennstoffrechnung nicht gekennzeichnet, verteilte Version 0.29.0 den Anteil des Vermieters an CO₂-Kosten und Netzentgelten auch nach Betrieb und Messung. Stand eine Wohnung leer oder waren die Schlüssel verschieden, war der Abzug eines Mieters dadurch zu hoch oder zu niedrig. Jetzt zählen nur die Positionen, die Brennstoff sein können, und wo mehrere Beträge möglich sind, nennt eine Warnung sie (#1626). Kennzeichnen Sie die Brennstoffrechnung als „Brennstoff/Energie“.',
+    example: () => mixedKeysStock(),
   },
   {
     id: 'co2-ohne-brennstoff',

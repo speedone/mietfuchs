@@ -1388,6 +1388,38 @@ test('#1499: Im Rumpf geht der Abzug einer Etagenheizung mit dem Brennstoff aufs
   assert.deepEqual([suggested([], 0), suggested([], 39270), suggested([year], 0), suggested([year], 39270)], [24300, 19000, 38500, 33100])
 })
 
+test('#1630: Teilt Mietfuchs die CO₂-Kosten nach einem Messdienst auf, geht der Abzug im Rumpf mit dem gekennzeichneten Brennstoff aufs Jahr', () => {
+  // Zwei gleiche Wohnungen, Januar bis Juni 2025 (583,04 ‰ der Gradtage), je Mieter 78 € Abzug: 80 % von 195 € CO₂-Kosten, 3.000 kg auf 120 m². Grundsteuer 365 € im Jahr.
+  const rules = { startMonth: 1, changes: ['2025-07'] }
+  const [short, year] = [{ serviceFrom: '2025-01-01', serviceTo: '2025-06-30' }, { serviceFrom: '2025-01-01', serviceTo: '2025-12-31' }]
+  const none = { areaM2: null, serviceEmissionsKg: null, serviceAreaM2: null, serviceKgPerM2: null, serviceLandlordPermille: null, serviceTotalCents: null, serviceLandlordCents: null, serviceUsersTotalCents: null, serviceUsersTotalApprox: false,
+    serviceUnitsCount: null, serviceCostItemId: null, serviceSelfLandlordCents: null, serviceFuelGrossCents: null, serviceFuelNetCents: null, reliefs: [] }
+  const run = (amounts: boolean, items: readonly [string, number, Record<string, unknown>][]) => {
+    const source = {
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: rules }], units: ['u1', 'u2'].map((id) => ({ id, propertyId: 'objekt-1', name: id, areaM2: 60, participates: true })),
+      tenancies: [{ ...tenant('2020-01-01'), id: 'M', tenantName: 'M' }, tenant('2020-01-01', { unitId: 'u2' })], meters: [], readings: [], payments: [], closedSettlements: [], landlordVatStatus: [],
+      heatingPlants: [plant({ method: 'service' })], co2Statements: [{ ...none, heatingPeriodId: 'h', plantId: 'hp1', period: periodKey('2025-01'), method: 'selfAfterService' }],
+      costItems: [...items.map(([id, cents, over]) => heating(id, '2025-01', cents, { heatingTarget: 'both', key: 'area', ...(amounts ? { key: 'amounts', tenancyAmounts: { M: cents / 2, N: cents / 2 } } : {}), ...over })), TAX],
+      fuelDeliveries: [half.delivery({ id: 'd1', plantId: 'hp1', invoiceFrom: '2025-01-01', invoiceTo: '2025-06-30', emissionsKg: 3000, co2CostCents: 19500 })],
+    } as unknown as Source
+    const st = statement(computeSettlement(snapshotFor(source, 'objekt-1', periodOfKey(rules, periodKey('2025-01')) ?? assert.fail())))
+    assert.equal(st.rows.find((r) => r.kind === 'co2Relief')?.shareCents, -7800)
+    return st.suggestedMonthlyCents
+  }
+  const [fuel, operating] = [{ heatingPart: 'fuel' }, { heatingPart: 'operating' }]
+  for (const amounts of [false, true]) {
+    // (750 - 78) / 0,58304 = 1.152,58 €, mit 182,50 € Grundsteuer durch 12: 111,26 €. Die 700 € Betriebskosten haben keinen Leistungszeitraum und zählen mit 0.
+    assert.equal(run(amounts, [['gas', 150000, { ...fuel, ...short }], ['betrieb', 70000, operating]]), 11100, `ohne Zeitraum, ${amounts}`)
+    // (1.000 - 78) / 0,58304 + 500 + 182,50 = 2.263,87 €, durch 12: 188,66 €.
+    assert.equal(run(amounts, [['gas', 200000, { ...fuel, ...short }], ['betrieb', 100000, { ...operating, ...year }]]), 18900, `ganzes Jahr, ${amounts}`)
+    // Ohne gekennzeichneten Brennstoff gibt es wie bisher keinen Vorschlag (#1504).
+    assert.equal(run(amounts, [['gas', 200000, { heatingPart: undefined, ...short }], ['betrieb', 100000, { ...operating, ...year }]]), 0, `ohne Kennzeichen, ${amounts}`)
+  }
+  // Ist nur eine Gutschrift gekennzeichnet, misst sie nichts: wie bisher der Faktor aller Beträge. Betrieb nach Tagen 1.650 × 365/181 = 3.327,35 €, Gutschrift -25 €,
+  // Abzug 78 × 3.302,35 / 1.625 = 158,51 €; (3.302,35 - 158,51 + 182,50) / 12 = 277,20 €.
+  assert.equal(run(false, [['messdienst', 330000, { ...operating, ...short }], ['gut', -5000, { ...fuel, ...year }]]), 27700)
+})
+
 test('#1499: Etagenheizungen nach § 5a: Auch dieser Abzug geht mit den Positionen der eigenen Wohnung aufs Jahr', () => {
   // Je Wohnung Gas 3.000 € und Netzentgelte 1.000 €; § 5a gilt für 530 ‰, davon die Hälfte: 265 €. CO₂-Kosten 1 Cent, damit nur § 5a zählt. Nur die Rechnung von A ist gekennzeichnet.
   const flats = [['a', 'ta'], ['b', 'tb'], ['c', 'tc']] as const

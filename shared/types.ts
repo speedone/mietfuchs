@@ -5034,7 +5034,8 @@ export type Co2Adjustment = 'nonResidential' | 'restrictionHalf' | 'restrictionN
 // in die hälftige Teilung fällt (‰ der Heizperiode nach Anfall), die Anteile des Vermieters an Netzentgelten
 // und Biobrennstoff (`null`, wenn eine Angabe fehlt) und ob § 5d Abs. 3 (Zweifamilienhaus) griff. `refused`: Der
 // Abzug ist ganz oder für einzelne Wohnungen abgelehnt, weil die Brennstoffkosten ihn nicht tragen (#1624).
-export type Co2HalfSplit = { co2SharePermille: number; landlordGridFeeCents: number | null; landlordBioCents: number | null; basis: 'existing' | 'newBuilding'; twoFamily: 'excepted' | 'split' | null; refused?: 'all' | 'some' }
+// `refusedVacant`: Alle oder einige der abgelehnten Wohnungen stehen leer; dort ist nichts abzuziehen.
+export type Co2HalfSplit = { co2SharePermille: number; landlordGridFeeCents: number | null; landlordBioCents: number | null; basis: 'existing' | 'newBuilding'; twoFamily: 'excepted' | 'split' | null; refused?: 'all' | 'some'; refusedVacant?: 'all' | 'some' }
 
 export type Co2Assessment = {
   method: Co2Method
@@ -5055,6 +5056,9 @@ export type Co2Assessment = {
   selfLandlordCents: number | null
   selfApproximated: boolean
   tenants: Co2TenantLine[]
+  // Verteilt nach den Positionen, die Brennstoff sein können, also ohne Betrieb und Messung (#1626). Fehlt, wenn nach allen
+  // Heizkosten oder nach dem gekennzeichneten Brennstoff verteilt ist, und in einer vorher abgeschlossenen Abrechnung.
+  shareBasis?: 'possibleFuel'
   // Woher die Angaben stammen (Heizung PR 7): laut Messdienst oder von Mietfuchs aus den Lieferungen,
   // dann mit der Abdeckung der Heizperiode durch die Rechnungen in Promille der Gradtage. Fehlt das
   // Feld (vor PR 7 abgeschlossen), sind es Angaben laut Messdienst.
@@ -5340,8 +5344,9 @@ export type Co2SheetHalfSplit = {
   landlordGridFeeCents: number | null
   landlordBioCents: number | null
   twoFamily: 'excepted' | 'split' | null
-  // Wie `Co2HalfSplit.refused`.
+  // Wie in `Co2HalfSplit`.
   refused?: 'all' | 'some'
+  refusedVacant?: 'all' | 'some'
 }
 
 // Eine Gradtagzahl des Deutschen Wetterdienstes für den Ort des Objekts und einen Monat ('JJJJ-MM').
