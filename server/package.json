@@ -14,10 +14,10 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "adm-zip": "^0.6.1",
+    "adm-zip": "^0.7.2",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "multer": "^2.5.0",
     "selfsigned": "5.5.0",
     "yauzl": "^3.4.0",
